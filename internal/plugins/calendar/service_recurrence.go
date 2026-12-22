@@ -260,6 +260,78 @@ func (s *calendarService) expandMonth(ctx context.Context, cal *Calendar, events
 	return out, nil
 }
 
+// withNextRepeats gives each repeating event one place in an upcoming list, at
+// its next date, and re-sorts. The event itself is dated there, so the filters
+// that follow judge that date and not the day the series began: a player never
+// hears of an on-the-day event before its day.
+func (s *calendarService) withNextRepeats(ctx context.Context, cal *Calendar, events []Event, v permissions.Viewer) ([]Event, error) {
+	repeating, err := s.eventRepo.ListRepeatingEvents(ctx, cal.ID, v.Role())
+	if err != nil {
+		return nil, fmt.Errorf("list repeating events: %w", err)
+	}
+	if len(repeating) == 0 {
+		return events, nil
+	}
+	if err := s.loadRuleGeometry(ctx, cal); err != nil {
+		return nil, err
+	}
+	x, err := s.expanderFor(ctx, cal, repeating)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Event, 0, len(events)+len(repeating))
+	for _, e := range events {
+		if !e.isRepeating() {
+			out = append(out, e)
+		}
+	}
+	for _, e := range repeating {
+		if !e.isRepeating() {
+			continue
+		}
+		if next, ok := x.nextFrom(&e, cal.currentDate()); ok {
+			out = append(out, e.datedAt(cal, next))
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a := DayDate{Year: out[i].Year, Month: out[i].Month, Day: out[i].Day}
+		b := DayDate{Year: out[j].Year, Month: out[j].Month, Day: out[j].Day}
+		if a != b {
+			return a.before(b)
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out, nil
+}
+
+// expanderFor loads what working out events' dates needs, in one read each:
+// the events their rules follow and every one-off change. cal carries its
+// rule geometry already.
+func (s *calendarService) expanderFor(ctx context.Context, cal *Calendar, events []Event) (*expander, error) {
+	var ids, anchorIDs []string
+	for i := range events {
+		ids = append(ids, events[i].ID)
+		if events[i].usesRule() {
+			anchorIDs = append(anchorIDs, events[i].RecurrenceRule.anchorIDs()...)
+		}
+	}
+	anchors := map[string]*Event{}
+	if len(anchorIDs) > 0 {
+		stored, err := s.eventRepo.GetEventsByIDs(ctx, cal.ID, anchorIDs)
+		if err != nil {
+			return nil, fmt.Errorf("get anchor events: %w", err)
+		}
+		for i := range stored {
+			anchors[stored[i].ID] = &stored[i]
+		}
+	}
+	overrides, err := s.eventRepo.ListOverridesForEvents(ctx, append(ids, anchorIDs...))
+	if err != nil {
+		return nil, fmt.Errorf("list occurrence overrides: %w", err)
+	}
+	return newExpander(cal, anchors, overrides), nil
+}
+
 // keepNonRepeating keeps a non-repeating candidate, except a "rule" event
 // with no rule, which the repository widens in from every month but which
 // only has its own date.

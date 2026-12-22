@@ -67,10 +67,12 @@ test('adds a Picture command to the slash menu and is wired into the page editor
   assert.equal(added[0].id, 'picture');
   const editorSrc = readFileSync(join(root, 'static/js/widgets/editor.js'), 'utf8');
   assert.match(editorSrc, /extensions\.push\(Chronicle\.EditorImage\.extension\)/);
-  const base = readFileSync(join(root, 'internal/templates/layouts/base.templ'), 'utf8');
-  assert.ok(base.indexOf('editor_slash.js') < base.indexOf('editor_image.js') &&
-            base.indexOf('editor_image.js') < base.indexOf('widgets/editor.js'),
-            'editor_image.js loads after editor_slash.js and before editor.js');
+  const routes = readFileSync(join(root, 'internal/app/routes.go'), 'utf8');
+  const parts = routes.slice(routes.indexOf('var editorScripts = '));
+  const list = parts.slice(0, parts.indexOf('\n}'));
+  assert.ok(list.includes('editor_slash.js') && list.indexOf('editor_slash.js') < list.indexOf('editor_image.js'),
+    'editor_image.js loads after editor_slash.js');
+  assert.match(routes, /Name: "editor", Scripts: withEditor\("\/static\/js\/widgets\/editor\.js"\)/, 'and before editor.js');
 });
 
 // --- Pictures in notes -------------------------------------------------------

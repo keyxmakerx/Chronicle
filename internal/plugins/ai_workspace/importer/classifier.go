@@ -462,14 +462,13 @@ func (c *Classifier) classifyOne(ctx context.Context, p ParsedPage) (Classificat
 		}
 	}
 
-	// Category detection (FrontMatter.Type vs known types). Classified
-	// for update/delete too, even though commit ignores it there, to
-	// keep the templ branching and UI shape uniform.
+	// Category detection (FrontMatter.Type vs known types). Only an add can
+	// make a category: a change or removal stays on the page it names.
 	cls.ProposedTypeSlug = strings.ToLower(strings.TrimSpace(p.FrontMatter.Type))
 	if cls.ProposedTypeSlug != "" {
 		if et, ok := c.typesBySlug[cls.ProposedTypeSlug]; ok {
 			cls.ExistingType = et
-		} else {
+		} else if p.FrontMatter.Action != ActionUpdate && p.FrontMatter.Action != ActionDelete {
 			cls.IsNewCategory = true
 			// NewCategory wins over Conflict: the operator must resolve
 			// the category before Rename/Update applies. ActionMismatch

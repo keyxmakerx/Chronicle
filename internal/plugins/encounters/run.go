@@ -52,6 +52,10 @@ type Run struct {
 	// from the stored run on every save and is nil on a fight begun before
 	// it was kept.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// PlayedAt is when the fight was last changed. The gap to the next fight
+	// is measured from it, so a fight left open overnight and ended the next
+	// evening still counts as last night's.
+	PlayedAt *time.Time `json:"playedAt,omitempty"`
 	// Kind is "scene" for a scene, empty for a fight. A scene has no lines;
 	// its Shows are copied from the encounter when it starts.
 	Kind  string    `json:"kind,omitempty"`
@@ -66,6 +70,9 @@ type Run struct {
 	Turns string `json:"turns,omitempty"`
 	First string `json:"first,omitempty"`
 	Side  string `json:"side,omitempty"`
+	// Last is the line that took the latest turn of the round, so a creature
+	// with two turns is never offered them back to back.
+	Last string `json:"last,omitempty"`
 	// Director and Party are the two sides' pools (Malice, hero tokens);
 	// nil when the game has none.
 	Director      *int   `json:"director,omitempty"`
@@ -73,6 +80,10 @@ type Run struct {
 	DirectorGrows bool   `json:"directorGrows,omitempty"`
 	Party         *int   `json:"party,omitempty"`
 	PartyLabel    string `json:"partyLabel,omitempty"`
+	// PartyLeft is what the pool stood at before a new session's first fight
+	// filled it, so the DM can put that number back. It is nil when nothing
+	// was filled, and once the DM has changed the pool or moved on a round.
+	PartyLeft *int `json:"partyLeft,omitempty"`
 	// AwardLabel names the control that adds a win to each hero once the
 	// fight is over; empty when the game has none.
 	AwardLabel string `json:"awardLabel,omitempty"`
@@ -137,6 +148,10 @@ type RunLine struct {
 	// Acted marks a line that has taken its turn this round, in a fight
 	// whose sides take turns.
 	Acted bool `json:"acted,omitempty"`
+	// Twice is a creature with two turns a round, kept from the stored run,
+	// and Took how many it has taken; Acted then means both.
+	Twice bool `json:"twice,omitempty"`
+	Took  int  `json:"took,omitempty"`
 	// Squad is a creature row whose copies share one Stamina box (Draw
 	// Steel's minions): Pool is that box, nil while full, and its full
 	// number is Max times the copies. HP is kept, one entry a copy, so the
@@ -333,6 +348,9 @@ func validateRun(in *Run) (*Run, error) {
 	}
 	if out.Turn != "" && !ids[out.Turn] {
 		return nil, errInvalid("the turn names a line that isn't in the fight")
+	}
+	if out.Last != "" && !ids[out.Last] {
+		return nil, errInvalid("the last turn names a line that isn't in the fight")
 	}
 	for _, sd := range []string{out.First, out.Side} {
 		if sd != "" && sd != SideHeroes && sd != SideEnemies {
@@ -547,7 +565,31 @@ func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
 		if slices.Contains(r.Villains, org) {
 			run.Lines[i].VillainMax = min(max(r.VillainActions, 0), MaxVillainActions)
 		}
+		if r.Sides && slices.Contains(r.TwoTurns, org) {
+			run.Lines[i].Twice = true
+		}
 	}
+}
+
+// partyBreak is how long after a fight was last played the next one counts as
+// a new session.
+const partyBreak = 12 * time.Hour
+
+// carryParty opens the heroes' pool where the last fight left it, since hero
+// tokens last a whole session. After partyBreak it stays filled, as applyRules
+// laid it out, and the number left over is kept beside it for the DM to put
+// back. A pool of another name, or that doesn't start at the number of heroes,
+// is left as laid out.
+func carryParty(run *Run, r *FightRules, last PartyLeft, now time.Time) {
+	if run.Party == nil || r == nil || r.Party == nil || !r.Party.StartHeroes || last.Label != run.PartyLabel {
+		return
+	}
+	left := min(max(last.Amount, 0), MaxPool)
+	if now.Sub(last.PlayedAt) < partyBreak {
+		run.Party = &left
+		return
+	}
+	run.PartyLeft = &left
 }
 
 // averageOf is the heroes' average of a field, rounded down, over every
@@ -585,7 +627,8 @@ func clipLabel(s string) string {
 
 // keepRules puts back what the game's rules decided when the fight started,
 // whatever a save says: how turns go, the pools' labels and whether they
-// exist, which lines are squads and how many villain actions each has. A
+// exist, which lines are squads or take two turns, and how many villain
+// actions each has. A
 // pool the fight never had stays absent, and a used count stays under the
 // line's villain actions.
 func keepRules(run, stored *Run) {
@@ -601,21 +644,26 @@ func keepRules(run, stored *Run) {
 	} else if run.Party == nil {
 		run.Party = stored.Party
 	}
+	// A save may drop the number left over, never bring one or change it.
+	if run.PartyLeft != nil {
+		run.PartyLeft = stored.PartyLeft
+	}
 	if run.Turns != TurnsSides {
-		run.First, run.Side = "", ""
+		run.First, run.Side, run.Last = "", "", ""
 	}
 	type kept struct {
 		squad bool
 		vmax  int
+		twice bool
 	}
 	byID := make(map[string]kept, len(stored.Lines))
 	for _, l := range stored.Lines {
-		byID[l.ID] = kept{l.Squad, l.VillainMax}
+		byID[l.ID] = kept{l.Squad, l.VillainMax, l.Twice}
 	}
 	for i := range run.Lines {
 		k := byID[run.Lines[i].ID]
 		l := &run.Lines[i]
-		l.Squad, l.VillainMax = k.squad, k.vmax
+		l.Squad, l.VillainMax, l.Twice = k.squad, k.vmax, k.twice
 		if !l.Squad {
 			l.Pool = nil
 		}
@@ -623,5 +671,15 @@ func keepRules(run, stored *Run) {
 		if run.Turns != TurnsSides {
 			l.Acted = false
 		}
+		if !l.Twice {
+			l.Took = 0
+			continue
+		}
+		// A page opened before two turns were kept says only that it acted.
+		if l.Acted && l.Took == 0 {
+			l.Took = 2
+		}
+		l.Took = min(max(l.Took, 0), 2)
+		l.Acted = l.Took == 2
 	}
 }

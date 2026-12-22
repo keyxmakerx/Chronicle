@@ -484,6 +484,8 @@ func (s *service) Answer(ctx context.Context, campaignID, id string, v Viewer, i
 		// A test earlier in the run keeps its roll, result and words.
 		r.Answer.Roll, r.Answer.Test, r.Answer.Told = keep.Roll, keep.Test, keep.Told
 	}
+	ctx, cancel := claimed(ctx)
+	defer cancel()
 	// Claim it first, so a second answer finds it already taken.
 	if _, err := s.finish(ctx, r, RunHeld, RunRunning, r.Lines, v); err != nil {
 		return nil, err

@@ -1061,6 +1061,23 @@ const notePictureGrace = 24 * time.Hour
 // moment after it is stored, so an hour is far more than enough.
 const pageFileGrace = time.Hour
 
+// managedPrefixes are folders under the media path whose files have no
+// media_files row: installed packages, and game systems uploaded to a campaign.
+// Removing them as orphans deletes the system at the next restart.
+var managedPrefixes = []string{"packages/", "systems/"}
+
+// ManagedElsewhere reports whether a path relative to the media root belongs to
+// one of those folders, which every disk cleanup must leave alone.
+func ManagedElsewhere(rel string) bool {
+	rel = filepath.ToSlash(rel)
+	for _, prefix := range managedPrefixes {
+		if strings.HasPrefix(rel, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // CleanupOrphans walks the media directory, checks each file against the
 // database, and deletes any files not tracked. This handles the case where
 // an upload crashes between writing the file and saving the DB record.
@@ -1129,7 +1146,7 @@ func (s *mediaService) CleanupOrphans(ctx context.Context) (int, error) {
 
 		// Get the relative path from mediaPath for comparison with DB filenames.
 		rel, relErr := filepath.Rel(s.mediaPath, path)
-		if relErr != nil {
+		if relErr != nil || ManagedElsewhere(rel) {
 			return nil
 		}
 

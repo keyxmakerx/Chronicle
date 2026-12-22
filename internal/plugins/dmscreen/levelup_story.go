@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -65,7 +66,9 @@ type LevelGive struct {
 	Description string
 	Stat        string
 	Amount      int
-	Ability     map[string]any
+	// Quiet marks an increase that only follows another, kept off the story.
+	Quiet   bool
+	Ability map[string]any
 	// Level, when set, is written on a feature so the sheet shows when it
 	// was gained.
 	Level int
@@ -79,12 +82,16 @@ type LevelOption struct {
 }
 
 // LevelAsk is a choice a level asks. Skill, language and perk asks choose
-// from words (From); feature and ability asks from Options.
+// from words (From); feature and ability asks from Options. A raise ask
+// chooses which numbers go up by Amount: From holds their labels and Stats
+// the sheet field behind each.
 type LevelAsk struct {
 	ID      string
 	Kind    string
 	Count   int
+	Amount  int
 	From    []string
+	Stats   []string
 	Options []LevelOption
 }
 
@@ -248,7 +255,7 @@ type LevelUpCardView struct {
 
 var askVerbs = map[string]string{
 	"skill": "Learn a skill", "language": "Learn a language", "perk": "Take a perk",
-	"feature": "Choose a feature", "ability": "Learn an ability",
+	"feature": "Choose a feature", "ability": "Learn an ability", "raise": "Raise a score",
 }
 
 // the sheet keeps each kind of list as JSON text in one of these fields.
@@ -316,6 +323,56 @@ func (s *service) tableRow(ctx context.Context, campaignID string, hero *LevelUp
 	return row
 }
 
+// levelRow is everything the hero gains between the level on their sheet and
+// to, as one row: a level-up of more than one level gives every level it
+// passes. Each level is read as the hero stands after the ones before it. A
+// sheet with no level gives only the level offered.
+func (s *service) levelRow(ctx context.Context, campaignID string, hero *LevelUpHero, userID string, to int) *LevelRow {
+	from := sheetLevel(hero.Fields["level"]) + 1
+	if from < 2 || from > to {
+		from = to
+	}
+	from = max(from, to-maxStartLevel)
+	at := *hero
+	at.Fields = maps.Clone(hero.Fields)
+	var out *LevelRow
+	raised := map[string]int{}
+	asked := map[string]bool{}
+	for lv := from; lv <= to; lv++ {
+		row := s.tableRow(ctx, campaignID, &at, userID, lv)
+		if row == nil {
+			continue
+		}
+		if out == nil {
+			out = &LevelRow{Level: to}
+		}
+		for _, g := range row.Gives {
+			if g.Kind != "increase" {
+				out.Gives = append(out.Gives, g)
+				continue
+			}
+			if cur, ok := sheetNumber(at.Fields[g.Stat]); ok {
+				at.Fields[g.Stat] = cur + float64(g.Amount)
+			}
+			if i, ok := raised[g.Stat]; ok {
+				out.Gives[i].Amount += g.Amount
+				continue
+			}
+			raised[g.Stat] = len(out.Gives)
+			out.Gives = append(out.Gives, g)
+		}
+		for _, a := range row.Asks {
+			// A repeated id would make two choices share one answer.
+			if asked[a.ID] {
+				a.ID = fmt.Sprintf("%s-%d", a.ID, lv)
+			}
+			asked[a.ID] = true
+			out.Asks = append(out.Asks, a)
+		}
+	}
+	return out
+}
+
 // offeredExtras are the extras this player may take: those for everyone,
 // those naming them, and those for a group they are in right now. The rest
 // are never part of any response. A group extra is offered only when the
@@ -370,7 +427,7 @@ func (s *service) LevelUpStory(ctx context.Context, campaignID string, v Viewer,
 	if err != nil {
 		return nil, err
 	}
-	row := s.tableRow(ctx, campaignID, hero, v.UserID, rec.To)
+	row := s.levelRow(ctx, campaignID, hero, v.UserID, rec.To)
 	st := &LevelUpStory{ID: rec.ID, HeroID: hero.ID, HeroName: hero.Name, From: rec.From, To: rec.To, CheckPicks: rec.CheckPicks, Note: rec.ReviewNote}
 	st.Cards = append(st.Cards, StoryCard{Kind: CardRecap})
 	if row != nil {
@@ -461,7 +518,7 @@ func fmtNumber(f float64) string {
 func storyNumbers(row *LevelRow, hero *LevelUpHero) []StoryNumber {
 	var out []StoryNumber
 	for _, g := range row.Gives {
-		if g.Kind != "increase" {
+		if g.Kind != "increase" || g.Quiet {
 			continue
 		}
 		n := StoryNumber{Label: statLabel(g.Stat), Amount: g.Amount}
@@ -475,7 +532,7 @@ func storyNumbers(row *LevelRow, hero *LevelUpHero) []StoryNumber {
 
 func storyAsk(a LevelAsk, of, total int) *StoryAsk {
 	out := &StoryAsk{ID: a.ID, Verb: askVerbs[a.Kind], Count: a.Count, Of: of, Total: total}
-	if a.Kind == "skill" || a.Kind == "language" || a.Kind == "perk" {
+	if a.Kind == "skill" || a.Kind == "language" || a.Kind == "perk" || a.Kind == "raise" {
 		for _, w := range a.From {
 			out.Options = append(out.Options, StoryOption{Name: w})
 		}
@@ -616,7 +673,7 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	if err != nil {
 		return nil, err
 	}
-	row := s.tableRow(ctx, campaignID, hero, v.UserID, rec.To)
+	row := s.levelRow(ctx, campaignID, hero, v.UserID, rec.To)
 	picks, err := validatePicks(row, s.offeredExtras(ctx, campaignID, rec.Extras, v.UserID), in)
 	if err != nil {
 		return nil, err
@@ -741,17 +798,19 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 		return patch, nil
 	}
 	adds := map[string][]any{}
+	raise := func(stat string, by int) {
+		base, ok := sheetNumber(hero.Fields[stat])
+		if prev, did := patch[stat].(float64); did {
+			base, ok = prev, true
+		}
+		if ok {
+			patch[stat] = base + float64(by)
+		}
+	}
 	for _, g := range row.Gives {
 		switch g.Kind {
 		case "increase":
-			base, ok := sheetNumber(hero.Fields[g.Stat])
-			if prev, did := patch[g.Stat].(float64); did {
-				base, ok = prev, true
-			}
-			if !ok {
-				continue
-			}
-			patch[g.Stat] = base + float64(g.Amount)
+			raise(g.Stat, g.Amount)
 		case "feature":
 			it := namedItem(g.Name, g.Description)
 			if g.Level > 0 {
@@ -765,6 +824,10 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 	for _, a := range row.Asks {
 		for _, n := range picks.Asks[a.ID] {
 			switch a.Kind {
+			case "raise":
+				if i := slices.Index(a.From, n); i >= 0 && i < len(a.Stats) {
+					raise(a.Stats[i], a.Amount)
+				}
 			case "skill":
 				adds[a.Kind] = append(adds[a.Kind], skillWord(n, skillIDs))
 			case "language":

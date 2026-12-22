@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -3168,10 +3169,10 @@ type packageLister interface {
 	ListPackages(ctx context.Context) ([]packages.Package, error)
 }
 
-// loadSystemsFromPackages loads the installed version of every approved system
-// package into the system registry. The catalog, not the folders on disk,
-// decides what is served: a removed or unapproved package's leftover folders
-// never load.
+// loadSystemsFromPackages loads the installed version of every approved or
+// deprecated system package into the system registry; a deprecated one is
+// promised to keep running. The catalog, not the folders on disk, decides what
+// is served: a removed or unapproved package's leftover folders never load.
 func (a *App) loadSystemsFromPackages(pkgService packageLister) {
 	pkgs, err := pkgService.ListPackages(context.Background())
 	if err != nil {
@@ -3183,7 +3184,8 @@ func (a *App) loadSystemsFromPackages(pkgService packageLister) {
 		if pkg.Type != packages.PackageTypeSystem {
 			continue
 		}
-		if pkg.InstallPath == "" || pkg.Status != packages.StatusApproved {
+		served := pkg.Status == packages.StatusApproved || pkg.Status == packages.StatusDeprecated
+		if pkg.InstallPath == "" || !served {
 			continue
 		}
 		if err := systems.LoadAdditionalDir(pkg.InstallPath); err != nil {
@@ -3726,7 +3728,8 @@ func (a *App) RegisterRoutes() {
 	// failed.
 	mediaHandler.SetCache(a.Redis)
 
-	media.RegisterRoutes(e, mediaHandler, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit)
+	uploadsPerMin := uploadRate(settingsService, uploadCeilingTTL)
+	media.RegisterRoutes(e, mediaHandler, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit, uploadsPerMin)
 	// Campaign media routes registered after addon service init (needs media-gallery addon gating).
 
 	// Admin plugin: site-wide management (users, campaigns, SMTP settings, storage).
@@ -3892,7 +3895,7 @@ func (a *App) RegisterRoutes() {
 	// own rule, asked of the entities service, never of text that mentions it.
 	pageFileService := media.NewPageFileService(media.NewPageFileRepository(a.DB), mediaService, &pageAccessAdapter{svc: entityService})
 	pageFileHandler := media.NewPageFileHandler(pageFileService, mediaService)
-	media.RegisterPageFileRoutes(e, pageFileHandler, campaignService, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit)
+	media.RegisterPageFileRoutes(e, pageFileHandler, campaignService, authService, resolveMaxUpload, a.Config.Upload.ServeRateLimit, uploadsPerMin)
 
 	// Wire addon count into admin dashboard for the Extensions stat card.
 	adminHandler.SetAddonCounter(addonService)
@@ -4545,6 +4548,11 @@ func (a *App) RegisterRoutes() {
 		Slug: calendar.PluginSlug,
 		Widgets: []PluginWidget{
 			{Name: "page_timeline", Scripts: []string{"/static/js/widgets/page_timeline.js"}},
+			{Name: "calendar_view", Scripts: calendarViewScripts},
+			// A card opens its calendar in place, so the list loads the
+			// calendar's own scripts ahead of the press.
+			{Name: "calendar_open", Scripts: append(slices.Clone(calendarViewScripts), "/static/js/calendar_open.js")},
+			{Name: "calendar_era_look", Scripts: []string{"/static/js/widgets/calendar_era_blend.js", "/static/js/widgets/calendar_era_look.js"}},
 		},
 		HealthCheck: func() error {
 			if a.PluginHealth != nil && !a.PluginHealth.IsHealthy(calendar.PluginSlug) {
@@ -4571,28 +4579,10 @@ func (a *App) RegisterRoutes() {
 	// both paths deliver the same scripts; each re-inits on
 	// htmx:afterSettle/htmx:load and no-ops when its mount is absent.
 	//
-	// Calendar scripts: calendar_era_blend.js loads first (era colours for
-	// calendar_view.js and calendar_era_look.js); calendar_view.js mounts on
-	// data-widget="calendar_view" and opens calendar_game_night.js;
-	// calendar_editor.js self-gates on data-can-edit="true" and opens
-	// calendar_event_drawer.js and calendar_weather_sheet.js (both loaded
-	// first; the drawer's repeat logic is calendar_rule.js, loaded before it);
-	// calendar_open.js opens the Calendars page's cards. Every script
-	// no-ops when its mount is absent.
+	// Keep this list to scripts that have no widget mount of their own: a
+	// feature that has one belongs in its plugin's Widgets (ADR-063).
 	pluginBodyScripts := []string{
 		"/static/plugins/" + entities.PluginSlug + "/js/characters.js",
-		"/static/js/widgets/calendar_era_blend.js",
-		"/static/js/widgets/calendar_era_look.js",
-		"/static/js/widgets/calendar_view.js",
-		"/static/js/widgets/calendar_game_night.js",
-		"/static/js/widgets/calendar_rule.js",
-		"/static/js/widgets/calendar_event_drawer.js",
-		"/static/js/widgets/calendar_weather_sheet.js",
-		"/static/js/widgets/calendar_editor.js",
-		"/static/js/calendar_open.js",
-		// Mounts on the availability page's data-availability-root; it needs
-		// Chronicle.apiFetch, so it has to run after boot.js.
-		"/static/js/availability.js",
 		// After boot.js, so Chronicle exists before a token can arrive. It
 		// does nothing on pages without #notes-embed.
 		"/static/js/notes_embed.js",
@@ -4756,12 +4746,6 @@ func (a *App) RegisterRoutes() {
 	}); ok {
 		wired.SetGameNightsAffectedByAnchorMove(&gameNightsAnchorMoveAdapter{svc: sessionsService})
 	}
-	// A structure edit that reorders months moves game nights with them.
-	if wired, ok := calendarService.(interface {
-		SetSessionMonthRemapper(calendar.SessionMonthRemapper)
-	}); ok {
-		wired.SetSessionMonthRemapper(&sessionMonthRemapAdapter{svc: sessionsService})
-	}
 	// Records which calendar a session's in-world date belongs to, and
 	// stamps the dates saved before it was recorded. Best-effort: logs and
 	// never blocks startup; a campaign with no calendar is retried next boot.
@@ -4809,6 +4793,7 @@ func (a *App) RegisterRoutes() {
 		Slug:     sessions.PluginSlug,
 		StaticFS: echo.MustSubFS(sessions.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
+			{Name: "availability", Scripts: []string{"/static/js/availability.js"}},
 			{Name: "last-seen", Scripts: []string{"js/last_seen.js"}},
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},
 			{Name: "night-date", Scripts: []string{"js/night_date.js"}},
@@ -4891,6 +4876,13 @@ func (a *App) RegisterRoutes() {
 		&calendarEventListerAdapter{svc: calendarService},
 		&calendarEraListerAdapter{svc: calendarService},
 	)
+	// A structure edit that reorders months moves game nights and timeline
+	// events with them.
+	if wired, ok := calendarService.(interface {
+		SetMonthRemapper(calendar.MonthRemapper)
+	}); ok {
+		wired.SetMonthRemapper(&monthRemapAdapter{sessions: sessionsService, timelines: timelineSvc})
+	}
 	// Reuses the same entityVisibilityFilterAdapter maps, media, npcs and
 	// sessions wire, so a timeline event or entity-group member naming a
 	// dm_only/private entity is narrowed by entities' one canonical
@@ -4927,7 +4919,9 @@ func (a *App) RegisterRoutes() {
 		Slug:     timeline.PluginSlug,
 		StaticFS: echo.MustSubFS(timeline.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
-			{Name: "timeline-river", Scripts: []string{"js/timeline_river.js"}},
+			// The river counts days with the calendar's own maths, which
+			// calendar_view.js publishes.
+			{Name: "timeline-river", Scripts: []string{"/static/js/widgets/calendar_view.js", "js/timeline_river.js"}},
 			{Name: "timeline-viz", Scripts: []string{"js/timeline_viz.js"}},
 			{Name: "timeline-widget", Scripts: []string{"js/timeline_widget.js"}},
 			{Name: "timeline-page", Scripts: []string{"js/timeline_page.js"}},
@@ -4943,6 +4937,15 @@ func (a *App) RegisterRoutes() {
 	// so it can be injected into the API handler for shop inventory support.
 	relRepo := relations.NewRelationRepository(a.DB)
 	relService := relations.NewRelationService(relRepo)
+	// One-time, idempotent: metadata a client stored as text becomes the object
+	// it holds. Best-effort, never blocks startup.
+	if store, ok := relRepo.(relations.TextMetadataStore); ok {
+		if n, err := relations.ReconcileTextMetadata(context.Background(), store); err != nil {
+			slog.Error("relations: text metadata reconcile failed", slog.Any("error", err))
+		} else if n > 0 {
+			slog.Info("relations: text metadata reconcile repaired rows", slog.Int("rows", n))
+		}
+	}
 	relService.SetMentionLinkProvider(&mentionLinkAdapter{svc: entityService})
 	// Players see a map only once it is given to a character of theirs.
 	// The give record comes from armory's service once it is built below;
@@ -6348,7 +6351,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetCalendarExporter(&calendarExportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineExporter(&timelineExportAdapter{svc: timelineSvc})
 	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService})
-	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService})
+	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService})
 	exportSvc.SetNoteExporter(&noteExportAdapter{svc: noteSvc})
 	exportSvc.SetAddonExporter(&addonExportAdapter{svc: addonService})
 	exportSvc.SetMediaExporter(&mediaExportAdapter{svc: mediaService})
@@ -6357,7 +6360,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc})
 	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService})
-	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, users: authService})
+	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService, users: authService})
 	exportSvc.SetNoteImporter(&noteImportAdapter{svc: noteSvc})
 	exportSvc.SetAddonImporter(&addonImportAdapter{svc: addonService})
 	exportSvc.SetGroupExporter(&groupExportAdapter{svc: groupService})
@@ -6551,6 +6554,7 @@ func (a *App) RegisterRoutes() {
 
 	wasmPluginMgr := extensions.NewPluginManager(a.Config.ExtensionsPath, wasmHostEnv)
 	wasmHostEnv.SetPluginManager(wasmPluginMgr)
+	wasmHostEnv.SetCampaignExtensions(extService)
 	wasmHookDispatcher := extensions.NewHookDispatcher(wasmPluginMgr, extService)
 	wasmHandler := extensions.NewWASMHandler(wasmPluginMgr, wasmHookDispatcher, extService)
 	wasmHandler.SetActivityRecorder(adminActivity)
@@ -6583,6 +6587,14 @@ func (a *App) RegisterRoutes() {
 	// System reference pages and tooltip API, gated by per-campaign addon checks.
 	// Custom system manager stores per-campaign uploads under media/systems/.
 	campaignSystemMgr := systems.NewCampaignSystemManager(filepath.Join(a.Config.Upload.MediaPath, "systems"))
+	// A purged campaign's custom system would otherwise stay on disk and be
+	// loaded at every boot.
+	campaigns.OnCampaignDeleted(campaignService, func(_ context.Context, campaignID string) {
+		if err := campaignSystemMgr.Uninstall(campaignID); err != nil {
+			slog.Warn("failed to remove a purged campaign's custom system",
+				slog.String("campaign_id", campaignID), slog.Any("error", err))
+		}
+	})
 	systemHandler := systems.NewSystemHandler()
 	fieldSwitchOffers.setSystems(systemHandler)
 	companionFollow.setSystems(systemHandler)
@@ -7168,9 +7180,11 @@ func (a *App) RegisterRoutes() {
 			}
 
 			// System-provided widget scripts for the enabled game system.
-			if sysScripts := systemHandler.GetSystemWidgetScriptURLs(reqCtx, cc.Campaign.ID); len(sysScripts) > 0 {
+			if sys := systemHandler.GetSystemWidgetScripts(reqCtx, cc.Campaign.ID); sys != nil {
 				existing := layouts.GetExtWidgetScripts(ctx)
-				ctx = layouts.SetExtWidgetScripts(ctx, append(existing, sysScripts...))
+				ctx = layouts.SetExtWidgetScripts(ctx, append(existing, sys.Every...))
+				ctx = layouts.AddWidgetScripts(ctx, sys.OnSight)
+				ctx = layouts.SetWidgetExtras(ctx, sys.With)
 			}
 		}
 
@@ -7306,7 +7320,17 @@ func (a *App) RegisterRoutes() {
 		// finished level-up; the hold keeps it in one window at a time, shared
 		// with the Foundry module.
 		dmSources.LevelUpSheet = levelUpSheetAdapter{entities: entityService}
-		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc}
+		dmSources.LevelTable = levelTableAdapter{sys: systemHandler, entries: systemEntrySvc, choices: characterChoiceSvc,
+			linked: func(ctx context.Context, campaignID, entityID string) bool {
+				m, err := syncMappingSvcEarly.GetMappingByChronicle(ctx, campaignID, "entity", entityID, "foundry")
+				if err != nil && apperror.SafeCode(err) != http.StatusNotFound {
+					// Not knowing is read as linked: numbers written over
+					// Foundry's own would count the level twice.
+					slog.Warn("hero's Foundry link unreadable", "campaign", campaignID, "hero", entityID, "error", err)
+					return true
+				}
+				return m != nil
+			}}
 		dmSources.SkillCatalog = levelUpSkills{sys: systemHandler}
 		dmSources.PerkCatalog = levelUpSkills{sys: systemHandler}
 		if levelUpHoldSvc != nil {
@@ -8169,6 +8193,13 @@ func (a *App) RegisterRoutes() {
 		Relations:       relService,
 		RollTables:      rollTablesSvc,
 		Sessions:        sessionsService,
+		AccountZone: func(ctx context.Context, userID string) string {
+			zones, err := authService.GetTimezonesByIDs(ctx, []string{userID})
+			if err != nil {
+				return ""
+			}
+			return zones[userID]
+		},
 		SystemEntries:   systemEntrySvc,
 		ChoiceRules:     choiceRuleSvc,
 		Systems:         systemHandler,
@@ -8307,6 +8338,42 @@ func (a *App) RegisterRoutes() {
 	widgetScripts = m
 }
 
+// calendarViewScripts is the calendar page's code in load order. The first
+// five publish what calendar_view.js and calendar_editor.js call; the editor
+// comes last because it reads calendar_view.js's globals as it runs, and it
+// attaches itself to a calendar already mounted.
+var calendarViewScripts = []string{
+	"/static/js/widgets/calendar_era_blend.js",
+	"/static/js/widgets/calendar_game_night.js",
+	"/static/js/widgets/calendar_rule.js",
+	"/static/js/widgets/calendar_event_drawer.js",
+	"/static/js/widgets/calendar_weather_sheet.js",
+	"/static/js/widgets/calendar_view.js",
+	"/static/js/widgets/calendar_editor.js",
+}
+
+// editorScripts is what the page editor is built from, in load order: TipTap
+// first, the slash menu before the parts that add a command to it. The jot,
+// journal and note widgets write with the same parts.
+var editorScripts = []string{
+	"/static/vendor/tiptap-bundle.min.js",
+	"/static/js/widgets/editor_mention.js",
+	"/static/js/widgets/editor_notelink.js",
+	"/static/js/widgets/editor_scene.js",
+	"/static/js/widgets/editor_secret.js",
+	"/static/js/widgets/editor_autolink.js",
+	"/static/js/widgets/editor_slash.js",
+	"/static/js/widgets/editor_outline.js",
+	"/static/js/widgets/editor_image.js",
+	"/static/js/widgets/editor_rolltable.js",
+	"/static/js/widgets/editor_diagram.js",
+}
+
+// withEditor lists the editor's parts, then a widget's own scripts.
+func withEditor(scripts ...string) []string {
+	return append(slices.Clone(editorScripts), scripts...)
+}
+
 // coreWidgets are the on-sight widgets whose scripts live under
 // /static/js/widgets/ rather than in a plugin: each loads on the first page
 // that mounts it (ADR-063). Helpers come first, the registering script last.
@@ -8319,17 +8386,18 @@ var coreWidgets = []PluginWidget{
 	{Name: "account-campaign", Scripts: []string{"/static/js/widgets/account_campaign.js"}},
 	{Name: "invitation-time", Scripts: []string{"/static/js/widgets/invitation_time.js"}},
 	{Name: "calendar_event_roll", Scripts: []string{"/static/js/widgets/calendar_event_roll.js"}},
-	{Name: "journal", Scripts: []string{"/static/js/widgets/journal_list.js", "/static/js/widgets/journal.js"}},
+	{Name: "editor", Scripts: withEditor("/static/js/widgets/editor.js")},
+	{Name: "journal", Scripts: withEditor("/static/js/widgets/journal_list.js", "/static/js/widgets/journal.js")},
 	{Name: "permissions", Scripts: []string{"/static/js/widgets/permissions.js"}},
 	{Name: "groups", Scripts: []string{"/static/js/widgets/groups.js"}},
 	{Name: "relation-graph", Scripts: []string{"/static/js/widgets/relation_graph.js"}},
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
-	{Name: "entity-posts", Scripts: []string{"/static/js/widgets/entity_posts.js"}},
+	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
-	{Name: "entity-notes", Scripts: []string{"/static/js/widgets/entity_notes.js"}},
+	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},

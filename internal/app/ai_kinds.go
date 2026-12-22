@@ -98,6 +98,8 @@ type aiDeps struct {
 	SystemState     systemstate.Service              // nil while the system state plugin is degraded
 	FieldSwitch     records.CategorySwitchAPI        // a game system's one-time field switch; nil without one
 	TokenPictures   records.TokenPictureAPI          // pictures a token may name by id; nil without the AI connector
+	// AccountZone is a user's account time zone, "" when unset; nil in tests.
+	AccountZone func(ctx context.Context, userID string) string
 
 	// Derived once and shared by several kinds and the lookups.
 	Rolls      calendarai.EventRollAPI      // the calendar's roll half; nil without one
@@ -148,7 +150,7 @@ func newAIDeps(d aiDeps) *aiDeps {
 	if d.FieldRules != nil {
 		d.Homebrew = aiHomebrewAdapter{svc: d.FieldRules}
 	}
-	d.Nights = sessions.NewAIGameNights(d.Sessions, d.Campaigns)
+	d.Nights = sessions.NewAIGameNights(d.Sessions, d.Campaigns, d.AccountZone)
 	if d.Layers != nil {
 		addons := d.Addons
 		d.LayersAI = transformations.NewAILayers(d.Layers, aiLayerPages{pages: d.Entities}, func(ctx context.Context, campaignID string) bool {

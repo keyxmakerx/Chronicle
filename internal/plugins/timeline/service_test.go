@@ -63,6 +63,10 @@ func (m *mockTimelineRepo) List(ctx context.Context, campaignID string, role int
 	return nil, nil
 }
 
+func (m *mockTimelineRepo) RemapMonthPositions(context.Context, string, string, map[int]int) error {
+	return nil
+}
+
 func (m *mockTimelineRepo) ListByCalendar(ctx context.Context, calendarID string, role int) ([]Timeline, error) {
 	if m.listByCalendarFn != nil {
 		return m.listByCalendarFn(ctx, calendarID, role)

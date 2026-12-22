@@ -178,7 +178,17 @@ On the character preset, `creator_numbers` lets the hero creator fill in a new h
   "sums": [
     {"fields": ["stamina_max", "stamina_current"], "parts": [{"step": "class", "property": "starting_stamina"}, {"step": "kit", "property": "stamina_bonus"}]},
     {"fields": ["winded"], "parts": [{"step": "class", "property": "starting_stamina"}, {"step": "kit", "property": "stamina_bonus"}], "half": true}
-  ]
+  ],
+  "levels": {
+    "max": 10,
+    "parts": [
+      {"field": "stamina_max", "step": "class", "property": "stamina_per_level", "from": 2},
+      {"field": "stamina_max", "step": "kit", "property": "stamina_bonus", "at": [4, 7, 10]}
+    ],
+    "feature_kinds": ["feature", "characteristic increase"],
+    "traits": [{"step": "ancestry", "property": "purchased_traits"}],
+    "follow": [{"field": "stamina_current", "of": "stamina_max"}, {"field": "winded", "of": "stamina_max", "half": true}]
+  }
 }
 ```
 
@@ -186,6 +196,9 @@ On the character preset, `creator_numbers` lets the hero creator fill in a new h
 |---|---|
 | `characteristics` | Adds a creator step after the pick steps. The entry picked at `step` fixes the fields its `fixed_property` names (by field key or label, any case) at `fixed_value`, and its `arrays_property` lists arrays as text (`"2, 1, 0, −1"`; a minus sign, en dash or hyphen for negatives) for the rest. Only arrays as long as the rest are offered. The player chooses an array, which is placed in field order, swaps any two numbers, or deals one at random. The server takes every characteristic or none, and refuses a fixed one off its value or numbers that are not one of the entry's arrays. Practice heroes and the try-out are not asked. |
 | `sums` | Sets each of `fields` to the total of `parts`, each a number property of the entry picked at a step (a JSON number or numeric text). A part with no pick, or no number, adds nothing; a sum with no part found sets nothing. `half` sets half the total, rounded down. An Ask first pick isn't the hero's yet, so it adds nothing. |
+| `levels` | What a hero's numbers gain at each level up to `max`, for a level-up in Chronicle and for a hero made above level 1. `parts` add a number property of a pick to `field`, at the levels in `at` or at every level from `from`; several picks at one step count once, at the highest. `feature_kinds` are the kinds of `creator_features` items every hero of the class has; an item of another kind counts only when the hero's own feature list names it. `traits` are the lists a hero buys from, read for the ones they bought. `follow` fields move by the same amount as another, or sit at half of it. A hero synced to a Foundry actor is left alone, since Foundry works its numbers out, and a stat the sheet holds no number for is never started. |
+
+A feature item (in its `properties`) or a bought trait may carry `increases`, a list of `{fields, by, to, max, choose, from, at}`: raise each of `fields` by `by` (to at most `max`) or to `to`, at the levels in `at`, at every level from `from`, or else at the feature's own level. With `choose`, the player picks that many of `fields`.
 
 ### Rules (`rules`)
 

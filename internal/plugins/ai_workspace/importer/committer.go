@@ -96,18 +96,21 @@ type RowDecision struct {
 	// per-row editing.
 	Subcategory string
 
-	// Visibility is the enum value: "private" | "dm_only" | "public", or
-	// "" for no per-row/bulk override. It maps to IsPrivate at commit
+	// Visibility is the row's own choice: "private" | "dm_only" | "public",
+	// or "" for none. It maps to IsPrivate at commit
 	// time (private / dm_only → private; public → public) and to
 	// NOTHING ELSE — Entity.Visibility is a separate default/custom
 	// MODE switch this plugin never touches, so dm_only and private are
 	// indistinguishable once committed. On a CREATE, "" defers to
-	// CommitInput.CampaignDefaultPrivate (issue #729) — the review
-	// screen's "Campaign default" option, or a row whose front matter
-	// carried no `visibility:` key. On an UPDATE this value is only
-	// honored when the markdown carried an explicit `visibility:` key
-	// — see commitUpdate.
+	// DefaultVisibility and then CommitInput.CampaignDefaultPrivate (issue
+	// #729). On an UPDATE "" leaves the page as it is; the review screen
+	// preselects the block's `visibility:` line, so a value here is one the
+	// block or the owner stated.
 	Visibility string
+
+	// DefaultVisibility is the review screen's default for new pages. It
+	// never reaches a page that already exists.
+	DefaultVisibility string
 
 	// ConflictMode is "skip" | "rename" | "update". Honored only when
 	// the action is "create" (or empty) AND the corresponding entity
@@ -383,7 +386,8 @@ func (c *Committer) createNewCategories(
 	created = make(map[string]int)
 	seen := make(map[string]bool)
 	for _, d := range decisions {
-		if !d.Include {
+		// A change or removal never needs a category of its own.
+		if !d.Include || d.Action == ActionUpdate || d.Action == ActionDelete {
 			continue
 		}
 		slug, ok := parseNewCategorySpec(d.CategorySpec)
@@ -518,8 +522,12 @@ func (c *Committer) commitRow(
 	// "" (no per-row/bulk override) follows the campaign default, same as
 	// every other creation path's ResolveNewEntityPrivacy merge (#729) —
 	// this importer must not hardcode a choice the operator never made.
+	visibility := dec.Visibility
+	if visibility == "" {
+		visibility = dec.DefaultVisibility
+	}
 	var isPrivate bool
-	switch dec.Visibility {
+	switch visibility {
 	case "private", "dm_only":
 		isPrivate = true
 	case "public":
@@ -560,7 +568,7 @@ func (c *Committer) commitRow(
 					return out
 				}
 			}
-			return c.commitUpdate(ctx, existing, page, dec, typeID, bodyJSON, bodyHTML, isPrivate, parent, idx, links)
+			return c.commitUpdate(ctx, existing, page, dec, typeID, bodyJSON, bodyHTML, parent, idx, links)
 		default: // "rename" (default mode)
 			finalName = c.suffixUntilFree(ctx, campaignID, finalName)
 		}
@@ -605,7 +613,7 @@ func (c *Committer) commitRow(
 		// Only a visibility the page or the reviewer stated is a decision;
 		// without one the category's setting for new pages applies, with the
 		// campaign default behind it.
-		PrivacyChosen: dec.Visibility != "",
+		PrivacyChosen: visibility != "",
 		ParentID:      parentID,
 		FieldsData:    withoutCleared(fields),
 	})
@@ -664,7 +672,6 @@ func (c *Committer) commitUpdate(
 	dec RowDecision,
 	typeID int,
 	bodyJSON, bodyHTML string,
-	isPrivate bool,
 	parent patch.Field[string],
 	idx int,
 	links *PageLinks,
@@ -714,15 +721,17 @@ func (c *Committer) commitUpdate(
 	// ParentID, IsPrivate, TypeLabel and FieldsData are absent unless
 	// explicitly set, meaning "preserve": an update must not flatten
 	// an existing page out of the hierarchy or reset its state. The
-	// review row's Visibility dropdown is pre-filled from the
-	// INCOMING front matter, not the entity, so leaving it alone is
-	// not consent to change it — only an explicit `visibility:` key
-	// in the markdown changes IsPrivate. The markdown here is pasted
-	// back from an external AI tool that read campaign text a player
-	// may have written; re-deciding privacy from that text is how a
-	// hidden page gets published by an unrelated commit.
+	// review row's Visibility dropdown starts on the block's
+	// `visibility:` line, or on "leave as it is" without one, so a
+	// dropdown left alone is not consent: the page changes only when the
+	// block or the owner says so. The markdown here is pasted back from
+	// an external AI tool that read campaign text a player may have
+	// written; re-deciding privacy from that text is how a hidden page
+	// gets published by an unrelated commit.
 	var isPrivateField *bool
-	if page.FrontMatter.Visibility != "" {
+	switch dec.Visibility {
+	case "private", "dm_only", "public":
+		isPrivate := dec.Visibility != "public"
 		isPrivateField = &isPrivate
 	}
 
@@ -802,7 +811,7 @@ func (c *Committer) commitUpdate(
 	// Only the title and text are kept (what the page's history holds), so a
 	// block that also changed sheet fields, tags, folder, parent, layout or
 	// visibility offers no Undo rather than a half one.
-	if (!keepText || name != existing.Name) && changesOnlyText(page) {
+	if (!keepText || name != existing.Name) && isPrivateField == nil && changesOnlyText(page) {
 		out.Before = &was
 	}
 	return out
@@ -881,8 +890,7 @@ func (c *Committer) commitUpdateExplicit(
 		out.Reason = reason
 		return out
 	}
-	isPrivate := dec.Visibility == "private" || dec.Visibility == "dm_only"
-	return c.commitUpdate(ctx, existing, page, dec, typeID, bodyJSON, bodyHTML, isPrivate, parent, idx, links)
+	return c.commitUpdate(ctx, existing, page, dec, typeID, bodyJSON, bodyHTML, parent, idx, links)
 }
 
 // commitEra writes (or, for action=delete, removes) one era's version of the

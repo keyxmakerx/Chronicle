@@ -42,7 +42,7 @@ templ ImportCampaignPage(csrfToken string) {
 							class="input w-full text-sm file:mr-4 file:py-1.5 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-accent-fill file:text-on-accent hover:file:bg-accent-fill-hover file:cursor-pointer"
 						/>
 						<p class="text-xs text-fg-muted mt-1">
-							Must be a Chronicle export: a .json file (max 10 MB) or a .zip bundle (max 500 MB).
+							Must be a Chronicle export: a .json file (max 100 MB) or a .zip bundle (max 500 MB).
 						</p>
 						<p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
 							A .json file carries no pictures. Import the .zip export to bring the
@@ -82,34 +82,49 @@ templ ImportResultPanel(campaignID, campaignName string, report *ImportReport) {
 		<div class="flex items-start gap-3">
 			<i class="fa-solid fa-triangle-exclamation text-amber-500 mt-1 shrink-0"></i>
 			<div class="min-w-0 flex-1">
-				<h2 class="text-base font-semibold text-fg">Imported with losses</h2>
-				<p class="text-sm text-fg-secondary mt-1">
-					{ campaignName } was created, but { fmt.Sprintf("%d", report.Count()) } object(s) in the
-					file could not be restored: { report.Summary() }.
-				</p>
-				<p class="text-xs text-fg-muted mt-1">
-					Everything else imported normally. Check the list below before treating this as a
-					complete restore.
-				</p>
-				<ul class="mt-4 space-y-1 text-xs text-fg-body max-h-80 overflow-y-auto">
-					for _, f := range report.Failures() {
-						<li class="flex flex-wrap gap-x-2 border-b border-edge-light pb-1">
-							if f.Count > 1 {
-								<span class="font-medium">{ fmt.Sprintf("%d %s", f.Count, pluralize(f.Kind, f.Count)) }</span>
-							} else {
-								<span class="font-medium">{ f.Kind }</span>
-							}
-							if f.Name != "" {
-								<span class="text-fg-secondary">{ f.Name }</span>
-							}
-							<span class="text-fg-muted">— { f.Reason }</span>
-						</li>
-					}
-				</ul>
-				if report.Truncated() > 0 {
-					<p class="text-xs text-fg-muted mt-2">
-						{ fmt.Sprintf("%d further failures were counted but not listed individually.", report.Truncated()) }
+				if report.HasFailures() {
+					<h2 class="text-base font-semibold text-fg">Imported with losses</h2>
+					<p class="text-sm text-fg-secondary mt-1">
+						{ campaignName } was created, but { fmt.Sprintf("%d", report.Count()) } object(s) in the
+						file could not be restored: { report.Summary() }.
 					</p>
+					<p class="text-xs text-fg-muted mt-1">
+						Everything else imported normally. Check the list below before treating this as a
+						complete restore.
+					</p>
+					<ul class="mt-4 space-y-1 text-xs text-fg-body max-h-80 overflow-y-auto">
+						for _, f := range report.Failures() {
+							<li class="flex flex-wrap gap-x-2 border-b border-edge-light pb-1">
+								if f.Count > 1 {
+									<span class="font-medium">{ fmt.Sprintf("%d %s", f.Count, pluralize(f.Kind, f.Count)) }</span>
+								} else {
+									<span class="font-medium">{ f.Kind }</span>
+								}
+								if f.Name != "" {
+									<span class="text-fg-secondary">{ f.Name }</span>
+								}
+								<span class="text-fg-muted">— { f.Reason }</span>
+							</li>
+						}
+					</ul>
+					if report.Truncated() > 0 {
+						<p class="text-xs text-fg-muted mt-2">
+							{ fmt.Sprintf("%d further failures were counted but not listed individually.", report.Truncated()) }
+						</p>
+					}
+				} else {
+					<h2 class="text-base font-semibold text-fg">Imported, with a note</h2>
+					<p class="text-sm text-fg-secondary mt-1">
+						{ campaignName } was created, but the copy it came from was not complete.
+					</p>
+				}
+				if len(report.Warnings()) > 0 {
+					<p class="text-xs text-fg-muted mt-3">When this copy was made:</p>
+					<ul class="mt-1 space-y-1 text-xs text-fg-body max-h-80 overflow-y-auto">
+						for _, w := range report.Warnings() {
+							<li class="border-b border-edge-light pb-1">{ w }</li>
+						}
+					</ul>
 				}
 				<div class="flex items-center gap-3 mt-5 pt-3 border-t border-edge">
 					<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s", campaignID)) } class="btn-primary text-sm">

@@ -227,6 +227,42 @@ func pageDetail(page importer.ParsedPage, cls importer.Classification) string {
 	return where
 }
 
+// pageChanges lists what a row does to a page besides its name, place and
+// text: the committer applies each of these, so the row states them.
+func pageChanges(page importer.ParsedPage, cls importer.Classification) []string {
+	fm := page.FrontMatter
+	if fm.IsEra() || fm.Action == importer.ActionDelete {
+		return nil
+	}
+	var out []string
+	if name, ok := fm.FolderName(); ok {
+		out = append(out, "Puts it in the folder "+name)
+	}
+	if layout := strings.TrimSpace(fm.Layout); layout != "" {
+		out = append(out, "Uses the "+layout+" layout")
+	}
+	// The rest only mean something for a page that already exists.
+	var existing []string
+	if fm.LeavesFolder() {
+		existing = append(existing, "Takes it out of its folder")
+	}
+	if fm.LiftsParent() {
+		existing = append(existing, "Moves it to the top level")
+	}
+	if fm.Tags != nil && strings.TrimSpace(strings.Join(fm.Tags, "")) == "" {
+		existing = append(existing, "Removes all its tags")
+	}
+	switch {
+	case fm.Action == importer.ActionUpdate:
+		out = append(out, existing...)
+	case cls.ConflictEntity != nil:
+		for _, s := range existing {
+			out = append(out, "If you update the page that exists: "+s)
+		}
+	}
+	return out
+}
+
 func capitalize(s string) string {
 	if s == "" {
 		return s

@@ -191,20 +191,7 @@ func (s *hygieneService) ScanStaleFiles(ctx context.Context) ([]StaleFile, error
 		}
 
 		rel, relErr := filepath.Rel(s.mediaPath, path)
-		if relErr != nil {
-			return nil
-		}
-
-		// Skip the packages/ subdirectory — package files are managed by
-		// the package manager and tracked in the packages table, not media_files.
-		if strings.HasPrefix(rel, "packages"+string(filepath.Separator)) || strings.HasPrefix(rel, "packages/") {
-			return nil
-		}
-
-		// Game systems owners upload to a campaign live in systems/ with no
-		// media_files row either; purging them deletes the system at the
-		// next restart.
-		if strings.HasPrefix(rel, "systems"+string(filepath.Separator)) {
+		if relErr != nil || media.ManagedElsewhere(rel) {
 			return nil
 		}
 

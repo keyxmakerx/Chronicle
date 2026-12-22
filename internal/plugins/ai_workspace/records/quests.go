@@ -233,7 +233,7 @@ func (k QuestKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 		parts = append(parts, "the notice")
 	}
 	if in.Steps != nil {
-		parts = append(parts, fmt.Sprintf("%d steps", len(*in.Steps)))
+		parts = append(parts, stepsWords(*in.Steps))
 	}
 	if len(parts) == 0 {
 		if r.Action == ActionUpdate {
@@ -242,6 +242,20 @@ func (k QuestKind) Plan(ctx context.Context, campaignID string, a Actor, r Recor
 		return Plan{Summary: "a new quest, open, with the page name as its title"}
 	}
 	return Plan{Summary: "sets " + strings.Join(parts, ", ")}
+}
+
+// stepsWords counts a quest's steps and how many of them players read.
+func stepsWords(steps []QuestStep) string {
+	shown := 0
+	for _, s := range steps {
+		if s.Shown {
+			shown++
+		}
+	}
+	if shown == 0 {
+		return fmt.Sprintf("%d steps (hidden from players)", len(steps))
+	}
+	return fmt.Sprintf("%d steps (players see %d)", len(steps), shown)
 }
 
 func (k QuestKind) Apply(ctx context.Context, campaignID string, a Actor, r Record) error {

@@ -462,4 +462,7 @@
     }
     COMMANDS.push(cmd);
   };
+  // The page's own scripts run before this one; those with a command to add
+  // wait for this.
+  if (document.dispatchEvent && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('chronicle:slash-commands'));
 })();

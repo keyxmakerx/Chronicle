@@ -343,6 +343,9 @@ function makeCal(input, opts) {
 
   var yl = 0, lx = 0;
   cal.months.forEach(function (m) { yl += m.days; lx += m.leapDays; });
+  /* Mirrors Calendar.countsGregorian: the leap pair (4, 2000) on real months is the real calendar. */
+  if (cal.mode === 'reallife' && cal.leapEvery === 4 && cal.leapOffset === 2000 && cal.months.length === 12 &&
+      [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].every(function (n, i) { return cal.months[i].days === n && cal.months[i].leapDays === (i === 1 ? 1 : 0); })) cal.realTime = true;
   cal.baseYearLength = yl;
   cal.leapExtra = lx;
   if (yl <= 0 && lx <= 0) throw GenError('Every month in this calendar has zero days, so there are no days to fill.');

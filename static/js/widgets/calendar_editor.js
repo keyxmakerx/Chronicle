@@ -1956,23 +1956,14 @@
     });
   };
 
-  // Loaded unconditionally on every page (internal/app/routes.go's
-  // pluginBodyScripts registry, outside the sidebar's hx-boost-swapped
-  // region — see tools/check-page-scripts.sh for why a page templ can't
-  // conditionally <script src> this instead), so THIS file — not the
-  // Templ page — is what gates the whole editing surface on the viewer
-  // actually being able to edit: no mount at all (most pages), or a mount
-  // whose data-can-edit isn't "true" (a Player on the calendar page), both
-  // no-op here, exactly as if the script had never loaded.
+  // Loaded with every calendar (internal/app/routes.go's calendarViewScripts),
+  // so this file is what gates editing on the viewer being able to edit: a
+  // mount whose data-can-edit isn't "true" is left alone.
   //
-  // MUST be the last thing in this file: calendar_view.js's widget mounts
-  // (and sets mount.calendarView) synchronously during ITS OWN <script
-  // defer>, which the pluginBodyScripts registry always emits before this
-  // one — so by the time this line runs, mount.calendarView is already
-  // set and `attach` fires immediately, not later via the
-  // 'calendarv5:ready' event. Attaching before every CalendarEditor.
-  // prototype method above is assigned would throw "editor.install is
-  // not a function" the instant a canEdit viewer loads the page.
+  // MUST be the last thing in this file: this script runs after
+  // calendar_view.js, which mounts as it registers, so mount.calendarView can
+  // already be set here and `attach` then runs at once, needing every
+  // CalendarEditor.prototype method above.
   // Pure helpers, exposed for test/js/calendar_paint_weather.test.mjs.
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = { CalendarEditor: CalendarEditor, soleChosen: soleChosen, dayInput: dayInput, lockState: lockState, lockButtonHTML: lockButtonHTML, weatherBatches: weatherBatches, WEATHER_BATCH: WEATHER_BATCH };

@@ -42,7 +42,7 @@ templ CalendarsListFragment(data CalendarsListData) {
 					}
 				}
 				if len(data.Calendars) > 0 {
-					<div class="calv5-cards" id="calv5-cards">
+					<div class="calv5-cards" id="calv5-cards" data-widget="calendar_open">
 						for _, cal := range data.Calendars {
 							@calendarCard(data, cal)
 						}

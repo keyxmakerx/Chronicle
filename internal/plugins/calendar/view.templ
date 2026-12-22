@@ -28,8 +28,8 @@ templ CalendarViewPage(cc *campaigns.CampaignContext, data CalendarViewData) {
 // loading Leaflet's CSS/JS inline rather than globally) and the widget's
 // mount point. The widget scripts themselves are NOT loaded here — see the
 // comment at the bottom of this function for why a page templ can't
-// <script src> them, and internal/app/routes.go's pluginBodyScripts for
-// where they actually load.
+// <script src> them, and internal/app/routes.go's calendarViewScripts for
+// where they are listed.
 templ calendarViewContent(cc *campaigns.CampaignContext, data CalendarViewData) {
 	<link rel="stylesheet" href={ layouts.AssetURL("/static/css/calendar-view.css") }/>
 	<div class="cal5-page mx-auto py-6 px-4">
@@ -50,12 +50,9 @@ templ calendarViewContent(cc *campaigns.CampaignContext, data CalendarViewData) 
 	</div>
 	<!-- No script tag here on purpose: a page templ's own script element
 	     would land inside <main id="main-content">, which the sidebar's
-	     hx-boost swap strips (tools/check-page-scripts.sh). Both widget
-	     scripts are registered once, unconditionally, in
-	     internal/app/routes.go's pluginBodyScripts — outside the swapped
-	     region — and self-gate at runtime instead: calendar_view.js
-	     no-ops without a data-widget="calendar_view" mount, and
-	     calendar_editor.js additionally requires that mount's
+	     hx-boost swap strips (tools/check-page-scripts.sh). boot.js fetches
+	     them when it sees the mount (calendarViewScripts in
+	     internal/app/routes.go); calendar_editor.js then acts only on
 	     data-can-edit="true". -->
 }
 

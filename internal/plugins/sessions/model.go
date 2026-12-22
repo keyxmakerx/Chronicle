@@ -440,11 +440,14 @@ func (s *Session) RecurrenceLabel() string {
 
 // RSVPToken holds a one-time-use RSVP token for email-based responses.
 type RSVPToken struct {
-	ID        int        `json:"id"`
-	Token     string     `json:"token"`
-	SessionID string     `json:"session_id"`
-	UserID    string     `json:"user_id"`
-	Action    string     `json:"action"` // accepted, declined, tentative
+	ID        int    `json:"id"`
+	Token     string `json:"token"`
+	SessionID string `json:"session_id"`
+	UserID    string `json:"user_id"`
+	Action    string `json:"action"` // accepted, declined, tentative
+	// Night is the date of a repeating series the email asked about, "" for
+	// a one-off night or a link made before nights were kept.
+	Night     string     `json:"night,omitempty"`
 	UsedAt    *time.Time `json:"used_at,omitempty"`
 	ExpiresAt time.Time  `json:"expires_at"`
 	CreatedAt time.Time  `json:"created_at"`

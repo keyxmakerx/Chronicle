@@ -192,6 +192,38 @@ func TestUpdate_Entry_HTMLGoesToEntryHTML_JSONToEntry(t *testing.T) {
 	}
 }
 
+// Player notes sit in the same pair of columns as the entry, so an HTML body
+// must stay out of the JSON-only one there too, or the whole save is refused.
+func TestUpdate_PlayerNotes_HTMLGoesToHTML_JSONToNotes(t *testing.T) {
+	para := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Seen at the docks."}]}]}`
+	cases := []struct {
+		name      string
+		in        string
+		wantNotes *string
+		wantHTML  *string
+	}{
+		{"html", "<p>Seen <b>here</b></p>", nil, strPtr("<p>Seen <b>here</b></p>")},
+		{"prosemirror json", para, &para, strPtr("<p>Seen at the docks.</p>")},
+		{"empty clears both", "", nil, nil},
+	}
+	same := func(a, b *string) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newTestService(parentedEntityRepo(), &mockEntityTypeRepo{})
+			got, err := svc.Update(context.Background(), "ent-1", UpdateEntityInput{PlayerNotes: &tc.in})
+			if err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+			if !same(got.PlayerNotes, tc.wantNotes) {
+				t.Errorf("PlayerNotes = %v, want %v", got.PlayerNotes, tc.wantNotes)
+			}
+			if !same(got.PlayerNotesHTML, tc.wantHTML) {
+				t.Errorf("PlayerNotesHTML = %v, want %v", got.PlayerNotesHTML, tc.wantHTML)
+			}
+		})
+	}
+}
+
 // The parent validations still fire when a parent IS sent — the guard added
 // around them must not have made them unreachable.
 func TestUpdate_ParentValidationsStillFireWhenParentIsSent(t *testing.T) {

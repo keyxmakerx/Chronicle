@@ -46,6 +46,8 @@ services:
       - DB_NAME=${DB_NAME:-chronicle}
       - REDIS_URL=${REDIS_URL:-redis://chronicle-redis:6379}
       - MEDIA_PATH=${MEDIA_PATH:-./data/media}
+      # Inside the data volume, so installed extensions survive a redeploy.
+      - EXTENSIONS_PATH=${EXTENSIONS_PATH:-/app/data/extensions}
       # Pre-migration backup destination (internal/database/healthcheck.go).
       # Defaults ON so every upgrade gets a safety-net dump before migrations
       # run. Lives inside the chronicle-data volume so it survives container
@@ -58,6 +60,26 @@ services:
       # Retention for scripts/backup.sh outputs. The in-process pre-migration
       # rotator uses a separate 7-day default in code (BackupMaxAge).
       - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-7}
+      # -- Optional. Passed through only when set in .env or the shell; a bare
+      # name leaves the variable unset in the container otherwise, so the
+      # built-in default applies. See docs/deployment.md §5. DATABASE_URL is left
+      # out on purpose: it would replace the DB_* values above, and older .env
+      # files carry one that points at localhost. --
+      - LOG_LEVEL
+      - SESSION_TTL
+      - TRUSTED_PROXY_CIDRS
+      - DB_TLS_MODE
+      - DB_MAX_OPEN_CONNS
+      - DB_MAX_IDLE_CONNS
+      - DB_CONN_MAX_LIFETIME
+      - MAX_UPLOAD_SIZE
+      - MEDIA_SIGNING_SECRET
+      - MEDIA_SIGNING_SECRET_FILE
+      - MEDIA_SERVE_RATE_LIMIT
+      - BOOT_FAIL_BACKOFF
+      - BACKUP_SCRIPT_PATH
+      - RESTORE_SCRIPT_PATH
+      - GITHUB_TOKEN
     volumes:
       - chronicle-data:/app/data
     depends_on:
