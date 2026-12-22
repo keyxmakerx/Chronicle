@@ -7,6 +7,8 @@ package sessions
 import (
 	"fmt"
 	"net/url"
+	"time"
+
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/templates/components"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
@@ -101,7 +103,7 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 						>
 							<i class="fa-solid fa-pen word-ic"></i> Edit
 						</button>
-						if session.Status == StatusPlanned {
+						if session.Status == StatusPlanned && !notYetPlayed(session, time.Now()) {
 							// Mark Complete sends ONLY {status} — the one thing the
 							// button means. Under the partial-write contract, every
 							// other absent key preserves the stored value instead of

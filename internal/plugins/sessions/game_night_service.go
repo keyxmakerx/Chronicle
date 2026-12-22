@@ -178,6 +178,14 @@ func (s *sessionService) MoveSession(ctx context.Context, id string, input Updat
 	}
 	was := *before
 
+	// Judged on the date being saved. A person's edit is refused here rather
+	// than in UpdateSession, which a backup restore also writes through and
+	// which must put back any status the backup holds.
+	saved := &Session{ScheduledDate: input.ScheduledDate.Ptr(before.ScheduledDate), ScheduledTZ: input.ScheduledTZ.Ptr(before.ScheduledTZ)}
+	if before.Status == StatusPlanned && input.Status.Val("") == StatusCompleted && notYetPlayed(saved, s.now()) {
+		return nil, nil, apperror.NewConflict(nightStillAheadMessage)
+	}
+
 	next, err := s.UpdateSession(ctx, id, input)
 	if err != nil {
 		return nil, nil, err

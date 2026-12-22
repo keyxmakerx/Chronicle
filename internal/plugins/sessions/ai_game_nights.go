@@ -413,6 +413,10 @@ func (g serviceNights) Create(ctx context.Context, campaignID string, a aiplug.A
 	if strPtrVal(in.Time) != "" {
 		zone = g.zoneFor(ctx, campaignID, a.UserID)
 	}
+	// Asked before the night is made, so a refusal leaves no half-made one.
+	if in.Status != nil && *in.Status == StatusCompleted && notYetPlayed(&Session{ScheduledDate: in.Date, ScheduledTZ: zone}, time.Now()) {
+		return "", apperror.NewConflict(nightStillAheadMessage)
+	}
 	s, err := g.svc.CreateSession(ctx, campaignID, CreateSessionInput{
 		Name: name, Summary: in.Summary, ScheduledDate: in.Date, ScheduledTime: in.Time, ScheduledTZ: zone, CreatedBy: a.UserID,
 	})
