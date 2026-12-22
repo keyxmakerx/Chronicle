@@ -74,15 +74,6 @@
 .perm-tag-note .perm-tag-note-title
 .perm-tag-note .perm-tag-chip
 .perm-trigger-widened
-.perm-inline .perm-trigger
-.perm-inline .perm-trigger .perm-trigger-chevron
-.perm-inline.perm-inline-open .perm-trigger .perm-trigger-chevron
-.perm-inline-panel
-.perm-inline-panel.perm-open
-.perm-inline-inner
-.perm-inline .perm-card-body
-.perm-inline .perm-card-footer
-.perm-inline-open .perm-trigger
 .perm-corner-panel
 .perm-corner-panel.perm-open
 .perm-corner-panel .perm-card-header

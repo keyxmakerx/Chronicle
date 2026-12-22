@@ -6,7 +6,7 @@
 // can see the page for a user the load route 403s (e.g. non-Owner). Only the
 // existing perm-error styling may speak.
 //
-// Harness mirrors test/js/permissions_inline.test.mjs (same dependency-free
+// Harness mirrors test/js/permissions_card.test.mjs (same dependency-free
 // mini-DOM, same vm sandbox).
 
 import { test } from 'node:test';
@@ -67,7 +67,7 @@ function findByClass(root, cls) {
 }
 
 // Gather all text within a node's subtree (mirrors the "note names the
-// subject" helper in permissions_inline.test.mjs).
+// subject" helper in permissions_card.test.mjs).
 function gatherText(n) {
   let s = n.textContent || '';
   for (const c of n.children || []) s += ' ' + gatherText(c);
@@ -148,9 +148,9 @@ test('a 403 load never shows a mode word in the trigger (the Scribe defect)', as
 });
 
 test('a 403 load renders the reused perm-error styling in the body, not the mode picker', async () => {
-  // Default (non-inline) layout attaches the card — and its body — to
+  // The default layout attaches the card — and its body — to
   // <body>, not to the mount element (see the "default layout ... slide-in
-  // card + backdrop on body" regression test in permissions_inline.test.mjs)
+  // card + backdrop on body" regression test in permissions_card.test.mjs)
   // — so body content is asserted against `body`, mirroring that pattern.
   const { sandbox, body } = boot();
   const impl = sandbox.Chronicle._impls.permissions;
@@ -228,19 +228,6 @@ test('DEFECT 2: a failed load does not offer a dismiss that empties the panel', 
   // leaving the panel completely empty with no way back into the widget.
   const dismiss = findByClass(err, 'perm-error-dismiss');
   assert.equal(dismiss, null, 'a failed-load error must not be dismissible into an empty panel');
-});
-
-test('DEFECT 3: the inline expand chevron still renders when the load has failed', async () => {
-  const { sandbox } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const el = makeNode('div');
-  impl.init(el, { editable: true, endpoint: '/campaigns/c1/entities/e1/permissions', layout: 'inline' });
-  await flush();
-
-  const trigger = findByClass(el, 'perm-trigger');
-  assert.ok(trigger, 'inline trigger renders');
-  const chevron = findByClass(trigger, 'perm-trigger-chevron');
-  assert.ok(chevron, 'the expand chevron must still render on a failed load -- the panel still expands on click');
 });
 
 test('a successful load still shows the real mode (regression guard)', async () => {

@@ -120,8 +120,8 @@ type TemplateBlock struct {
 // CharacterLayout is the default page layout for player-character types: the
 // dynamic character-sheet surface (the "big widget") full-width, then the
 // player-notes block. Owners can customize it in the layout editor like any
-// other layout. Visibility editing lives only in edit mode via form.templ's
-// inline widget, never an auto-appended read-page row (ADR-057 decision 5).
+// other layout. Who can see the page is set from its top-right control, never an
+// auto-appended row (ADR-057 decision 5).
 func CharacterLayout() EntityTypeLayout {
 	return EntityTypeLayout{
 		Rows: []TemplateRow{
@@ -591,19 +591,6 @@ type CreateEntityRequest struct {
 	// Sheet marks a form posted from the small sheet, so a refused save
 	// redraws the sheet and not the full page.
 	Sheet bool `json:"-" form:"sheet"`
-}
-
-// UpdateEntityRequest holds the data submitted by the entity edit form.
-//
-// is_private does not ride on this form: the permissions slide-in card owns
-// that field and writes directly via /permissions. See
-// UpdateEntityInput.IsPrivate.
-type UpdateEntityRequest struct {
-	Name              string     `json:"name" form:"name"`
-	TypeLabel         string     `json:"type_label" form:"type_label"`
-	ParentID          string     `json:"parent_id" form:"parent_id"`
-	Entry             string     `json:"entry" form:"entry"`
-	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"` // Optimistic concurrency (optional, JSON API only).
 }
 
 // --- Service Input DTOs ---

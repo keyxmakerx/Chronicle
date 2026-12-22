@@ -1,0 +1,126 @@
+// parent_picker.templ is the New page form's field for choosing the page the
+// new one goes under.
+
+package entities
+
+import "fmt"
+
+// parentPicker is the search-as-you-type parent page field on the New page
+// form. It uses Alpine and the page search endpoint.
+templ parentPicker(campaignID string, parentEntity *Entity, label, labelClass, fieldClass, hint string) {
+	<div
+		x-data={ fmt.Sprintf(`{
+			open: false,
+			query: '',
+			results: [],
+			selectedID: '%s',
+			selectedName: '%s',
+			loading: false,
+			async search() {
+				if (this.query.length < 2) { this.results = []; return; }
+				this.loading = true;
+				try {
+					const resp = await Chronicle.apiFetch('/campaigns/%s/entities/search?q=' + encodeURIComponent(this.query));
+					if (resp.ok) { const data = await resp.json(); this.results = data.results || []; }
+				} finally { this.loading = false; }
+			},
+			select(entity) {
+				this.selectedID = entity.id;
+				this.selectedName = entity.name;
+				this.query = '';
+				this.results = [];
+				this.open = false;
+			},
+			clear() {
+				this.selectedID = '';
+				this.selectedName = '';
+				this.query = '';
+				this.results = [];
+			}
+		}`, parentSelectorID(parentEntity), jsEsc(parentSelectorName(parentEntity)), campaignID) }
+		class="relative"
+	>
+		<label class={ labelClass }>{ label }</label>
+		<input type="hidden" name="parent_id" x-bind:value="selectedID"/>
+
+		<!-- Selected parent display -->
+		<div x-show="selectedID" class="flex items-center gap-2 p-2 rounded-md bg-surface-alt border border-edge">
+			<span class="text-sm text-fg" x-text="selectedName"></span>
+			<button type="button" @click="clear()" class="ml-auto text-xs text-fg-muted hover:text-red-500 transition-colors" title="Remove parent">
+				<i class="fa-solid fa-xmark"></i>
+			</button>
+		</div>
+
+		<!-- Search input (shown when no parent selected) -->
+		<div x-show="!selectedID">
+			<input
+				type="text"
+				x-model="query"
+				@input.debounce.300ms="search()"
+				@focus="open = true"
+				@click.outside="open = false"
+				class={ fieldClass }
+				placeholder="Search for a parent page..."
+			/>
+
+			<!-- Dropdown results -->
+			<div
+				x-show="open && (results.length > 0 || loading)"
+				x-cloak
+				class="absolute z-20 mt-1 w-full bg-surface border border-edge rounded-lg shadow-elev-hover max-h-48 overflow-y-auto"
+			>
+				<template x-if="loading">
+					<div class="px-3 py-2 text-xs text-fg-muted">Searching...</div>
+				</template>
+				<template x-for="entity in results" x-bind:key="entity.id">
+					<button
+						type="button"
+						@click="select(entity)"
+						class="w-full px-3 py-2 text-left text-sm text-fg hover:bg-surface-alt transition-colors flex items-center gap-2"
+					>
+						<span class="truncate" x-text="entity.name"></span>
+						<span class="text-xs text-fg-muted ml-auto" x-text="entity.type_name"></span>
+					</button>
+				</template>
+			</div>
+		</div>
+
+		<p class="mt-1 text-xs text-fg-secondary">{ hint }</p>
+	</div>
+}
+
+// parentSelectorID returns the parent entity ID for the selector, or empty string.
+func parentSelectorID(parent *Entity) string {
+	if parent != nil {
+		return parent.ID
+	}
+	return ""
+}
+
+// parentSelectorName returns the parent entity name for the selector, or empty string.
+func parentSelectorName(parent *Entity) string {
+	if parent != nil {
+		return parent.Name
+	}
+	return ""
+}
+
+// jsEsc escapes a string for safe embedding in a JS single-quoted string literal.
+func jsEsc(s string) string {
+	result := ""
+	for _, c := range s {
+		switch c {
+		case '\'':
+			result += "\\'"
+		case '\\':
+			result += "\\\\"
+		case '\n':
+			result += "\\n"
+		case '\r':
+			result += "\\r"
+		default:
+			result += string(c)
+		}
+	}
+	return result
+}

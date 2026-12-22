@@ -973,13 +973,11 @@ func (h *Handler) Clone(c *echo.Context) error {
 
 	h.logAudit(c, cc.Campaign.ID, "entity.clone", clone.ID, clone.Name)
 
-	// Redirect to the edit page of the new clone so user can review/rename.
-	return middleware.HTMXRedirect(c, fmt.Sprintf("/campaigns/%s/entities/%s/edit", cc.Campaign.ID, clone.ID))
+	return middleware.HTMXRedirect(c, fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, clone.ID))
 }
 
-// EditForm redirects to the entity show page. The separate edit form has been
-// replaced by inline editing on the show page (metadata panel + rich text editor).
-// Kept as a redirect for backwards compatibility with bookmarks and old links.
+// EditForm sends old links and bookmarks to the page itself, where editing
+// happens.
 func (h *Handler) EditForm(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -988,84 +986,6 @@ func (h *Handler) EditForm(c *echo.Context) error {
 
 	entityID := c.Param("eid")
 	return c.Redirect(http.StatusFound, fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, entityID))
-}
-
-// Update processes the entity edit form (PUT /campaigns/:id/entities/:eid).
-func (h *Handler) Update(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	entityID := c.Param("eid")
-	entity, err := h.service.GetByID(c.Request().Context(), entityID)
-	if err != nil {
-		return err
-	}
-
-	// IDOR protection.
-	if entity.CampaignID != cc.Campaign.ID {
-		return apperror.NewNotFound("entity not found")
-	}
-
-	var req UpdateEntityRequest
-	if err := c.Bind(&req); err != nil {
-		return apperror.NewBadRequest("invalid request")
-	}
-
-	fieldsData := h.parseFieldsFromForm(c, cc.Campaign.ID, entity.EntityTypeID)
-
-	// IsPrivate intentionally omitted: the form doesn't carry it (the
-	// permissions card owns it via /permissions). A nil
-	// IsPrivate means the service preserves the entity's current value
-	// instead of resetting it to false on every save. See model.go
-	// UpdateEntityInput for the rationale.
-	//
-	// This is the legacy full-form PUT: the edit form posts name, descriptor,
-	// parent and entry on every save, so each is wrapped PRESENT — an empty
-	// descriptor or parent select still means "clear", exactly as before.
-	input := UpdateEntityInput{
-		Name:              patch.Of(req.Name),
-		TypeLabel:         patch.Of(req.TypeLabel),
-		ParentID:          patch.Of(req.ParentID),
-		Entry:             patch.Of(req.Entry),
-		FieldsData:        fieldsData,
-		ExpectedUpdatedAt: req.ExpectedUpdatedAt,
-	}
-	// A writer served the player copy keeps the hidden parts as stored: text
-	// with hidden parts is left alone, and hidden fields keep their values.
-	userID := auth.GetUserID(c)
-	if !cc.CanAuthorDmOnly() {
-		if h.textLocked(c, cc, entity.Entry, entity.EntryHTML) {
-			input.Entry = patch.Absent[string]()
-		}
-		if et, err := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID); err == nil {
-			input.FieldsData = keepRestrictedFields(entity.FieldsData, fieldsData, restrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID)))
-		}
-	}
-
-	_, err = h.service.Update(webWriteContext(c), entityID, input)
-	if err != nil {
-		entityTypes, _ := h.service.GetEntityTypes(c.Request().Context(), cc.Campaign.ID)
-		entityTypes = TypesForViewer(entityTypes, cc.VisibilityRole())
-		entityType, _ := h.service.GetEntityTypeByID(c.Request().Context(), entity.EntityTypeID)
-		entity = h.servedCopy(c, cc, entity, entityType, userID)
-		csrfToken := middleware.GetCSRFToken(c)
-		errMsg := apperror.UserMessage(err, "failed to update entity")
-		// Fetch parent for re-rendering form.
-		var parentEntity *Entity
-		if entity.ParentID != nil {
-			parent, pErr := h.service.GetByID(c.Request().Context(), *entity.ParentID)
-			if pErr == nil {
-				parentEntity = parent
-			}
-		}
-		return middleware.Render(c, http.StatusOK, EntityEditPage(cc, entity, entityType, entityTypes, parentEntity, csrfToken, errMsg))
-	}
-
-	h.logAudit(c, cc.Campaign.ID, audit.ActionEntityUpdated, entityID, entity.Name)
-
-	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/entities/"+entityID)
 }
 
 // Delete removes an entity (DELETE /campaigns/:id/entities/:eid).

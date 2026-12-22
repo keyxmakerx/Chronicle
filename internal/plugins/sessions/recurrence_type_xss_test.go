@@ -5,7 +5,7 @@
 //      the legitimate enum set (service-level test below).
 //   2. Sink — jsEsc escapes the value in the edit modal, so a hostile value
 //      that reached storage through some other path still cannot break out
-//      (render test below). See parent_selector_xss_test.go for why the
+//      (render test below). See parent_picker_xss_test.go for why the
 //      rendered discriminator is `\&#39;` (escaped) vs `&#39;&#39;` (broken out).
 
 package sessions

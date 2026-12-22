@@ -8516,20 +8516,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .perm-tag-note .perm-tag-chip { color: var(--color-text-muted, #6b7280); }
 .perm-trigger-widened { width: 6px; height: 6px; border-radius: 9999px; background: #f59e0b; margin-left: 4px; }
 @media (max-width: 480px) { .perm-card { width: 100%; box-shadow: none; } }
-/* Inline layout: a summary trigger above a collapsible panel in the */
-/* form flow. The panel animates open/closed via the */
-/* grid-template-rows 0fr↔1fr trick — pure CSS height animation, no JS */
-/* measurement, reduced-motion safe. */
-.perm-inline .perm-trigger { width: 100%; justify-content: flex-start; }
-.perm-inline .perm-trigger .perm-trigger-chevron { margin-left: auto; transition: transform var(--dur-standard) ease-out; }
-.perm-inline.perm-inline-open .perm-trigger .perm-trigger-chevron { transform: rotate(180deg); }
-.perm-inline-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-large) ease-out; border: 1px solid var(--color-border, #e5e7eb); border-top: none; border-radius: 0 0 8px 8px; }
-.perm-inline-panel.perm-open { grid-template-rows: 1fr; }
-.perm-inline-inner { overflow: hidden; min-height: 0; }
-.perm-inline .perm-card-body { padding: 16px; }
-.perm-inline .perm-card-footer { border-top: 1px solid var(--color-border, #e5e7eb); }
-.perm-inline-open .perm-trigger { border-radius: 8px 8px 0 0; }
-@media (prefers-reduced-motion: reduce) { .perm-inline-panel, .perm-inline .perm-trigger-chevron { transition: none; } }
 /* Corner layout: a popover anchored under the page's top-right */
 /* control, growing from that corner. Only transform and opacity */
 /* animate; visibility flips after the close transition ends. */

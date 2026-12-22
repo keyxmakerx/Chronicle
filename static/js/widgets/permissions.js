@@ -41,11 +41,6 @@ Chronicle.register('permissions', {
       abortController: null
     };
     var editable = config.editable === true;
-    // Inline layout: opt-in via data-layout="inline". Renders the editor
-    // as a compact summary row that expands in place (animated) instead
-    // of the right-edge slide-in card. Pure presentation — reuses
-    // renderBody/load/save/grant UI verbatim.
-    var inline = config.layout === 'inline';
     // Corner layout: the page's top-right visibility control. The trigger
     // is the server-rendered chip already inside the mount, and the editor
     // unfolds from it as a popover rather than sliding in from the screen
@@ -134,13 +129,6 @@ Chronicle.register('permissions', {
         var unknownLabel = document.createElement('span');
         unknownLabel.textContent = 'Permissions';
         trigger.appendChild(unknownLabel);
-        // Inline mode's expand affordance must survive this branch too —
-        // the panel still opens on click even though the mode is unknown.
-        if (inline) {
-          var unknownChevron = document.createElement('i');
-          unknownChevron.className = 'fa-solid fa-chevron-down text-xs perm-trigger-chevron';
-          trigger.appendChild(unknownChevron);
-        }
         return;
       }
       var mode = getMode();
@@ -163,12 +151,6 @@ Chronicle.register('permissions', {
         widened.setAttribute('data-tag-widened', 'true');
         widened.setAttribute('title', 'Also visible via tag grants');
         trigger.appendChild(widened);
-      }
-      // Inline mode: a chevron affordance that rotates when expanded.
-      if (inline) {
-        var chevron = document.createElement('i');
-        chevron.className = 'fa-solid fa-chevron-down text-xs perm-trigger-chevron';
-        trigger.appendChild(chevron);
       }
     }
 
@@ -623,15 +605,6 @@ Chronicle.register('permissions', {
         document.addEventListener('keydown', onEscape);
         return;
       }
-      // Inline layout: expand the in-flow panel via the grid-rows animation;
-      // no backdrop, no body-scroll lock, no global Escape (it's part of the
-      // form, not a modal).
-      if (inline) {
-        void card.offsetWidth;
-        card.classList.add('perm-open');
-        el.classList.add('perm-inline-open');
-        return;
-      }
       // Trigger reflow before adding the open class so the transform
       // transition actually fires (otherwise the browser collapses the
       // initial translateX(100%) → translateX(0) into the same frame).
@@ -652,11 +625,6 @@ Chronicle.register('permissions', {
         trigger.setAttribute('aria-expanded', 'false');
         document.removeEventListener('keydown', onEscape);
         hideUnsaved();
-        return;
-      }
-      if (inline) {
-        card.classList.remove('perm-open');
-        el.classList.remove('perm-inline-open');
         return;
       }
       backdrop.classList.remove('perm-open');
@@ -760,8 +728,7 @@ Chronicle.register('permissions', {
     trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'perm-trigger';
-    // Inline mode is a disclosure (expands in place), not a modal dialog.
-    trigger.setAttribute('aria-haspopup', inline ? 'true' : 'dialog');
+    trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', function () {
       if (state.open) {
@@ -771,45 +738,6 @@ Chronicle.register('permissions', {
       }
       trigger.setAttribute('aria-expanded', state.open ? 'true' : 'false');
     });
-
-    if (inline) {
-      // Inline layout: a summary trigger over a collapsible in-flow panel.
-      // No backdrop, no body-attached fixed card — everything lives inside
-      // the mount so it animates open within the form flow.
-      el.classList.add('perm-inline');
-      el.appendChild(trigger);
-
-      card = document.createElement('div');
-      card.className = 'perm-inline-panel';
-      card.setAttribute('role', 'region');
-      card.setAttribute('aria-label', 'Page permissions');
-
-      var inner = document.createElement('div');
-      inner.className = 'perm-inline-inner';
-
-      bodyEl = document.createElement('div');
-      bodyEl.className = 'perm-card-body';
-      inner.appendChild(bodyEl);
-
-      var inlineFooter = document.createElement('div');
-      inlineFooter.className = 'perm-card-footer';
-      statusEl = document.createElement('span');
-      inlineFooter.appendChild(statusEl);
-      inner.appendChild(inlineFooter);
-
-      card.appendChild(inner);
-      el.appendChild(card);
-
-      backdrop = null;
-      el._permState = state;
-      el._permCard = card;
-      el._permBackdrop = null;
-      el._permOnEscape = null;
-
-      renderTrigger();
-      load();
-      return;
-    }
 
     el.appendChild(trigger);
 
