@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -53,6 +55,8 @@ var notSaved = map[string]bool{
 	"sessions": true, "slot_proposals": true, "member_availability": true,
 	"member_availability_status": true, "availability_exceptions": true,
 	"session_event_dismissals": true,
+	// What members jotted down during a game night belongs to that night.
+	"session_night_lines": true,
 
 	// The heroes' tokens for tonight's session, which is played in real time.
 	// Going back to before they were kept would refill them unannounced.
@@ -92,8 +96,25 @@ var keptColumns = map[string]bool{
 	"is_visible": true, "shared": true, "owner_user_id": true,
 	"is_hidden": true, "hidden_from_players": true, "hidden_until_begins": true,
 	"players_see": true, "shown": true, "new_pages_hidden": true, "gm_only": true,
-	"link_on": true, "link_token": true,
+	"link_on": true, "link_token": true, "who": true, "announced": true,
+	"fog_enabled": true, "fog_exploration": true, "explored": true, "is_explored": true,
 	"player_notes": true, "player_notes_html": true,
+}
+
+// audienceName matches a column that, by its name, may decide who sees a row.
+// notAudience are the ones that match and do not. A saved column that matches
+// must be in one of the two lists, so a new way of hiding something is never
+// undone by going back because nobody thought of it here.
+var audienceName = regexp.MustCompile(`visib|audience|hidden|private|dm_only|gm_only|director_only|shown|shared|reveal|explor|fog|announce|^who$|players_`)
+
+var notAudience = map[string]bool{
+	"armory_item_shares.shared_by": true, "cutscene_showings.shown_by": true,
+	"cutscene_showings.shown_at": true, "encounter_shown.shown_by": true,
+	"encounter_shown.shown_at": true, "campaign_roll_settings.players_pick": true,
+	// What a new event of the kind starts with, not whether one is shown.
+	"calendar_event_kinds.default_announced": true,
+	// When a page was first shown, for ordering.
+	"entities.revealed_at": true,
 }
 
 // keptSettings are the campaign settings going back leaves as they are now:
@@ -304,6 +325,20 @@ func PlanProblems(ctx context.Context, db *sql.DB) ([]string, error) {
 		}
 	}
 	plan := buildPlan(info)
+	for _, t := range plan.Tables {
+		for _, c := range t.Columns {
+			if !t.Kept && audienceName.MatchString(c) && !keptColumns[c] && !notAudience[t.Name+"."+c] {
+				out = append(out, "column may decide who sees a row but is not listed: "+t.Name+"."+c)
+			}
+		}
+	}
+	for table, cols := range audienceDocs {
+		for _, name := range cols {
+			if !slices.ContainsFunc(info.Columns[table], func(c column) bool { return c.Name == name }) {
+				out = append(out, "listed but not a column: "+table+"."+name)
+			}
+		}
+	}
 	inPlan := map[string]bool{}
 	for _, t := range plan.Tables {
 		inPlan[t.Name] = true

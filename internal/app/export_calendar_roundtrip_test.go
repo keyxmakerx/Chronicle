@@ -12,6 +12,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -425,7 +426,7 @@ func TestCampaignExportImport_CalendarRoundTrip(t *testing.T) {
 	idMap := campaigns.NewIDMap("imported-campaign")
 	idMap.EntitySlugToID["the-duke"] = "new-entity-77"
 	report := campaigns.NewImportReport()
-	if err := (&calendarImportAdapter{svc: dst}).ImportCalendar(context.Background(), "imported-campaign", reloaded.Calendar, idMap, report); err != nil {
+	if err := (&calendarImportAdapter{svc: dst, users: anyUser{}}).ImportCalendar(context.Background(), "imported-campaign", reloaded.Calendar, idMap, report); err != nil {
 		t.Fatalf("import calendar: %v", err)
 	}
 	if report.HasFailures() {
@@ -594,7 +595,7 @@ func TestCalendarExportImport_DmOnlyCalendarVisibilityRoundTrip(t *testing.T) {
 
 	dst := &fakeCalendarService{}
 	report := campaigns.NewImportReport()
-	if err := (&calendarImportAdapter{svc: dst}).ImportCalendar(context.Background(), "imported-campaign", reloaded.Calendar, campaigns.NewIDMap("imported-campaign"), report); err != nil {
+	if err := (&calendarImportAdapter{svc: dst, users: anyUser{}}).ImportCalendar(context.Background(), "imported-campaign", reloaded.Calendar, campaigns.NewIDMap("imported-campaign"), report); err != nil {
 		t.Fatalf("import calendar: %v", err)
 	}
 	if report.HasFailures() {
@@ -728,7 +729,7 @@ func TestCalendarExportImport_MoonHiddenFlagRoundTrip(t *testing.T) {
 
 	dst := &fakeCalendarService{}
 	report := campaigns.NewImportReport()
-	if err := (&calendarImportAdapter{svc: dst}).ImportCalendar(context.Background(), "imported-campaign", reloaded.Calendar, campaigns.NewIDMap("imported-campaign"), report); err != nil {
+	if err := (&calendarImportAdapter{svc: dst, users: anyUser{}}).ImportCalendar(context.Background(), "imported-campaign", reloaded.Calendar, campaigns.NewIDMap("imported-campaign"), report); err != nil {
 		t.Fatalf("import calendar: %v", err)
 	}
 	if report.HasFailures() {
@@ -849,5 +850,31 @@ func TestCalendarExportImport_EventOutcomeRoundTrip(t *testing.T) {
 	}
 	if old.Status != "" || old.Outcome != nil || backupMovedFrom(old) != nil {
 		t.Errorf("an older event read as %+v, want no status, line or planned day", old)
+	}
+}
+
+// anyUser is an importUserLookup for a site that has every account.
+type anyUser struct{}
+
+func (anyUser) GetUser(_ context.Context, id string) (*auth.User, error) {
+	return &auth.User{ID: id}, nil
+}
+
+// A calendar whose rules name someone who is not on this site comes back
+// hidden from players and says so, instead of carrying a list that lets the
+// wrong people in or keeps the right ones out.
+func TestCalendarImport_UnknownPeopleHideIt(t *testing.T) {
+	rules := `{"denied_users":["gone"]}`
+	dst := &fakeCalendarService{}
+	report := campaigns.NewImportReport()
+	data := &campaigns.ExportCalendarData{Name: "Reckoning", Visibility: "everyone", VisibilityRules: &rules}
+	if err := (&calendarImportAdapter{svc: dst, users: knownUser("someone")}).ImportCalendar(context.Background(), "c2", data, campaigns.NewIDMap("c2"), report); err != nil {
+		t.Fatal(err)
+	}
+	if dst.created == nil || dst.created.Visibility != "dm_only" || dst.created.VisibilityRules != nil {
+		t.Errorf("imported calendar = %+v, want it hidden with no rules", dst.created)
+	}
+	if !report.HasFailures() {
+		t.Error("the import report does not say the calendar was hidden")
 	}
 }

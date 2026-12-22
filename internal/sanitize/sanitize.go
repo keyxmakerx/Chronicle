@@ -320,6 +320,16 @@ func CountRollers(html string) int {
 // and template prompts from the lines that carry them. Returns the modified JSON string. If the input
 // is not valid ProseMirror JSON, it is returned unchanged.
 func StripSecretsJSON(jsonStr string) string {
+	return stripSecretsJSON(jsonStr, false)
+}
+
+// StripSecretsKeepPromptsJSON is StripSecretsJSON for someone about to write
+// on the text: the prompts stay, since they are there to be read by a writer.
+func StripSecretsKeepPromptsJSON(jsonStr string) string {
+	return stripSecretsJSON(jsonStr, true)
+}
+
+func stripSecretsJSON(jsonStr string, keepPrompts bool) string {
 	if jsonStr == "" {
 		return ""
 	}
@@ -327,14 +337,14 @@ func StripSecretsJSON(jsonStr string) string {
 	var doc map[string]interface{}
 	if err := json.Unmarshal([]byte(jsonStr), &doc); err != nil {
 		if inner, ok := wrappedJSON(jsonStr); ok {
-			if out, err := json.Marshal(StripSecretsJSON(inner)); err == nil {
+			if out, err := json.Marshal(stripSecretsJSON(inner, keepPrompts)); err == nil {
 				return string(out)
 			}
 		}
 		return jsonStr
 	}
 
-	stripSecretNodes(doc)
+	stripSecretNodes(doc, keepPrompts)
 
 	out, err := json.Marshal(doc)
 	if err != nil {
@@ -346,7 +356,7 @@ func StripSecretsJSON(jsonStr string) string {
 // stripSecretNodes recursively walks ProseMirror JSON and removes every
 // node that carries a "secret" mark: text, and inline nodes such as a
 // [[note]] link, which would otherwise show a player what a secret links to.
-func stripSecretNodes(node map[string]interface{}) {
+func stripSecretNodes(node map[string]interface{}, keepPrompts bool) {
 	content, ok := node["content"].([]interface{})
 	if !ok {
 		return
@@ -365,11 +375,11 @@ func stripSecretNodes(node map[string]interface{}) {
 		}
 
 		// A template's writing prompt is an editing hint, never page content.
-		if attrs, ok := childMap["attrs"].(map[string]interface{}); ok {
+		if attrs, ok := childMap["attrs"].(map[string]interface{}); ok && !keepPrompts {
 			delete(attrs, "prompt")
 		}
 		// Recurse into child nodes.
-		stripSecretNodes(childMap)
+		stripSecretNodes(childMap, keepPrompts)
 		filtered = append(filtered, childMap)
 	}
 	node["content"] = filtered

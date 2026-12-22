@@ -570,6 +570,24 @@ type mockPermissionRepo struct {
 	deleteByEntityFn   func(ctx context.Context, entityID string) error
 	getEffectivePermFn func(ctx context.Context, entityID string, role int, userID string) (*EffectivePermission, error)
 	updateVisibilityFn func(ctx context.Context, entityID string, visibility VisibilityMode) error
+	hideSharedFn       func(ctx context.Context, entityID string) error
+	showSharedFn       func(ctx context.Context, entityID string) (bool, error)
+}
+
+func (m *mockPermissionRepo) DropUserGrants(context.Context, string, []string) error { return nil }
+
+func (m *mockPermissionRepo) HideShared(ctx context.Context, entityID string) error {
+	if m.hideSharedFn != nil {
+		return m.hideSharedFn(ctx, entityID)
+	}
+	return nil
+}
+
+func (m *mockPermissionRepo) ShowShared(ctx context.Context, entityID string) (bool, error) {
+	if m.showSharedFn != nil {
+		return m.showSharedFn(ctx, entityID)
+	}
+	return false, nil
 }
 
 func (m *mockPermissionRepo) ListByEntity(ctx context.Context, entityID string) ([]EntityPermission, error) {

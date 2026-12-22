@@ -216,7 +216,7 @@ func TestCalendarCampaignExportImport_DBRoundTrip(t *testing.T) {
 	idMap := campaigns.NewIDMap(dstCampaignID)
 	idMap.EntitySlugToID["the-duke-rt"] = dstEntityID
 	report := campaigns.NewImportReport()
-	importAdapter := &calendarImportAdapter{svc: calSvc}
+	importAdapter := &calendarImportAdapter{svc: calSvc, users: anyUser{}}
 	if err := importAdapter.ImportCalendar(ctx, dstCampaignID, data, idMap, report); err != nil {
 		t.Fatalf("import calendar: %v", err)
 	}
@@ -391,7 +391,7 @@ func TestCalendarCampaignExportImport_DmOnlyCalendarVisibilityDBRoundTrip(t *tes
 
 	idMap := campaigns.NewIDMap(dstCampaignID)
 	report := campaigns.NewImportReport()
-	importAdapter := &calendarImportAdapter{svc: calSvc}
+	importAdapter := &calendarImportAdapter{svc: calSvc, users: anyUser{}}
 	if err := importAdapter.ImportCalendar(ctx, dstCampaignID, data, idMap, report); err != nil {
 		t.Fatalf("import calendar: %v", err)
 	}

@@ -96,7 +96,12 @@ func serveText(ctx context.Context, svc EntityService, campaignID string, role i
 	}
 	hidden := sanitize.HasSecrets(deref(entry), deref(entryHTML))
 	if entry != nil {
-		s := sanitize.StripSecretsJSON(*entry)
+		strip := sanitize.StripSecretsJSON
+		// A Scribe writes pages, so a starting text's hints reach them.
+		if role >= int(campaigns.RoleScribe) {
+			strip = sanitize.StripSecretsKeepPromptsJSON
+		}
+		s := strip(*entry)
 		entry = &s
 	}
 	if entryHTML != nil {
@@ -273,6 +278,19 @@ func (h *Handler) editablePageIDs(c *echo.Context, cc *campaigns.CampaignContext
 		}
 	}
 	return out
+}
+
+// parentInView refuses moving pages under a page this caller cannot see, with
+// the answer a missing page gives, so the move can't be used to look for one.
+func (h *Handler) parentInView(c *echo.Context, cc *campaigns.CampaignContext, parentID *string) error {
+	if parentID == nil || *parentID == "" || cc.CanAuthorDmOnly() {
+		return nil
+	}
+	access, err := h.service.CheckEntityAccess(c.Request().Context(), *parentID, cc.VisibilityRole(), auth.GetUserID(c))
+	if err != nil || !access.CanView {
+		return apperror.NewBadRequest("parent entity not found")
+	}
+	return nil
 }
 
 // requireCreatableType refuses a Scribe a new page in the DM-only category:

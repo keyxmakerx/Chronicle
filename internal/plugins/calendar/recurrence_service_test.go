@@ -226,12 +226,12 @@ func TestListEventsForMonth_AllSkippedDropsEventForPlayers(t *testing.T) {
 func TestListEventsForMonth_RuleEventsAndRedaction(t *testing.T) {
 	w := newRuleWorld()
 	byRule := RecurrenceByRule
-	two := 2
-	w.add(Event{ID: "dep", Name: "Masks Aftermath", Year: 1, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &byRule,
+	two, ahead := 2, AnnouncedAhead
+	w.add(Event{ID: "dep", Announced: &ahead, Name: "Masks Aftermath", Year: 1, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &byRule,
 		RecurrenceRule: &RecurrenceRule{Match: []RuleCondition{{Kind: RuleRelativeToEvent, EventID: "masks"}}, OffsetDays: -3}})
-	w.add(Event{ID: "dep-secret", Name: "After the council", Year: 1, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &byRule,
+	w.add(Event{ID: "dep-secret", Announced: &ahead, Name: "After the council", Year: 1, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &byRule,
 		RecurrenceRule: &RecurrenceRule{Match: []RuleCondition{{Kind: RuleAfterEvent, EventID: "secret", Days: &two}}}})
-	w.add(Event{ID: "hidden-moon", Name: "Secret rite", Year: 1, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &byRule,
+	w.add(Event{ID: "hidden-moon", Announced: &ahead, Name: "Secret rite", Year: 1, Month: 1, Day: 1, IsRecurring: true, RecurrenceType: &byRule,
 		RecurrenceRule: &RecurrenceRule{Match: []RuleCondition{{Kind: RuleMoonPhase, MoonID: 6, Phase: "full"}}}})
 
 	for _, tc := range []struct {

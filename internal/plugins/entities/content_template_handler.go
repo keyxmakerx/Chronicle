@@ -2,6 +2,7 @@ package entities
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -9,17 +10,42 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/sanitize"
 )
 
 // ContentTemplateHandler handles HTTP requests for content templates.
 type ContentTemplateHandler struct {
 	service ContentTemplateService
+	// mentions hides links to pages a reader can't open; with none wired
+	// every link is hidden.
+	mentions sanitize.MentionHider
 }
 
 // NewContentTemplateHandler creates a new content template handler.
-func NewContentTemplateHandler(service ContentTemplateService) *ContentTemplateHandler {
-	return &ContentTemplateHandler{service: service}
+func NewContentTemplateHandler(service ContentTemplateService, mentions sanitize.MentionHider) *ContentTemplateHandler {
+	return &ContentTemplateHandler{service: service, mentions: mentions}
+}
+
+// templatesFor is templates as this viewer may read them: ForViewer's cut,
+// and each mention of a page they can't open reads "a hidden page", since the
+// stored link carries that page's name.
+func templatesFor(c *echo.Context, svc ContentTemplateService, mentions sanitize.MentionHider, cc *campaigns.CampaignContext, templates []ContentTemplate) []ContentTemplate {
+	ctx := c.Request().Context()
+	shaped := svc.ForViewer(ctx, templates, cc.CanAuthorDmOnly())
+	if cc.CanAuthorDmOnly() {
+		return shaped
+	}
+	texts := make([]*string, 0, 2*len(shaped))
+	for i := range shaped {
+		texts = append(texts, &shaped[i].ContentJSON, &shaped[i].ContentHTML)
+	}
+	if _, err := sanitize.HideMentionsFor(ctx, mentions, cc.Campaign.ID, int(cc.VisibilityRole()), auth.GetUserID(c), texts...); err != nil {
+		slog.Warn("checking which pages a starting text mentions failed; all are hidden",
+			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+	}
+	return shaped
 }
 
 // ListAPI returns content templates for a campaign as JSON.
@@ -47,7 +73,7 @@ func (h *ContentTemplateHandler) ListAPI(c *echo.Context) error {
 		return err
 	}
 
-	templates = h.service.ForViewer(c.Request().Context(), templates, cc.CanAuthorDmOnly())
+	templates = templatesFor(c, h.service, h.mentions, cc, templates)
 	if templates == nil {
 		templates = []ContentTemplate{}
 	}
@@ -76,7 +102,7 @@ func (h *ContentTemplateHandler) GetAPI(c *echo.Context) error {
 	if t.CampaignID != nil && *t.CampaignID != cc.Campaign.ID {
 		return apperror.NewNotFound("content template not found")
 	}
-	shaped := h.service.ForViewer(c.Request().Context(), []ContentTemplate{*t}, cc.CanAuthorDmOnly())
+	shaped := templatesFor(c, h.service, h.mentions, cc, []ContentTemplate{*t})
 	if len(shaped) == 0 {
 		return apperror.NewNotFound("content template not found")
 	}

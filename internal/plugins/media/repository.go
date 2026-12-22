@@ -591,7 +591,8 @@ const tokenRefMatch = `JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')) =
 
 // FindReferences returns entities that reference the given media file.
 // Checks entity image_path AND cover_image_path (direct references) and
-// entry_html (embedded in editor).
+// entry_html (embedded in editor), the page's player notes and its open posts.
+// A Director-only post is not a page's own picture: see hidden_uses.go.
 //
 // SECURITY: the UNION must cover cover_image_path, not just image_path —
 // checkMediaAccess's entity-visibility rule treats an unreferenced file as
@@ -623,7 +624,12 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 	          UNION
 	          SELECT id, name, slug, 'content' AS ref_type
 	          FROM entities
-	          WHERE campaign_id = ? AND entry_html LIKE CONCAT('%/media/', ?, '%')
+	          WHERE campaign_id = ? AND (entry_html LIKE CONCAT('%/media/', ?, '%')
+	                OR player_notes_html LIKE CONCAT('%/media/', ?, '%'))
+	          UNION
+	          SELECT e.id, e.name, e.slug, 'content' AS ref_type
+	          FROM entity_posts p JOIN entities e ON e.id = p.entity_id
+	          WHERE p.campaign_id = ? AND p.is_private = FALSE AND p.entry_html LIKE CONCAT('%/media/', ?, '%')
 	          UNION
 	          SELECT id, name, slug, 'image' AS ref_type
 	          FROM entities
@@ -631,6 +637,7 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 	          ORDER BY name`
 
 	rows, err := r.db.QueryContext(ctx, query,
+		campaignID, mediaID, mediaID,
 		campaignID, mediaID, mediaID,
 		campaignID, mediaID, mediaID,
 		campaignID, mediaID,
@@ -655,7 +662,8 @@ func (r *mediaRepository) FindReferences(ctx context.Context, campaignID, mediaI
 // once, so a filtered picture list costs one query instead of one per file.
 func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(image_path, ''), COALESCE(cover_image_path, ''),
-	                 CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END,
+	                 CONCAT(CASE WHEN entry_html LIKE '%/media/%' THEN entry_html ELSE '' END,
+	                        CASE WHEN player_notes_html LIKE '%/media/%' THEN player_notes_html ELSE '' END),
 	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_loop')), ''),
 	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.token_image')), ''),
 	                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(fields_data, '$.framed_image')), ''),
@@ -663,12 +671,16 @@ func (r *mediaRepository) ReferencingEntities(ctx context.Context, campaignID st
 	                 COALESCE(JSON_EXTRACT(fields_data, '$.token_looks'), '')
 	          FROM entities
 	          WHERE campaign_id = ? AND (COALESCE(image_path, '') <> '' OR COALESCE(cover_image_path, '') <> ''
-	                OR entry_html LIKE '%/media/%'
+	                OR entry_html LIKE '%/media/%' OR player_notes_html LIKE '%/media/%'
 	                OR JSON_EXTRACT(fields_data, '$.token_loop') IS NOT NULL
 	                OR JSON_EXTRACT(fields_data, '$.token_image') IS NOT NULL
 	                OR JSON_EXTRACT(fields_data, '$.framed_image') IS NOT NULL
 	                OR JSON_EXTRACT(fields_data, '$.token_source') IS NOT NULL
-	                OR JSON_EXTRACT(fields_data, '$.token_looks') IS NOT NULL)`, campaignID)
+	                OR JSON_EXTRACT(fields_data, '$.token_looks') IS NOT NULL)
+	          UNION ALL
+	          SELECT entity_id, '', '', entry_html, '', '', '', '', ''
+	          FROM entity_posts
+	          WHERE campaign_id = ? AND is_private = FALSE AND entry_html LIKE '%/media/%'`, campaignID, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("reading media references: %w", err)
 	}

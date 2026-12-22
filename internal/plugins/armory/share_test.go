@@ -172,6 +172,18 @@ func TestShareBox_Authorization(t *testing.T) {
 	}
 }
 
+// A page the player can't open is "not found" whatever it is: the refusal for
+// a page that isn't an item names the page.
+func TestShareBox_NeverNamesAHiddenPage(t *testing.T) {
+	f := newShareFx()
+	f.vis.hidden["n1"] = true
+	_, hidden := f.svc.ShareBox(context.Background(), "camp", robin, "c2", "n1")
+	_, missing := f.svc.ShareBox(context.Background(), "camp", robin, "c2", "no-such-page")
+	if hidden == nil || missing == nil || hidden.Error() != missing.Error() {
+		t.Fatalf("a hidden page answers %v, a missing one %v", hidden, missing)
+	}
+}
+
 // Only the campaign's other players can be offered or chosen: never the
 // holder's own player, an unclaimed character, or a stranger.
 func TestShare_WhoCanBeChosen(t *testing.T) {

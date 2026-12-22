@@ -388,7 +388,12 @@ func (h *APIHandler) ListEntityTypes(c *echo.Context) error {
 		return apperror.NewInternal(fmt.Errorf("failed to list entity types"))
 	}
 	// A DM-only category is not listed for a key below the DM team.
-	types = entities.TypesForViewer(types, h.visibilityRoleFor(c.Request().Context(), campaignID, h.resolveUserID(c), h.resolveRole(c)))
+	role := h.visibilityRoleFor(c.Request().Context(), campaignID, h.resolveUserID(c), h.resolveRole(c))
+	visible := entities.TypesForViewer(types, role)
+	types = make([]entities.EntityType, len(visible))
+	for i := range visible {
+		types[i] = *entities.TypeForViewer(&visible[i], role)
+	}
 	return c.JSON(http.StatusOK, map[string]any{
 		"data":  types,
 		"total": len(types),
@@ -412,11 +417,12 @@ func (h *APIHandler) GetEntityType(c *echo.Context) error {
 	if et.CampaignID != c.Param("id") {
 		return apperror.NewNotFound("entity type not found")
 	}
-	if !entities.ViewerSeesType(et, h.visibilityRoleFor(c.Request().Context(), et.CampaignID, h.resolveUserID(c), h.resolveRole(c))) {
+	role := h.visibilityRoleFor(c.Request().Context(), et.CampaignID, h.resolveUserID(c), h.resolveRole(c))
+	if !entities.ViewerSeesType(et, role) {
 		return apperror.NewNotFound("entity type not found")
 	}
 
-	return c.JSON(http.StatusOK, et)
+	return c.JSON(http.StatusOK, entities.TypeForViewer(et, role))
 }
 
 // --- Entity Read ---
@@ -1174,10 +1180,13 @@ func (h *APIHandler) ToggleEntityReveal(c *echo.Context) error {
 		slog.Bool("is_private", newPrivate),
 	)
 
-	return c.JSON(http.StatusOK, map[string]any{
-		"entity_id":  entityID,
-		"is_private": newPrivate,
-	})
+	// Showing a page that was shared with chosen people gives it back to them
+	// alone, so the caller is told which it became.
+	body := map[string]any{"entity_id": entityID, "is_private": newPrivate}
+	if now, err := h.entitySvc.GetByID(ctx, entityID); err == nil {
+		body["visibility"] = now.Visibility
+	}
+	return c.JSON(http.StatusOK, body)
 }
 
 // DeleteEntity deletes an entity from the campaign.
@@ -1654,7 +1663,9 @@ func (h *APIHandler) GetEntityPermissions(c *echo.Context) error {
 		return apperror.NewInternal(fmt.Errorf("failed to fetch permissions"))
 	}
 
-	if grants == nil {
+	// A hidden page may still hold the people it was shared with. They can't
+	// see it now, and a client that mirrors these grants must not show it.
+	if grants == nil || entity.Visibility != entities.VisibilityCustom {
 		grants = []entities.EntityPermission{}
 	}
 

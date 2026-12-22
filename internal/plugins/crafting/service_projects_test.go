@@ -338,6 +338,27 @@ func (fx *projectFx) start(t *testing.T) *ProjectView {
 	return pv
 }
 
+// Starting a recipe whose material or result is hidden from the player answers
+// without its name; the kept record still names it for the Director.
+func TestStartProjectNamesOnlyWhatIsSeen(t *testing.T) {
+	fx := newProjectFx()
+	r := fx.repo.recipes["heal"]
+	r.Materials = []Material{{ItemID: "secret", Qty: 1}, {Tag: "herb", Qty: 1}}
+	r.Result = Result{ItemID: "secret", Qty: 1}
+	fx.repo.recipes["heal"] = r
+	fx.arm.have["secret"] = 1
+	pv := fx.start(t)
+	if strings.Contains(pv.Took+pv.Makes, "Dragon's tear") {
+		t.Errorf("the player was told: took %q, makes %q", pv.Took, pv.Makes)
+	}
+	if !strings.Contains(pv.Took, "Bloodmoss") {
+		t.Errorf("took %q leaves out what the player can see", pv.Took)
+	}
+	if kept := fx.store.projects[pv.ID].Took; !strings.Contains(kept, "Dragon's tear") {
+		t.Errorf("the kept record %q lost the hidden item's name", kept)
+	}
+}
+
 func (fx *projectFx) ready(id string, n int) {
 	p := fx.store.projects[id]
 	p.RollsReady = n

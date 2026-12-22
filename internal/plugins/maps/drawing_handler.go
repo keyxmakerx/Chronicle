@@ -195,6 +195,9 @@ func (h *DrawingHandler) GetDrawing(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	if !permissions.ReadsAudience(cc.VisibilityRole(), getUserID(c)) {
+		one[0].VisibilityRules = nil
+	}
 	return c.JSON(http.StatusOK, drawingResponseFor(c.Request().Context(), one[0]))
 }
 

@@ -45,7 +45,7 @@ func TestReorderSidebarNodeAPI_RefusesLoopsAndOtherCategories(t *testing.T) {
 				},
 				parents: map[string]*string{},
 			}
-			h := &Handler{sidebarNodeRepo: nodes}
+			h := &Handler{sidebarNodeRepo: nodes, service: folderTypesSvc{}}
 			h.SetFolderService(NewFolderService(nodes, nil, nil, nil, nil))
 
 			e := echo.New()

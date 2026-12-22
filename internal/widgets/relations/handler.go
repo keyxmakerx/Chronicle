@@ -226,10 +226,10 @@ func (h *Handler) CreateRelation(c *echo.Context) error {
 		return err
 	}
 
-	// Only DMs (owners) and site admins can create DM-only relations.
+	// Refused, never quietly made public: the person asked for a hidden link.
 	dmOnly := req.DmOnly
-	if dmOnly && cc.MemberRole != campaigns.RoleOwner && !cc.IsSiteAdmin {
-		dmOnly = false
+	if dmOnly && !cc.CanAuthorDmOnly() && !cc.IsSiteAdmin {
+		return apperror.NewForbidden("only the owner or a co-DM can hide a link from players")
 	}
 
 	rel, err := h.service.Create(

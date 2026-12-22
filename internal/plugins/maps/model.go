@@ -30,6 +30,25 @@ func ParseVisibilityRules(raw *string) *VisibilityRules {
 	return &rules
 }
 
+// restrictedForSomeone stands in for a rules list on a live event.
+const restrictedForSomeone = `{"allowed_users":[""]}`
+
+// RulesOnTheWire is what a live event for players carries in place of raw. An
+// event reaches everyone the item is shown to, so it can't name them or the
+// people it is kept from, but the Foundry GM's client reads the same event
+// and must still see that the item isn't for everyone. The stand-in admits
+// nobody, so a client that applies it hides the item rather than shows it.
+func RulesOnTheWire(raw *string) *string {
+	if raw == nil || *raw == "" {
+		return raw
+	}
+	if r := ParseVisibilityRules(raw); r != nil && len(r.AllowedUsers) == 0 && len(r.DeniedUsers) == 0 {
+		return raw
+	}
+	stand := restrictedForSomeone
+	return &stand
+}
+
 // Allows reports whether userID may see content gated by these rules, under
 // the non-owner branch of a visibility check — Owners bypass VisibilityRules
 // entirely (ListMarkers/ListDrawings) and never call this. A nil receiver

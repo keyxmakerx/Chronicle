@@ -81,6 +81,15 @@ func (s *stashService) loadShareTarget(ctx context.Context, campaignID string, a
 	if !holderPlayer && !a.IsOwner() {
 		return nil, forbidden()
 	}
+	// Checked before the page is loaded: "X isn't an Armory item" would name a
+	// page this player can't open.
+	ok, err := s.viewable(ctx, campaignID, a, strings.TrimSpace(itemID))
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, notFound("item")
+	}
 	item, err := s.loadItem(ctx, campaignID, itemID)
 	if err != nil {
 		return nil, err
@@ -93,13 +102,6 @@ func (s *stashService) loadShareTarget(ctx context.Context, campaignID string, a
 		return nil, notFound("item")
 	}
 	if q, _ := parseCarried(rel.Metadata); q < 1 {
-		return nil, notFound("item")
-	}
-	ok, err := s.viewable(ctx, campaignID, a, item.ID)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
 		return nil, notFound("item")
 	}
 	if !item.Restricted {

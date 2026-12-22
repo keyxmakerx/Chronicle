@@ -257,6 +257,8 @@ test('the creator for players is the same code: a mount with no data-workshop bu
 test('pressing a card opens the panel with its kind and name, marks the card and gives the keyboard to the sample in use', { skip }, async (t) => {
   const { pg } = await open(t);
   await press(pg, 'Dwarf');
+  // The other cards fade, so their first frame is still at full opacity.
+  await pg.waitForFunction(() => Number(getComputedStyle(document.querySelector('.hcw-frame [data-i="1"]')).opacity) < 1, null, { timeout: 5000 });
   const r = await pg.evaluate(() => {
     const a = document.activeElement;
     return {

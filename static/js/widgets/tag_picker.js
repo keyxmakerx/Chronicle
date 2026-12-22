@@ -8,6 +8,7 @@
  *   data-tags-endpoint  - Tag list endpoint (GET), e.g. /campaigns/:id/tags
  *   data-entity-tags-endpoint - Entity tags endpoint (GET/PUT), e.g. /campaigns/:id/entities/:eid/tags
  *   data-editable        - "true" if user can modify tags (Scribe+)
+ *   data-can-hide        - "true" if user can make a tag GM-only (owner, co-DM)
  *
  * Editable chips can be dragged (or moved with Alt+Arrow) into order, and the
  * order is saved: the first tag with a picture gives a page without its own
@@ -243,21 +244,23 @@ Chronicle.register('tag-picker', {
               return t.name.toLowerCase() === searchTerm.toLowerCase();
             });
             if (!exists) {
-              // DM-only checkbox for new tags (only shown to Scribes+, which
-              // is already the case since the dropdown only appears when editable).
-              var dmRow = document.createElement('div');
-              dmRow.className = 'tp-dm-row';
-              var dmCheckLabel = document.createElement('label');
-              var dmCheck = document.createElement('input');
-              dmCheck.type = 'checkbox';
-              dmCheck.checked = state.createDmOnly || false;
-              dmCheck.addEventListener('change', function () {
-                state.createDmOnly = dmCheck.checked;
-              });
-              dmCheckLabel.appendChild(dmCheck);
-              dmCheckLabel.appendChild(document.createTextNode(' ' + (window.Chronicle && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM') + ' only'));
-              dmRow.appendChild(dmCheckLabel);
-              listEl.appendChild(dmRow);
+              // Only the owner and co-DMs may hide a tag; the server refuses
+              // anyone else.
+              if (config.canHide) {
+                var dmRow = document.createElement('div');
+                dmRow.className = 'tp-dm-row';
+                var dmCheckLabel = document.createElement('label');
+                var dmCheck = document.createElement('input');
+                dmCheck.type = 'checkbox';
+                dmCheck.checked = state.createDmOnly || false;
+                dmCheck.addEventListener('change', function () {
+                  state.createDmOnly = dmCheck.checked;
+                });
+                dmCheckLabel.appendChild(dmCheck);
+                dmCheckLabel.appendChild(document.createTextNode(' ' + (window.Chronicle && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM') + ' only'));
+                dmRow.appendChild(dmCheckLabel);
+                listEl.appendChild(dmRow);
+              }
 
               var createOption = document.createElement('div');
               createOption.className = 'tp-create';

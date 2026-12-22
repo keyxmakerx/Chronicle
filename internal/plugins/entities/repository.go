@@ -1444,8 +1444,10 @@ func (r *entityRepository) SlugExists(ctx context.Context, campaignID, slug stri
 
 // tagFilterClause returns a WHERE clause fragment and args that filter
 // entities to only those having ALL the specified tags (AND logic).
-// Uses a subquery with HAVING COUNT to ensure all tags match.
-func tagFilterClause(tagSlugs []string) (string, []any) {
+// Uses a subquery with HAVING COUNT to ensure all tags match. Below Owner a
+// DM-only tag matches nothing, as a tag that does not exist does, so guessing
+// its name never tells which pages carry it.
+func tagFilterClause(tagSlugs []string, role int) (string, []any) {
 	if len(tagSlugs) == 0 {
 		return "", nil
 	}
@@ -1455,13 +1457,17 @@ func tagFilterClause(tagSlugs []string) (string, []any) {
 		placeholders[i] = "?"
 		args[i] = slug
 	}
+	public := ""
+	if role < permissions.RoleOwner {
+		public = " AND t2.dm_only = 0"
+	}
 	clause := fmt.Sprintf(` AND e.id IN (
 		SELECT et2.entity_id FROM entity_tags et2
 		INNER JOIN tags t2 ON t2.id = et2.tag_id
-		WHERE t2.slug IN (%s)
+		WHERE t2.slug IN (%s)%s
 		GROUP BY et2.entity_id
 		HAVING COUNT(DISTINCT t2.slug) = ?
-	)`, strings.Join(placeholders, ","))
+	)`, strings.Join(placeholders, ","), public)
 	args = append(args, len(tagSlugs))
 	return clause, args
 }
@@ -1623,13 +1629,13 @@ func (r *entityRepository) ListByCampaign(ctx context.Context, campaignID string
 
 	// Tag filtering: entity must have ALL specified tags (AND logic).
 	if len(opts.TagSlugs) > 0 {
-		tagFilter, tagArgs := tagFilterClause(opts.TagSlugs)
+		tagFilter, tagArgs := tagFilterClause(opts.TagSlugs, role)
 		where += tagFilter
 		args = append(args, tagArgs...)
 	}
 
 	if opts.PrivateOnly {
-		where += " AND e.is_private = true"
+		where += " AND e.is_private = true AND e.visibility = 'default'"
 	}
 	where += shopGoodClause(opts.ShopGoods)
 
@@ -2006,7 +2012,7 @@ func (r *entityRepository) Search(ctx context.Context, campaignID, query string,
 
 	// Tag filtering: entity must have ALL specified tags (AND logic).
 	if len(opts.TagSlugs) > 0 {
-		tagFilter, tagArgs := tagFilterClause(opts.TagSlugs)
+		tagFilter, tagArgs := tagFilterClause(opts.TagSlugs, role)
 		where += tagFilter
 		args = append(args, tagArgs...)
 	}
@@ -2653,6 +2659,17 @@ type EntityPermissionRepository interface {
 
 	// UpdateVisibility sets the visibility mode for an entity.
 	UpdateVisibility(ctx context.Context, entityID string, visibility VisibilityMode) error
+
+	// DropUserGrants removes the named users' view grants on an entity.
+	DropUserGrants(ctx context.Context, entityID string, userIDs []string) error
+
+	// HideShared hides a page shared with chosen people from all of them. Its
+	// grants stay stored, unread, for ShowShared to put back.
+	HideShared(ctx context.Context, entityID string) error
+
+	// ShowShared shows a page HideShared hid to the same chosen people again.
+	// False means the page holds no such grants and nothing was changed.
+	ShowShared(ctx context.Context, entityID string) (bool, error)
 }
 
 // entityPermissionRepository implements EntityPermissionRepository with MariaDB queries.
@@ -3161,4 +3178,73 @@ func (r *entityRepository) ReleaseOne(ctx context.Context, campaignID, entityID,
 		return false, fmt.Errorf("releasing claimed page: %w", err)
 	}
 	return n > 0, nil
+}
+
+// HideShared moves the page to the default rules as private. The grant to the
+// Owner role adds nobody, and marks the page as one that was shared even when
+// its own grants were none or go away with the people they named: without it
+// ShowShared would take the page for an ordinary private one and open it to
+// every player.
+func (r *entityPermissionRepository) HideShared(ctx context.Context, entityID string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("beginning transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO entity_permissions (entity_id, subject_type, subject_id, permission) VALUES (?, 'role', ?, 'view')
+		 ON DUPLICATE KEY UPDATE permission = permission`,
+		entityID, strconv.Itoa(permissions.RoleOwner)); err != nil {
+		return fmt.Errorf("marking a hidden shared page: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE entities SET visibility = 'default', is_private = 1, updated_at = NOW() WHERE id = ?`, entityID); err != nil {
+		return fmt.Errorf("hiding a shared page: %w", err)
+	}
+	return tx.Commit()
+}
+
+// ShowShared puts a page hidden by HideShared back to its own grants. The
+// page is a reveal to the people they name, who could not see it until now.
+func (r *entityPermissionRepository) ShowShared(ctx context.Context, entityID string) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("beginning transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx,
+		`UPDATE entities SET
+		     revealed_at = IF(EXISTS (SELECT 1 FROM entity_permissions ep WHERE ep.entity_id = entities.id
+		         AND (ep.subject_type <> 'role' OR CAST(ep.subject_id AS UNSIGNED) < ?)), ?, revealed_at),
+		     visibility = 'custom', is_private = 0, updated_at = NOW()
+		 WHERE id = ? AND visibility = 'default' AND is_private = 1
+		   AND EXISTS (SELECT 1 FROM entity_permissions held WHERE held.entity_id = entities.id)`,
+		permissions.RoleOwner, revealTime(time.Time{}), entityID)
+	if err != nil {
+		return false, fmt.Errorf("showing a shared page again: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM entity_permissions WHERE entity_id = ? AND subject_type = 'role' AND subject_id = ? AND permission = 'view'`,
+		entityID, strconv.Itoa(permissions.RoleOwner)); err != nil {
+		return false, fmt.Errorf("clearing the hidden mark: %w", err)
+	}
+	return true, tx.Commit()
+}
+
+// DropUserGrants removes the named users' view grants on an entity. An edit
+// grant was given on purpose elsewhere and stays.
+func (r *entityPermissionRepository) DropUserGrants(ctx context.Context, entityID string, userIDs []string) error {
+	args := []any{entityID}
+	for _, id := range userIDs {
+		args = append(args, id)
+	}
+	_, err := r.db.ExecContext(ctx, `DELETE FROM entity_permissions WHERE entity_id = ? AND subject_type = 'user' AND permission = 'view'
+		AND subject_id IN (?`+strings.Repeat(",?", len(userIDs)-1)+`)`, args...)
+	if err != nil {
+		return fmt.Errorf("dropping user grants: %w", err)
+	}
+	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,9 +70,9 @@ func TestGoBack_Integration(t *testing.T) {
 		t.Fatal(err)
 	} else {
 		for _, p := range problems {
-			// Plugin tables are not in this core-only schema; only a core
-			// campaign table left unsorted is a real problem here.
-			if len(p) > 9 && p[:9] == "campaign " {
+			// Plugin tables are not in this core-only schema, so anything
+			// listed but absent says nothing here; the rest is real.
+			if !strings.HasPrefix(p, "listed but not a ") {
 				t.Errorf("plan problem: %s", p)
 			}
 		}

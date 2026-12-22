@@ -391,6 +391,9 @@ func (s *timelineService) GetTimelineForViewer(ctx context.Context, timelineID, 
 	if t == nil || t.GetCampaignID() != campaignID || !timelineVisibleToViewer(*t, v) {
 		return nil, apperror.NewNotFound("timeline not found")
 	}
+	if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+		t.VisibilityRules = nil
+	}
 	s.fillCalendarName(ctx, t, v)
 	return t, nil
 }
@@ -465,6 +468,9 @@ func filterTimelinesByUser(timelines []Timeline, v permissions.Viewer) []Timelin
 	filtered := timelines[:0]
 	for _, t := range timelines {
 		if timelineVisibleToViewer(t, v) {
+			if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+				t.VisibilityRules = nil
+			}
 			filtered = append(filtered, t)
 		}
 	}
@@ -817,6 +823,9 @@ func filterEventLinksByUser(events []EventLink, role int, v permissions.Viewer) 
 	for _, el := range events {
 		vis := el.EffectiveVisibility()
 		if canUserView(vis, el.VisibilityRules, role, v.UserID()) {
+			if !permissions.ReadsAudience(role, v.UserID()) {
+				el.VisibilityRules = nil
+			}
 			filtered = append(filtered, el)
 		}
 	}

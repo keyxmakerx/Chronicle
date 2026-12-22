@@ -94,8 +94,9 @@ var contractGoverned = map[string]string{
 // governedFieldExceptions are value-typed fields deliberately left on a
 // governed struct. Each needs a reason, and the reason has to be a fact.
 var governedFieldExceptions = map[string]string{
-	"maps.UpdateHexCellInput.Col": "value-typed by choice: Col and Row are the hex's identity, not data to merge. The handler refuses an entry that omits either, and the service bounds them to 0..MaxHexCoord.",
-	"maps.UpdateHexCellInput.Row": "value-typed by choice: same as maps.UpdateHexCellInput.Col.",
+	"entities.UpdateEntityInput.HideShared": "value-typed by choice: it is an instruction for this save, not stored data, and leaving it out is the cautious answer, which keeps the people a page is shared with.",
+	"maps.UpdateHexCellInput.Col":           "value-typed by choice: Col and Row are the hex's identity, not data to merge. The handler refuses an entry that omits either, and the service bounds them to 0..MaxHexCoord.",
+	"maps.UpdateHexCellInput.Row":           "value-typed by choice: same as maps.UpdateHexCellInput.Col.",
 
 	// ClearParent is a one-way trigger, not a stored value: false (or absent)
 	// does nothing and only true acts, so a body that omits it cannot clear a

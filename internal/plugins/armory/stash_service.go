@@ -114,7 +114,9 @@ type Actor struct {
 	Role   int
 }
 
-// IsGM reports Owner or Scribe, who can already edit anything.
+// IsGM reports Owner or Scribe, who may act for heroes that aren't theirs. It
+// says nothing about what they see: stashes and other people's requests need
+// IsOwner, because a Scribe sees only what players see.
 func (a Actor) IsGM() bool { return a.Role >= permissions.RoleScribe }
 
 // IsOwner reports Owner visibility: the Owner or a DM-granted co-DM. Only
@@ -123,7 +125,7 @@ func (a Actor) IsOwner() bool { return a.Role >= permissions.RoleOwner }
 
 // SeesDmOnly reports whether the actor may see and move DM-only inventory
 // lines. It follows Chronicle's DM-only rule (Owner or co-DM), not IsGM: a
-// Scribe manages stashes but does not see DM-only content anywhere else.
+// Scribe does not see DM-only content anywhere else.
 func (a Actor) SeesDmOnly() bool { return permissions.CanSeeDmOnly(a.Role) }
 
 // StashService defines the contract the handlers call.
@@ -357,10 +359,10 @@ func (s *stashService) markReadable(ctx context.Context, campaignID string, a Ac
 	}
 }
 
-// stashVisible reports whether the actor sees the stash: the GM always does,
-// a player does when they own (claimed) one of its viewer characters.
+// stashVisible reports whether the actor sees the stash: the owner and co-DMs
+// always do, anyone else when they own (claimed) one of its viewer characters.
 func (s *stashService) stashVisible(ctx context.Context, campaignID string, a Actor, viewers []string) (bool, error) {
-	if a.IsGM() {
+	if a.IsOwner() {
 		return true, nil
 	}
 	if len(viewers) == 0 {
@@ -385,7 +387,7 @@ func (s *stashService) visibleStash(ctx context.Context, campaignID string, a Ac
 	if err != nil {
 		return nil, err
 	}
-	if a.IsGM() {
+	if a.IsOwner() {
 		return st, nil
 	}
 	all, err := s.Repo.ListViewers(ctx, campaignID)
@@ -400,13 +402,6 @@ func (s *stashService) visibleStash(ctx context.Context, campaignID string, a Ac
 		return nil, notFound("stash")
 	}
 	return st, nil
-}
-
-func (s *stashService) requireGM(a Actor) error {
-	if !a.IsGM() {
-		return forbidden()
-	}
-	return nil
 }
 
 // --- GM management ---
@@ -431,7 +426,7 @@ func cleanLocation(s string) (string, error) {
 }
 
 func (s *stashService) CreateStash(ctx context.Context, campaignID string, a Actor, in CreateStashInput) (*Stash, error) {
-	if err := s.requireGM(a); err != nil {
+	if err := s.requireOwner(a); err != nil {
 		return nil, err
 	}
 	name, err := cleanName(in.Name)
@@ -450,7 +445,7 @@ func (s *stashService) CreateStash(ctx context.Context, campaignID string, a Act
 }
 
 func (s *stashService) UpdateStash(ctx context.Context, campaignID string, a Actor, id int, in UpdateStashInput) error {
-	if err := s.requireGM(a); err != nil {
+	if err := s.requireOwner(a); err != nil {
 		return err
 	}
 	cur, err := s.Repo.GetStash(ctx, campaignID, id)
@@ -481,7 +476,7 @@ func (s *stashService) UpdateStash(ctx context.Context, campaignID string, a Act
 }
 
 func (s *stashService) DeleteStash(ctx context.Context, campaignID string, a Actor, id int) error {
-	if err := s.requireGM(a); err != nil {
+	if err := s.requireOwner(a); err != nil {
 		return err
 	}
 	unlock := s.locks.lock(campaignID)
@@ -490,7 +485,7 @@ func (s *stashService) DeleteStash(ctx context.Context, campaignID string, a Act
 }
 
 func (s *stashService) SetStashViewers(ctx context.Context, campaignID string, a Actor, id int, characterIDs []string) error {
-	if err := s.requireGM(a); err != nil {
+	if err := s.requireOwner(a); err != nil {
 		return err
 	}
 	if _, err := s.Repo.GetStash(ctx, campaignID, id); err != nil {
@@ -514,7 +509,7 @@ func (s *stashService) SetStashViewers(ctx context.Context, campaignID string, a
 }
 
 func (s *stashService) AddStashItem(ctx context.Context, campaignID string, a Actor, id int, itemID string, quantity int) error {
-	if err := s.requireGM(a); err != nil {
+	if err := s.requireOwner(a); err != nil {
 		return err
 	}
 	if quantity < 1 || quantity > maxMoveQuantity {
@@ -572,7 +567,7 @@ func (s *stashService) StashesPage(ctx context.Context, campaignID string, a Act
 	}
 
 	var owned map[string]bool
-	if !a.IsGM() {
+	if !a.IsOwner() {
 		if owned, err = s.Directory.OwnedCharacterIDs(ctx, campaignID, a.UserID); err != nil {
 			return nil, err
 		}
@@ -615,11 +610,11 @@ func (s *stashService) StashesPage(ctx context.Context, campaignID string, a Act
 	view := &StashesPageView{
 		CampaignID:   campaignID,
 		DowntimeOpen: open,
-		CanManage:    a.IsGM(),
+		CanManage:    a.IsOwner(),
 		CanApprove:   a.IsOwner(),
 	}
 	for _, st := range stashes {
-		if !a.IsGM() {
+		if !a.IsOwner() {
 			seen := false
 			for _, v := range viewers[st.ID] {
 				if owned[v] {
@@ -664,7 +659,7 @@ func (s *stashService) StashesPage(ctx context.Context, campaignID string, a Act
 		view.Stashes = append(view.Stashes, sv)
 	}
 
-	if a.IsGM() {
+	if a.IsOwner() {
 		for _, c := range chars {
 			view.Characters = append(view.Characters, NamedRef{ID: c.ID, Name: c.Name})
 		}
@@ -740,11 +735,11 @@ func (s *stashService) lines(ctx context.Context, campaignID string, a Actor, mo
 	stashNames := map[string]string{}
 	if sl, err := s.Repo.ListStashes(ctx, campaignID); err == nil {
 		var vs map[int][]string
-		if !a.IsGM() {
+		if !a.IsOwner() {
 			vs, _ = s.Repo.ListViewers(ctx, campaignID)
 		}
 		for _, st := range sl {
-			if !a.IsGM() {
+			if !a.IsOwner() {
 				if ok, _ := s.stashVisible(ctx, campaignID, a, vs[st.ID]); !ok {
 					continue
 				}
@@ -797,10 +792,10 @@ func (s *stashService) lines(ctx context.Context, campaignID string, a Actor, mo
 	return out, nil
 }
 
-// ownPending drops other people's pending requests for viewers who are not
-// GM; applied, declined and failed rows stay.
+// ownPending drops other people's pending requests for viewers who may not
+// answer them; applied, declined and failed rows stay.
 func ownPending(a Actor, moves []Move) []Move {
-	if a.IsGM() {
+	if a.IsOwner() {
 		return moves
 	}
 	out := moves[:0:0]

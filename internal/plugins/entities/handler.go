@@ -672,7 +672,7 @@ func (h *Handler) Create(c *echo.Context) error {
 					slog.Int("template_id", req.TemplateID),
 					slog.String("campaign_id", cc.Campaign.ID),
 				)
-			} else if shaped := h.contentTemplateSvc.ForViewer(c.Request().Context(), []ContentTemplate{*tmpl}, cc.CanAuthorDmOnly()); len(shaped) == 0 {
+			} else if shaped := templatesFor(c, h.contentTemplateSvc, h.service, cc, []ContentTemplate{*tmpl}); len(shaped) == 0 {
 				// The same template a reader below the DM team is not listed:
 				// one for a DM-only category is not applied by its id either.
 				slog.Warn("content template not open to this writer",
@@ -1340,8 +1340,12 @@ func (h *Handler) SearchAPI(c *echo.Context) error {
 				total += len(calResults)
 			}
 		}
+		// Game nights are the table's own dates: a public campaign's visitors
+		// can't open them, so search doesn't list them either.
 		if h.sessionSearcher != nil && query != "" && h.isAddonEnabled(ctx, cc.Campaign.ID, "calendar") {
-			if sessResults, err := h.sessionSearcher.SearchSessions(
+			if cc.MemberRole < campaigns.RolePlayer {
+				// Not a member: no game nights.
+			} else if sessResults, err := h.sessionSearcher.SearchSessions(
 				ctx, cc.Campaign.ID, query,
 			); err == nil {
 				items = append(items, toAnyMaps(sessResults)...)
@@ -1383,7 +1387,7 @@ func (h *Handler) SearchAPI(c *echo.Context) error {
 
 		// Fetch sidebar folder nodes for this category.
 		var nodes []SidebarNode
-		if h.sidebarNodeRepo != nil && typeID > 0 {
+		if h.sidebarNodeRepo != nil && typeID > 0 && h.seesCategory(c.Request().Context(), cc, typeID) == nil {
 			nodes, _ = h.sidebarNodeRepo.ListByType(c.Request().Context(), cc.Campaign.ID, typeID)
 		}
 
@@ -1418,6 +1422,32 @@ func (h *Handler) SearchAPI(c *echo.Context) error {
 }
 
 // --- Reorder API (sidebar tree drag-and-drop) ---
+
+// seesCategory answers NotFound for a category this viewer may not see, or
+// one that can't be read, so its folders' names stay as hidden as it is.
+func (h *Handler) seesCategory(ctx context.Context, cc *campaigns.CampaignContext, typeID int) error {
+	et, err := h.service.GetEntityTypeByID(ctx, typeID)
+	if err != nil || et == nil || et.CampaignID != cc.Campaign.ID || !ViewerSeesType(et, cc.VisibilityRole()) {
+		return apperror.NewNotFound("category not found")
+	}
+	return nil
+}
+
+// folderForWriter loads a folder this member may rename or move: one of this
+// campaign's, in a category they can see.
+func (h *Handler) folderForWriter(ctx context.Context, cc *campaigns.CampaignContext, nodeID string) (*SidebarNode, error) {
+	if h.sidebarNodeRepo == nil {
+		return nil, apperror.NewNotFound("sidebar node not found")
+	}
+	node, err := h.sidebarNodeRepo.FindByID(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	if node.CampaignID != cc.Campaign.ID || h.seesCategory(ctx, cc, node.EntityTypeID) != nil {
+		return nil, apperror.NewNotFound("sidebar node not found")
+	}
+	return node, nil
+}
 
 // folderInCampaign refuses a sidebar folder from another campaign. The page
 // or folder being moved is scoped to the campaign by its write, but the
@@ -1465,6 +1495,9 @@ func (h *Handler) ReorderAPI(c *echo.Context) error {
 		return err
 	}
 
+	if err := h.parentInView(c, cc, input.ParentID); err != nil {
+		return err
+	}
 	if err := h.service.ReorderEntity(c.Request().Context(), cc.Campaign.ID, entityID, input.ParentID, input.ParentNodeID, sortOrder); err != nil {
 		return err
 	}
@@ -1570,6 +1603,9 @@ func (h *Handler) BulkMoveAPI(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	if err := h.folderInCampaign(ctx, cc.Campaign.ID, req.ParentNodeID); err != nil {
+		return err
+	}
+	if err := h.parentInView(c, cc, req.ParentID); err != nil {
 		return err
 	}
 	req.EntityIDs = h.editablePageIDs(c, cc, req.EntityIDs)
@@ -1772,8 +1808,8 @@ func (h *Handler) BulkVisibilityAPI(c *echo.Context) error {
 		if err != nil || entity.CampaignID != cc.Campaign.ID {
 			continue
 		}
-		if entity.IsPrivate != req.Private {
-			if _, err := h.service.TogglePrivate(ctx, eid); err == nil {
+		if entity.HiddenFromPlayers() != req.Private {
+			if err := h.service.SetPrivateInCampaign(ctx, eid, cc.Campaign.ID, req.Private); err == nil {
 				toggled++
 				toggledIDs = append(toggledIDs, eid)
 			}
@@ -2060,6 +2096,9 @@ func (h *Handler) CreateSidebarNodeAPI(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request")
 	}
 
+	if err := h.seesCategory(c.Request().Context(), cc, req.EntityTypeID); err != nil {
+		return err
+	}
 	node, err := h.folders.CreateFolder(c.Request().Context(), cc.Campaign.ID, CreateSidebarNodeInput{
 		Name: req.Name, EntityTypeID: req.EntityTypeID,
 	})
@@ -2103,6 +2142,9 @@ func (h *Handler) RenameSidebarNodeAPI(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request")
 	}
+	if _, err := h.folderForWriter(c.Request().Context(), cc, c.Param("nid")); err != nil {
+		return err
+	}
 	if err := h.folders.RenameFolder(c.Request().Context(), cc.Campaign.ID, c.Param("nid"), req.Name); err != nil {
 		return err
 	}
@@ -2119,12 +2161,9 @@ func (h *Handler) ReorderSidebarNodeAPI(c *echo.Context) error {
 	}
 
 	nodeID := c.Param("nid")
-	node, err := h.sidebarNodeRepo.FindByID(c.Request().Context(), nodeID)
+	node, err := h.folderForWriter(c.Request().Context(), cc, nodeID)
 	if err != nil {
 		return err
-	}
-	if node.CampaignID != cc.Campaign.ID {
-		return apperror.NewNotFound("sidebar node not found")
 	}
 
 	var req struct {
@@ -4861,6 +4900,9 @@ func (h *Handler) SetCharacterOwner(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := h.pageWriteErr(c, entity.ID); err != nil {
+		return err
+	}
 	owner, ownerName, err := h.resolveOwnerMember(ctx, cc.Campaign.ID, &req.OwnerUserID)
 	if err != nil {
 		return err
@@ -4905,6 +4947,9 @@ func (h *Handler) SetCharacterPlayable(c *echo.Context) error {
 	// The service re-checks the campaign; loading first gives the notice a name.
 	entity, err := h.viewableCampaignEntity(c, cc, req.EntityID)
 	if err != nil {
+		return err
+	}
+	if err := h.pageWriteErr(c, entity.ID); err != nil {
 		return err
 	}
 	if _, err := h.service.SetPlayable(c.Request().Context(), cc.Campaign.ID, entity.ID, playable); err != nil {

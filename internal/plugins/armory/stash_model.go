@@ -371,7 +371,7 @@ func (v StashView) Hidden() bool { return len(v.Viewers) == 0 }
 type StashesPageView struct {
 	CampaignID   string
 	DowntimeOpen bool
-	CanManage    bool // Owner or Scribe.
+	CanManage    bool // Owner visibility: the Owner or a Co-DM.
 	CanApprove   bool // Owner visibility.
 	Pending      []MoveLine
 	// PendingPurchases are shop baskets waiting for the Owner, listed beside

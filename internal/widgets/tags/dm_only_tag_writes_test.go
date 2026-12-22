@@ -96,3 +96,33 @@ func TestWebTagWrites_DirectorOnlyTags(t *testing.T) {
 		})
 	}
 }
+
+func (s *dmOnlyTagService) Create(_ context.Context, campaignID, name, _ string, dmOnly bool) (*Tag, error) {
+	s.stored = Tag{ID: 2, CampaignID: campaignID, Name: name, DmOnly: dmOnly}
+	return &s.stored, nil
+}
+
+// A tag asked for as hidden is made hidden or refused, never made public.
+func TestCreateTag_Hidden(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		granted bool
+		want    int
+	}{{"scribe", false, http.StatusForbidden}, {"co-DM", true, http.StatusCreated}} {
+		svc := &dmOnlyTagService{}
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"Traitor","color":"#112233","dmOnly":true}`))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(req, rec)
+		c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: campaigns.RoleScribe, IsDmGranted: tt.granted, IsMember: true})
+		got := 0
+		if err := NewHandler(svc).CreateTag(c); err != nil {
+			got = apperror.SafeCode(err)
+		} else {
+			got = rec.Code
+		}
+		if got != tt.want || svc.stored.DmOnly != tt.granted {
+			t.Errorf("%s: status %d, stored %+v; want %d", tt.name, got, svc.stored, tt.want)
+		}
+	}
+}

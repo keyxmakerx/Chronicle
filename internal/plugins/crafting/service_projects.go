@@ -446,16 +446,25 @@ func (s *service) StartProject(ctx context.Context, campaignID, characterID stri
 		}
 		made = &EntityInfo{ID: items[enchant.Line].ItemID, Name: items[enchant.Line].Name, IsItem: true}
 	}
+	// A recipe can call for an item, or make one, whose page this viewer can't
+	// open. Looked up before anything is taken, so a failure costs nothing.
+	names, err := s.itemNames(ctx, campaignID, v)
+	if err != nil {
+		return nil, err
+	}
 	paid, used, err := s.projects.Armory.Spend(ctx, campaignID, v, e.ID, items, r.Cost, r.Name)
 	if err != nil {
 		return nil, err
 	}
-	var took []string
+	// The kept record names everything, for the Director; what goes back to
+	// the viewer names only what they can see.
+	var took, shown []string
 	for _, it := range items {
 		took = append(took, fmt.Sprintf("%d × %s", it.Qty, it.Name))
+		shown = append(shown, fmt.Sprintf("%d × %s", it.Qty, materialName(Material{ItemID: it.ItemID}, names)))
 	}
 	if paid != "" {
-		took = append(took, paid)
+		took, shown = append(took, paid), append(shown, paid)
 	}
 	p := Project{ID: s.newID(), CampaignID: campaignID, CharacterID: e.ID, RecipeID: r.ID, RecipeName: r.Name, Goal: r.Goal, Stat: r.Stat,
 		ResultItemID: r.Result.ItemID, ResultQty: r.Result.Qty, Status: ProjectActive, Took: clipText(strings.Join(took, ", "), maxTookLen),
@@ -475,10 +484,9 @@ func (s *service) StartProject(ctx context.Context, campaignID, characterID stri
 		return nil, apperror.NewInternal(fmt.Errorf("crafting: the materials were taken but the project wasn't saved; tell your Director so they can give them back: %w", err))
 	}
 	p.Version = 1
-	names := map[string]string{made.ID: made.Name}
 	rules, _ := s.systemRules(ctx, campaignID)
 	pv := s.view(p, e.Name, r, nil, rules, names, v.Director)
-	pv.Took = p.Took
+	pv.Took = clipText(strings.Join(shown, ", "), maxTookLen)
 	return &pv, nil
 }
 

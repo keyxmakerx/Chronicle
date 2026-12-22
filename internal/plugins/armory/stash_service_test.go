@@ -760,8 +760,18 @@ func TestStashVisibility(t *testing.T) {
 	if got := names(Actor{"u2", rPlayer}); len(got) != 0 {
 		t.Fatalf("unrelated player sees %v", got)
 	}
-	if got := names(Actor{"gm", rScribe}); len(got) != 2 {
+	if got := names(Actor{"gm", rOwner}); len(got) != 2 {
+		t.Fatalf("owner sees %v", got)
+	}
+	// A Scribe sees what players see: only a stash a hero of theirs views.
+	if got := names(Actor{"sc", rScribe}); len(got) != 0 {
 		t.Fatalf("scribe sees %v", got)
+	}
+	if got := names(Actor{"u1", rScribe}); len(got) != 1 || got[0] != "Party chest" {
+		t.Fatalf("scribe with a viewer hero sees %v", got)
+	}
+	if _, err := f.svc.StashHistory(ctx, "camp", Actor{"sc", rScribe}, hidden); code(err) != http.StatusNotFound {
+		t.Fatalf("scribe read a hidden stash's history: %v", err)
 	}
 
 	// A hidden stash is not found, not forbidden, for a player.
@@ -787,27 +797,28 @@ func TestStashVisibility(t *testing.T) {
 func TestManagementIsGMOnly(t *testing.T) {
 	f := newFx()
 	ctx := context.Background()
-	p := Actor{"u1", rPlayer}
-	if _, err := f.svc.CreateStash(ctx, "camp", p, CreateStashInput{Name: "x"}); code(err) != http.StatusForbidden {
-		t.Fatalf("create: %v", err)
-	}
 	sid := f.stash(t, "Chest")
-	if err := f.svc.UpdateStash(ctx, "camp", p, sid, UpdateStashInput{Name: patch.Of("y")}); code(err) != http.StatusForbidden {
-		t.Fatalf("update: %v", err)
+	for _, p := range []Actor{{"u1", rPlayer}, {"sc", rScribe}} {
+		if _, err := f.svc.CreateStash(ctx, "camp", p, CreateStashInput{Name: "x"}); code(err) != http.StatusForbidden {
+			t.Fatalf("role %d create: %v", p.Role, err)
+		}
+		if err := f.svc.UpdateStash(ctx, "camp", p, sid, UpdateStashInput{Name: patch.Of("y")}); code(err) != http.StatusForbidden {
+			t.Fatalf("role %d update: %v", p.Role, err)
+		}
+		if err := f.svc.DeleteStash(ctx, "camp", p, sid); code(err) != http.StatusForbidden {
+			t.Fatalf("role %d delete: %v", p.Role, err)
+		}
+		if err := f.svc.SetStashViewers(ctx, "camp", p, sid, []string{"c1"}); code(err) != http.StatusForbidden {
+			t.Fatalf("role %d viewers: %v", p.Role, err)
+		}
 	}
-	if err := f.svc.DeleteStash(ctx, "camp", p, sid); code(err) != http.StatusForbidden {
-		t.Fatalf("delete: %v", err)
-	}
-	if err := f.svc.SetStashViewers(ctx, "camp", p, sid, []string{"c1"}); code(err) != http.StatusForbidden {
-		t.Fatalf("viewers: %v", err)
-	}
-	if err := f.svc.SetStashViewers(ctx, "camp", Actor{"gm", rScribe}, sid, []string{"n1"}); code(err) != http.StatusNotFound {
+	if err := f.svc.SetStashViewers(ctx, "camp", Actor{"gm", rOwner}, sid, []string{"n1"}); code(err) != http.StatusNotFound {
 		t.Fatalf("a non-character viewer: %v", err)
 	}
-	if err := f.svc.AddStashItem(ctx, "camp", Actor{"gm", rScribe}, sid, "i1", 4); err != nil || f.repo.items[sid]["i1"] != 4 {
+	if err := f.svc.AddStashItem(ctx, "camp", Actor{"gm", rOwner}, sid, "i1", 4); err != nil || f.repo.items[sid]["i1"] != 4 {
 		t.Fatalf("add item: %v", err)
 	}
-	if err := f.svc.AddStashItem(ctx, "camp", Actor{"gm", rScribe}, sid, "c1", 1); code(err) != http.StatusNotFound {
+	if err := f.svc.AddStashItem(ctx, "camp", Actor{"gm", rOwner}, sid, "c1", 1); code(err) != http.StatusNotFound {
 		t.Fatalf("a non-item: %v", err)
 	}
 }
@@ -831,7 +842,7 @@ func TestUpdateStash_IsPartial(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFx()
 			st, _ := f.svc.CreateStash(context.Background(), "camp", Actor{"gm", rOwner}, CreateStashInput{Name: "Old", Location: "Cellar"})
-			if err := f.svc.UpdateStash(context.Background(), "camp", Actor{"gm", rScribe}, st.ID, tc.in); err != nil {
+			if err := f.svc.UpdateStash(context.Background(), "camp", Actor{"gm", rOwner}, st.ID, tc.in); err != nil {
 				t.Fatal(err)
 			}
 			got := f.repo.stashes[st.ID]
@@ -990,7 +1001,7 @@ func TestHistory_HidesOthersPendingFromPlayers(t *testing.T) {
 			if len(lines) != 2 { // own pending + others' failed
 				t.Fatalf("stash lines %d", len(lines))
 			}
-			if gm, _ := get(Actor{"gm", rScribe}); len(gm) != 3 {
+			if gm, _ := get(Actor{"gm", rOwner}); len(gm) != 3 {
 				t.Fatalf("gm sees %d", len(gm))
 			}
 		}

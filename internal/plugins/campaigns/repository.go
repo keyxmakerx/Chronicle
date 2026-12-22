@@ -80,6 +80,9 @@ type CampaignRepository interface {
 	// DeleteTransfersInvolvingInCampaign cancels the pending hand-over in one
 	// campaign if the user is on either side of it.
 	DeleteTransfersInvolvingInCampaign(ctx context.Context, campaignID, userID string) error
+	// DeletePendingInvites drops the campaign's unaccepted invites sent to the
+	// user's email address.
+	DeletePendingInvites(ctx context.Context, campaignID, userID string) error
 
 	// ListOwnedByUser lists campaigns the user created or holds the owner
 	// role in, archived ones included.
@@ -1307,6 +1310,17 @@ func (r *campaignRepository) DeleteTransfersInvolvingInCampaign(ctx context.Cont
 		`DELETE FROM ownership_transfers WHERE campaign_id = ? AND (from_user_id = ? OR to_user_id = ?)`,
 		campaignID, userID, userID); err != nil {
 		return fmt.Errorf("deleting campaign transfers: %w", err)
+	}
+	return nil
+}
+
+// DeletePendingInvites implements CampaignRepository.
+func (r *campaignRepository) DeletePendingInvites(ctx context.Context, campaignID, userID string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE i FROM campaign_invites i JOIN users u ON u.email = i.email
+		  WHERE i.campaign_id = ? AND u.id = ? AND i.accepted_at IS NULL`,
+		campaignID, userID); err != nil {
+		return fmt.Errorf("deleting pending invites: %w", err)
 	}
 	return nil
 }

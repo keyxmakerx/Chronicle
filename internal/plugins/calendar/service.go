@@ -603,6 +603,9 @@ func filterCalendarsByUser(cals []Calendar, v permissions.Viewer) []Calendar {
 	filtered := cals[:0]
 	for _, c := range cals {
 		if calendarVisibleToViewer(c, v) {
+			if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+				c.VisibilityRules = nil
+			}
 			filtered = append(filtered, c)
 		}
 	}
@@ -858,6 +861,9 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 		cal.Eras = erasForPlayer(cal)
 		s.partyCurrentWeather(ctx, cal)
 	}
+	if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+		cal.VisibilityRules = nil
+	}
 	if err := s.redactEraLore(ctx, cal.CampaignID, cal.Eras, v); err != nil {
 		return nil, err
 	}
@@ -1043,13 +1049,18 @@ func (s *calendarService) hideFromPlayer(ctx context.Context, cal *Calendar, cam
 	if v.SkipsPerUserRules() {
 		return events, nil
 	}
-	events, err := s.dropUnannouncedFutureEvents(ctx, cal, campaignID, events)
+	events, err := s.dropUnannouncedFutureEvents(ctx, cal, campaignID, events, canEditEvents(v))
 	if err != nil {
 		return nil, err
 	}
 	events, err = s.dropSecretEraEvents(ctx, cal, events)
 	if err != nil {
 		return nil, err
+	}
+	if !permissions.ReadsAudience(v.Role(), v.UserID()) {
+		for i := range events {
+			events[i].VisibilityRules = nil
+		}
 	}
 	return s.dropHiddenMoonIDs(ctx, cal, events)
 }
@@ -2352,9 +2363,11 @@ func (s *calendarService) ListUpcomingEvents(ctx context.Context, calendarID, ca
 // AnnouncedOnDay ("only knowable on the day itself") stays secret until that
 // day arrives. An AnnouncedAhead event (a yearly festival, or one explicitly
 // marked ahead) is common knowledge regardless of date and is never dropped.
+// A repeating AnnouncedOnDay event keeps only the dates that have arrived, and
+// its repeat with them (onlyArrivedDates), as the repeat tells the rest.
 // Reads reach it only through hideFromPlayer, which skips it for authors
 // (Owner/co-DM/system): they already know their own unannounced events.
-func (s *calendarService) dropUnannouncedFutureEvents(ctx context.Context, cal *Calendar, campaignID string, events []Event) ([]Event, error) {
+func (s *calendarService) dropUnannouncedFutureEvents(ctx context.Context, cal *Calendar, campaignID string, events []Event, editor bool) ([]Event, error) {
 	if len(events) == 0 {
 		return events, nil
 	}
@@ -2386,6 +2399,9 @@ func (s *calendarService) dropUnannouncedFutureEvents(ctx context.Context, cal *
 		eventAbsDay := cal.absDayIndex(e.Year, e.Month, e.Day)
 		if announced == AnnouncedOnDay && eventAbsDay > currentAbsDay {
 			continue // hasn't happened yet, and this viewer has no advance word
+		}
+		if announced == AnnouncedOnDay && e.IsRecurring && !e.onlyArrivedDates(cal, editor) {
+			continue
 		}
 		visible = append(visible, e)
 	}

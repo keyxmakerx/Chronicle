@@ -217,6 +217,18 @@ func (s *stashService) CraftSpend(ctx context.Context, campaignID string, a Acto
 		}
 		names[it.ItemID] = ref.Name
 	}
+	// shown is names as the actor may read them: a recipe can need an item
+	// whose page is hidden from them, and a refusal must not name it.
+	shown := make(map[string]string, len(items))
+	for _, it := range items {
+		ok, err := s.viewable(ctx, campaignID, a, it.ItemID)
+		if err != nil {
+			return nil, err
+		}
+		if shown[it.ItemID] = "an item you haven't seen"; ok {
+			shown[it.ItemID] = names[it.ItemID]
+		}
+	}
 	label := strings.TrimSpace(in.Label)
 	purpose := "to make " + label
 	if p := strings.TrimSpace(in.Purpose); p != "" {
@@ -246,9 +258,9 @@ func (s *stashService) CraftSpend(ctx context.Context, campaignID string, a Acto
 		pick, usable := craftPicks(fit, held, it.Quantity, it.Pick)
 		if usable < it.Quantity {
 			if usable < held {
-				return nil, apperror.NewBadRequest(fmt.Sprintf("%s holds %d × %s that haven't gone off, and this needs %d.", char.Name, usable, names[it.ItemID], it.Quantity))
+				return nil, apperror.NewBadRequest(fmt.Sprintf("%s holds %d × %s that haven't gone off, and this needs %d.", char.Name, usable, shown[it.ItemID], it.Quantity))
 			}
-			return nil, apperror.NewBadRequest(fmt.Sprintf("%s holds %d × %s, and this needs %d.", char.Name, held, names[it.ItemID], it.Quantity))
+			return nil, apperror.NewBadRequest(fmt.Sprintf("%s holds %d × %s, and this needs %d.", char.Name, held, shown[it.ItemID], it.Quantity))
 		}
 		items[i].Pick = pick
 	}

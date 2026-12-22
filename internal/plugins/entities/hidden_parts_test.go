@@ -325,3 +325,20 @@ func TestServedCopy(t *testing.T) {
 		t.Error("a co-dm is served the page as stored")
 	}
 }
+
+// A page's unwritten hints reach a Scribe, who writes pages, and not a player.
+func TestServeText_HintsReachWritersOnly(t *testing.T) {
+	entry := `{"type":"doc","content":[{"type":"paragraph","attrs":{"prompt":"Who lives here?"}}]}`
+	for _, tc := range []struct {
+		role campaigns.Role
+		want bool
+	}{{campaigns.RolePlayer, false}, {campaigns.RoleScribe, true}, {campaigns.RoleOwner, true}} {
+		got, _, hidden := serveText(context.Background(), &hiddenPartsSvc{}, "c1", int(tc.role), "u1", &entry, nil)
+		if strings.Contains(*got, "Who lives here?") != tc.want {
+			t.Errorf("role %v: hint served = %v, want %v", tc.role, !tc.want, tc.want)
+		}
+		if hidden {
+			t.Errorf("role %v: a hint alone must not lock the text", tc.role)
+		}
+	}
+}

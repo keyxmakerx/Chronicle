@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -28,7 +29,7 @@ func readAudience(ctx context.Context, tx *sql.Tx, info schemaInfo, plan savePla
 		}
 		var cols []string
 		for _, c := range info.Columns[t.Name] {
-			if (keptColumns[c.Name] || fieldListColumns[t.Name] == c.Name) && !c.Generated {
+			if (keptColumns[c.Name] || fieldListColumns[t.Name] == c.Name || slices.Contains(audienceDocs[t.Name], c.Name)) && !c.Generated {
 				cols = append(cols, c.Name)
 			}
 		}
@@ -192,6 +193,18 @@ func mergeRow(row []cell, col map[string]int, cols []string, now []cell) bool {
 			}
 		case c == "visibility" || c == "visibility_override" || c == "visibility_rules":
 			// Settled with the group above.
+		case isAudienceDoc(c):
+			if merged, changed := mergeDocMarks(s, n); changed {
+				row[j] = merged
+				differed = true
+			}
+		case c == "who" || c == "announced":
+			if !sameCell(s, n) {
+				differed = true
+				if reachRank(c, n) >= reachRank(c, s) {
+					row[j] = n
+				}
+			}
 		case isFieldListColumn(c):
 			if merged, changed := mergeFieldMarks(s, n, c == "field_overrides"); changed {
 				row[j] = merged
@@ -391,9 +404,11 @@ func sameJSON(a, b []byte) bool {
 // shows it.
 var hideFlags = map[string]bool{
 	"dm_only": true, "gm_only": true, "hidden": true, "hidden_from_players": true,
+	"fog_enabled": true, "fog_exploration": true,
 	"hidden_until_begins": true, "is_hidden": true, "is_private": true, "new_pages_hidden": true,
 }
 var showFlags = map[string]bool{
+	"explored": true, "is_explored": true,
 	"is_visible": true, "link_on": true, "players_see": true, "shown": true, "shared": true,
 }
 

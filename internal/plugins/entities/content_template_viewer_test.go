@@ -102,11 +102,12 @@ func TestContentTemplateRoutes_ShapeForTheReader(t *testing.T) {
 	svc := &shapingTemplateSvc{
 		real: NewContentTemplateService(&mockContentTemplateRepo{}, types),
 		list: []ContentTemplate{
-			{ID: 1, CampaignID: &camp, Name: "Shopkeeper", EntityTypeID: &npc, ContentHTML: `<p>Trade</p><p><span data-secret="true">The smith is a spy</span></p>`},
+			{ID: 1, CampaignID: &camp, Name: "Shopkeeper", EntityTypeID: &npc, ContentHTML: `<p>Trade</p><p><span data-secret="true">The smith is a spy</span></p>` + hiddenMentionHTML,
+				ContentJSON: `{"type":"doc","content":[{"type":"paragraph","attrs":{"prompt":"What do they sell?"}}]}`},
 			{ID: 2, CampaignID: &camp, Name: "Heist plan", EntityTypeID: &advID, ContentHTML: "<p>Heist</p>"},
 		},
 	}
-	h := NewContentTemplateHandler(svc)
+	h := NewContentTemplateHandler(svc, &hiddenPartsSvc{})
 	for _, tc := range []struct {
 		name   string
 		dm     bool
@@ -123,6 +124,12 @@ func TestContentTemplateRoutes_ShapeForTheReader(t *testing.T) {
 			}
 			if got := strings.Contains(body, "The smith is a spy"); got != tc.wantDM {
 				t.Errorf("secret text listed = %v, want %v", got, tc.wantDM)
+			}
+			if got := strings.Contains(body, "The smuggler king"); got != tc.wantDM {
+				t.Errorf("hidden page named = %v, want %v", got, tc.wantDM)
+			}
+			if !strings.Contains(body, "What do they sell?") {
+				t.Error("the hint did not reach someone about to write")
 			}
 			c, _ = hiddenPartsCtx(scribeCC(tc.dm), http.MethodGet, "")
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "tid", Value: "2"}})

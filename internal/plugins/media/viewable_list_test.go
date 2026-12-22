@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -197,5 +198,34 @@ func TestMemberCanOpen(t *testing.T) {
 				t.Errorf("MemberCanOpen = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+type fixedHiddenUses []string
+
+func (f fixedHiddenUses) HiddenPictureUses(context.Context, string) ([]string, error) { return f, nil }
+
+// A picture used only where players are not told about it is not offered to a
+// Scribe as unused, unless they uploaded it. One a visible page also shows
+// stays, and the owner's list is whole.
+func TestListViewableMedia_LeavesOutHiddenUses(t *testing.T) {
+	h, camp := listFixture()
+	svc := h.service.(*listingMediaService)
+	mine := svc.files[0]
+	mine.ID, mine.UploadedBy = "mine", "scribe"
+	svc.files = append(svc.files, mine)
+	h.AddHiddenPictureUses(fixedHiddenUses{`<img src="/media/plain">`, "2026/01/shown.png", "mine"})
+	for user, want := range map[string]string{"scribe": "shown mine", "owner": "plain secret shown mine"} {
+		files, _, err := h.ListViewableMedia(context.Background(), camp, user, nil, 1, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, f.ID)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: listed %v, want %s", user, got, want)
+		}
 	}
 }

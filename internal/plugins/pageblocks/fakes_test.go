@@ -13,6 +13,8 @@ type fakePage struct {
 	editable bool
 	// mapBlock is the id of the page_map block in the page's layout.
 	mapBlock string
+	// dmBlock is the id of a block the page's layout shows only to the DM team.
+	dmBlock string
 }
 
 type fakeEntities struct{ pages map[string]fakePage }
@@ -28,6 +30,11 @@ func (f *fakeEntities) Access(_ context.Context, campaignID, entityID string, v 
 		CanView: canView,
 		CanEdit: canView && p.editable && v.MemberRole >= 2,
 	}, nil
+}
+
+func (f *fakeEntities) BlockHidden(_ context.Context, _, entityID, blockID string) (bool, error) {
+	p := f.pages[entityID]
+	return p.dmBlock != "" && p.dmBlock == blockID, nil
 }
 
 func (f *fakeEntities) visible(p fakePage, campaignID string, v Viewer) bool {

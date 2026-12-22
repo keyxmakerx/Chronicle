@@ -90,6 +90,11 @@ func canSeeDmOnly(cc *campaigns.CampaignContext) bool {
 	return cc.MemberRole >= campaigns.RoleOwner || cc.IsSiteAdmin || cc.IsDmGranted
 }
 
+// errDmOnlyTag answers someone who may not hide a tag from players.
+func errDmOnlyTag() error {
+	return apperror.NewForbidden("only the owner or a co-DM can hide a tag from players")
+}
+
 // ListTags returns all tags for a campaign as JSON (GET /campaigns/:id/tags).
 // Players and Scribes see only public tags; Owners see all tags including dm_only.
 func (h *Handler) ListTags(c *echo.Context) error {
@@ -156,10 +161,10 @@ func (h *Handler) CreateTag(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid JSON body")
 	}
 
-	// Only Owners and site admins can create dm_only tags.
+	// Refused, never quietly made public: the person asked for a hidden tag.
 	dmOnly := req.DmOnly
-	if dmOnly && cc.MemberRole < campaigns.RoleOwner && !cc.IsSiteAdmin {
-		dmOnly = false
+	if dmOnly && !canSeeDmOnly(cc) {
+		return errDmOnlyTag()
 	}
 
 	tag, err := h.service.Create(c.Request().Context(), cc.Campaign.ID, req.Name, req.Color, dmOnly)
@@ -202,14 +207,11 @@ func (h *Handler) UpdateTag(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid JSON body")
 	}
 
-	// Only Owners and site admins can set the dm_only flag on tags. The
-	// downgrade applies only to an EXPLICIT attempt to turn it on — an
-	// absent dmOnly key is not an attempt to change it, so it stays nil
-	// and preserves whatever is already stored.
+	// Refused only on an explicit attempt to turn it on: an absent dmOnly key
+	// stays nil and preserves whatever is stored.
 	dmOnly := req.DmOnly
-	if dmOnly != nil && *dmOnly && cc.MemberRole < campaigns.RoleOwner && !cc.IsSiteAdmin {
-		f := false
-		dmOnly = &f
+	if dmOnly != nil && *dmOnly && !canSeeDmOnly(cc) {
+		return errDmOnlyTag()
 	}
 
 	tag, err := h.service.Update(c.Request().Context(), tagID, UpdateTagInput{

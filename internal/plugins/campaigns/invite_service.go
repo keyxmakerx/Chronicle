@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -200,7 +201,8 @@ func (s *inviteService) AcceptInvite(ctx context.Context, token string, userID s
 	}
 
 	// A campaign in the site Trash is not found: nobody may be added to it.
-	if _, err := s.campaigns.FindByID(ctx, invite.CampaignID); err != nil {
+	campaign, err := s.campaigns.FindByID(ctx, invite.CampaignID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -210,6 +212,19 @@ func (s *inviteService) AcceptInvite(ctx context.Context, token string, userID s
 		// Already a member — mark invite accepted and return.
 		_, _ = s.repo.MarkAccepted(ctx, invite.ID)
 		return invite, apperror.NewValidation("you are already a member of this campaign")
+	}
+
+	// Someone the owner removed comes back only on an invite sent to them.
+	// Removing them deleted the ones they had, so theirs is newer; a link
+	// meant for another address is no way back in.
+	if campaign != nil && slices.Contains(campaign.ParseSettings().RemovedMemberIDs, userID) {
+		theirs, err := s.repo.SentTo(ctx, invite.ID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !theirs {
+			return nil, apperror.NewForbidden("You were removed from this campaign. Ask the owner to add you back.")
+		}
 	}
 
 	// Claim the invite before adding anyone, so one link opened by two

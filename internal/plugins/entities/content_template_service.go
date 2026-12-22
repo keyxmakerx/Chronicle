@@ -294,7 +294,8 @@ func (s *contentTemplateService) ForViewer(ctx context.Context, templates []Cont
 				continue
 			}
 		}
-		t.ContentJSON = sanitize.StripSecretsJSON(t.ContentJSON)
+		// The hints stay: whoever picks a template is about to write on it.
+		t.ContentJSON = sanitize.StripSecretsKeepPromptsJSON(t.ContentJSON)
 		t.ContentHTML = sanitize.StripSecretsHTML(t.ContentHTML)
 		out = append(out, t)
 	}

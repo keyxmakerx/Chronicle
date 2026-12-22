@@ -135,6 +135,9 @@ type SecurityEventLogger interface {
 
 // Handler handles HTTP requests for media operations.
 type Handler struct {
+	// hiddenUses are where pictures are used out of players' sight.
+	hiddenUses []HiddenPictureUses
+
 	service          MediaService
 	signer           *URLSigner
 	memberChecker    MemberChecker

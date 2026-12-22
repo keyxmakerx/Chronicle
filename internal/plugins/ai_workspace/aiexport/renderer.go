@@ -659,6 +659,9 @@ func RenderCalendarEvents(
 			if announced == calendar.AnnouncedOnDay && eventAbsDay > currentAbsDay {
 				continue // hasn't happened yet, and players have no advance word
 			}
+			if announced == calendar.AnnouncedOnDay {
+				e.IsRecurring = false // its repeat gives later dates away
+			}
 			if cal.InSecretEra(e.Year, e.Month, e.Day) {
 				continue // inside an era players don't know of yet
 			}
