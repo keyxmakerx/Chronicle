@@ -239,23 +239,15 @@ func TestAddPackage_DefaultsAutoUpdateOff(t *testing.T) {
 
 // TestSubmitPackage_AlwaysPending guards the fix that closes the
 // "non-admin user triggers an outbound install" hole. SubmitPackage must
-// return Status=Pending regardless of how RequireApproval is configured;
-// install only happens via the admin-only ReviewPackage flow.
+// return Status=Pending whatever is stored; install only happens via the
+// admin-only ReviewPackage flow.
 func TestSubmitPackage_AlwaysPending(t *testing.T) {
-	cases := []struct {
-		name            string
-		requireApproval string // value stored under "packages.require_approval"
-	}{
-		{name: "RequireApproval=true", requireApproval: "true"},
-		{name: "RequireApproval=false", requireApproval: "false"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, policy := range []string{OwnerUploadAutoApprove, "require_approval"} {
+		t.Run(policy, func(t *testing.T) {
 			repo := newFakeRepo()
 			settings := &fakeSettings{values: map[string]string{
-				"packages.require_approval":    tc.requireApproval,
-				"packages.owner_upload_policy": OwnerUploadAutoApprove,
+				"packages.require_approval":    "false",
+				"packages.owner_upload_policy": policy,
 			}}
 			svc := NewPackageService(repo, newOfflineGitHubClient(), t.TempDir(), "https://example.test")
 			ConfigureSettings(svc, settings)
@@ -271,10 +263,14 @@ func TestSubmitPackage_AlwaysPending(t *testing.T) {
 				t.Fatal("SubmitPackage returned nil package")
 			}
 			if pkg.Status != StatusPending {
-				t.Errorf("Status = %q, want %q (regardless of RequireApproval)", pkg.Status, StatusPending)
+				t.Errorf("Status = %q, want %q", pkg.Status, StatusPending)
 			}
 			if pkg.AutoUpdate != UpdateOff {
 				t.Errorf("AutoUpdate = %q, want %q", pkg.AutoUpdate, UpdateOff)
+			}
+			// The settings page must show the choice that is really in force.
+			if got, _ := svc.GetSecuritySettings(context.Background()); got.OwnerUploadPolicy != OwnerUploadAutoApprove {
+				t.Errorf("OwnerUploadPolicy = %q, want %q", got.OwnerUploadPolicy, OwnerUploadAutoApprove)
 			}
 		})
 	}

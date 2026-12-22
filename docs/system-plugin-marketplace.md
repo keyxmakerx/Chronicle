@@ -458,7 +458,7 @@ Each unlocks a group of host functions:
 - No direct filesystem or network access.
 
 ### Approval Workflow
-- `owner_upload_policy`: auto_approve, require_approval, or disabled
+- `owner_upload_policy`: auto_approve or disabled
 - `repository_policy`: github_only, any_git, or allow_all
 - Admin review with approve/reject and notes
 - Package lifecycle: `pending`, `approved`, `rejected`, `deprecated`, `archived`

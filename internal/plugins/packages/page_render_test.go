@@ -185,7 +185,6 @@ func TestSettingsTabKeepsFormContractAndCleanup(t *testing.T) {
 		`name="_csrf"`,
 		`name="repo_policy" value="github_only" checked`,
 		`name="owner_upload_policy" value="disabled" checked`,
-		`name="require_approval"`,
 		`name="validate_manifest"`,
 		`name="scan_content" value="true" checked`,
 		`name="max_file_size_mb"`,

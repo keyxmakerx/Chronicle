@@ -173,11 +173,10 @@ type UpdateRepoURLInput struct {
 // PackageSecuritySettings holds the parsed security settings for packages.
 type PackageSecuritySettings struct {
 	RepoPolicy        string // "github_only", "any_git", or "allow_all".
-	RequireApproval   bool
-	MaxFileSize       int64 // Bytes.
+	MaxFileSize       int64  // Bytes.
 	ValidateManifest  bool
 	ScanContent       bool
-	OwnerUploadPolicy string // "auto_approve", "require_approval", or "disabled".
+	OwnerUploadPolicy string // "auto_approve" or "disabled".
 }
 
 // RepoPolicyGitHubOnly restricts submissions to GitHub repos only.
@@ -190,12 +189,8 @@ const RepoPolicyAnyGit = "any_git"
 const RepoPolicyAllowAll = "allow_all"
 
 // OwnerUploadAutoApprove allows campaign owners to upload custom systems
-// without admin review. Suitable for trusted private instances.
+// and send in GitHub addresses, which always wait for admin review.
 const OwnerUploadAutoApprove = "auto_approve"
-
-// OwnerUploadRequireApproval requires admin approval before owner-uploaded
-// custom systems are installed. Suitable for public hosted instances.
-const OwnerUploadRequireApproval = "require_approval"
 
 // OwnerUploadDisabled prevents campaign owners from uploading custom systems.
 const OwnerUploadDisabled = "disabled"

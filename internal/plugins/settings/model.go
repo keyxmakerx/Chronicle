@@ -118,10 +118,6 @@ const (
 	// Values: "github_only" (default), "any_git", "allow_all".
 	KeyPackageRepoPolicy = "packages.repo_policy"
 
-	// KeyPackageRequireApproval controls whether owner-submitted packages
-	// need admin sign-off before being fetched. Values: "true" (default), "false".
-	KeyPackageRequireApproval = "packages.require_approval"
-
 	// KeyPackageMaxFileSize is the maximum download size in bytes for package
 	// ZIP assets. Default: 52428800 (50 MB).
 	KeyPackageMaxFileSize = "packages.max_file_size"

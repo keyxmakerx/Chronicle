@@ -1358,7 +1358,6 @@ func (s *packageService) UpdateRepoURL(ctx context.Context, packageID, newURL st
 func (s *packageService) GetSecuritySettings(ctx context.Context) (*PackageSecuritySettings, error) {
 	defaults := &PackageSecuritySettings{
 		RepoPolicy:        RepoPolicyGitHubOnly,
-		RequireApproval:   true,
 		MaxFileSize:       defaultMaxFileSize,
 		ValidateManifest:  true,
 		ScanContent:       true,
@@ -1372,9 +1371,6 @@ func (s *packageService) GetSecuritySettings(ctx context.Context) (*PackageSecur
 	if v, err := s.settings.Get(ctx, "packages.repo_policy"); err == nil {
 		defaults.RepoPolicy = v
 	}
-	if v, err := s.settings.Get(ctx, "packages.require_approval"); err == nil {
-		defaults.RequireApproval = v != "false"
-	}
 	if v, err := s.settings.Get(ctx, "packages.max_file_size"); err == nil {
 		if n, parseErr := strconv.ParseInt(v, 10, 64); parseErr == nil && n > 0 {
 			defaults.MaxFileSize = n
@@ -1386,8 +1382,10 @@ func (s *packageService) GetSecuritySettings(ctx context.Context) (*PackageSecur
 	if v, err := s.settings.Get(ctx, "packages.scan_content"); err == nil {
 		defaults.ScanContent = v != "false"
 	}
-	if v, err := s.settings.Get(ctx, "packages.owner_upload_policy"); err == nil {
-		defaults.OwnerUploadPolicy = v
+	if v, err := s.settings.Get(ctx, "packages.owner_upload_policy"); err == nil && v == OwnerUploadDisabled {
+		// Sites may still store "require_approval", an old choice that always
+		// behaved as allowed.
+		defaults.OwnerUploadPolicy = OwnerUploadDisabled
 	}
 
 	return defaults, nil
@@ -1401,7 +1399,6 @@ func (s *packageService) SaveSecuritySettings(ctx context.Context, settings *Pac
 
 	pairs := map[string]string{
 		"packages.repo_policy":         settings.RepoPolicy,
-		"packages.require_approval":    fmt.Sprintf("%t", settings.RequireApproval),
 		"packages.max_file_size":       strconv.FormatInt(settings.MaxFileSize, 10),
 		"packages.validate_manifest":   fmt.Sprintf("%t", settings.ValidateManifest),
 		"packages.scan_content":        fmt.Sprintf("%t", settings.ScanContent),
