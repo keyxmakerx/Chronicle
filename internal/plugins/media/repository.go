@@ -114,6 +114,8 @@ type MediaRepository interface {
 	TrashFiles(ctx context.Context, batchID string, ids []string) (count int, bytes int64, err error)
 	// RestoreTrashedFiles takes every file out of a batch (Undo).
 	RestoreTrashedFiles(ctx context.Context, batchID string) (int, error)
+	// RestoreTrashedFile takes one file out of a batch.
+	RestoreTrashedFile(ctx context.Context, batchID, fileID string) error
 	// ListTrashedFileIDs returns the ids of the files in a batch.
 	ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error)
 
@@ -566,11 +568,14 @@ func (r *mediaRepository) ListAllFilenames(ctx context.Context) (map[string]bool
 		}
 		known[filename] = true
 		if thumbJSON != "" && thumbJSON != "{}" {
+			// The list decides which files on disk may be deleted, so a row that
+			// can't be read refuses it instead of losing its thumbnails.
 			var thumbs map[string]string
-			if err := json.Unmarshal([]byte(thumbJSON), &thumbs); err == nil {
-				for _, tp := range thumbs {
-					known[tp] = true
-				}
+			if err := json.Unmarshal([]byte(thumbJSON), &thumbs); err != nil {
+				return nil, fmt.Errorf("reading the thumbnails of %s: %w", filename, err)
+			}
+			for _, tp := range thumbs {
+				known[tp] = true
 			}
 		}
 	}

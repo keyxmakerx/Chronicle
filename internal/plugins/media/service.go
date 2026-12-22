@@ -106,6 +106,7 @@ type MediaService interface {
 	// deletes, and it refuses a file that is no longer in the named batch.
 	TrashFiles(ctx context.Context, batchID string, ids []string) (count int, bytes int64, err error)
 	RestoreTrashedFiles(ctx context.Context, batchID string) (int, error)
+	RestoreTrashedFile(ctx context.Context, batchID, fileID string) error
 	ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error)
 	PurgeTrashedFile(ctx context.Context, batchID, fileID string) error
 
@@ -837,6 +838,11 @@ func (s *mediaService) TrashFiles(ctx context.Context, batchID string, ids []str
 // RestoreTrashedFiles is Undo for a clean-up batch.
 func (s *mediaService) RestoreTrashedFiles(ctx context.Context, batchID string) (int, error) {
 	return s.repo.RestoreTrashedFiles(ctx, batchID)
+}
+
+// RestoreTrashedFile takes one file out of a clean-up batch.
+func (s *mediaService) RestoreTrashedFile(ctx context.Context, batchID, fileID string) error {
+	return s.repo.RestoreTrashedFile(ctx, batchID, fileID)
 }
 
 // ListTrashedFileIDs lists the files in a clean-up batch.

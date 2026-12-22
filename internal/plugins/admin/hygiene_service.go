@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/media"
@@ -21,8 +20,8 @@ type OrphanedMediaItem struct {
 	MimeType  string
 	FileSize  int64
 	CreatedAt time.Time
-	// Referenced indicates whether any entity still references this file
-	// via image_path or entry_html. Referenced files cannot be purged.
+	// Referenced is true while anything on the site still uses the file.
+	// Referenced files cannot be purged.
 	Referenced bool
 }
 
@@ -68,6 +67,7 @@ type DataHygieneData struct {
 // DataHygieneScanner detects and cleans up orphaned data across the system.
 type DataHygieneScanner interface {
 	ScanOrphanedMedia(ctx context.Context) ([]OrphanedMediaItem, error)
+	FilesInUse(ctx context.Context, ids []string) (map[string]bool, error)
 	ScanOrphanedAPIKeys(ctx context.Context) ([]OrphanedAPIKey, error)
 	ScanStaleFiles(ctx context.Context) ([]StaleFile, error)
 	GetDiskUsageStats(ctx context.Context) (*DiskUsageStats, error)
@@ -96,57 +96,57 @@ func NewHygieneService(db *sql.DB, mediaRepo media.MediaRepository, mediaService
 	}
 }
 
+// newUploadGrace keeps a fresh upload out of the clean-up: it is stored before
+// the page or map that will use it is saved.
+const newUploadGrace = 24 * time.Hour
+
 // ScanOrphanedMedia finds media files with NULL campaign_id that are not
-// avatars or backdrops. Cross-checks each against entity references to
-// determine if it's safe to delete.
+// avatars or backdrops, and marks the ones something still uses. If the uses
+// cannot all be read it returns an error rather than a list, so a file is
+// never offered on a guess.
 func (s *hygieneService) ScanOrphanedMedia(ctx context.Context) ([]OrphanedMediaItem, error) {
 	query := `SELECT id, filename, mime_type, file_size, created_at
 	          FROM media_files
 	          WHERE campaign_id IS NULL
 	            AND usage_type NOT IN ('avatar', 'backdrop')
 	            AND trash_batch_id IS NULL
+	            AND created_at < ?
 	          ORDER BY created_at DESC`
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := s.db.QueryContext(ctx, query, time.Now().UTC().Add(-newUploadGrace))
 	if err != nil {
 		return nil, fmt.Errorf("scanning orphaned media: %w", err)
 	}
 	defer rows.Close()
 
 	var items []OrphanedMediaItem
+	var ids []string
 	for rows.Next() {
 		var item OrphanedMediaItem
 		if err := rows.Scan(&item.ID, &item.Filename, &item.MimeType, &item.FileSize, &item.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scanning orphaned media row: %w", err)
 		}
-
-		// Check if any entity references this file (cannot safely delete).
-		refCount, err := s.countMediaReferences(ctx, item.Filename)
-		if err != nil {
-			slog.Warn("failed to check media references",
-				slog.String("file_id", item.ID),
-				slog.Any("error", err),
-			)
-		}
-		item.Referenced = refCount > 0
-
 		items = append(items, item)
+		ids = append(ids, item.ID)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("scanning orphaned media: %w", err)
+	}
+
+	used, err := s.FilesInUse(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].Referenced = used[items[i].ID]
+	}
+	return items, nil
 }
 
-// countMediaReferences checks if any entity references a media filename
-// via image_path or embedded in entry_html content. Trashed pages deliberately
-// still count so cleanup never removes a file a restore would need.
-func (s *hygieneService) countMediaReferences(ctx context.Context, filename string) (int, error) {
-	var count int
-	escaped := strings.NewReplacer("%", "\\%", "_", "\\_").Replace(filename)
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM entities
-		 WHERE image_path = ? OR entry_html LIKE CONCAT('%', ?, '%')`,
-		filename, escaped,
-	).Scan(&count)
-	return count, err
+// FilesInUse says which of these files something on the site still uses. An
+// error means nobody knows, and the files must then be kept.
+func (s *hygieneService) FilesInUse(ctx context.Context, ids []string) (map[string]bool, error) {
+	return media.NewFileUses(s.db).InUse(ctx, ids)
 }
 
 // ScanOrphanedAPIKeys finds API keys whose campaign_id references a campaign
@@ -243,7 +243,7 @@ func (s *hygieneService) GetDiskUsageStats(ctx context.Context) (*DiskUsageStats
 	err = s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*), COALESCE(SUM(file_size), 0) FROM media_files
 		 WHERE campaign_id IS NULL AND usage_type NOT IN ('avatar', 'backdrop')
-		   AND trash_batch_id IS NULL`,
+		   AND trash_batch_id IS NULL AND created_at < ?`, time.Now().UTC().Add(-newUploadGrace),
 	).Scan(&stats.OrphanMediaCount, &stats.OrphanMediaBytes)
 	if err != nil {
 		return nil, fmt.Errorf("querying orphan media stats: %w", err)

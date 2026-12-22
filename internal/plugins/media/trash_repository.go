@@ -59,6 +59,14 @@ func (r *mediaRepository) RestoreTrashedFiles(ctx context.Context, batchID strin
 	return int(n), nil
 }
 
+// RestoreTrashedFile takes one file out of a batch.
+func (r *mediaRepository) RestoreTrashedFile(ctx context.Context, batchID, fileID string) error {
+	if _, err := r.db.ExecContext(ctx, `UPDATE media_files SET trash_batch_id = NULL WHERE id = ? AND trash_batch_id = ?`, fileID, batchID); err != nil {
+		return fmt.Errorf("restoring a trashed file: %w", err)
+	}
+	return nil
+}
+
 // ListTrashedFileIDs lists a batch's files.
 func (r *mediaRepository) ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id FROM media_files WHERE trash_batch_id = ? ORDER BY id`, batchID)

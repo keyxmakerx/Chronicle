@@ -160,6 +160,8 @@ func (m *mockMediaRepo) RestoreTrashedFiles(ctx context.Context, batchID string)
 	return 0, nil
 }
 
+func (m *mockMediaRepo) RestoreTrashedFile(context.Context, string, string) error { return nil }
+
 func (m *mockMediaRepo) ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error) {
 	return nil, nil
 }
