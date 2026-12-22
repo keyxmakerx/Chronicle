@@ -380,6 +380,16 @@ func TestApplyStructure_Integration(t *testing.T) {
 			}
 			return got
 		}
+		state, err := loadStructureState(ctx, db, cal.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash := func() string { return structureFingerprint(state.Calendar, nil, nil, nil, nil) }
+		before := hash()
+		state.Calendar.Festivals[0].Month = nil
+		if hash() == before {
+			t.Error("a festival changed after the preview goes unnoticed")
+		}
 		p := realSave(t, cal, editOf(t, cal, "Gamma", "Alpha"))
 		if got, want := read(), "Alphafest 2 5 -, Betafest 2 6 -, Gammafest 1 7 -, After Alpha - - 2, After Beta - - 2, Before the year - - 0"; got != want {
 			t.Errorf("festivals = %s\nwant %s", got, want)

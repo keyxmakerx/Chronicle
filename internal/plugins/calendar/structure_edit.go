@@ -513,7 +513,7 @@ func festivalNotes(cal *Calendar, place func(int) (int, bool)) []string {
 		notes = append(notes, fmt.Sprintf("%d %s will follow %s month to its new place.", moved, nounFor(moved, "festival", "festivals"), nounFor(moved, "its", "their")))
 	}
 	if left > 0 {
-		notes = append(notes, fmt.Sprintf("%d %s in a removed month, and will be listed under whichever month now holds its place.", left, nounFor(left, "festival is", "festivals are")))
+		notes = append(notes, fmt.Sprintf("%d %s in a removed month, and will be listed under whichever month now holds that place, if any.", left, nounFor(left, "festival is", "festivals are")))
 	}
 	return notes
 }
@@ -662,6 +662,9 @@ func structureFingerprint(cal *Calendar, events []Event, weather []DayDate, rule
 		return fmt.Sprint(*v)
 	}
 	var lines []string
+	for _, f := range cal.Festivals {
+		lines = append(lines, fmt.Sprintf("f %d %s %s|", f.ID, ptr(f.Month), ptr(f.AfterMonth)))
+	}
 	for _, m := range cal.Moons {
 		lines = append(lines, fmt.Sprintf("o %d %q", m.ID, m.Name))
 		for _, r := range m.Reveals {
