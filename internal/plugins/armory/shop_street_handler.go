@@ -57,3 +57,20 @@ func (h *ShopStreetHandler) PutFront(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, frontResponse{Front: front})
 }
+
+// PutLook handles PUT /campaigns/:id/armory/shops/street/look?town=<page id>.
+func (h *ShopStreetHandler) PutLook(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	raw, err := io.ReadAll(io.LimitReader(c.Request().Body, maxShopFrontBytes))
+	if err != nil {
+		return apperror.NewBadRequest("could not read request body")
+	}
+	look, err := h.svc.SaveLook(c.Request().Context(), cc.Campaign.ID, c.QueryParam("town"), cc.VisibilityRole(), auth.GetUserID(c), raw)
+	if err != nil {
+		return listError(err)
+	}
+	return c.JSON(http.StatusOK, look)
+}

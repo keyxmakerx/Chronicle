@@ -17,6 +17,9 @@ type ShopFrontRepository interface {
 	// ListFor returns the stored storefronts of the given shops, keyed by shop.
 	ListFor(ctx context.Context, campaignID string, shopEntityIDs []string) (map[string]json.RawMessage, error)
 	Upsert(ctx context.Context, campaignID, shopEntityID, userID string, front json.RawMessage) error
+	// Looks returns the campaign's saved street looks, keyed by town page.
+	Looks(ctx context.Context, campaignID string) (map[string]json.RawMessage, error)
+	SaveLook(ctx context.Context, campaignID, townID, userID string, look json.RawMessage) error
 }
 
 type shopFrontRepository struct {
@@ -90,6 +93,42 @@ func (r *shopFrontRepository) Upsert(ctx context.Context, campaignID, shopEntity
 		 VALUES (?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE front = VALUES(front), updated_by = VALUES(updated_by)`,
 		shopEntityID, campaignID, string(front), by)
+	if err != nil {
+		return apperror.NewInternal(err)
+	}
+	return nil
+}
+
+func (r *shopFrontRepository) Looks(ctx context.Context, campaignID string) (map[string]json.RawMessage, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT town_id, look FROM armory_shop_streets WHERE campaign_id = ?`, campaignID)
+	if err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	defer rows.Close()
+	out := map[string]json.RawMessage{}
+	for rows.Next() {
+		var town, look string
+		if err := rows.Scan(&town, &look); err != nil {
+			return nil, apperror.NewInternal(err)
+		}
+		out[town] = json.RawMessage(look)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	return out, nil
+}
+
+func (r *shopFrontRepository) SaveLook(ctx context.Context, campaignID, townID, userID string, look json.RawMessage) error {
+	var by any
+	if userID != "" {
+		by = userID
+	}
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO armory_shop_streets (campaign_id, town_id, look, updated_by)
+		 VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE look = VALUES(look), updated_by = VALUES(updated_by)`,
+		campaignID, townID, string(look), by)
 	if err != nil {
 		return apperror.NewInternal(err)
 	}

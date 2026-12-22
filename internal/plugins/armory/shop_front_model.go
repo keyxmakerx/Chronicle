@@ -24,9 +24,13 @@ type ShopFront struct {
 	// door, walls, rooftop feature); nil keeps the classic front. A drawn
 	// Facade takes precedence while set, and these settings are kept.
 	Architecture *ShopFrontArchitecture `json:"architecture,omitempty"`
-	Style        string                 `json:"style"`
-	Colour       string                 `json:"colour"`
-	Trim         string                 `json:"trim,omitempty"`
+	// Building is the painted building, a grid of squares; it takes precedence
+	// over both of the above, which are kept. nil lets the street work one out
+	// from the settings below.
+	Building *ShopFrontBuilding `json:"building,omitempty"`
+	Style    string             `json:"style"`
+	Colour   string             `json:"colour"`
+	Trim     string             `json:"trim,omitempty"`
 	// Awning is "none", "plain" or "stripe"; AwningColour colours it.
 	Awning       string `json:"awning"`
 	AwningColour string `json:"awningColour,omitempty"`
@@ -62,7 +66,7 @@ type ShopFrontArchitecture struct {
 
 const (
 	// maxShopFrontBytes caps the request body; a valid front is well under it.
-	maxShopFrontBytes = 2048
+	maxShopFrontBytes = 6144
 	maxShopFrontWords = 24
 	maxShopFrontNote  = 26
 	maxShopFrontWares = 3
@@ -142,6 +146,11 @@ func (f *ShopFront) validate() error {
 			return bad("unknown storefront masonry")
 		case !shopFrontFeature[a.Feature]:
 			return bad("unknown rooftop feature")
+		}
+	}
+	if f.Building != nil {
+		if err := f.Building.validate(); err != nil {
+			return err
 		}
 	}
 	f.Colour = strings.ToLower(f.Colour)

@@ -13,6 +13,8 @@
  *
  * Pictures come from static/img/shop, and only the ones this room needs are
  * read. A host serving them elsewhere sets ShopRoomLive.base.
+ *
+ * The Shops street (shop_street.js) shows the same places behind its houses.
  */
 (function () {
   'use strict';
@@ -341,5 +343,43 @@
     var w = new World(), n = 0; w.set(place, weather, hour); w.t = 5;
     (function go() { var ok = w.draw(.03), wait = Object.keys(PICS).some(function (p) { return !PICS[p].ok; }); if ((ok && !wait) || ++n > 40) { cb(ok ? w.cv.toDataURL('image/webp', .75) : ''); return; } setTimeout(go, 100); })();
   }
-  window.ShopRoomLive = { attach: attach, still: still, weatherOf: weatherOf, base: '/static/img/shop/' };
+  /* The world behind the Shops street, and what falls in front of it. o: host
+     (what it fills), back and front (two canvases in it), foot (how high the
+     road is), still(), smoke() (where chimneys stand, in the host's pixels).
+     Runs only while the street is on screen. */
+  function street(o) {
+    var w = new World(), fall = new World(), raf = 0, last = 0, acc = 0, T = 0, seen = true, dead = false, puffs = [], io = null, timer = 0;
+    function size(c, W, h) { if (c.width !== W || c.height !== h) { c.width = W; c.height = h; } }
+    function paint(dt) {
+      var W = o.host.clientWidth, h = o.host.clientHeight, k = Math.min(1, 960 / W), g = (h - o.foot() + 4) * k, s, x = o.back.getContext('2d'), y = o.front.getContext('2d'); if (!W || !h) return;
+      size(o.back, Math.round(W * k), Math.round(h * k)); size(o.front, Math.round(W * k), Math.round(h * k)); T += dt;
+      if (!w.draw(dt)) return;
+      s = Math.max(o.back.width / VW, g / VH); x.drawImage(w.cv, (o.back.width - VW * s) / 2, g - VH * s, VW * s, VH * s);
+      y.clearRect(0, 0, o.front.width, o.front.height);
+      var pots = o.smoke();
+      if (dt && pots.length && puffs.length < 60 && Math.random() < .3) { var q = pots[Math.floor(Math.random() * pots.length)]; puffs.push({ x: q[0] * k, y: q[1] * k, r: 3 * k, a: .34 }); }
+      var wind = { storm: 46, dust: 60, leaves: 26 }[w.weather] || 8;
+      puffs = puffs.filter(function (p) { return (p.a -= dt * .07) > 0; });
+      puffs.forEach(function (p) {
+        p.y -= dt * 15; p.x += dt * wind; p.r += dt * 5; var G = y.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+        G.addColorStop(0, 'rgba(150,146,150,' + p.a.toFixed(3) + ')'); G.addColorStop(1, 'rgba(150,146,150,0)'); y.fillStyle = G; y.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      });
+      if (w.place === 'sea') return;
+      fall.x.clearRect(0, 0, VW, VH); fall.t = w.t; fall.fall(dt); s = Math.max(o.front.width / VW, o.front.height / VH); y.drawImage(fall.cv, 0, 0, VW * s, VH * s);
+      if (w.flash > 0) { y.fillStyle = 'rgba(190,205,255,' + (w.flash * .2).toFixed(3) + ')'; y.fillRect(0, 0, o.front.width, o.front.height); }
+    }
+    function frame(now) {
+      raf = 0; if (dead || !seen || document.hidden || o.still()) return;
+      raf = requestAnimationFrame(frame); acc += Math.min(.2, (now - last) / 1000); last = now; if (acc < .045) return; paint(acc); acc = 0;
+    }
+    function run() { if (dead || raf) return; if (o.still()) { clearTimeout(timer); timer = setTimeout(function () { if (!dead) paint(0); }, 40); return; } last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (window.IntersectionObserver) { io = new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; if (seen) run(); }); io.observe(o.host); }
+    waiting.push(run); document.addEventListener('visibilitychange', run); window.addEventListener('resize', run);
+    return {
+      set: function (place, weather, hour) { w.set(place, weather, hour); fall.set(place, weather, hour); run(); },
+      redraw: run,
+      destroy: function () { dead = true; cancelAnimationFrame(raf); clearTimeout(timer); if (io) io.disconnect(); waiting = waiting.filter(function (f) { return f !== run; }); document.removeEventListener('visibilitychange', run); window.removeEventListener('resize', run); }
+    };
+  }
+  window.ShopRoomLive = { attach: attach, still: still, street: street, weatherOf: weatherOf, base: '/static/img/shop/' };
 })();

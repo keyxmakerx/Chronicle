@@ -1,22 +1,20 @@
 /*
  * shop_street.css: the Shops street (internal/plugins/armory/street.templ,
  * behaviour in static/js/widgets/shop_street.js, storefronts drawn by
- * static/js/widgets/shop_storefront.js).
+ * static/js/widgets/shop_front_painted.js and shop_storefront.js).
  *
- * Scoped under .ss. The street is a lit scene, so its sky and road have their
- * own light and dark colours; everything else comes from the theme tokens. A
+ * Scoped under .ss. The street is a painted scene with its own hour and
+ * weather, the same in light and dark; everything else comes from the theme tokens. A
  * closed shop's shutters, curtains or boards slide in, staggered along the
  * street; a pressed storefront leans toward the viewer before the shop opens.
  * Calm and Off are applied by the global motion guard in input.css.
  */
 .ss {
-  --ss-sky-top: #9fb4d8; --ss-sky-low: #f3d3b0; --ss-road: #b9b2a6; --ss-road-line: #a39b8e;
   --ss-line: var(--color-border-light, #e5e7eb);
   --ss-dm: rgb(var(--color-warn-rgb, 217 119 6));
   --ss-hit: 34px;
   position: relative; min-width: 0; font-size: 14px; color: var(--color-text-body, #374151);
 }
-.dark .ss { --ss-sky-top: #0f1630; --ss-sky-low: #3a2c4a; --ss-road: #2b2a2f; --ss-road-line: #3a3940; }
 @media (pointer: coarse) { .ss { --ss-hit: 44px; } }
 .ss *, .ss *::before, .ss *::after { box-sizing: border-box; }
 .ss [hidden] { display: none !important; }
@@ -30,39 +28,56 @@
 }
 .ss-towns button[aria-selected="true"] { color: var(--color-accent-link, var(--color-accent, #6366f1)); border-bottom-color: var(--color-accent, #6366f1); }
 
+.ss-out { margin-left: auto; }
+.ss-towns .ss-out { text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 500; }
+.ss-towns .ss-out:hover { color: var(--color-text-primary, #111827); }
+
+/* The stage: the world behind, the road, the houses standing on it, then the
+   weather in front. Its night-dark ground shows until the pictures are read. */
 .ss-stage {
   position: relative; overflow: hidden; border-radius: 12px; border: 1px solid var(--ss-line);
   box-shadow: var(--elev-resting); min-height: 260px; display: flex; flex-direction: column; justify-content: flex-end;
-  background: linear-gradient(180deg, var(--ss-sky-top) 0%, var(--ss-sky-low) calc(100% - 52px), var(--ss-road) calc(100% - 52px));
+  background: linear-gradient(180deg, #1a2236, #4c3f4e 70%, #26221f 70%);
 }
-.ss-skyline { position: absolute; left: 0; right: 0; bottom: 52px; width: 100%; height: 70px; color: rgb(0 0 0 / .1); pointer-events: none; }
-.dark .ss-skyline { color: rgb(0 0 0 / .35); }
-.ss-row {
-  position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 18px 6px; padding: 24px 14px 0; align-items: end; transition: opacity .2s var(--ease-in-out);
-}
-.ss-row.out { opacity: 0; }
+.ss-sky, .ss-fall { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ss-fall { z-index: 2; }
 .ss-road {
-  height: 32px; background: repeating-linear-gradient(90deg, var(--ss-road) 0 36px, var(--ss-road-line) 36px 38px);
-  border-top: 3px solid var(--ss-road-line);
+  position: absolute; left: 0; right: 0; bottom: 0; height: 104px;
+  background: url(/static/img/shop/front/road.webp) 0 0 / auto 100% repeat-x #26221f;
 }
-.ss-empty { position: relative; text-align: center; padding: 40px 16px 70px; color: var(--color-text-secondary, #4b5563); }
-.ss-empty b { display: block; font-size: 1.05rem; color: var(--color-text-primary, #111827); margin-bottom: 4px; }
+.ss-road::after { content: ""; position: absolute; inset: 0; background: rgb(16 26 60 / 0); transition: background .4s; }
+.ss[data-hour="night"] .ss-road::after { background: rgb(10 16 40 / .5); }
+.ss[data-hour="dusk"] .ss-road::after { background: rgb(40 20 40 / .22); }
+.ss-row {
+  position: relative; display: flex; justify-content: safe center; gap: 10px; align-items: flex-end;
+  padding: 28px 18px 14px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; transition: opacity .2s var(--ease-in-out);
+}
+.ss-row::-webkit-scrollbar { display: none; }
+.ss-row.out { opacity: 0; }
+.ss-walk {
+  position: absolute; z-index: 3; right: 8px; top: 44%; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: rgb(18 12 8 / .72); color: #f3e6cc; cursor: pointer;
+}
+.ss-walk.back { right: auto; left: 8px; transform: scaleX(-1); }
+.ss-walk:hover { background: rgb(18 12 8 / .9); }
+.ss-empty { position: relative; text-align: center; padding: 60px 16px 150px; color: #e6dccb; text-shadow: 0 1px 3px #000; }
+.ss-empty b { display: block; font-size: 1.05rem; color: #fff; margin-bottom: 4px; }
 
-.ss-lot { position: relative; display: flex; flex-direction: column; animation: ss-in .45s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+.ss-lot { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; animation: ss-in .45s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
 @keyframes ss-in { from { opacity: 0; transform: translateY(12px); } }
 .ss-front {
   display: block; position: relative; border-radius: 6px 6px 0 0; color: inherit; text-decoration: none;
   transition: transform .25s var(--ease-out), filter .25s; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
 }
+.ss-pic { display: block; margin: 0 auto; max-width: none; opacity: 0; transition: opacity .3s var(--ease-out); }
+.ss-pic.on { opacity: 1; }
 .ss-front svg { display: block; width: 100%; height: auto; overflow: visible; }
 @media (hover: hover) { .ss-front:hover { transform: translateY(-3px); } .ss-front:hover .lampglow { opacity: 1; } }
 .ss-front.going { transform: scale(1.06); filter: brightness(1.12); }
 .ss-front.held { transform: scale(.97); }
 .ss-plate {
-  flex: 1; background: var(--color-bg-secondary, #fff); border: 1px solid var(--ss-line); border-top: 0;
-  border-radius: 0 0 8px 8px; padding: 7px 9px 8px; display: flex; flex-direction: column; gap: 3px;
-  box-shadow: var(--elev-resting); position: relative; z-index: 1;
+  background: var(--color-bg-secondary, #fff); border-radius: 8px; padding: 6px 10px 7px; min-height: 52px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; box-shadow: var(--elev-resting); position: relative; z-index: 3;
 }
 .ss-nm { font-weight: 700; color: var(--color-text-primary, #111827); line-height: 1.2; font-size: .9rem; overflow-wrap: anywhere; }
 .ss-pill { align-self: flex-start; font-size: .68rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
@@ -128,6 +143,9 @@
 .ss-x:hover { background: var(--color-bg-tertiary, #f3f4f6); }
 .ss-prev { width: 168px; align-self: center; }
 @media (max-width: 560px) { .ss-prev { width: 120px; } }
+/* A painted building needs its squares big enough to press. */
+.ss-card.wide .ss-prev { width: auto; }
+.ss-card.wide .ss-prev .ss-pic { cursor: pointer; }
 /* The preview stays in view while the designer below it scrolls. */
 .ss-stick {
   position: sticky; top: -12px; z-index: 1; margin: 0 -14px; padding: 4px 14px 8px;
@@ -162,8 +180,22 @@
 }
 .ss-start:hover { box-shadow: var(--elev-hover); }
 .ss-start[aria-pressed="true"] { border-color: var(--color-accent, #6366f1); box-shadow: 0 0 0 1px var(--color-accent, #6366f1); }
+.ss-thumb { min-height: 66px; display: grid; align-items: end; }
 .ss-thumb svg { display: block; width: 66px; height: auto; }
 .ss-start-nm { font-size: .64rem; line-height: 1.15; text-align: center; font-weight: 600; }
+/* Choices shown as small pictures. */
+.ss-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ss-tiles button { appearance: none; display: flex; flex-direction: column; gap: 3px; padding: 3px; border: 1px solid var(--ss-line); border-radius: 8px; background: var(--color-bg-primary, #f9fafb); color: var(--color-text-body, #374151); font: 500 .66rem/1.2 inherit; font-family: inherit; text-align: center; cursor: pointer; }
+.ss-tiles button:hover { box-shadow: var(--elev-hover); }
+.ss-tiles button[aria-pressed="true"] { border-color: var(--color-accent, #6366f1); box-shadow: 0 0 0 1px var(--color-accent, #6366f1); }
+.ss-tiles i { display: block; width: 100%; height: 54px; border-radius: 5px; background: #2a2522 center / contain no-repeat; }
+.ss-tiles i { filter: brightness(1.5); }
+.ss-places i { background-size: cover; filter: none; }
+@media (max-width: 400px) { .ss-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ss-step { display: inline-flex; align-items: center; gap: 4px; }
+.ss-step button { appearance: none; width: var(--ss-hit); height: var(--ss-hit); border: 1px solid var(--color-border, #d1d5db); border-radius: 8px; background: none; color: inherit; font: 600 1rem/1 inherit; cursor: pointer; }
+.ss-step button:disabled { opacity: .4; cursor: default; }
+.ss-step b { min-width: 22px; text-align: center; }
 .ss-note { margin: 0; font-size: .82rem; line-height: 1.45; }
 .ss-quiet { appearance: none; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; cursor: pointer; color: var(--color-accent-link, var(--color-accent, #6366f1)); }
 .ss-quiet:hover { text-decoration: underline; }
@@ -175,4 +207,4 @@
 .ss-acts { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .ss-msg { font-size: .76rem; color: #b91c1c; min-height: 1em; }
 .ss-foot { margin: 8px 2px 0; font-size: .8rem; color: var(--color-text-muted, #6b7280); }
-@media (max-width: 520px) { .ss-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 4px; padding: 18px 8px 0; } }
+@media (max-width: 520px) { .ss-row { padding: 22px 12px 12px; gap: 6px; } }

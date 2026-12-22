@@ -68,8 +68,18 @@ func TestDefaultShopFrontIsValid(t *testing.T) {
 
 type fakeFrontRepo struct {
 	fronts  map[string]json.RawMessage
+	looks   map[string]json.RawMessage
 	asked   []string
 	upserts int
+}
+
+func (f *fakeFrontRepo) Looks(context.Context, string) (map[string]json.RawMessage, error) {
+	return f.looks, nil
+}
+
+func (f *fakeFrontRepo) SaveLook(_ context.Context, _, town, _ string, look json.RawMessage) error {
+	f.looks[town] = look
+	return nil
 }
 
 func (f *fakeFrontRepo) Get(_ context.Context, _, id string) (json.RawMessage, error) {
@@ -108,7 +118,7 @@ func (f fakeDowntime) IsDowntimeOpen(context.Context, string) (bool, error) { re
 
 func TestShopStreetService(t *testing.T) {
 	saved := json.RawMessage(`{"style":"stone"}`)
-	repo := &fakeFrontRepo{fronts: map[string]json.RawMessage{"s2": saved}}
+	repo := &fakeFrontRepo{fronts: map[string]json.RawMessage{"s2": saved}, looks: map[string]json.RawMessage{"t": json.RawMessage(`{"place":"sea"}`), "hidden": json.RawMessage(`{}`)}}
 	lister := fakeLister{shops: []StreetShop{{ID: "s1", Name: "Lantern"}, {ID: "s2", Name: "Smithy", TownID: "t", TownName: "Thornbury"}}, truncated: true}
 	svc := NewShopStreetService(repo, fakeShops{shops: map[string]string{"s1": "c1", "s2": "c1"}}, lister, fakeDowntime(false))
 
@@ -148,6 +158,29 @@ func TestShopStreetService(t *testing.T) {
 		}
 	})
 
+	t.Run("a street's look: only listed towns, only known words", func(t *testing.T) {
+		v, err := svc.Street(context.Background(), "c1", 1, "u")
+		if err != nil || len(v.Looks) != 1 || string(v.Looks["t"]) != `{"place":"sea"}` {
+			t.Fatalf("looks = %v, %v; a town that is not listed must not show", v.Looks, err)
+		}
+		good := []byte(`{"place":"fey","weather":"snow","hour":"night","follow":false}`)
+		if l, err := svc.SaveLook(context.Background(), "c1", "t", 3, "u", good); err != nil || l.Place != "fey" || !strings.Contains(string(repo.looks["t"]), "snow") {
+			t.Fatalf("save: %v, %v, %s", l, err, repo.looks["t"])
+		}
+		if _, err := svc.SaveLook(context.Background(), "c1", "elsewhere", 3, "u", good); !isStatus(err, http.StatusNotFound) {
+			t.Fatalf("a town with no shops: %v", err)
+		}
+		for _, bad := range []string{`{"place":"drawn","weather":"snow","hour":"night"}`, `{"place":"fey","weather":"frogs","hour":"night"}`, `{"place":"fey","html":"x"}`, `[]`} {
+			if _, err := svc.SaveLook(context.Background(), "c1", "t", 3, "u", []byte(bad)); !isStatus(err, http.StatusBadRequest) {
+				t.Errorf("%s: %v, want 400", bad, err)
+			}
+		}
+		raw, _ := json.Marshal(DefaultStreetLook())
+		if _, err := svc.SaveLook(context.Background(), "c1", "", 3, "u", raw); err != nil {
+			t.Errorf("the default look must save: %v", err)
+		}
+	})
+
 	t.Run("one shop's front, or the default while it has none", func(t *testing.T) {
 		if f, ok, err := svc.Front(context.Background(), "c1", "s2"); err != nil || !ok || string(f) != string(saved) {
 			t.Fatalf("saved front: %s, %v, %v", f, ok, err)
@@ -162,4 +195,31 @@ func TestShopStreetService(t *testing.T) {
 			t.Fatalf("a shop of another campaign: %v", err)
 		}
 	})
+}
+
+func TestShopFrontBuilding(t *testing.T) {
+	front := func(b string) []byte {
+		return []byte(`{"style":"stone","colour":"#8d9098","awning":"none","sign":"board","closed":"dark","building":` + b + `}`)
+	}
+	out, err := NormalizeShopFront(front(`{"street":["g_forge","w_brick"],"upper":[["u_bars","u_slit"]],"roof":"r_slate","top":["x_chimney",""],"wall":"#AABBCC","own":{"u0-1":{"wall":"#112233"},"g0":{}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f ShopFront
+	if err := json.Unmarshal(out, &f); err != nil || f.Building.Wall != "#aabbcc" || len(f.Building.Own) != 1 {
+		t.Fatalf("building = %+v, %v", f.Building, err)
+	}
+	for name, b := range map[string]string{
+		"no bays":       `{"street":[],"upper":[],"roof":"","top":[]}`,
+		"too wide":      `{"street":["w_brick","w_brick","w_brick","w_brick","w_brick","w_brick"],"upper":[],"roof":"","top":["","","","","",""]}`,
+		"ragged floor":  `{"street":["w_brick","w_brick"],"upper":[["u_bars"]],"roof":"","top":["",""]}`,
+		"unknown piece": `{"street":["<svg>"],"upper":[],"roof":"","top":[""]}`,
+		"upper below":   `{"street":["u_bars"],"upper":[],"roof":"","top":[""]}`,
+		"bad colour":    `{"street":["w_brick"],"upper":[],"roof":"","top":[""],"paint":"red"}`,
+		"bad square":    `{"street":["w_brick"],"upper":[],"roof":"","top":[""],"own":{"g9":{"paint":"#112233"}}}`,
+	} {
+		if _, err := NormalizeShopFront(front(b)); !isStatus(err, http.StatusBadRequest) {
+			t.Errorf("%s: err = %v, want 400", name, err)
+		}
+	}
 }
