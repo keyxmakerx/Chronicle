@@ -26,7 +26,12 @@ type moonRevealRepo struct{ db *sql.DB }
 func NewMoonRevealRepository(db *sql.DB) MoonRevealRepository { return &moonRevealRepo{db: db} }
 
 func (r *moonRevealRepo) RevealsFor(ctx context.Context, calendarID string) (map[int][]MoonReveal, error) {
-	rows, err := r.db.QueryContext(ctx,
+	return loadMoonReveals(ctx, r.db, calendarID)
+}
+
+// loadMoonReveals reads the calendar's reveals by moon id through ex.
+func loadMoonReveals(ctx context.Context, ex dbExecutor, calendarID string) (map[int][]MoonReveal, error) {
+	rows, err := ex.QueryContext(ctx,
 		`SELECT id, moon_id, kind, start_year, start_month, start_day, end_year, end_month, end_day, event_id
 		 FROM calendar_moon_reveals WHERE calendar_id = ? ORDER BY id`, calendarID)
 	if err != nil {

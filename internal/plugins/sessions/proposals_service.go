@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
@@ -69,10 +70,10 @@ func (s *sessionService) CreateProposal(ctx context.Context, campaignID, created
 	if title == "" {
 		return nil, apperror.NewBadRequest("a proposal title is required")
 	}
-	if len(title) > maxProposalTitleLen {
+	if utf8.RuneCountInString(title) > maxProposalTitleLen {
 		return nil, apperror.NewBadRequest("proposal title is too long")
 	}
-	if len(req.Note) > maxProposalNoteLen {
+	if utf8.RuneCountInString(req.Note) > maxProposalNoteLen {
 		return nil, apperror.NewBadRequest("proposal note is too long")
 	}
 	if len(req.Options) < 1 || len(req.Options) > maxProposalOptions {

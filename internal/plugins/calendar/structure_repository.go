@@ -22,6 +22,8 @@ var monthPositionColumns = []struct{ table, column string }{
 	{"calendar_events", "moved_from_month"},
 	{"calendar_eras", "start_month"},
 	{"calendar_eras", "end_month"},
+	{"calendar_moon_reveals", "start_month"},
+	{"calendar_moon_reveals", "end_month"},
 }
 
 // queryStructureRows runs query for calendarID and scans each row with scan.
@@ -68,6 +70,18 @@ func loadStructureState(ctx context.Context, ex dbExecutor, calendarID string, l
 	if cal.Moons, err = queryStructureRows(ctx, ex,
 		`SELECT `+moonCols+` FROM calendar_moons WHERE calendar_id = ? ORDER BY id`, calendarID, scanMoon); err != nil {
 		return nil, fmt.Errorf("load moons: %w", err)
+	}
+	// Reveals and marks are dates too, so the plan has to know them.
+	reveals, err := loadMoonReveals(ctx, ex, calendarID)
+	if err != nil {
+		return nil, err
+	}
+	marks, err := loadMoonMarks(ctx, ex, calendarID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range cal.Moons {
+		cal.Moons[i].Reveals, cal.Moons[i].Marks = reveals[cal.Moons[i].ID], marks[cal.Moons[i].ID]
 	}
 	if cal.Seasons, err = queryStructureRows(ctx, ex,
 		`SELECT `+seasonCols+` FROM calendar_seasons WHERE calendar_id = ? ORDER BY id`, calendarID, scanSeason); err != nil {
@@ -199,11 +213,17 @@ func (r *calendarRepo) ApplyStructure(ctx context.Context, calendarID string, pl
 	if err := applyStructureSeasons(ctx, tx, calendarID, w.Seasons); err != nil {
 		return fmt.Errorf("apply seasons: %w", err)
 	}
+	if err := dropRevealsInMonths(ctx, tx, calendarID, w.RemovedMonths); err != nil {
+		return fmt.Errorf("drop moon reveals: %w", err)
+	}
 	if err := remapMonthPositions(ctx, tx, calendarID, w.MonthRemap); err != nil {
 		return fmt.Errorf("remap months: %w", err)
 	}
 	if err := remapWeatherDays(ctx, tx, calendarID, w.MonthRemap); err != nil {
 		return fmt.Errorf("remap day weather: %w", err)
+	}
+	if err := remapOwnedDays(ctx, tx, calendarID, w.MonthRemap); err != nil {
+		return fmt.Errorf("remap moon marks and rolls: %w", err)
 	}
 	for _, u := range w.RuleUpdates {
 		if _, err := tx.ExecContext(ctx,
@@ -343,9 +363,60 @@ func remapWeatherDays(ctx context.Context, ex dbExecutor, calendarID string, rem
 	return nil
 }
 
+// remapOwnedDays moves moon marks and kept event rolls with their month, by
+// the rule remapWeatherDays follows. Their tables are keyed by a moon or an
+// event rather than the calendar, so each owner is remapped in turn.
+func remapOwnedDays(ctx context.Context, ex dbExecutor, calendarID string, remap map[int]int) error {
+	if len(remap) == 0 {
+		return nil
+	}
+	for _, t := range []struct{ table, owner, ownerTable string }{
+		{"calendar_moon_marks", "moon_id", "calendar_moons"},
+		{"calendar_event_roll_nights", "event_id", "calendar_events"},
+	} {
+		owners, err := queryStructureRows(ctx, ex,
+			`SELECT DISTINCT d.`+t.owner+` FROM `+t.table+` d JOIN `+t.ownerTable+` o ON o.id = d.`+t.owner+`
+			 WHERE o.calendar_id = ?`, calendarID,
+			func(sc interface{ Scan(...any) error }) (*string, error) {
+				var id string
+				err := sc.Scan(&id)
+				return &id, err
+			})
+		if err != nil {
+			return fmt.Errorf("%s owners: %w", t.table, err)
+		}
+		for _, id := range owners {
+			if err := remapDayTableOf(ctx, ex, t.table, t.owner, "", id, remap); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// dropRevealsInMonths deletes the days reveals that start or end in a removed
+// month. Unlike an event, one left behind would show players a hidden moon on
+// whatever dates now hold its place, so it goes, as the preview says.
+func dropRevealsInMonths(ctx context.Context, ex dbExecutor, calendarID string, months []int) error {
+	for _, m := range months {
+		if _, err := ex.ExecContext(ctx,
+			`DELETE FROM calendar_moon_reveals WHERE calendar_id = ? AND kind = ? AND (start_month = ? OR end_month = ?)`,
+			calendarID, RevealDays, m, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // remapDayTable is remapWeatherDays for one table keyed by calendar, year,
 // month and day (plus alsoKey when set).
 func remapDayTable(ctx context.Context, ex dbExecutor, table, alsoKey, calendarID string, remap map[int]int) error {
+	return remapDayTableOf(ctx, ex, table, "calendar_id", alsoKey, calendarID, remap)
+}
+
+// remapDayTableOf is remapDayTable for the rows whose owner column holds
+// ownerID. table, owner and alsoKey are package literals, never caller input.
+func remapDayTableOf(ctx context.Context, ex dbExecutor, table, owner, alsoKey, ownerID string, remap map[int]int) error {
 	if len(remap) == 0 {
 		return nil
 	}
@@ -360,7 +431,7 @@ func remapDayTable(ctx context.Context, ex dbExecutor, table, alsoKey, calendarI
 		cases.WriteString(" WHEN ? THEN ?")
 		args = append(args, o, -remap[o])
 	}
-	args = append(args, calendarID)
+	args = append(args, ownerID)
 	for _, o := range olds {
 		args = append(args, o)
 	}
@@ -371,18 +442,18 @@ func remapDayTable(ctx context.Context, ex dbExecutor, table, alsoKey, calendarI
 	}
 	if _, err := ex.ExecContext(ctx,
 		`UPDATE `+table+` SET month = CASE month`+cases.String()+` END
-		 WHERE calendar_id = ? AND month IN (`+in+`)`, args...); err != nil {
+		 WHERE `+owner+` = ? AND month IN (`+in+`)`, args...); err != nil {
 		return fmt.Errorf("park moved readings: %w", err)
 	}
 	if _, err := ex.ExecContext(ctx,
 		`DELETE w FROM `+table+` w
 		 JOIN `+table+` n
-		   ON n.calendar_id = w.calendar_id AND n.year = w.year AND n.day = w.day AND n.month = -w.month`+join+`
-		 WHERE w.calendar_id = ? AND w.month > 0`, calendarID); err != nil {
+		   ON n.`+owner+` = w.`+owner+` AND n.year = w.year AND n.day = w.day AND n.month = -w.month`+join+`
+		 WHERE w.`+owner+` = ? AND w.month > 0`, ownerID); err != nil {
 		return fmt.Errorf("drop displaced readings: %w", err)
 	}
 	if _, err := ex.ExecContext(ctx,
-		`UPDATE `+table+` SET month = -month WHERE calendar_id = ? AND month < 0`, calendarID); err != nil {
+		`UPDATE `+table+` SET month = -month WHERE `+owner+` = ? AND month < 0`, ownerID); err != nil {
 		return fmt.Errorf("place moved readings: %w", err)
 	}
 	return nil

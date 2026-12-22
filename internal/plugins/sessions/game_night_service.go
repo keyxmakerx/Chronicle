@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/patch"
@@ -175,7 +176,15 @@ func (s *sessionService) MoveSession(ctx context.Context, id string, input Updat
 	if err != nil {
 		return nil, nil, err
 	}
-	beforeDate, beforeTime := strPtrVal(before.ScheduledDate), strPtrVal(before.ScheduledTime)
+	was := *before
+
+	// Judged on the date being saved. A person's edit is refused here rather
+	// than in UpdateSession, which a backup restore also writes through and
+	// which must put back any status the backup holds.
+	saved := &Session{ScheduledDate: input.ScheduledDate.Ptr(before.ScheduledDate), ScheduledTZ: input.ScheduledTZ.Ptr(before.ScheduledTZ)}
+	if before.Status == StatusPlanned && input.Status.Val("") == StatusCompleted && notYetPlayed(saved, s.now()) {
+		return nil, nil, apperror.NewConflict(nightStillAheadMessage)
+	}
 
 	next, err := s.UpdateSession(ctx, id, input)
 	if err != nil {
@@ -189,7 +198,12 @@ func (s *sessionService) MoveSession(ctx context.Context, id string, input Updat
 		// only happens on a genuine lookup failure) — nothing to flag.
 		return next, nil, nil
 	}
-	if strPtrVal(after.ScheduledDate) == beforeDate && strPtrVal(after.ScheduledTime) == beforeTime {
+	if !scheduleMoved(&was, after) {
+		return next, nil, nil
+	}
+	// Correcting the date of a night already played asks nobody anything.
+	_, wasAhead := upcomingNight(&was, s.today())
+	if _, isAhead := upcomingNight(after, s.today()); !wasAhead && !isAhead {
 		return next, nil, nil
 	}
 
@@ -284,34 +298,81 @@ func notePatchToRepoNote(note patch.Field[string]) *string {
 }
 
 // nextUpcomingOccurrenceDate returns the next occurrence date on/after today
-// for a recurring session, counting occurrences from the series start with
-// occurrenceAt so monthly dates do not drift. It jumps straight to the last
-// night before today (occurrenceIndexBefore), so a series that began decades
-// ago costs the same as one that began last week; the walk after the jump is
-// capped so a pathological recurrence config can never spin unbounded.
+// for a recurring session, or "" when the series has none left, counting
+// occurrences from the series start with occurrenceAt so monthly dates do not
+// drift. It jumps straight to the last night before today
+// (occurrenceIndexBefore), so a series that began decades ago costs the same
+// as one that began last week; the walk after the jump is capped so a
+// pathological recurrence config can never spin unbounded.
 func nextUpcomingOccurrenceDate(session *Session, today string) string {
 	if session.ScheduledDate == nil || *session.ScheduledDate == "" || session.RecurrenceType == nil {
 		return ""
 	}
-	cur := *session.ScheduledDate
-	if cur >= today && !session.Skipped[cur] {
-		return cur
+	// A played row stands for its own night; the later ones are on the row
+	// that took the series over.
+	if session.Status == StatusCompleted {
+		if d := *session.ScheduledDate; d >= today && !session.Skipped[d] {
+			return d
+		}
+		return ""
 	}
+	end := strPtrVal(session.RecurrenceEndDate)
 	first := 0
-	if cur < today {
+	if *session.ScheduledDate < today {
 		first = occurrenceIndexBefore(session, today)
 	}
-	for i := first + 1; i <= first+520; i++ {
-		next := occurrenceAt(session, i)
-		if next == "" {
-			return cur
+	for i := first; i <= first+520; i++ {
+		cur := occurrenceAt(session, i)
+		if cur == "" || (end != "" && cur > end) {
+			return ""
 		}
-		cur = next
 		if cur >= today && !session.Skipped[cur] {
 			return cur
 		}
 	}
-	return cur
+	return ""
+}
+
+// nextNightToAnswer is the night an answer that names none is for: the next
+// one still ahead or being played. today() holds a night's day open until it
+// has ended everywhere, so the morning after a game it is still last night's,
+// and an answer given then means the next one.
+func (s *sessionService) nextNightToAnswer(session *Session) string {
+	date := nextUpcomingOccurrenceDate(session, s.today())
+	hhmm := strPtrVal(session.ScheduledTime)
+	at, ok := nightInstant(date, hhmm, strPtrVal(session.ScheduledTZ))
+	if !ok {
+		return date
+	}
+	// An untimed night's instant is already the end of its day.
+	over := 12 * time.Hour
+	if hhmm == "" {
+		over = untimedNight - 24*time.Hour
+	}
+	if s.now().Before(at.Add(over)) {
+		return date
+	}
+	day, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	return nextUpcomingOccurrenceDate(session, day.AddDate(0, 0, 1).Format("2006-01-02"))
+}
+
+// nightAnswered is the night of a series an answer is for: the one named,
+// which must be one of its nights, or the next one when none is named.
+func (s *sessionService) nightAnswered(session *Session, occurrenceDate *string) (string, error) {
+	if named := strPtrVal(occurrenceDate); named != "" {
+		if len(occurrenceDates(*session, named, named)) == 0 {
+			return "", apperror.NewBadRequest("that date is not one of this game night's dates")
+		}
+		return named, nil
+	}
+	date := s.nextNightToAnswer(session)
+	if date == "" {
+		return "", apperror.NewBadRequest("this game night has no night left to answer for")
+	}
+	return date, nil
 }
 
 // UpdateRSVPDetailed is the game-night-aware sibling of UpdateRSVP (which is
@@ -336,7 +397,7 @@ func (s *sessionService) UpdateRSVPDetailed(ctx context.Context, sessionID, user
 	// VARCHAR(140) — reject an over-length note here, before any write,
 	// rather than letting the column reject it after the status write has
 	// already committed.
-	if noteVal != nil && len(*noteVal) > 140 {
+	if noteVal != nil && utf8.RuneCountInString(*noteVal) > 140 {
 		return apperror.NewValidation("the note must be at most 140 characters")
 	}
 	if occurrenceDate != nil && *occurrenceDate != "" {
@@ -351,14 +412,9 @@ func (s *sessionService) UpdateRSVPDetailed(ctx context.Context, sessionID, user
 	}
 
 	if session.IsRecurring {
-		occDate := ""
-		if occurrenceDate != nil && *occurrenceDate != "" {
-			occDate = *occurrenceDate
-		} else {
-			occDate = nextUpcomingOccurrenceDate(session, time.Now().UTC().Format("2006-01-02"))
-		}
-		if occDate == "" {
-			return apperror.NewBadRequest("this session has no upcoming occurrence to answer for")
+		occDate, err := s.nightAnswered(session, occurrenceDate)
+		if err != nil {
+			return err
 		}
 		return s.repo.UpsertOccurrenceRSVP(ctx, sessionID, userID, occDate, status, noteVal)
 	}
@@ -399,14 +455,9 @@ func (s *sessionService) SetExcludedFromCount(ctx context.Context, sessionID, us
 	}
 
 	if session.IsRecurring {
-		occDate := ""
-		if occurrenceDate != nil && *occurrenceDate != "" {
-			occDate = *occurrenceDate
-		} else {
-			occDate = nextUpcomingOccurrenceDate(session, time.Now().UTC().Format("2006-01-02"))
-		}
-		if occDate == "" {
-			return apperror.NewBadRequest("this session has no upcoming occurrence")
+		occDate, err := s.nightAnswered(session, occurrenceDate)
+		if err != nil {
+			return err
 		}
 		return s.repo.SetOccurrenceExcluded(ctx, sessionID, userID, occDate, excluded)
 	}
@@ -475,7 +526,7 @@ func (s *sessionService) ValidateAndRecordSuggestion(ctx context.Context, tokenS
 			// Matches session_reschedule_suggestions.note VARCHAR(140) — an
 			// over-length note must fail HERE, before the token is
 			// consumed, not as a column-width error after it.
-			if len(n) > 140 {
+			if utf8.RuneCountInString(n) > 140 {
 				return nil, apperror.NewValidation("the note must be at most 140 characters")
 			}
 			cleanNote = &n
@@ -564,22 +615,32 @@ func (s *sessionService) ResolveFeedToken(ctx context.Context, tokenStr string) 
 	return tok.CampaignID, tok.UserID, nil
 }
 
-// ListFeedSessions returns campaignID's upcoming sessions to render as an ICS
-// feed. Call only AFTER ResolveFeedToken has succeeded AND the caller has
-// re-checked the token's user is still a campaign member — see
+// ListFeedSessions returns campaignID's upcoming nights to render as an ICS
+// feed, one per night of a series. Call only AFTER ResolveFeedToken has
+// succeeded AND the caller has re-checked the token's user is still a campaign member — see
 // ResolveFeedToken's doc comment.
 func (s *sessionService) ListFeedSessions(ctx context.Context, campaignID string) ([]Session, error) {
 	// A generous forward window (2 years) plus everything already past that
 	// is still planned: an ICS feed subscriber's calendar app re-fetches
 	// periodically, so this does not need to be exhaustive, only sufficient
 	// for a subscribed app to show "what's next".
-	start := time.Now().UTC().Format("2006-01-02")
+	start := s.today()
 	end := time.Now().UTC().AddDate(2, 0, 0).Format("2006-01-02")
 	list, err := s.repo.ListByDateRange(ctx, campaignID, start, end)
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("listing feed sessions: %w", err))
 	}
-	return list, nil
+	// A series becomes one entry per night: the row holds only its first
+	// date, and nights moved off it or past its end must not appear.
+	nights := make([]Session, 0, len(list))
+	for _, sess := range list {
+		for _, date := range occurrenceDates(sess, start, end) {
+			night := sess
+			night.ScheduledDate = &date
+			nights = append(nights, night)
+		}
+	}
+	return nights, nil
 }
 
 // BuildFeedICS renders a minimal, valid RFC 5545 VCALENDAR/VEVENT block, one
@@ -605,7 +666,11 @@ func (s *sessionService) BuildFeedICS(sessions []Session) string {
 			continue
 		}
 		b.WriteString("BEGIN:VEVENT\r\n")
-		fmt.Fprintf(&b, "UID:session-%s@chronicle\r\n", sess.ID)
+		uid := sess.ID
+		if sess.IsRecurring {
+			uid += "-" + *sess.ScheduledDate // each night of a series is its own entry
+		}
+		fmt.Fprintf(&b, "UID:session-%s@chronicle\r\n", uid)
 		fmt.Fprintf(&b, "DTSTAMP:%s\r\n", now)
 		switch {
 		case sess.ScheduledTime == nil || *sess.ScheduledTime == "":
@@ -654,6 +719,6 @@ func (s *sessionService) BuildFeedICS(sessions []Session) string {
 // TEXT value, so an operator-authored session name can't break the feed's
 // line structure.
 func icsEscape(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `,`, `\,`, `;`, `\;`, "\n", `\n`)
+	r := strings.NewReplacer(`\`, `\\`, `,`, `\,`, `;`, `\;`, "\r\n", `\n`, "\n", `\n`, "\r", `\n`)
 	return r.Replace(s)
 }

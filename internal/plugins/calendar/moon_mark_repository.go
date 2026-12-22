@@ -32,7 +32,13 @@ type moonMarkRepo struct{ db *sql.DB }
 func NewMoonMarkRepository(db *sql.DB) MoonMarkRepository { return &moonMarkRepo{db: db} }
 
 func (r *moonMarkRepo) MarksFor(ctx context.Context, calendarID string) (map[int][]MoonMark, error) {
-	rows, err := r.db.QueryContext(ctx,
+	return loadMoonMarks(ctx, r.db, calendarID)
+}
+
+// loadMoonMarks reads the marks of the calendar's hand-set moons by moon id
+// through ex.
+func loadMoonMarks(ctx context.Context, ex dbExecutor, calendarID string) (map[int][]MoonMark, error) {
+	rows, err := ex.QueryContext(ctx,
 		`SELECT mk.moon_id, mk.year, mk.month, mk.day, mk.state, mk.shown
 		 FROM calendar_moon_marks mk
 		 JOIN calendar_moons mo ON mo.id = mk.moon_id

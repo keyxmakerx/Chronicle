@@ -87,7 +87,7 @@ func nextPhases(cal *calendar.Calendar, m calendar.Moon, today calDate) (newMoon
 	bestNew, bestFull := 2.0, 2.0
 	d := today
 	for i := 0; i < span; i++ {
-		p := m.MoonPhase(cal.AbsoluteDay(d.Y, d.M, d.D))
+		p := m.MoonPhase(cal.DayNumber(d.Y, d.M, d.D))
 		if dn := math.Min(p, 1-p); dn < bestNew {
 			bestNew, newMoon = dn, d
 		}
@@ -186,7 +186,7 @@ func (run *lookupRun) calendarInfo() (LookupAnswer, error) {
 			} else if len(cal.Months) > 0 {
 				nm, fm := nextPhases(cal, m, today)
 				line += fmt.Sprintf("; today %s; next new moon %s, next full moon %s",
-					strings.ToLower(m.MoonPhaseName(cal.AbsoluteDay(today.Y, today.M, today.D))), dateText(cal, nm), dateText(cal, fm))
+					strings.ToLower(m.MoonPhaseName(cal.DayNumber(today.Y, today.M, today.D))), dateText(cal, nm), dateText(cal, fm))
 			}
 			if m.HiddenFromPlayers {
 				line += " (hidden from players)"

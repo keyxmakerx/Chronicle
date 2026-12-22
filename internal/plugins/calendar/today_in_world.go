@@ -147,7 +147,7 @@ func buildToday(ctx context.Context, src todaySource, campaignID string, v permi
 			slog.String("campaign_id", campaignID), slog.Any("error", err))
 	} else if len(events) > 0 && strings.TrimSpace(events[0].Name) != "" {
 		e := events[0]
-		gap := cal.AbsoluteDay(e.Year, e.Month, e.Day) - cal.CurrentAbsoluteDay()
+		gap := cal.DayNumber(e.Year, e.Month, e.Day) - cal.CurrentDayIndex()
 		out.Next = strings.TrimSpace(e.Name) + " " + todayInDays(gap)
 	}
 	if out.Date == "" && out.Weather == "" && len(out.Moons) == 0 && out.Next == "" {
