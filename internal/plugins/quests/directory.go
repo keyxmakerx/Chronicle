@@ -100,7 +100,8 @@ type QuestCalendar interface {
 	// Today is the calendar's current in-world date.
 	Today() DueDay
 	Months() []CalendarMonth
-	// Leap is the leap-year interval and offset (0 every = no leap years).
+	// Leap is the leap-year interval and offset (0 every = no leap years);
+	// (4, 2000) means the whole Gregorian rule.
 	Leap() (every, offset int)
 	// Valid reports whether d is a real day of this calendar.
 	Valid(d DueDay) bool

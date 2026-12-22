@@ -30,6 +30,21 @@ func NewHookDispatcher(manager *PluginManager, campaigns CampaignExtensionLister
 	return &HookDispatcher{manager: manager, campaigns: campaigns}
 }
 
+// enabledExtensions is the ids of the extensions switched on for a campaign.
+func enabledExtensions(ctx context.Context, lister CampaignExtensionLister, campaignID string) (map[string]bool, error) {
+	exts, err := lister.ListForCampaign(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	enabled := make(map[string]bool, len(exts))
+	for _, ext := range exts {
+		if ext.Enabled {
+			enabled[ext.ExtID] = true
+		}
+	}
+	return enabled, nil
+}
+
 // targetsFor is the loaded plugins that listen for the event and whose
 // extension is switched on for the event's campaign. A plugin enabled in one
 // campaign must never be handed another campaign's changes, and a failed
@@ -38,7 +53,7 @@ func (d *HookDispatcher) targetsFor(ctx context.Context, event HookEvent) []plug
 	if d.campaigns == nil {
 		return nil
 	}
-	exts, err := d.campaigns.ListForCampaign(ctx, event.CampaignID)
+	enabled, err := enabledExtensions(ctx, d.campaigns, event.CampaignID)
 	if err != nil {
 		slog.Warn("hook not delivered: could not read the campaign's extensions",
 			slog.String("type", event.Type),
@@ -46,12 +61,6 @@ func (d *HookDispatcher) targetsFor(ctx context.Context, event HookEvent) []plug
 			slog.Any("error", err),
 		)
 		return nil
-	}
-	enabled := make(map[string]bool, len(exts))
-	for _, ext := range exts {
-		if ext.Enabled {
-			enabled[ext.ExtID] = true
-		}
 	}
 	return d.manager.PluginsForHook(event.Type, enabled)
 }

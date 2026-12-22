@@ -165,3 +165,26 @@ test('on a touch screen wider than a phone they are 44 too, and a mouse keeps th
   assert.ok(sizes.crumb < 30 && sizes.select < 44 && sizes.draw < 44, `a mouse's controls grew: ${JSON.stringify(sizes)}`);
   await mouse.context().close();
 });
+
+// A number left alone is marked keep, so saving the list never gives back
+// draws a player has spent since the page was opened.
+test('saving the chosen players says which draw counts the Director left alone', { skip }, async () => {
+  const page = await open({ pile: 2, version: 4, name: 'Boons' }, () => '');
+  await page.evaluate(() => {
+    const row = (id) => `<li class="dkw-prow" data-user="${id}"><input type="checkbox" data-chosen checked><input type="number" value="3" data-left></li>`;
+    document.getElementById('dkw-panel').innerHTML = '<ul data-dkw-players>' + row('tam') + row('ilse') + '</ul><p data-dkw-err hidden></p>';
+    window.SENT = [];
+    Chronicle.apiAction = (url, o) => { window.SENT.push(o.body); return Promise.resolve({ version: 4 + window.SENT.length }); };
+  });
+  const change = async (id, value) => {
+    await page.fill(`[data-user="${id}"] [data-left]`, value);
+    await page.dispatchEvent(`[data-user="${id}"] [data-left]`, 'change');
+  };
+  await change('ilse', '5');
+  await change('tam', '7');
+  const sent = await page.evaluate(() => window.SENT.map((b) => b.players.map((p) => [p.userId, p.drawsLeft, p.keepDraws])));
+  assert.deepEqual(sent[0], [['tam', 3, true], ['ilse', 5, false]]);
+  // Ilse's saved number is now the one she may spend from.
+  assert.deepEqual(sent.at(-1), [['tam', 7, false], ['ilse', 5, true]]);
+  await page.context().close();
+});

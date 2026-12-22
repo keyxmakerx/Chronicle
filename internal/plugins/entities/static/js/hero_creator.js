@@ -1037,20 +1037,35 @@
     var self = this, o = { stamina: null, speed: null, size: null, stab: null, rec: null };
     var by = function (re) { for (var i = 0; i < self.plan.steps.length; i++) if (re.test(self.plan.steps[i].fieldKey)) return self.pickedEntry(i); return null; };
     var cls = by(/^(class|calling)$/), anc = by(/^(ancestry|race|species|heritage)$/), kit = by(/^kit$/);
-    var cp = cls && cls.properties || {}, ap = anc && anc.properties || {}, kp = kit && kit.properties || {};
-    o.stamina = sumOf([num(cp.starting_stamina), num(kp.stamina_bonus)]);
+    var cp = cls && cls.properties || {}, ap = anc && anc.properties || {};
+    // Two kits don't add up: each bonus counts once, at the higher.
+    var kitKey = kit && this.plan.steps[this.stepIndexOf(kit)].fieldKey;
+    var kits = kit ? this.namesOf(kitKey).map(function (n) { return self.choice(kitKey, n); }).filter(Boolean) : [];
+    var kitBest = function (prop) {
+      var vs = kits.map(function (k) { return num((k.properties || {})[prop]); }).filter(function (v) { return v != null; });
+      return vs.length ? Math.max.apply(null, vs) : null;
+    };
+    // A bought trait can raise a new hero's Stamina from level 1.
+    var bl = anc && buyList(ap), bought = bl ? this.mine(this.plan.steps[this.stepIndexOf(anc)].fieldKey, anc) : [];
+    var traits = bl ? bl.items.filter(function (it) { return bought.indexOf(it.name) >= 0; }) : [];
+    var raised = traits.reduce(function (n, it) {
+      return (Array.isArray(it.increases) ? it.increases : []).reduce(function (m, r) {
+        return r && (r.fields || []).indexOf('stamina_max') >= 0 && (r.at || []).indexOf(1) >= 0 ? m + (num(r.by) || 0) : m;
+      }, n);
+    }, 0);
+    o.stamina = sumOf([num(cp.starting_stamina), kitBest('stamina_bonus')]);
+    if (o.stamina != null) o.stamina += raised;
     o.rec = num(cp.recoveries);
     var speed = num(ap.speed);
     if (speed != null && anc) {
-      var bl = buyList(ap), mine = this.mine(this.plan.steps[this.stepIndexOf(anc)].fieldKey, anc);
-      if (bl) bl.items.forEach(function (it) {
-        var m = mine.indexOf(it.name) >= 0 && /You have speed (\d+)/.exec(itemText(it));
+      traits.forEach(function (it) {
+        var m = /You have speed (\d+)/.exec(itemText(it));
         if (m) speed = Math.max(speed, +m[1]);
       });
     }
-    o.speed = sumOf([speed, num(kp.speed_bonus)]);
+    o.speed = sumOf([speed, kitBest('speed_bonus')]);
     o.size = anc && ap.size != null ? String(ap.size) : null;
-    o.stab = sumOf([num(ap.stability), num(kp.stability_bonus)]);
+    o.stab = sumOf([num(ap.stability), kitBest('stability_bonus')]);
     return o;
   };
   Creator.prototype.stepIndexOf = function (c) {

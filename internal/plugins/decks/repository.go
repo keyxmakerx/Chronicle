@@ -534,6 +534,12 @@ func (s *sqlRepository) SetPlayers(ctx context.Context, campaignID, deckID strin
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return false, err
 	}
+	// Read and locked here, so a draw cannot be spent between this and the
+	// rewrite below.
+	stored, err := drawsLeftForUpdate(ctx, tx, deckID)
+	if err != nil {
+		return false, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM deck_players WHERE deck_id = ?`, deckID); err != nil {
 		return false, fmt.Errorf("clear deck players: %w", err)
 	}
@@ -541,6 +547,9 @@ func (s *sqlRepository) SetPlayers(ctx context.Context, campaignID, deckID strin
 		var left any
 		if p.DrawsLeft != nil {
 			left = *p.DrawsLeft
+		}
+		if n, had := stored[p.UserID]; had && p.KeepDraws {
+			left = n
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO deck_players (deck_id, user_id, draws_left, created_at) VALUES (?, ?, ?, ?)`,
@@ -552,6 +561,25 @@ func (s *sqlRepository) SetPlayers(ctx context.Context, campaignID, deckID strin
 		return false, fmt.Errorf("set players: %w", err)
 	}
 	return true, nil
+}
+
+// drawsLeftForUpdate reads and locks each chosen player's count, by user id.
+func drawsLeftForUpdate(ctx context.Context, tx *sql.Tx, deckID string) (map[string]sql.NullInt64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT user_id, draws_left FROM deck_players WHERE deck_id = ? FOR UPDATE`, deckID)
+	if err != nil {
+		return nil, fmt.Errorf("read deck players: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]sql.NullInt64{}
+	for rows.Next() {
+		var id string
+		var left sql.NullInt64
+		if err := rows.Scan(&id, &left); err != nil {
+			return nil, fmt.Errorf("scan deck player: %w", err)
+		}
+		out[id] = left
+	}
+	return out, rows.Err()
 }
 
 // ---- cards ----------------------------------------------------------------

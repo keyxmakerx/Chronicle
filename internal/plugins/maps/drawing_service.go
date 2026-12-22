@@ -417,10 +417,12 @@ func (s *drawingService) CreateDrawing(ctx context.Context, input CreateDrawingI
 		Rotation:    input.Rotation,
 		Visibility:  vis,
 		CreatedBy:   &input.CreatedBy,
-		FoundryID:   input.FoundryID,
-		ImageID:     input.ImageID,
-		Crop:        input.Crop,
-		SortOrder:   input.SortOrder,
+
+		VisibilityRules: input.VisibilityRules,
+		FoundryID:       input.FoundryID,
+		ImageID:         input.ImageID,
+		Crop:            input.Crop,
+		SortOrder:       input.SortOrder,
 	}
 
 	if d.StrokeColor == "" {

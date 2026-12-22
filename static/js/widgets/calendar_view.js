@@ -47,6 +47,16 @@
       return cal.mode === 'reallife' && !!cal.tracks_real_time;
     },
 
+    // countsGregorian mirrors Calendar.countsGregorian: the real day count,
+    // for a calendar that follows the clock or a real-world one that carries
+    // the Gregorian leap pair (4, 2000) and the real months.
+    countsGregorian: function (cal) {
+      if (CalDate.usesRealTime(cal)) return true;
+      var ms = cal.months || [];
+      return cal.mode === 'reallife' && cal.leap_year_every === 4 && cal.leap_year_offset === 2000 && ms.length === 12 &&
+        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].every(function (n, i) { return ms[i].days === n && (ms[i].leap_year_days || 0) === (i === 1 ? 1 : 0); });
+    },
+
     monthDaysNative: function (year, month1) {
       return new Date(Date.UTC(year, month1, 0)).getUTCDate();
     },
@@ -71,7 +81,7 @@
     monthDays: function (cal, month0, year) {
       var months = cal.months || [];
       if (month0 < 0 || month0 >= months.length) return 0;
-      if (CalDate.usesRealTime(cal)) return CalDate.monthDaysNative(year, month0 + 1);
+      if (CalDate.countsGregorian(cal)) return CalDate.monthDaysNative(year, month0 + 1);
       var days = months[month0].days;
       if (CalDate.isLeapYear(cal, year)) days += (months[month0].leap_year_days || 0);
       return days;
@@ -145,7 +155,7 @@
     // past/today comparison) goes through this, so none of them can drift
     // from what the server computes across an elapsed leap year.
     dayIndex: function (cal, year, month1, day) {
-      if (CalDate.usesRealTime(cal)) return CalDate.gregorianJDN(year, month1, day);
+      if (CalDate.countsGregorian(cal)) return CalDate.gregorianJDN(year, month1, day);
       return CalDate.absoluteDay(cal, year, month1, day);
     },
 

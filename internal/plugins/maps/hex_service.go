@@ -210,6 +210,10 @@ type HexService interface {
 	// FogMask makes the hex service a HexFogLookup for pins, drawings, events
 	// and the map picture.
 	FogMask(ctx context.Context, mapID string) (*FogMask, error)
+	// BackupLayer and RestoreLayer carry a layer through a campaign export
+	// (hex_backup.go).
+	BackupLayer(ctx context.Context, campaignID, mapID string) (*HexBackup, error)
+	RestoreLayer(ctx context.Context, campaignID, mapID, userID string, b HexBackup) (int, error)
 	// SetPictures wires the lookup behind the anchor checks.
 	SetPictures(p HexPictures)
 	// SetEventPublisher wires the live-update publisher. Unwired, writes still

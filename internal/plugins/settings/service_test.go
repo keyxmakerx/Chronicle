@@ -753,3 +753,31 @@ func TestCampaignStorageLimit_HasActiveBypass(t *testing.T) {
 }
 
 func timePtr(t time.Time) *time.Time { return &t }
+
+// A campaign upload is held to the campaign total, not the per-person one;
+// the overrides still sit on top.
+func TestGetEffectiveLimits_CampaignUsesCampaignTotal(t *testing.T) {
+	override := int64(300)
+	repo := &mockSettingsRepo{
+		getAllFn: func(context.Context) (map[string]string, error) {
+			return map[string]string{KeyMaxStoragePerUser: "100", KeyMaxStoragePerCampaign: "200"}, nil
+		},
+		getUserLimitFn: func(context.Context, string) (*UserStorageLimit, error) { return nil, nil },
+		getCampaignLimitFn: func(_ context.Context, id string) (*CampaignStorageLimit, error) {
+			if id == "camp-override" {
+				return &CampaignStorageLimit{CampaignID: id, MaxTotalStorage: &override}, nil
+			}
+			return nil, nil
+		},
+	}
+	svc := newTestSettingsService(repo)
+	for campaign, want := range map[string]int64{"": 100, "camp": 200, "camp-override": 300} {
+		eff, err := svc.GetEffectiveLimits(context.Background(), "user-1", campaign)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if eff.MaxTotalStorage != want {
+			t.Errorf("campaign %q: total = %d, want %d", campaign, eff.MaxTotalStorage, want)
+		}
+	}
+}

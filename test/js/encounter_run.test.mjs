@@ -240,6 +240,51 @@ test('sides: a side with no one left lets the other side go on', () => {
   assert.deepEqual(plain(H.waitingOn(r, 'heroes').map((l) => l.id)), ['h-2']);
 });
 
+// Two heroes against a solo with two turns, and maybe a helper.
+function soloFight(H, helper) {
+  const lines = [
+    { id: 'h-1', kind: 'hero', name: 'Tyne', hp: [null] },
+    { id: 'h-2', kind: 'hero', name: 'Orsolya', hp: [null] },
+    { id: 's', kind: 'creature', name: 'Lich', hp: [null], twice: true }
+  ];
+  if (helper) lines.push({ id: 'x', kind: 'creature', name: 'Ghoul', hp: [null] });
+  return H.pickFirst(H.normaliseRun({ round: 1, turns: 'sides', lines }), 'enemies');
+}
+
+test('sides: a solo takes two turns, with someone else in between', () => {
+  const H = load();
+  let r = H.markActed(soloFight(H), 's', true);
+  assert.deepEqual([r.lines[2].took, r.lines[2].acted, r.side], [1, false, 'heroes']);
+  assert.equal(H.markActed(r, 's', true).lines[2].took, 1, 'not straight after its first');
+  r = H.markActed(r, 'h-1', true);
+  assert.equal(r.side, 'enemies');
+  r = H.markActed(r, 's', true);
+  assert.deepEqual([r.lines[2].took, r.lines[2].acted, r.side], [2, true, 'heroes']);
+  assert.equal(H.roundDone(r), false);
+  r = H.markActed(r, 'h-2', true);
+  assert.equal(H.roundDone(r), true);
+  const back = H.markActed(r, 's', false);
+  assert.deepEqual([back.lines[2].took, back.lines[2].acted], [1, false]);
+  assert.equal(H.roundDone(back), false, 'its second turn is open again');
+  const next = H.nextRound(r);
+  assert.deepEqual([next.lines[2].took, next.lines[2].acted, next.last], [0, false, '']);
+});
+
+test('sides: with the heroes done, another enemy goes between a solo’s turns, and alone it does not go again', () => {
+  const H = load();
+  let r = soloFight(H, true);
+  for (const id of ['h-1', 'h-2', 's']) r = H.markActed(r, id, true);
+  assert.equal(r.side, 'enemies');
+  assert.deepEqual(plain(H.canAct(r, 'enemies').map((l) => l.id)), ['x']);
+  r = H.markActed(r, 'x', true);
+  assert.deepEqual(plain(H.canAct(r, 'enemies').map((l) => l.id)), ['s']);
+  let alone = soloFight(H);
+  for (const id of ['h-1', 'h-2', 's']) alone = H.markActed(alone, id, true);
+  assert.equal(H.roundDone(alone), true);
+  const back = H.normaliseRun(plain(alone));
+  assert.deepEqual([back.last, back.lines[2].took], ['s', 1], 'the count survives a save');
+});
+
 test('sides: a new round clears the marks, gives the pick back and grows the pool', () => {
   const H = load();
   let r = H.pickFirst(sidesFight(H), 'enemies');
@@ -262,6 +307,19 @@ test('sides: pools stay between 0 and the limit, and a missing pool stays missin
   assert.equal(H.setPool(r, 'party', 1e9).party, H.LIM.pool);
   const none = H.normaliseRun(Object.assign(plain(r), { party: null }));
   assert.equal(H.setPool(none, 'party', 4).party, null);
+});
+
+test('sides: a filled pool offers the old number until the pool or the round moves', () => {
+  const H = load();
+  const filled = H.normaliseRun(Object.assign(plain(sidesFight(H)), { party: 4, partyLeft: 2 }));
+  assert.equal(filled.partyLeft, 2);
+  const kept = H.setPool(filled, 'party', filled.partyLeft);
+  assert.equal(kept.party, 2);
+  assert.equal(kept.partyLeft, null);
+  assert.equal(H.setPool(filled, 'party', 5).partyLeft, null, 'a number set by hand is the DM’s');
+  assert.equal(H.setPool(filled, 'director', 9).partyLeft, 2, 'the Director’s pool has no say');
+  assert.equal(H.nextRound(H.pickFirst(filled, 'heroes')).partyLeft, null);
+  assert.equal(sidesFight(H).partyLeft, null);
 });
 
 test('sides: a squad shares one box and counts who is left', () => {

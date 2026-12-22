@@ -142,7 +142,8 @@ func (a *encountersPageAdapter) fightRules(ctx context.Context, campaignID strin
 		Director: pool(f.DirectorPool), Party: pool(f.PartyPool),
 		Stamina: f.CreatureStamina, Organization: f.Organization,
 		Squads: lowerAll(f.Squads), Villains: lowerAll(f.Villains), VillainActions: f.VillainActions,
-		Award: award,
+		TwoTurns: lowerAll(f.TwoTurns),
+		Award:    award,
 	}
 }
 

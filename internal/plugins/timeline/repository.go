@@ -41,6 +41,11 @@ type TimelineRepository interface {
 	ListStandaloneEvents(ctx context.Context, timelineID string, role int) ([]TimelineEvent, error)
 	CountStandaloneEvents(ctx context.Context, timelineID string) (int, error)
 
+	// RemapMonthPositions moves the months of standalone events on the
+	// campaign's timelines bound to calendarID: old 1-based position to new,
+	// moved months only.
+	RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) error
+
 	// Entity groups.
 	CreateEntityGroup(ctx context.Context, g *EntityGroup) error
 	UpdateEntityGroup(ctx context.Context, g *EntityGroup) error

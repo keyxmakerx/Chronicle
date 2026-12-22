@@ -183,7 +183,7 @@ func (s *service) gather(ctx context.Context, campaignID string, def EventDef, p
 	if err != nil {
 		return nil, fmt.Errorf("homebrew: list recipes: %w", err)
 	}
-	for _, r := range recipes {
+	for _, r := range running(recipes) {
 		for _, rule := range r.Doc.Rules {
 			if rule.When.Event != def.Name || rule.When.Part != "" {
 				continue

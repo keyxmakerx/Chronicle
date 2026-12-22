@@ -50,7 +50,7 @@ test('no typing save while autosave is switched off or a save is running', () =>
 });
 
 test('a save only marks the page clean when nothing was typed during it', () => {
-  assert.match(src, /var savedSeq = state\.editSeq;/);
-  assert.match(src, /if \(state\.editSeq !== savedSeq\) \{\s*scheduleTypingSave\(state\);\s*return;/);
+  assert.match(src, /var savedSeq = state\.savingSeq = state\.editSeq;/);
+  assert.match(src, /if \(state\.editSeq !== savedSeq\) \{\s*if \(state\.isEditing[^)]*\) scheduleTypingSave\(state\);[^}]*return;/);
   assert.match(src, /state\.editSeq\+\+;[\s\S]{0,200}scheduleTypingSave\(state\);/);
 });

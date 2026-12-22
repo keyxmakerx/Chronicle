@@ -95,7 +95,7 @@ func (k PlayerNoteKind) Plan(ctx context.Context, campaignID string, a Actor, r 
 	}
 	switch r.Action {
 	case ActionCreate:
-		p := Plan{Summary: "your Player Note on " + e.Name}
+		p := Plan{Summary: "your Player Note on " + e.Name + newShareWords(r)}
 		if hit != nil {
 			p.Warnings = append(p.Warnings, "You already have a Player Note with this title there; this adds another")
 		}
@@ -104,7 +104,7 @@ func (k PlayerNoteKind) Plan(ctx context.Context, campaignID string, a Actor, r 
 		if hit == nil {
 			return Plan{Error: "you have no Player Note called " + quote(r.Name) + " on " + e.Name}
 		}
-		return Plan{Summary: "changes your Player Note on " + e.Name}
+		return Plan{Summary: "changes your Player Note on " + e.Name + entryChanges(r)}
 	default:
 		if hit == nil {
 			return Plan{Error: "you have no Player Note called " + quote(r.Name) + " on " + e.Name}

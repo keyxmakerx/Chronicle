@@ -10,9 +10,14 @@ import (
 
 // memRunRepo is an in-memory RunRepository with the same version rules as
 // SQL.
-type memRunRepo struct{ rows map[string]RunRow }
+type memRunRepo struct {
+	rows  map[string]RunRow
+	party map[string]PartyLeft
+}
 
-func newMemRunRepo() *memRunRepo { return &memRunRepo{rows: map[string]RunRow{}} }
+func newMemRunRepo() *memRunRepo {
+	return &memRunRepo{rows: map[string]RunRow{}, party: map[string]PartyLeft{}}
+}
 
 func (m *memRunRepo) GetRun(_ context.Context, campaignID string) (RunRow, bool, error) {
 	r, ok := m.rows[campaignID]
@@ -40,6 +45,16 @@ func (m *memRunRepo) EndRun(_ context.Context, campaignID string) (RunRow, bool,
 	r, ok := m.rows[campaignID]
 	delete(m.rows, campaignID)
 	return r, ok, nil
+}
+
+func (m *memRunRepo) KeepParty(_ context.Context, campaignID string, p PartyLeft) error {
+	m.party[campaignID] = p
+	return nil
+}
+
+func (m *memRunRepo) LastParty(_ context.Context, campaignID string) (PartyLeft, bool, error) {
+	p, ok := m.party[campaignID]
+	return p, ok, nil
 }
 
 func newRunTest(t *testing.T) (RunService, Service, *fakePages, string) {

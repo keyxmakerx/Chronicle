@@ -156,7 +156,9 @@ type StructureWrite struct {
 	CurrentMonth       int
 	CurrentDay         int
 	MonthRemap         map[int]int
-	RuleUpdates        []RuleUpdate
+	// RemovedMonths are the old positions with no counterpart.
+	RemovedMonths []int
+	RuleUpdates   []RuleUpdate
 }
 
 // structurePlan is planStructureEdit's result: the preview plus what the
@@ -164,6 +166,7 @@ type StructureWrite struct {
 type structurePlan struct {
 	preview      StructurePreview
 	remap        map[int]int
+	removed      []int
 	currentMonth int
 	currentDay   int
 	ruleUpdates  []RuleUpdate
@@ -260,6 +263,7 @@ func planStructureEdit(cal *Calendar, events []Event, weather []DayDate, rules [
 	for i, m := range cal.Months {
 		j := mapping[i]
 		if j == 0 {
+			plan.removed = append(plan.removed, i+1)
 			p.MonthNotes = append(p.MonthNotes, fmt.Sprintf("%s is removed.", m.Name))
 			continue
 		}
@@ -391,6 +395,7 @@ func planStructureEdit(cal *Calendar, events []Event, weather []DayDate, rules [
 	p.OtherNotes = append(p.OtherNotes, eraNotes(cal, next, place)...)
 	planWeather(p, cal, next, weather, place, exists)
 	p.OtherNotes = append(p.OtherNotes, weatherNotes(p)...)
+	p.OtherNotes = append(p.OtherNotes, moonDayNotes(cal, next, edit, place, exists)...)
 
 	rp := planRepeats(cal, next, edit, rules, overrides, place)
 	plan.ruleUpdates = rp.updates
@@ -484,6 +489,75 @@ func weatherNotes(p *StructurePreview) []string {
 	return notes
 }
 
+// moonDayNotes says what happens to the days a hidden moon is shown on and to
+// the states set by hand, for the moons the save keeps.
+func moonDayNotes(cal, next *Calendar, edit StructureEdit, place func(int) (int, bool), exists func(*Calendar, int, int, int) bool) []string {
+	kept := map[int]bool{}
+	for _, m := range edit.Moons {
+		if m.ID != nil {
+			kept[*m.ID] = true
+		}
+	}
+	var notes []string
+	for _, m := range cal.Moons {
+		if !kept[m.ID] {
+			continue
+		}
+		removed, moved, stretched, marksMoved, marksLeft := 0, 0, 0, 0, 0
+		for _, r := range m.Reveals {
+			sp, ok := cal.daysSpan(r)
+			if r.Kind != RevealDays || !ok {
+				continue
+			}
+			from, to := sp.from, sp.to
+			var fromKept, toKept bool
+			from.Month, fromKept = place(from.Month)
+			to.Month, toKept = place(to.Month)
+			after, ok := next.daysSpan(MoonReveal{Start: &from, End: &to})
+			switch {
+			case !fromKept || !toKept:
+				removed++
+			case !ok || after.b-after.a != sp.b-sp.a:
+				stretched++
+			case from != sp.from || to != sp.to:
+				moved++
+			}
+		}
+		for _, mk := range m.Marks {
+			if !exists(cal, mk.Year, mk.Month, mk.Day) {
+				continue
+			}
+			if nm, ok := place(mk.Month); !ok {
+				marksLeft++
+			} else if nm != mk.Month {
+				marksMoved++
+			}
+		}
+		shown := func(n int) string {
+			return fmt.Sprintf("%d %s when players are shown %s", n, nounFor(n, "time", "times"), m.Name)
+		}
+		set := func(n int) string {
+			return fmt.Sprintf("%d %s with %s set by hand", n, nounFor(n, "day", "days"), m.Name)
+		}
+		if moved > 0 {
+			notes = append(notes, shown(moved)+" will follow their month to its new place.")
+		}
+		if stretched > 0 {
+			notes = append(notes, shown(stretched)+" will cover more or fewer days than now. Check them after saving.")
+		}
+		if removed > 0 {
+			notes = append(notes, shown(removed)+" will be deleted, because their month is removed.")
+		}
+		if marksMoved > 0 {
+			notes = append(notes, set(marksMoved)+" will follow their month to its new place.")
+		}
+		if marksLeft > 0 {
+			notes = append(notes, set(marksLeft)+" will show in whichever month now holds their place, or give way to a day that moves there.")
+		}
+	}
+	return notes
+}
+
 // otherStructureNotes describes the week, leap-rule, moon and season
 // changes in words.
 func otherStructureNotes(cal *Calendar, edit StructureEdit) []string {
@@ -561,6 +635,14 @@ func structureFingerprint(cal *Calendar, events []Event, weather []DayDate, rule
 	var lines []string
 	for _, m := range cal.Moons {
 		lines = append(lines, fmt.Sprintf("o %d %q", m.ID, m.Name))
+		for _, r := range m.Reveals {
+			if sp, ok := cal.daysSpan(r); ok {
+				lines = append(lines, fmt.Sprintf("p %d %d %d", m.ID, sp.a, sp.b))
+			}
+		}
+		for _, mk := range m.Marks {
+			lines = append(lines, fmt.Sprintf("k %d %d %d %d", m.ID, mk.Year, mk.Month, mk.Day))
+		}
 	}
 	for _, s := range cal.Seasons {
 		lines = append(lines, fmt.Sprintf("s %d %q", s.ID, s.Name))
@@ -716,7 +798,7 @@ func (s *calendarService) ApplyStructureEdit(ctx context.Context, calendarID, ca
 		}
 		return nil, fmt.Errorf("apply structure: %w", err)
 	}
-	s.moveGameNightsWithMonths(ctx, campaignID, calendarID, monthRemap)
+	s.moveDatesWithMonths(ctx, campaignID, calendarID, monthRemap)
 	s.publish(PubStructureUpdated, campaignID, calendarID, nil)
 	return preview, nil
 }
@@ -734,18 +816,18 @@ func (s *calendarService) checkMoonLore(ctx context.Context, campaignID string, 
 	return nil
 }
 
-// moveGameNightsWithMonths carries the sessions plugin's game nights along
-// with their month, the way events follow theirs inside the save. The sessions
-// live outside the calendar's transaction, so this runs after it commits and
+// moveDatesWithMonths carries other plugins' dates, game nights and timeline
+// events, along with their month, the way events follow theirs inside the save.
+// They live outside the calendar's transaction, so this runs after it commits and
 // a failure is logged, not returned: the structure save is done and must not
-// read as failed, and retrying the same remap would move sessions twice.
+// read as failed, and retrying the same remap would move them twice.
 // Nothing is called when no month moved or the remapper is unwired.
-func (s *calendarService) moveGameNightsWithMonths(ctx context.Context, campaignID, calendarID string, remap map[int]int) {
+func (s *calendarService) moveDatesWithMonths(ctx context.Context, campaignID, calendarID string, remap map[int]int) {
 	if s.monthRemap == nil || len(remap) == 0 {
 		return
 	}
 	if err := s.monthRemap.RemapMonthPositions(ctx, campaignID, calendarID, remap); err != nil {
-		slog.Error("calendar: structure saved but game nights were not moved with their months",
+		slog.Error("calendar: structure saved but not every game night and timeline event moved with its month",
 			slog.String("calendar_id", calendarID), slog.Any("error", err))
 	}
 }
@@ -782,6 +864,7 @@ func structureWriteFor(edit StructureEdit, plan structurePlan) *StructureWrite {
 		CurrentMonth:       plan.currentMonth,
 		CurrentDay:         plan.currentDay,
 		MonthRemap:         plan.remap,
+		RemovedMonths:      plan.removed,
 		RuleUpdates:        plan.ruleUpdates,
 	}
 }

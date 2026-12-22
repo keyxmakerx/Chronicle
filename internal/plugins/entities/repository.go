@@ -1,6 +1,7 @@
 package entities
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -1096,7 +1097,8 @@ func (r *entityRepository) scanEntity(row *sql.Row) (*Entity, error) {
 	return e, nil
 }
 
-// Update modifies an existing entity including parent_id.
+// Update modifies an existing entity including parent_id. With changedFrom
+// set it writes only the columns that differ from it.
 func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 	fieldsJSON, err := json.Marshal(entity.FieldsData)
 	if err != nil {
@@ -1112,25 +1114,44 @@ func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 	}
 	searchText := buildSearchText(entryHTML, entity.searchFields)
 
+	// Only what changed from the row the caller read is written, so a rename
+	// can't put back a privacy, text or sheet value someone saved meanwhile.
+	was := entity.changedFrom
+	var oldFieldsJSON []byte
+	if was != nil {
+		if oldFieldsJSON, err = json.Marshal(was.FieldsData); err != nil {
+			return fmt.Errorf("marshaling stored fields data: %w", err)
+		}
+	}
+	textChanged := was == nil || !sameStr(was.Entry, entity.Entry) || !sameStr(was.EntryHTML, entity.EntryHTML)
+	fieldsChanged := was == nil || !bytes.Equal(oldFieldsJSON, fieldsJSON)
+
 	// entry_rev is assigned before entry_html, and revealed_at before
 	// is_private, so each compares against the stored value: MariaDB applies
 	// SET assignments left to right.
-	query := `UPDATE entities SET entry_rev = entry_rev + IF(entry_html <=> ?, 0, 1),
-	          name = ?, slug = ?, entry = ?, entry_html = ?, search_text = ?,
-	          player_notes = ?, player_notes_html = ?,
-	          type_label = ?, parent_id = ?, sort_order = ?,
-	          revealed_at = ` + revealIf + `, is_private = ?, fields_data = ?, updated_at = ?
-	          WHERE id = ?`
+	var set []string
+	var args []any
+	add := func(changed bool, cols string, vals ...any) {
+		if changed {
+			set = append(set, cols)
+			args = append(args, vals...)
+		}
+	}
+	add(textChanged, `entry_rev = entry_rev + IF(entry_html <=> ?, 0, 1), entry = ?, entry_html = ?`,
+		entity.EntryHTML, entity.Entry, entity.EntryHTML)
+	add(textChanged || fieldsChanged, `search_text = ?`, searchText)
+	add(was == nil || was.Name != entity.Name || was.Slug != entity.Slug, `name = ?, slug = ?`, entity.Name, entity.Slug)
+	add(was == nil || !sameStr(was.PlayerNotes, entity.PlayerNotes) || !sameStr(was.PlayerNotesHTML, entity.PlayerNotesHTML),
+		`player_notes = ?, player_notes_html = ?`, entity.PlayerNotes, entity.PlayerNotesHTML)
+	add(was == nil || !sameStr(was.TypeLabel, entity.TypeLabel), `type_label = ?`, entity.TypeLabel)
+	add(was == nil || !sameStr(was.ParentID, entity.ParentID), `parent_id = ?`, entity.ParentID)
+	add(was == nil || was.SortOrder != entity.SortOrder, `sort_order = ?`, entity.SortOrder)
+	add(was == nil || was.IsPrivate != entity.IsPrivate, `revealed_at = `+revealIf+`, is_private = ?`,
+		entity.IsPrivate, revealTime(entity.UpdatedAt), entity.IsPrivate)
+	add(fieldsChanged, `fields_data = ?`, fieldsJSON)
+	add(true, `updated_at = ?`, entity.UpdatedAt)
 
-	result, err := r.db.ExecContext(ctx, query,
-		entity.EntryHTML,
-		entity.Name, entity.Slug, entity.Entry, entity.EntryHTML, searchText,
-		entity.PlayerNotes, entity.PlayerNotesHTML,
-		entity.TypeLabel, entity.ParentID, entity.SortOrder,
-		entity.IsPrivate, revealTime(entity.UpdatedAt),
-		entity.IsPrivate, fieldsJSON, entity.UpdatedAt,
-		entity.ID,
-	)
+	result, err := r.db.ExecContext(ctx, `UPDATE entities SET `+strings.Join(set, ", ")+` WHERE id = ?`, append(args, entity.ID)...)
 	if err != nil {
 		return fmt.Errorf("updating entity: %w", err)
 	}
@@ -1143,6 +1164,14 @@ func (r *entityRepository) Update(ctx context.Context, entity *Entity) error {
 		return r.notFoundUnlessExists(ctx, entity.ID)
 	}
 	return nil
+}
+
+// sameStr reports whether two optional strings are both absent or both equal.
+func sameStr(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // UpdateEntry updates only the entry content (JSON + rendered HTML) for an entity.

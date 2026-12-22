@@ -170,7 +170,8 @@ func (r *addonRepository) Create(ctx context.Context, addon *Addon) error {
 // builtinAddons (service.go) is the source of truth for them — without
 // `status` in particular, a row that flips from StatusPlanned to StatusActive
 // in code would keep its stale DB status and EnableForCampaign would reject
-// it as not-yet-active.
+// it as not-yet-active. The one exception is a row an admin marked
+// deprecated, which a restart must not undo.
 func (r *addonRepository) Upsert(ctx context.Context, addon *Addon) error {
 	query := `INSERT INTO addons (slug, name, description, version, category, status, icon, author)
 	          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -179,7 +180,7 @@ func (r *addonRepository) Upsert(ctx context.Context, addon *Addon) error {
 	            description = VALUES(description),
 	            version = VALUES(version),
 	            category = VALUES(category),
-	            status = VALUES(status),
+	            status = IF(status = 'deprecated', status, VALUES(status)),
 	            icon = VALUES(icon),
 	            author = VALUES(author)`
 

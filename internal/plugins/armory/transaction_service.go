@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/relmeta"
 )
 
 // RelationMetadataUpdater updates relation metadata by ID.
@@ -334,7 +335,7 @@ type shopMeta struct {
 func parseShopMeta(raw json.RawMessage) shopMeta {
 	m := shopMeta{Quantity: -1, InStock: true, fields: map[string]json.RawMessage{}}
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &m.fields); err != nil || m.fields == nil {
+		if err := json.Unmarshal(relmeta.Unwrap(raw), &m.fields); err != nil || m.fields == nil {
 			m.fields = map[string]json.RawMessage{}
 		}
 	}

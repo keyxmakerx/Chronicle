@@ -18,6 +18,10 @@ type QuestService interface {
 	Get(ctx context.Context, campaignID, entityID string, v Viewer) (any, error)
 	// Put applies a partial update and returns the DM view. DM team only.
 	Put(ctx context.Context, campaignID, entityID string, v Viewer, p QuestPatch) (*DMQuestView, error)
+	// ClaimStep records a hand-out step before it is paid. DM team only.
+	ClaimStep(ctx context.Context, campaignID, entityID string, v Viewer, step PaidStep) (*StepClaim, error)
+	// ReleaseStep takes the record back when the payment was refused.
+	ReleaseStep(ctx context.Context, campaignID, entityID string, v Viewer, step PaidStep) (*StepClaim, error)
 	// List returns every saved sheet in the campaign whose page v may open,
 	// by page name. DM team only: it is how the AI tool reads the quests.
 	List(ctx context.Context, campaignID string, v Viewer) ([]QuestEntry, error)
@@ -208,6 +212,7 @@ func (s *questService) dmView(ctx context.Context, campaignID string, q Quest, v
 		Rewards: make([]RewardView, 0, len(q.Rewards)),
 		Foes:    make([]FoeView, 0, len(q.Foes)),
 		Links:   make([]LinkView, 0, len(q.Links)),
+		Paid:    append([]PaidStep{}, q.Paid...),
 	}
 	if cal := s.viewCalendar(ctx, campaignID); cal != nil {
 		out.Calendar = calendarView(cal)

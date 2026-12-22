@@ -79,7 +79,7 @@ Longer earlier versions of these ADRs: https://github.com/keyxmakerx/Chronicle/b
 
 ## ADR-005: PASETO v4 Over JWT
 
-**Status:** Accepted
+**Status:** Moot (no PASETO tokens are issued: sessions are random tokens held in Redis).
 
 **Context:** Sessions and API auth need secure tokens; JWT allows algorithm-confusion and `none`-algorithm attacks.
 

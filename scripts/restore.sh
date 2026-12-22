@@ -16,6 +16,10 @@
 # --manifest (required) pairs the DB/media/redis artifacts, so a stale mix
 #   (e.g. last week's DB with last month's media) can't slip through.
 # --force allows restoring over a non-empty target (default: refuse).
+# The script refuses while a server answers /healthz on localhost or at
+#   CHRONICLE_SERVICE_ADDR (default chronicle:$PORT, the compose service, which
+#   is how a one-off container sees the running one). Set it to the server's
+#   host:port if yours differs, or empty to check localhost only.
 # Before the database is dropped the script saves the current one as
 #   chronicle_pre_restore_manifest_<TS>.txt (a manifest this script can
 #   restore, and the admin restore page lists); if that save fails the
@@ -144,11 +148,13 @@ done < "$MANIFEST"
 [ -n "$DB_FILE" ] || fail_op manifest_invalid "manifest has no db_file entry"
 
 # ---- Pre-flight ----
-# 1. Refuse if a chronicle server is running. The /healthz probe is the most
-# general check (works inside the container too via localhost).
+# 1. Refuse if a chronicle server is running. localhost catches a run inside
+# the server's own container; the service address catches a one-off container,
+# where nothing listens on localhost.
 BACKUP_DIR_ENV="${BACKUP_DIR:-$MANIFEST_DIR}"
 MAINT_FILE="${CHRONICLE_MAINTENANCE_FILE:-$BACKUP_DIR_ENV/.chronicle-maintenance}"
 HEALTH_URL="http://localhost:${PORT:-8080}/healthz"
+SERVICE_ADDR="${CHRONICLE_SERVICE_ADDR-chronicle:${PORT:-8080}}"
 
 # marker_value KEY prints one value from Chronicle's maintenance marker.
 marker_value() {
@@ -175,13 +181,20 @@ maintenance_confirmed() {
 }
 
 if command -v wget >/dev/null 2>&1; then
+    up_url=""
     if wget -qO- "$HEALTH_URL" >/dev/null 2>&1; then
+        up_url="$HEALTH_URL"
+    elif [ -n "$SERVICE_ADDR" ] && \
+            wget -T 5 -qO- "http://$SERVICE_ADDR/healthz" >/dev/null 2>&1; then
+        up_url="http://$SERVICE_ADDR/healthz"
+    fi
+    if [ -n "$up_url" ]; then
         if [ "$FROM_INSIDE" = "1" ]; then
             maintenance_confirmed || fail_pre maintenance_not_confirmed \
-                "chronicle is up at $HEALTH_URL but does not say it is in maintenance for this restore; stop it first (docker compose stop chronicle)"
+                "chronicle is up at $up_url but does not say it is in maintenance for this restore; stop it first (docker compose stop chronicle)"
         else
             fail_pre server_running \
-                "chronicle is up at $HEALTH_URL; stop it first (docker compose stop chronicle)"
+                "chronicle is up at $up_url; stop it first (docker compose stop chronicle)"
         fi
     fi
 fi

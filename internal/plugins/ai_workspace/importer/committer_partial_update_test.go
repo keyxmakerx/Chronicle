@@ -51,24 +51,31 @@ func charTypes() []entities.EntityType {
 	return []entities.EntityType{{ID: 1, Name: "Character", Slug: "character", Enabled: true}}
 }
 
-// FINDING 6. Front matter with no `visibility:` key must leave the existing
-// page's privacy alone — even though the review row always carries a
-// visibility value, because that value is pre-filled from the incoming
-// markdown (or a bulk default), never from the entity being updated. An
-// operator who leaves the dropdown alone has not consented to publish
-// anything.
+// Front matter with no `visibility:` key and a dropdown left on "leave as it
+// is" must leave the existing page's privacy alone, whatever the default for
+// new pages says. An operator who leaves the dropdown alone has not consented
+// to publish anything; one who picks a visibility has.
 func TestCommitUpdate_AbsentFrontMatterVisibility_PreservesPrivacy(t *testing.T) {
-	for _, conflictMode := range []string{"update"} {
-		t.Run(conflictMode, func(t *testing.T) {
+	no, yes := false, true
+	tests := []struct {
+		name, block, chosen string
+		want                *bool
+	}{
+		{"left alone", "", "", nil},
+		{"the owner picked public", "", "public", &no},
+		{"the owner picked hidden", "", "dm_only", &yes},
+		{"the block says private but the owner left it", "private", "", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeCreator{types: charTypes(), existing: existingDMOnlyPage()}
-			// decision() carries "public" exactly as the review form would
-			// after a bulk default — the page's front matter says nothing.
+			d := decision(true, "Lyra Vance", "character", tc.chosen, "update")
+			d.DefaultVisibility = "public"
 			got := commitOneUpdate(t, f,
-				page("Lyra Vance", "character", "# Lyra\n\nNew body."),
-				decision(true, "Lyra Vance", "character", "public", conflictMode))
+				pageWithVisibility("Lyra Vance", "character", "# Lyra\n\nNew body.", tc.block), d)
 
-			if got.IsPrivate != nil {
-				t.Errorf("IsPrivate must be nil (preserve) when front matter carries no visibility key; got %v, which would have published a dm_only page", *got.IsPrivate)
+			if (got.IsPrivate == nil) != (tc.want == nil) || (got.IsPrivate != nil && *got.IsPrivate != *tc.want) {
+				t.Errorf("IsPrivate = %v, want %v", got.IsPrivate, tc.want)
 			}
 		})
 	}

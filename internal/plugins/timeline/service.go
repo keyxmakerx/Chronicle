@@ -133,6 +133,10 @@ type CalendarEventLinkLister interface {
 
 // TimelineService defines business logic for the timeline plugin.
 type TimelineService interface {
+	// RemapMonthPositions moves standalone events with their month after the
+	// bound calendar's months were reordered.
+	RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) error
+
 	// Timeline CRUD.
 	CreateTimeline(ctx context.Context, campaignID string, input CreateTimelineInput) (*Timeline, error)
 	GetTimeline(ctx context.Context, timelineID string) (*Timeline, error)

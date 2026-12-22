@@ -1177,7 +1177,7 @@ GET	/campaigns/:id/entities/:eid/fields	session	plugins/entities.(*Handler).GetF
 GET	/campaigns/:id/entities/:eid/fields	public-capable	plugins/entities.(*Handler).GetFieldsAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/entities/:eid/fields	session	plugins/entities.(*Handler).UpdateFieldsAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 GET	/campaigns/:id/entities/:eid/files	session	plugins/media.(*PageFileHandler).Section	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
-POST	/campaigns/:id/entities/:eid/files	session	plugins/media.(*PageFileHandler).Upload	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.RateLimit > plugins/media.dynamicBodyLimitMiddleware
+POST	/campaigns/:id/entities/:eid/files	session	plugins/media.(*PageFileHandler).Upload	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.RateLimitFunc > plugins/media.dynamicBodyLimitMiddleware
 DELETE	/campaigns/:id/entities/:eid/files/:fid	session	plugins/media.(*PageFileHandler).Remove	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/entities/:eid/files/:fid/download	session	plugins/media.(*PageFileHandler).Download	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.RateLimit
 PUT	/campaigns/:id/entities/:eid/files/:fid/visibility	session	plugins/media.(*PageFileHandler).SetVisibility	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1212,12 +1212,14 @@ PUT	/campaigns/:id/entities/:eid/popup-config	session	plugins/entities.(*Handler
 GET	/campaigns/:id/entities/:eid/posts	public-capable	widgets/posts.(*Handler).ListPosts	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/entities/:eid/posts	session	widgets/posts.(*Handler).CreatePost	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/entities/:eid/posts/:pid	session	widgets/posts.(*Handler).DeletePost	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/entities/:eid/posts/:pid	public-capable	widgets/posts.(*Handler).GetPostText	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/entities/:eid/posts/:pid	session	widgets/posts.(*Handler).UpdatePost	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/entities/:eid/posts/reorder	session	widgets/posts.(*Handler).ReorderPosts	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/entities/:eid/preview	public-capable	plugins/entities.(*Handler).PreviewAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/entities/:eid/relations	public-capable	widgets/relations.(*Handler).ListRelations	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/entities/:eid/relations	session	widgets/relations.(*Handler).CreateRelation	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/entities/:eid/relations/:rid	session	widgets/relations.(*Handler).DeleteRelation	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+PATCH	/campaigns/:id/entities/:eid/relations/:rid/metadata	session	widgets/relations.(*Handler).PatchRelationMetadata	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/entities/:eid/relations/:rid/metadata	session	widgets/relations.(*Handler).UpdateRelationMetadata	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/entities/:eid/reorder	session	plugins/entities.(*Handler).ReorderAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole > plugins/entities.(*Handler).requirePageWrite
 GET	/campaigns/:id/entities/:eid/rumours	session	plugins/rumours.(*Handler).List	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1563,6 +1565,8 @@ POST	/campaigns/:id/questions/:qid/suggestion	session	plugins/questions.(*Handle
 POST	/campaigns/:id/questions/:qid/try	session	plugins/questions.(*Handler).Try	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/quests/:eid	public-capable	plugins/quests.(*Handler).GetQuest	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/quests/:eid	session	plugins/quests.(*Handler).PutQuest	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+DELETE	/campaigns/:id/quests/:eid/handout	session	plugins/quests.(*Handler).ReleaseStep	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/quests/:eid/handout	session	plugins/quests.(*Handler).ClaimStep	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/quests/picker	public-capable	plugins/quests.(*Handler).Picker	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/relation-types	public-capable	widgets/relations.(*Handler).GetCommonTypes	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/relations-graph	public-capable	widgets/relations.(*Handler).GraphAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
@@ -1803,7 +1807,7 @@ GET	/media/:fileID/info	session	plugins/media.(*Handler).Info	plugins/auth.Requi
 GET	/media/:id	optional-session	plugins/media.(*Handler).Serve	plugins/auth.OptionalAuth > middleware.RateLimit
 GET	/media/:id/thumb/:size	optional-session	plugins/media.(*Handler).ServeThumbnail	plugins/auth.OptionalAuth > middleware.RateLimit
 GET	/media/loops/:id	optional-session	plugins/media.(*Handler).ServeLoop	plugins/auth.OptionalAuth > middleware.RateLimit
-POST	/media/upload	session	plugins/media.(*Handler).Upload	plugins/auth.RequireAuth > middleware.RateLimit > plugins/media.dynamicBodyLimitMiddleware
+POST	/media/upload	session	plugins/media.(*Handler).Upload	plugins/auth.RequireAuth > middleware.RateLimitFunc > plugins/media.dynamicBodyLimitMiddleware
 GET	/notifications	session	plugins/sessions.(*Handler).ListNotificationsAPI	plugins/auth.RequireAuth
 POST	/notifications/:nid/read	session	plugins/sessions.(*Handler).MarkNotificationReadAPI	plugins/auth.RequireAuth
 GET	/notifications/badge	session	plugins/sessions.(*Handler).NotificationBadgeAPI	plugins/auth.RequireAuth

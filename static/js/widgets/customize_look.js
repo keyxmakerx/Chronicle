@@ -2088,8 +2088,11 @@
       if (!alive) return;
       if (d.reason === 'publish'){
         if ((d.applied || []).indexOf('look') < 0) return;
-        saved = clone(draft); BASE = clone(draft); lookTileTheme = null; ui.saved = true;
-        shellSent = 'null'; update();
+        // A change made while the Save was on its way is still in the draft,
+        // so what was saved is the look as it was sent.
+        var sent = d.sent && d.sent.look && d.sent.look.draft;
+        saved = sent ? fromServer(sent) : clone(draft); BASE = clone(saved); lookTileTheme = null; ui.saved = true;
+        shellSent = JSON.stringify((d.draft && d.draft.look) || null); update();
         refreshSite();
         return;
       }

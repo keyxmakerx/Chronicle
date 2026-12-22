@@ -531,6 +531,49 @@ func (x *expander) ruleNatural(e *Event, from, to DayDate, limit, depth int) ([]
 // way by its own days and its rule's offset) finds the dates already there.
 const anchorWindowPad = 2 * maxRuleShiftDays
 
+// nextFrom returns e's first date on or after from that was not skipped. It
+// looks a month or so ahead before a whole scan, since most repeats are soon.
+func (x *expander) nextFrom(e *Event, from DayDate) (DayDate, bool) {
+	if y, m, d := e.RecurrenceEndYear, e.RecurrenceEndMonth, e.RecurrenceEndDay; y != nil && m != nil && d != nil &&
+		(DayDate{Year: *y, Month: *m, Day: *d}).before(from) && len(x.overrides[e.ID]) == 0 {
+		return DayDate{}, false
+	}
+	if base := (DayDate{Year: e.Year, Month: e.Month, Day: e.Day}); from.before(base) && len(x.overrides[e.ID]) == 0 && !e.usesRule() {
+		return base, true
+	}
+	for _, days := range []int{40, x.capDays} {
+		to, ok := shiftDate(x.cal, from, days-1)
+		if !ok {
+			return DayDate{}, false
+		}
+		occ, _ := x.occurrences(e, from, to, 0)
+		for _, o := range occ {
+			if !o.Skipped {
+				return DayDate{Year: o.Year, Month: o.Month, Day: o.Day}, true
+			}
+		}
+	}
+	return DayDate{}, false
+}
+
+// datedAt is e as it falls on d, a many-day event keeping its length.
+func (e Event) datedAt(cal *Calendar, d DayDate) Event {
+	if e.IsMultiDay() {
+		length := cal.absDayIndex(*e.EndYear, *e.EndMonth, *e.EndDay) - cal.absDayIndex(e.Year, e.Month, e.Day)
+		if end, ok := shiftDate(cal, d, length); ok {
+			e.EndYear, e.EndMonth, e.EndDay = &end.Year, &end.Month, &end.Day
+		}
+	}
+	e.Year, e.Month, e.Day = d.Year, d.Month, d.Day
+	return e
+}
+
+// fitsScan reports whether one walk can cover [from, to]. A wider walk would
+// stop at its bound and lose the latest days, the ones that were asked for.
+func (x *expander) fitsScan(from, to DayDate) bool {
+	return x.cal.absDayIndex(to.Year, to.Month, to.Day)-x.cal.absDayIndex(from.Year, from.Month, from.Day) < x.capDays
+}
+
 // anchorOccurrenceDates returns anchor's un-skipped occurrence dates over at
 // least [from, to], sorted, walking the anchor at most once per request for
 // every range already covered.
@@ -540,15 +583,19 @@ func (x *expander) anchorOccurrenceDates(anchor *Event, from, to DayDate, depth 
 	}
 	lo, ok1 := shiftDate(x.cal, from, -anchorWindowPad)
 	hi, ok2 := shiftDate(x.cal, to, anchorWindowPad)
-	if !ok1 || !ok2 {
+	if !ok1 || !ok2 || !x.fitsScan(lo, hi) {
 		lo, hi = from, to
 	}
 	if span := x.anchorDates[anchor.ID]; span != nil {
-		if span.from.before(lo) {
-			lo = span.from
+		wideLo, wideHi := lo, hi
+		if span.from.before(wideLo) {
+			wideLo = span.from
 		}
-		if hi.before(span.to) {
-			hi = span.to
+		if wideHi.before(span.to) {
+			wideHi = span.to
+		}
+		if x.fitsScan(wideLo, wideHi) {
+			lo, hi = wideLo, wideHi
 		}
 	}
 	occ, truncated := x.occurrences(anchor, lo, hi, depth)

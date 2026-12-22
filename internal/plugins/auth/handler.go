@@ -669,11 +669,11 @@ func (h *Handler) UpdateDisplayNameAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// avatarMaxUploadBytes caps the avatar upload before it ever reaches the
+// AvatarMaxUploadBytes caps the avatar upload before it ever reaches the
 // media service. media.MediaService.Upload applies its own quota/size
 // checks, but reading an unbounded body into memory here would let a
 // caller exhaust memory before those checks ever run.
-const avatarMaxUploadBytes = 2 * 1024 * 1024
+const AvatarMaxUploadBytes = 2 * 1024 * 1024
 
 // UploadAvatarAPI handles avatar image upload for the current user
 // (POST /account/avatar). Delegates entirely to mediaService.Upload (via
@@ -693,7 +693,7 @@ func (h *Handler) UploadAvatarAPI(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewBadRequest("no avatar file provided")
 	}
-	if file.Size > avatarMaxUploadBytes {
+	if file.Size > AvatarMaxUploadBytes {
 		return apperror.NewBadRequest("avatar must be under 2MB")
 	}
 
@@ -703,7 +703,7 @@ func (h *Handler) UploadAvatarAPI(c *echo.Context) error {
 	}
 	defer func() { _ = src.Close() }()
 
-	fileBytes, err := io.ReadAll(io.LimitReader(src, avatarMaxUploadBytes+1))
+	fileBytes, err := io.ReadAll(io.LimitReader(src, AvatarMaxUploadBytes+1))
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("reading uploaded file: %w", err))
 	}

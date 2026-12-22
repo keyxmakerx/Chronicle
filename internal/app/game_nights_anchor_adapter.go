@@ -13,6 +13,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 )
 
 // gameNightsAnchorMoveAdapter satisfies calendar.GameNightsAffectedByAnchorMove
@@ -78,16 +79,19 @@ func pickRealWorldCalendar(cals []calendar.Calendar) string {
 	return first
 }
 
-// sessionMonthRemapAdapter satisfies calendar.SessionMonthRemapper from the
-// sessions service, so a structure edit that reorders months moves game nights
-// with them without the calendar importing the sessions plugin.
-type sessionMonthRemapAdapter struct {
-	svc sessions.SessionService
+// monthRemapAdapter satisfies calendar.MonthRemapper from the sessions and
+// timeline services, so a structure edit that reorders months moves game
+// nights and timeline events with them without the calendar importing either.
+type monthRemapAdapter struct {
+	sessions  sessions.SessionService
+	timelines timeline.TimelineService
 }
 
-func (a *sessionMonthRemapAdapter) RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) error {
-	_, err := a.svc.RemapMonthPositions(ctx, campaignID, calendarID, remap)
-	return err
+// RemapMonthPositions tries both, so one that fails does not leave the other
+// behind.
+func (a *monthRemapAdapter) RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) error {
+	_, err := a.sessions.RemapMonthPositions(ctx, campaignID, calendarID, remap)
+	return errors.Join(err, a.timelines.RemapMonthPositions(ctx, campaignID, calendarID, remap))
 }
 
 // sessionsDefaultCalendarAdapter satisfies sessions.DefaultCalendarResolver:

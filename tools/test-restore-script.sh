@@ -7,7 +7,8 @@
 # --from-inside lifts that refusal only when the maintenance marker, the run
 # token and /healthz all agree; a failed safety backup stops the restore
 # before the database is touched; a by-hand restore clears a stale marker;
-# both --manifest forms parse; `make restore` refuses while the chronicle
+# a one-off container sees the server at the compose service address; both
+# --manifest forms parse; `make restore` refuses while the chronicle
 # container runs and otherwise starts a one-off container.
 #
 # Exit: 0 if every case behaved as expected, 1 otherwise.
@@ -26,10 +27,17 @@ SQL_LOG="$WORK/sql.log"
 mkdir -p "$BIN" "$BACKUPS"
 
 # wget: STUB_HEALTH=down fails like a closed port; otherwise prints
-# STUB_HEALTH_BODY.
+# STUB_HEALTH_BODY. STUB_HEALTH=service answers only the compose service
+# address, as a one-off container sees a running server.
 cat > "$BIN/wget" <<'EOF'
 #!/bin/sh
 [ "${STUB_HEALTH:-down}" = "down" ] && exit 1
+if [ "${STUB_HEALTH:-}" = "service" ]; then
+    case " $* " in
+        *"://${STUB_SERVICE:-chronicle:8080}/"*) ;;
+        *) exit 1 ;;
+    esac
+fi
 printf '%s' "${STUB_HEALTH_BODY:-{\"status\":\"ok\"}}"
 EOF
 
@@ -115,6 +123,15 @@ MAINT_BODY='{"status":"maintenance"}'
 rm -f "$MARKER"
 RUN_ENV=(STUB_HEALTH=up); RUN_ARGS=()
 run_case "live site, by hand" 2 "reason=server_running" && expect_untouched "live site, by hand"
+
+# 1b. A one-off container: nothing on localhost, the server at the compose
+#     service address. Refused, nothing touched.
+RUN_ENV=(STUB_HEALTH=service); RUN_ARGS=()
+run_case "live site, one-off container" 2 "reason=server_running" && expect_untouched "one-off container"
+
+# 1c. The service address can be pointed elsewhere.
+RUN_ENV=(STUB_HEALTH=service STUB_SERVICE=app.lan:9000 CHRONICLE_SERVICE_ADDR=app.lan:9000); RUN_ARGS=()
+run_case "live site at a set address" 2 "reason=server_running" && expect_untouched "set address"
 
 # 2. By hand while Chronicle really is in maintenance: still refused.
 write_marker running "$TOKEN" "$(basename "$MANIFEST")"
