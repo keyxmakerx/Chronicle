@@ -12,6 +12,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/patch"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // maxStatblockSize is the maximum allowed size for statblock JSON (100KB).
@@ -136,6 +137,20 @@ func (s *bestiaryService) Publish(ctx context.Context, creatorID string, input C
 	}
 	if err := validateVisibility(input.Visibility); err != nil {
 		return nil, err
+	}
+	// The campaign id comes from the request, so it must be one of the
+	// creator's own before it is recorded or its game system is read.
+	if input.SourceCampaignID != nil && *input.SourceCampaignID != "" {
+		member := false
+		if s.roles != nil {
+			var err error
+			if member, err = s.roles.HasMinRole(ctx, *input.SourceCampaignID, creatorID, permissions.RolePlayer); err != nil {
+				return nil, fmt.Errorf("check source campaign: %w", err)
+			}
+		}
+		if !member {
+			return nil, apperror.NewNotFound("campaign not found")
+		}
 	}
 	// Resolve the system tag. Priority: explicit input > source campaign's
 	// selected system > empty string. We deliberately do NOT hard-code a
@@ -576,7 +591,8 @@ func (s *bestiaryService) importOrFork(ctx context.Context, userID, publicationI
 		return nil, apperror.NewForbidden("you need Scribe or higher role in the target campaign")
 	}
 
-	pub, err := s.repo.GetByID(ctx, publicationID)
+	// One this user can't see reads as missing, as everywhere else.
+	pub, err := s.viewable(ctx, userID, publicationID)
 	if err != nil {
 		return nil, err
 	}

@@ -23,9 +23,21 @@ func (h *Handler) isDirectorUser(campaignID, userID string) bool {
 
 // checkSessionSignedAccess applies the page-visibility rule to a request whose
 // valid signature is bound to a signed-in session. Directors and site admins
-// are unchanged. Fails closed with the generic 404.
+// are unchanged, except for a note picture, which its notes alone decide for
+// everyone, as they do without a signature. Fails closed with the generic 404.
 func (h *Handler) checkSessionSignedAccess(c *echo.Context, file *MediaFile) error {
 	userID := auth.GetUserID(c)
+	if file.IsNotePicture() {
+		allowed, err := h.checkNoteImageAccess(c.Request().Context(), file, userID)
+		if err != nil {
+			slog.Error("media: note picture access check failed for a signed link; denying access",
+				slog.String("file_id", file.ID), slog.Any("error", err))
+		}
+		if err != nil || !allowed {
+			return apperror.NewNotFound("media file not found")
+		}
+		return nil
+	}
 	if userID == "" || file.CampaignID == nil || h.isDirectorUser(*file.CampaignID, userID) {
 		return nil
 	}

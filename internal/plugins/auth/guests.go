@@ -244,7 +244,12 @@ func (s *authService) MergeGuest(ctx context.Context, guestID string, in MergeGu
 		}
 	}
 	target, err := s.repo.FindByEmail(ctx, email)
-	if err != nil || !verifyPassword(in.Password, target.PasswordHash) {
+	stored := ""
+	if err == nil {
+		stored = target.PasswordHash
+	}
+	// As at sign-in, an address with no account takes as long to refuse.
+	if !passwordMatches(in.Password, stored) {
 		s.recordLoginFailure(ctx, email)
 		return "", nil, apperror.NewUnauthorized("that email and password don't match an account")
 	}

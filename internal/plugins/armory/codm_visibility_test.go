@@ -40,7 +40,8 @@ func (f *fakeRoleCapturingService) ListItems(ctx context.Context, campaignID str
 	return nil, 0, errStopAfterCapture
 }
 
-func (f *fakeRoleCapturingService) SetTagLister(TagLister) {}
+func (f *fakeRoleCapturingService) SetTagLister(TagLister)   {}
+func (f *fakeRoleCapturingService) SetFieldHider(FieldHider) {}
 
 func (f *fakeRoleCapturingService) ListTagOptions(context.Context, string, int, string) ([]ItemTagInfo, error) {
 	return nil, nil

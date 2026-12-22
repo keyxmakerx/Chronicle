@@ -225,7 +225,7 @@ func (s *stashService) CraftSpend(ctx context.Context, campaignID string, a Acto
 		if err != nil {
 			return nil, err
 		}
-		if shown[it.ItemID] = "an item you haven't seen"; ok {
+		if shown[it.ItemID] = hiddenItemName; ok {
 			shown[it.ItemID] = names[it.ItemID]
 		}
 	}

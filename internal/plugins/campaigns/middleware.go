@@ -108,8 +108,9 @@ func resolveCampaignContext(c *echo.Context, service CampaignService) (*Campaign
 		return nil, apperror.NewForbidden("you are not a member of this campaign")
 	}
 
-	// Check if this member has been granted dm_only visibility.
-	cc.IsDmGranted = hasDmGrant(campaign, session.UserID)
+	// A grant is only honoured for an actual member, so a stale one gives a
+	// site admin who isn't in the campaign nothing.
+	cc.IsDmGranted = cc.IsMember && hasDmGrant(campaign, session.UserID)
 
 	return cc, nil
 }

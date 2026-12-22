@@ -64,6 +64,12 @@ type ItemCard struct {
 	Fields    map[string]any `json:"fields_data"`
 	IsPrivate bool           `json:"is_private"`
 	Tags      []ItemTagInfo  `json:"tags,omitempty"`
+
+	// TypeID, OwnerUserID and OverridesRaw (the page's field_overrides JSON)
+	// are what FieldHider needs to tell which values this reader may see.
+	TypeID       int     `json:"-"`
+	OwnerUserID  *string `json:"-"`
+	OverridesRaw []byte  `json:"-"`
 }
 
 // ItemTagInfo holds tag display info for item cards.

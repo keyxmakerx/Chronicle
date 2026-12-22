@@ -23,6 +23,7 @@ const (
 	pickAddonRecipes    = "its add-on recipe pages"
 	pickMarkedCreatures = "the creatures it marks"
 	pickAncestry        = "an ancestry"
+	pickDeck            = "a card deck"
 )
 
 // keepWaiting is what an owner does with a marker the sender wrote: it keeps
@@ -124,6 +125,17 @@ func shareRecipeLink(raw json.RawMessage, _ []homebrew.Unlinked) (json.RawMessag
 	}
 	// An empty page is never valid, so the link is always waiting to be chosen.
 	return json.RawMessage(`{"page":""}`), []homebrew.Unlinked{{Pick: pickCreatureRecipe}}, nil
+}
+
+// shareDeckPart drops the deck a part points at, and its name: only a
+// Director sees some decks, and neither means anything in another campaign.
+func shareDeckPart(raw json.RawMessage, _ []homebrew.Unlinked) (json.RawMessage, []homebrew.Unlinked, error) {
+	var d deckPartData
+	if err := strictJSON(raw, &d); err != nil {
+		return nil, nil, err
+	}
+	// An empty deck is never valid, so the link is always waiting to be chosen.
+	return json.RawMessage(`{"deckId":""}`), []homebrew.Unlinked{{Pick: pickDeck}}, nil
 }
 
 // shareCreatureMark drops every page a mark names; the variants it records

@@ -66,13 +66,15 @@ type NPCCard struct {
 	TypeColor string         `json:"type_color"`
 	Fields    map[string]any `json:"fields_data"`
 	IsPrivate bool           `json:"is_private"`
-	Tags      []NPCTagInfo  `json:"tags,omitempty"`
+	Tags      []NPCTagInfo   `json:"tags,omitempty"`
 
 	// TypeID, Playable and OverridesRaw (the page's field_overrides JSON) are
 	// what StandInPicker needs to choose a stand-in for this reader.
 	TypeID       int    `json:"-"`
 	Playable     bool   `json:"-"`
 	OverridesRaw []byte `json:"-"`
+	// OwnerUserID is the player who owns the page, for owner-only fields.
+	OwnerUserID *string `json:"-"`
 	// StandIn is the picture shown when the page has none of its own.
 	StandIn StandIn `json:"-"`
 }

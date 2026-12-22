@@ -1,6 +1,9 @@
 package systems
 
 import (
+	"log/slog"
+	"net/http"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -129,8 +132,16 @@ func requireSystemAddon(addonSvc addons.AddonService, cmm *CampaignSystemManager
 			// Check if it's an enabled built-in module addon.
 			enabled, err := addonSvc.IsEnabledForCampaign(c.Request().Context(), campaignID, sysID)
 			if err != nil {
-				// Fail open on DB errors — let the request through.
-				return next(c)
+				// An unreadable switch must not let a disabled system answer.
+				slog.Error("system addon check failed",
+					slog.String("campaign_id", campaignID),
+					slog.String("system", sysID),
+					slog.Any("error", err),
+				)
+				if middleware.IsHTMX(c) || middleware.IsAPIRequest(c) {
+					return apperror.NewNotFound(sysID + " system is not enabled for this campaign")
+				}
+				return &apperror.AppError{Code: http.StatusServiceUnavailable, Type: "service_unavailable", Message: "temporarily unable to verify addon status", Internal: err}
 			}
 			if enabled {
 				return next(c)

@@ -330,6 +330,21 @@ func (s *stashService) viewable(ctx context.Context, campaignID string, a Actor,
 	return m[id], nil
 }
 
+// playersSee reports whether a page's name may go into text other people read:
+// only when every player may open the page. It answers no when it can't tell.
+func (s *stashService) playersSee(ctx context.Context, campaignID, id string) bool {
+	if s.Visibility == nil {
+		return false
+	}
+	m, err := s.Visibility.FilterViewableEntityIDs(ctx, campaignID, []string{id}, permissions.RolePlayer, "")
+	if err != nil {
+		slog.Warn("armory: checking who sees a page failed; it is not named",
+			slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return false
+	}
+	return m[id]
+}
+
 // markReadable sets CanRead on the items whose pages the viewer may open.
 // A failure only costs the links; the panel still shows.
 func (s *stashService) markReadable(ctx context.Context, campaignID string, a Actor, held []HeldItem) {
@@ -691,6 +706,9 @@ func (s *stashService) StashesPage(ctx context.Context, campaignID string, a Act
 
 // --- history ---
 
+// hiddenItemName stands for an item whose page the reader can't open.
+const hiddenItemName = "an item you haven't seen"
+
 // lines resolves names for a set of moves. Names of entities the actor can't
 // see, and of stashes they can't see, are replaced rather than leaked.
 func (s *stashService) lines(ctx context.Context, campaignID string, a Actor, moves []Move) ([]MoveLine, error) {
@@ -773,8 +791,20 @@ func (s *stashService) lines(ctx context.Context, campaignID string, a Actor, mo
 			l.ItemName = entityName(m.ItemEntityID)
 		}
 		l.RequesterName = userNames[m.RequestedBy]
+		if viewable != nil && m.ItemEntityID != "" && !viewable[m.ItemEntityID] {
+			// A stored line names the item as it was written, so a reader who
+			// can't open the item's page gets a line without it. A deleted
+			// page may have been a hidden one, so it is not named either.
+			l.ItemName = hiddenItemName
+			if ref, err := s.Directory.GetEntity(ctx, campaignID, m.ItemEntityID); err == nil && ref == nil {
+				l.ItemName = "an item that was removed"
+			}
+			if m.IsGive() && m.Reason != "" {
+				l.Reason = unnamedReason(m.Reason, m.Quantity, l.ItemName)
+			}
+		}
 		if m.IsGive() && m.Reason != "" {
-			l.Summary = m.Reason
+			l.Summary = l.Reason
 		} else if m.IsGive() {
 			recipient := false
 			if !a.IsGM() {
@@ -790,6 +820,21 @@ func (s *stashService) lines(ctx context.Context, campaignID string, a Actor, mo
 		out = append(out, l)
 	}
 	return out, nil
+}
+
+// giveVerbs start the history lines sync, crafting and the GM's own changes
+// write. Each is followed by how many and which item.
+var giveVerbs = []string{"Used", "Made", "Enchanted", "Harvested", "Took", "Got", "The GM took away"}
+
+// unnamedReason retells a stored line without the names in it, keeping only
+// whether the item was gained or lost.
+func unnamedReason(reason string, qty int, item string) string {
+	for _, v := range giveVerbs {
+		if rest, ok := strings.CutPrefix(reason, v+" "); ok && rest != "" && rest[0] >= '0' && rest[0] <= '9' {
+			return fmt.Sprintf("%s %d × %s", v, qty, item)
+		}
+	}
+	return fmt.Sprintf("%d × %s came or went", qty, item)
 }
 
 // ownPending drops other people's pending requests for viewers who may not
