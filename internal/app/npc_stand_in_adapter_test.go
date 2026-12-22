@@ -9,7 +9,9 @@ import (
 )
 
 // fakeStandInTags answers the GM's tags only when asked for them.
-type fakeStandInTags struct{ public, gm map[string][]entities.EntityTagInfo }
+type fakeStandInTags struct {
+	public, gm map[string][]entities.EntityTagInfo
+}
 
 func (f fakeStandInTags) GetEntityTagsBatch(_ context.Context, _ []string, includeDmOnly bool) (map[string][]entities.EntityTagInfo, error) {
 	if includeDmOnly {
