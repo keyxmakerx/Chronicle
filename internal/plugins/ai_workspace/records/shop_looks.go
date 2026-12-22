@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -197,10 +198,10 @@ func (ShopRoomKind) Doc() string {
 		"`setting`, `size`, `furniture`, `decorations`, `palette` and `mood`, which shape only the paper look: they are accepted and saved, but nothing changes on screen until the paper look is back, so leave them out for now, " +
 		"`manner` (the keeper's manner, which gives them lines for every moment: warm, gruff, shrewd, nervous, grand, or none), " +
 		"`says` (the keeper's own lines for a moment of the visit, up to 5 each, which win over the manner's: `hello` on arriving, `look` when something goes on the pile, `buy` after a purchase, `poor` when the pile outgrows the purse, `gone` when someone else bought it first, `bye` on leaving, `refuse` for a shop that won't serve the party; `none` gives a moment back to the manner) " +
-		"`chatter` (up to 10 lines the keeper says when pressed) and `counter` (the theme of the counter look, below). " +
+		"`chatter` (up to 10 lines the keeper says when pressed), `counter` (the theme of the counter look), `bays` (what stands along the wall) and `rolls` (what players may roll here), all below. " +
 		"A key you leave out keeps what the room has; `says` changes only the moments it names. The goods, prices and stock are `shop-stock`. A room can't be removed by a block.\n\n" +
-		counterDoc + "\n\n" +
-		"```\n---\nkind: shop-room\nshop: The Rusty Anchor\ntype: general\nmanner: gruff\nsays:\n  hello: [\"Wipe your boots.\", \"We're open. Barely.\"]\n  poor: [\"Coin first, then rope.\"]\nchatter: [\"Storm's coming. Always is.\"]\ncounter:\n  start: smithy\n  display: pegboard\n  accent: \"#ff9a50\"\n  add: [sparks]\n---\n```"
+		counterDoc + "\n\n" + baysDoc + "\n\n" + rollsDoc + "\n\n" +
+		"```\n---\nkind: shop-room\nshop: The Rusty Anchor\ntype: general\nmanner: gruff\nsays:\n  hello: [\"Wipe your boots.\", \"We're open. Barely.\"]\n  poor: [\"Coin first, then rope.\"]\nchatter: [\"Storm's coming. Always is.\"]\ncounter:\n  start: smithy\n  display: pegboard\n  accent: \"#ff9a50\"\nbays:\n  place: coast\n  follow_calendar: true\n  list: [door, rack, keeper, shelves, {kind: window, things: [barrel], life: [moths]}]\nrolls:\n  haggle: true\n  stubborn: hard\n---\n```"
 }
 
 // Title names the review row: "Room of The Rusty Anchor".
@@ -230,7 +231,7 @@ func (k ShopRoomKind) plan(ctx context.Context, campaignID string, a Actor, r Re
 	}
 	var said []string
 	shape, mood := fresh, false
-	var paperSet []string
+	var paperSet, warnings []string
 	for _, f := range []struct {
 		key, field string
 		words      map[string]string
@@ -332,6 +333,24 @@ func (k ShopRoomKind) plan(ctx context.Context, campaignID string, a Actor, r Re
 		}
 		if note != "" {
 			said = append(said, note)
+			if room["bays"] != nil && (strings.Contains(note, " +") || strings.Contains(note, " -")) {
+				warnings = append(warnings, "This room's bays are arranged, so the counter's own props are not drawn; put things in `bays` instead.")
+			}
+		}
+	}
+	for _, f := range []struct {
+		key  string
+		plan func(map[string]any, any) (string, error)
+	}{{"bays", planBays}, {"rolls", planRolls}} {
+		if !r.Has(f.key) {
+			continue
+		}
+		note, err := f.plan(room, r.Fields[f.key])
+		if err != nil {
+			return Plan{Error: planError(err)}, "", nil
+		}
+		if note != "" {
+			said = append(said, note)
 		}
 	}
 	switch {
@@ -347,18 +366,17 @@ func (k ShopRoomKind) plan(ctx context.Context, campaignID string, a Actor, r Re
 	if err := k.Svc.SaveRoom(ctx, campaignID, id, a, out, true); err != nil {
 		return Plan{Error: lookError("the room", err)}, "", nil
 	}
-	var paperNote []string
 	if len(paperSet) > 0 {
-		paperNote = []string{"Saved, but nothing changes on screen until the paper look is back (" + strings.Join(paperSet, ", ") + "): the paper look is switched off for now and every shop opens at the counter."}
+		warnings = append(warnings, "Saved, but nothing changes on screen until the paper look is back ("+strings.Join(paperSet, ", ")+"): the paper look is switched off for now and every shop opens at the counter.")
 	}
 	if len(said) == 0 {
-		return Plan{Summary: "changes nothing in " + name + "'s room", Warnings: paperNote}, id, out
+		return Plan{Summary: "changes nothing in " + name + "'s room", Warnings: warnings}, id, out
 	}
 	sum := name + "'s room: " + strings.Join(said, "; ")
 	if fresh {
 		sum = "sets up " + sum
 	}
-	p := Plan{Summary: sum, Warnings: paperNote}
+	p := Plan{Summary: sum, Warnings: warnings}
 	if (shape && !fresh) || mood {
 		p.Warnings = append(p.Warnings, "The furniture is laid out again the next time the room opens; pieces moved by hand stay where they are.")
 	}
@@ -383,7 +401,8 @@ func roomBlock(shop string, raw json.RawMessage) string {
 		RoomType, Look, Manner string
 		Moments                map[string][]string
 		Lines                  []string
-		Counter                json.RawMessage
+		Counter, Rolls         json.RawMessage
+		Bays                   *roomBays
 	}
 	if json.Unmarshal(raw, &room) != nil {
 		return ""
@@ -414,6 +433,10 @@ func roomBlock(shop string, raw json.RawMessage) string {
 		b.WriteString("chatter: " + quotedList(room.Lines) + "\n")
 	}
 	b.WriteString(counterBlock(room.Counter))
+	if room.Bays != nil {
+		b.WriteString(baysBlock(room.Bays))
+	}
+	b.WriteString(rollsBlock(room.Rolls))
 	b.WriteString("---\n")
 	return b.String()
 }
@@ -479,8 +502,8 @@ func NewStorefrontKind(svc ShopLooksAPI, e EntityLookup, owners CampaignOwnerAPI
 func (StorefrontKind) Name() string  { return "storefront" }
 func (StorefrontKind) Label() string { return "Storefront" }
 func (StorefrontKind) Doc() string {
-	return "How a shop's front looks on the Shops street, matched by `shop` (the shop's page name). Keys, each optional: " +
-		"`facade` (a drawn building: bridgekeeper-s-kitchen, flood-bell-station, night-parcel-office, quiet-foundry, rooftop-seed-bank, salt-archive, shutter-theatre, skyline-survey-house, the-returning-well, threefold-bathhouse, or none to build the front from the keys below; while a facade is set the keys below are kept but not drawn), " +
+	return "How a shop's front looks on the Shops street, matched by `shop` (the shop's page name). " + paintedDoc +
+		"The other keys, each optional: `facade` (a drawn building: bridgekeeper-s-kitchen, flood-bell-station, night-parcel-office, quiet-foundry, rooftop-seed-bank, salt-archive, shutter-theatre, skyline-survey-house, the-returning-well, threefold-bathhouse, or none to build the front from the keys below; while a facade is set the keys below are kept but not drawn), " +
 		"`style` (timber, stone, plaster, painted), `colour` (the walls, as `#rrggbb`), `trim` (`#rrggbb` or none), " +
 		"`shape` (classic, the plain street front; or market, canal, corner, a front built from parts) and, for a built front, `roof` (hipped, gable, parapet), `windows` (sash, leaded, plate), `door` (arch, square, double), `walls` (sandstone, brick, limewash, timber) and `on_the_roof` (chimney, bell, glasshouse, flags, steam, or none), " +
 		"`awning` (none, plain, stripe) and `awning_colour`, `sign` (hang, a swinging board; board, over the door; banner; and on a built front only: carved, a carved board; trade, a carved board and a gilded picture on a bracket; lettered, gilt letters on the wall; window, gilt letters on the shop window), " +
@@ -488,7 +511,7 @@ func (StorefrontKind) Doc() string {
 		"`wares` (up to 3 of bottle, sword, scroll, gem, bread, shield, hammer, herb, shown in the windows), `lamp` (true or false), " +
 		"`closed` (the look while the shop is shut: shutters, curtains, boards, board, dark) with `shutter_colour`, `curtain_colour` and `closed_note` (at most 26 characters on the board). " +
 		"A key you leave out keeps what the front has; a shop that was never dressed starts from the street's default front. A front can't be removed by a block.\n\n" +
-		"```\n---\nkind: storefront\nshop: The Rusty Anchor\nstyle: timber\ncolour: \"#6b4f3a\"\nawning: stripe\nawning_colour: \"#2f5d50\"\nsign: hang\nsign_picture: hammer\nwares: [hammer, shield]\nclosed: board\nclosed_note: Back at dusk\n---\n```"
+		"```\n---\nkind: storefront\nshop: The Rusty Anchor\nstyle: timber\ncolour: \"#6b4f3a\"\nawning: stripe\nawning_colour: \"#2f5d50\"\nsign: hang\nsign_picture: hammer\nwares: [hammer, shield]\nclosed: board\nclosed_note: Back at dusk\nbuilding:\n  street: [tool-window, plank-door]\n  floors: [[low-timber, wide-window]]\n  roof: slate\n  top: [chimney, nothing]\n---\n```"
 }
 
 // Title names the review row: "Storefront of The Rusty Anchor".
@@ -542,11 +565,30 @@ func (k StorefrontKind) plan(ctx context.Context, campaignID string, a Actor, r 
 	if e := planParts(front, r, &said); e != "" {
 		return Plan{Error: e}, "", nil
 	}
-	// A building the owner put together square by square is drawn before any
-	// of these, so choosing one of them takes it down or nothing would change.
-	if front["building"] != nil && (r.Has("facade") || r.Has("shape") || r.Has("style")) && len(said) > 0 {
+	if r.Has("building") {
+		note, err := planBuilding(front, r.Fields["building"])
+		if err != nil {
+			return Plan{Error: planError(err)}, "", nil
+		}
+		if note != "" {
+			said = append(said, note)
+		}
+	} else if front["building"] != nil && slices.ContainsFunc(said, func(s string) bool {
+		return strings.HasPrefix(s, "facade ") || strings.HasPrefix(s, "shape ") || strings.HasPrefix(s, "style ")
+	}) {
+		// A painted building is drawn before any of these, so changing one of
+		// them takes it down or nothing would change on the street.
 		delete(front, "building")
 		said = append(said, "in place of the building put together on the Shops street")
+	}
+	if r.Has("dealer") {
+		note, err := k.planDealer(ctx, campaignID, id, front, r.Fields["dealer"])
+		if err != nil {
+			return Plan{Error: planError(err)}, "", nil
+		}
+		if note != "" {
+			said = append(said, note)
+		}
 	}
 	colours := []struct{ key, field string }{
 		{"colour", "colour"}, {"trim", "trim"}, {"awning_colour", "awningColour"}, {"shutter_colour", "shutterColour"}, {"curtain_colour", "curtainColour"},
@@ -697,13 +739,16 @@ func hexColor(s string) bool {
 	return true
 }
 
-// frontBlock writes a storefront in the block's own keys.
-func frontBlock(shop string, raw json.RawMessage) string {
+// frontBlock writes a storefront in the block's own keys. nameOf gives the
+// page name of the shop a dealer stands beside; nil leaves the dealer out.
+func frontBlock(shop string, raw json.RawMessage, nameOf func(id string) string) string {
 	var f struct {
 		Facade, Style, Colour, Trim, Awning, AwningColour, Sign, Words, Icon, Closed, ShutterColour, CurtainColour, ClosedNote string
 		Wares                                                                                                                  []string
 		Lamp                                                                                                                   bool
 		Architecture                                                                                                           *struct{ Layout, Roof, Windows, Entry, Masonry, Feature string }
+		Building                                                                                                               *frontBuilding
+		Dealer                                                                                                                 *frontDealer
 	}
 	if json.Unmarshal(raw, &f) != nil {
 		return ""
@@ -724,7 +769,14 @@ func frontBlock(shop string, raw json.RawMessage) string {
 		}
 	}
 	b.WriteString("wares: [" + strings.Join(f.Wares, ", ") + "]\n")
-	fmt.Fprintf(&b, "lamp: %v\n---\n", f.Lamp)
+	fmt.Fprintf(&b, "lamp: %v\n", f.Lamp)
+	if f.Building != nil {
+		b.WriteString(f.Building.block())
+	}
+	if f.Dealer != nil && nameOf != nil {
+		b.WriteString(dealerBlock(*f.Dealer, nameOf))
+	}
+	b.WriteString("---\n")
 	return b.String()
 }
 

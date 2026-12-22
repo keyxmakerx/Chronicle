@@ -59,6 +59,10 @@ func htmlToMarkdownWithSecrets(p *string, rollNames map[string]string) (string, 
 	return convertToMarkdown(p, true, rollNames)
 }
 
+// RecapMarkdown is a game night's recap as a Director's AI reads it and sends
+// it back, with GM-only passages between their markers.
+func RecapMarkdown(html *string) (string, error) { return htmlToMarkdownWithSecrets(html, nil) }
+
 // Private-use code points stand in for the markers while the converter runs:
 // the rule cannot emit the real markers, because text the page already holds
 // could contain them and would then be read back as a secret.

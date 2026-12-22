@@ -218,6 +218,135 @@ func TestStorefrontKind(t *testing.T) {
 	}
 }
 
+// paintedFront is a front with a building put together square by square and a
+// dealer beside another shop.
+const paintedFront = `{"style":"stone","colour":"#333333","awning":"none","sign":"hang","wares":[],"lamp":true,"closed":"dark",
+	"building":{"street":["g_bread","g_doorplain"],"upper":[["u_timber","w_brick"]],"roof":"","top":["x_chimney",""],"paint":"#112233","own":{"u0-1":{"wall":"#445566"}},"noSign":true},
+	"dealer":{"figure":"coat","by":"anchor","when":"night"}}`
+
+func TestStorefrontPaintedBuilding(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name, shop string
+		fields     map[string]any
+		summary    string
+		err        string
+	}{
+		{"a first building", "The Rusty Anchor", map[string]any{"building": map[string]any{"street": []any{"bread window", "plank-door"}, "floors": []any{[]any{"low-timber", "wide-window"}}, "top": []any{"chimney", "nothing"}, "wall": "#AABBCC"}},
+			"dresses The Rusty Anchor's storefront: building [bread-window, plank-door] with 1 floor above, slate roof with chimney, wall #aabbcc (the rest stays the street's default)", ""},
+		{"one part of a building", "Ember Forge", map[string]any{"building": map[string]any{"roof": "battlements", "name_board": true, "squares": map[string]any{"u0-1": "none"}}},
+			"Ember Forge's storefront: building [bread-window, plank-door] with 1 floor above, battlements roof with chimney, paint #112233", ""},
+		{"a new width starts its floors again", "Ember Forge", map[string]any{"building": map[string]any{"street": []any{"double-doors"}}},
+			"Ember Forge's storefront: building [double-doors] with no floor above, flat roof, paint #112233, no name board", ""},
+		{"taking it down", "Ember Forge", map[string]any{"building": "none", "dealer": "none"},
+			"Ember Forge's storefront: building none; a building again, not a dealer", ""},
+		{"a small change keeps the building", "Ember Forge", map[string]any{"style": "stone", "awning": "plain"},
+			"Ember Forge's storefront: awning plain", ""},
+		{"a new style takes it down", "Ember Forge", map[string]any{"style": "timber"},
+			"Ember Forge's storefront: style timber; in place of the building put together on the Shops street", ""},
+		{"a dealer beside a shop", "The Rusty Anchor", map[string]any{"dealer": map[string]any{"figure": "goblin", "by": "Ember Forge", "when": "some"}},
+			"dresses The Rusty Anchor's storefront: a dealer (goblin) beside Ember Forge, here one day in three (the rest stays the street's default)", ""},
+		{"an unknown square", "Ember Forge", map[string]any{"building": map[string]any{"street": []any{"cheese"}}}, "", `building.street: "cheese" is not one of arched-door`},
+		{"an unknown key", "Ember Forge", map[string]any{"building": map[string]any{"tower": true}}, "", `"tower" is not one of its keys`},
+		{"a building needs a street", "The Rusty Anchor", map[string]any{"building": map[string]any{"roof": "slate"}}, "", "give `street`"},
+		{"a dealer beside no shop", "Ember Forge", map[string]any{"dealer": map[string]any{"by": "The Inn"}}, "", "no shop called"},
+		{"a dealer beside themselves", "Ember Forge", map[string]any{"dealer": map[string]any{"by": "Ember Forge"}}, "", "beside themselves"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, k, f := shopKinds()
+			f.fronts["forge"] = json.RawMessage(paintedFront)
+			tt.fields["shop"] = tt.shop
+			p := k.Plan(ctx, camp, owner, craftRec("storefront", ActionUpdate, "", tt.fields))
+			if tt.err != "" {
+				if !strings.Contains(p.Error, tt.err) {
+					t.Fatalf("error = %q, want %q", p.Error, tt.err)
+				}
+				return
+			}
+			if p.Error != "" || p.Summary != tt.summary {
+				t.Fatalf("plan = %+v\nwant %q", p, tt.summary)
+			}
+		})
+	}
+}
+
+const longRoom = `{"version":1,"roomType":"forge","look":"counter","counter":{"version":1,"name":"","skeleton":{"shape":"square","opening":"none","display":"shelves","counter":"straight"},"theme":{"wall":"stone","wood":"#4a3220","cloth":"#5a3a22","accent":"#ff9a50","trim":"#9aa0a8","light":"forge","warmth":0.9,"outside":"dusk"},"props":["anvil"]},
+	"bays":{"version":1,"floor":"flagstones","air":"embers","world":{"place":"mountains","weather":"snow","hour":"night","follow":false},
+		"list":[{"id":1,"kind":"door"},{"id":2,"kind":"keeper","props":["herbs"],"goods":["41"],"moves":{"herbs":[4,2,1]}},{"id":5,"kind":"window","life":["moths"],"view":"sea","own":{"wood":"#112233","light":"candles"}}]},
+	"rolls":{"haggle":true,"look":false,"stubborn":"hard","haggleStat":"presence","lookStat":"","great":30,"middling":10,"poor":10}}`
+
+func TestShopRoomBaysAndRolls(t *testing.T) {
+	ctx := context.Background()
+	bay := func(kind string, id int, more ...any) map[string]any {
+		b := map[string]any{"kind": kind}
+		if id > 0 {
+			b["id"] = id
+		}
+		for i := 0; i+1 < len(more); i += 2 {
+			b[more[i].(string)] = more[i+1]
+		}
+		return b
+	}
+	tests := []struct {
+		name, shop string
+		fields     map[string]any
+		summary    string
+		warn       string
+		err        string
+	}{
+		{"a first wall", "The Rusty Anchor", map[string]any{"bays": map[string]any{"list": []any{"door", "keeper", "shelves"}, "place": "coast"}},
+			"sets up The Rusty Anchor's room: the long room: place coast, the wall is now door, keeper and shelves", "", ""},
+		{"only what lies outside", "Ember Forge", map[string]any{"bays": map[string]any{"follow_calendar": true, "air": "embers"}},
+			"Ember Forge's room: the long room: follow the calendar true", "", ""},
+		{"a bay dressed anew", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{bay("door", 1), bay("keeper", 2, "things", []any{"herb", "ladder"}), bay("window", 5, "life", []any{"moths"}, "view", "sea", "wood", "#112233", "light", "candles")}}},
+			"Ember Forge's room: the long room: 1 bay dressed anew", "", ""},
+		{"rolls", "Ember Forge", map[string]any{"rolls": map[string]any{"haggle": false, "look": true, "stubborn": "easy", "haggle_stat": "none", "great": 25}},
+			"Ember Forge's room: rolls at the counter: players may not haggle, players may look, the keeper is easy to move, haggle stat the game system's own, great haggle 25%", "", ""},
+		{"counter props are not drawn any more", "Ember Forge", map[string]any{"counter": map[string]any{"add": []any{"sparks"}}},
+			"Ember Forge's room: counter: +sparks", "put things in `bays` instead", ""},
+		{"no wall yet", "The Rusty Anchor", map[string]any{"bays": map[string]any{"air": "dust"}}, "", "", "give the whole wall as `list`"},
+		{"a bay that isn't there", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{bay("door", 9), "keeper"}}}, "", "", "id 9 is not a bay of this room"},
+		{"an unknown bay", "Ember Forge", map[string]any{"bays": map[string]any{"list": []any{"throne"}}}, "", "", `bay 1: "throne" is not one of`},
+		{"an unknown roll", "Ember Forge", map[string]any{"rolls": map[string]any{"bribe": true}}, "", "", `"bribe" is not one of its keys`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			k, _, f := shopKinds()
+			f.rooms["forge"] = json.RawMessage(longRoom)
+			tt.fields["shop"] = tt.shop
+			p := k.Plan(ctx, camp, owner, craftRec("shop-room", ActionUpdate, "", tt.fields))
+			if tt.err != "" {
+				if !strings.Contains(p.Error, tt.err) {
+					t.Fatalf("error = %q, want %q", p.Error, tt.err)
+				}
+				return
+			}
+			warned := strings.Join(p.Warnings, " ")
+			if p.Error != "" || p.Summary != tt.summary || !strings.Contains(warned, tt.warn) || (tt.warn == "") != (warned == "") {
+				t.Fatalf("plan = %+v\nwant %q", p, tt.summary)
+			}
+		})
+	}
+
+	// A bay sent back by id keeps its goods and the moves of the things still
+	// in it; a new bay gets an id no bay had.
+	k, _, f := shopKinds()
+	f.rooms["forge"] = json.RawMessage(longRoom)
+	if err := k.Apply(ctx, camp, owner, craftRec("shop-room", ActionUpdate, "", map[string]any{"shop": "Ember Forge",
+		"bays": map[string]any{"list": []any{bay("door", 1), "stove", bay("keeper", 2, "things", []any{"herbs"})}}})); err != nil {
+		t.Fatal(err)
+	}
+	var got struct{ Bays roomBays }
+	if err := json.Unmarshal(f.rooms["forge"], &got); err != nil {
+		t.Fatal(err)
+	}
+	l := got.Bays.List
+	if len(l) != 3 || l[1].ID != 6 || l[2].Goods[0] != "41" || l[2].Moves["herbs"][0] != 4 || got.Bays.Floor != "flagstones" {
+		t.Fatalf("saved bays %+v", got.Bays)
+	}
+}
+
 // The stock lookup shows the room and storefront as blocks that plan back
 // to "changes nothing".
 func TestStockLookupShowsTheShopsLooks(t *testing.T) {
@@ -235,7 +364,19 @@ func TestStockLookupShowsTheShopsLooks(t *testing.T) {
 	if !strings.Contains(ans[1].Text, "Nobody has arranged it yet") || !strings.Contains(ans[1].Text, "Not dressed yet") {
 		t.Fatalf("an undressed shop:\n%s", ans[1].Text)
 	}
-	for _, part := range strings.Split(ans[0].Text, "```\n")[1:] {
+	f.rooms["anchor"], f.fronts["anchor"] = json.RawMessage(longRoom), json.RawMessage(strings.Replace(paintedFront, `"by":"anchor"`, `"by":"forge"`, 1))
+	painted := l.Answer(context.Background(), camp, owner, []Record{lookup("stock", map[string]any{"shop": "The Rusty Anchor"})})[0]
+	for _, want := range []string{"building:\n  street: [bread-window, plank-door]\n  floors: [[low-timber, brick-wall]]\n  roof: flat", "name_board: false", "by: \"Ember Forge\"\n  when: night",
+		"- {kind: window, id: 5, life: [moths], view: sea, light: \"candles\", wood: \"#112233\"}", "stubborn: hard\n  haggle_stat: \"presence\""} {
+		if !strings.Contains(painted.Text, want) {
+			t.Errorf("a painted shop's looks lack %q:\n%s", want, painted.Text)
+		}
+	}
+	// A player's street leaves out a dealer who is away, so the lookup doesn't tell either.
+	if ans := l.Answer(context.Background(), camp, player, []Record{lookup("stock", map[string]any{"shop": "The Rusty Anchor"})})[0]; !strings.Contains(ans.Text, "building:") || strings.Contains(ans.Text, "dealer:") {
+		t.Errorf("a player's answer:\n%s", ans.Text)
+	}
+	for _, part := range append(strings.Split(ans[0].Text, "```\n")[1:], strings.Split(painted.Text, "```\n")[1:]...) {
 		if !strings.HasPrefix(part, "---\n") {
 			continue
 		}

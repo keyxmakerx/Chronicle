@@ -1308,12 +1308,30 @@ func (run *lookupRun) shopLooks(b *strings.Builder, e *entities.Entity) {
 	if err != nil {
 		return
 	}
-	if blk := frontBlock(e.Name, front); blk != "" {
+	if blk := frontBlock(e.Name, front, run.dealerPlace()); blk != "" {
 		head := "\n### Its storefront on the Shops street\n\n"
 		if !saved {
 			head += "Not dressed yet, so it shows the street's default front:\n\n"
 		}
 		b.WriteString(head + "```\n" + blk + "```\n")
+	}
+}
+
+// dealerPlace names the shop a dealer stands beside, for a Director. It is nil
+// for a player, whose street leaves out a dealer who is away and never tells
+// of a shop they can't open.
+func (run *lookupRun) dealerPlace() func(id string) string {
+	if !run.director() {
+		return nil
+	}
+	return func(id string) string {
+		pages, _ := run.visiblePages()
+		for i := range pages {
+			if pages[i].ID == id {
+				return pages[i].Name
+			}
+		}
+		return ""
 	}
 }
 

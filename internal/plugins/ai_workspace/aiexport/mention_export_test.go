@@ -66,6 +66,11 @@ func TestRender_SafeHidesMentionsOfHiddenPages(t *testing.T) {
 				if strings.Contains(got, "@[Bram]") != tt.wantBram {
 					t.Errorf("visible page named = %v, want %v:\n%s", !tt.wantBram, tt.wantBram, got)
 				}
+				// The director's modes keep GM-only text marked, or sending it
+				// back would show it to players.
+				if tt.wantDuke && !strings.Contains(got, "{gm{He bites.}gm}") {
+					t.Errorf("GM-only text lost its markers:\n%s", got)
+				}
 				if !tt.wantDuke && (strings.Contains(got, "bites") || !strings.Contains(got, "a hidden page")) {
 					t.Errorf("safe export kept GM-only text or lost the stand-in:\n%s", got)
 				}
