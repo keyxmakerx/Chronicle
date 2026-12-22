@@ -751,7 +751,7 @@ second; the dice settle in under 480ms.
   Customizer, and it shows in the sidebar. An owner may bring category icons
   back beside page names, and choose their colour theme, in the Customizer's
   Icons section; the default is the rule as written.
-- Screens not yet brought to these three icon rules: TODO(#2276).
+- Screens not yet brought to these three icon rules: TODO(#1443).
 - Buttons and pills size to their content; nothing stretches full width after
   a state change.
 - Words on screen are plain and short. No developer terms, IDs, or version
@@ -765,7 +765,7 @@ second; the dice settle in under 480ms.
   joined) is written the way the reader's device writes dates, as times
   follow their time zone, with the month always a word. A recent change says
   "Edited 2 days ago". In-world dates are the calendar's own. Screens still
-  format dates on the server in two orders: TODO(#2254).
+  format dates on the server in two orders: TODO(#2251).
 
 ## Phones and tablets
 

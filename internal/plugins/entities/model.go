@@ -108,8 +108,9 @@ type TemplateColumn struct {
 // TemplateBlock is a content component placed inside a column.
 // Valid types: "title", "image", "entry", "attributes", "details", "tags",
 // "relations", "divider", "two_column", "three_column", "tabs", "section".
-// Container types (two_column, three_column, tabs, section) hold sub-blocks
-// in their Config map -- see customize_page_editor.js for the config schemas.
+// Container types hold sub-blocks in their Config map: two_column has
+// left_width and right_width (out of 12) and the left and right lists,
+// three_column has widths and columns, tabs has tabs and section has blocks.
 type TemplateBlock struct {
 	ID     string         `json:"id"`
 	Type   string         `json:"type"`

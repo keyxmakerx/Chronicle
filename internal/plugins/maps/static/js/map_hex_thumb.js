@@ -49,6 +49,11 @@
     return { cols: maxC - minC + 1, rows: maxR - dr + 1, art: view.art || 'detailed', update: false, before: byKey, after: byKey, ring: [] };
   }
 
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { hexPictureData: hexPictureData };
+    return;
+  }
+
   function drawHexPreview(root) {
     var cv = root.querySelector('canvas[data-hexes-url]');
     if (!cv) return;
