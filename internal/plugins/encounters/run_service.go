@@ -181,7 +181,7 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	run := newRun(e)
 	if run.Kind != KindScene {
 		started := s.now().UTC()
-		run.StartedAt = &started
+		run.StartedAt, run.PlayedAt = &started, &started
 	}
 	s.layOut(ctx, campaignID, v, run)
 	raw, err := json.Marshal(run)
@@ -195,6 +195,7 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	if !ok {
 		return nil, apperror.NewConflict("a fight is already on; end it before starting another")
 	}
+	s.keepParty(ctx, campaignID, run)
 	s.tellStarted(ctx, campaignID, v, run)
 	return s.Current(ctx, campaignID, v)
 }
@@ -230,6 +231,17 @@ func (s *runService) layOut(ctx context.Context, campaignID string, v Viewer, ru
 		}
 	}
 	applyRules(run, pt.Fight, fields)
+	if run.Party == nil {
+		return
+	}
+	last, found, err := s.repo.LastParty(ctx, campaignID)
+	if err != nil {
+		slog.Warn("encounters: the heroes' pool from the last fight is unavailable; starting it full", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return
+	}
+	if found {
+		carryParty(run, pt.Fight, last, s.now())
+	}
 }
 
 // startedBudget bounds what the start listener may do after a fight is stored.
@@ -297,6 +309,11 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 	}
 	run.EncounterID, run.Name = stored.EncounterID, stored.Name
 	run.Kind, run.Shows, run.StartedAt = stored.Kind, stored.Shows, stored.StartedAt
+	run.PlayedAt = nil
+	if run.Kind != KindScene {
+		played := s.now().UTC()
+		run.PlayedAt = &played
+	}
 	keepRules(run, stored)
 	for i := range run.Lines {
 		run.Lines[i].EntityID = pages[run.Lines[i].ID]
@@ -312,6 +329,7 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 	if !ok {
 		return nil, errRunChanged()
 	}
+	s.keepParty(ctx, campaignID, run)
 	return s.Current(ctx, campaignID, v)
 }
 
@@ -336,6 +354,7 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 		return out, nil
 	}
 	out.Name = run.Name
+	s.keepParty(ctx, campaignID, run)
 	s.keepRecord(ctx, campaignID, run)
 	if s.listen == nil || run.Kind == KindScene {
 		return out, nil
@@ -353,6 +372,23 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 		}
 	}
 	return out, nil
+}
+
+// keepParty stores what the heroes' pool stands at for the next fight, best
+// effort like keepRecord: without it the next fight fills the pool. It runs on
+// every change, not only at the end, because going back to a save point can
+// take a running fight away without ending it.
+func (s *runService) keepParty(ctx context.Context, campaignID string, run *Run) {
+	if run.Kind == KindScene || run.Party == nil {
+		return
+	}
+	played := s.now().UTC()
+	if run.PlayedAt != nil {
+		played = *run.PlayedAt
+	}
+	if err := s.repo.KeepParty(context.WithoutCancel(ctx), campaignID, PartyLeft{Label: run.PartyLabel, Amount: *run.Party, PlayedAt: played}); err != nil {
+		slog.Warn("encounters: the heroes' pool was not kept for the next fight", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
 }
 
 // keepRecord saves the ended fight to the log, best effort: the fight is

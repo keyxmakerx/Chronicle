@@ -14,11 +14,7 @@ package calendar
 import "time"
 
 // gregorianMonthDef is one Gregorian month's fixed name/length/leap-day
-// shape — day counts for a common year; February's LeapYearDays is only
-// ever read by the naive leap_year_every arithmetic (validateImportCurrentDate,
-// pre-creation), never by MonthDays itself, which bypasses it entirely for a
-// TracksRealTime calendar in favor of the true 4/100/400 rule
-// (daysInGregorianMonth) — see MonthDays' own doc comment.
+// shape, in a common year. countsGregorian compares a calendar's months to it.
 type gregorianMonthDef struct {
 	name         string
 	days         int
@@ -128,6 +124,8 @@ func GregorianImportResult() (*ImportResult, error) {
 			HoursPerDay:      24,
 			MinutesPerHour:   60,
 			SecondsPerMinute: 60,
+			LeapYearEvery:    4,
+			LeapYearOffset:   gregorianLeapOffset,
 			Hemisphere:       &hemisphere,
 		},
 		Today: ImportedToday{Year: time.Now().Year()},

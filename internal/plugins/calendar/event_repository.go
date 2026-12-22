@@ -41,6 +41,9 @@ type EventRepository interface {
 	// events point at a month position the calendar no longer has. Calendars
 	// with none are absent from the map, not present with a zero.
 	StrandedEventCounts(ctx context.Context, campaignID string) (map[string]int, error)
+	// ListRepeatingEvents returns every repeating event not called off,
+	// role-filtered; the service works out which come up next.
+	ListRepeatingEvents(ctx context.Context, calendarID string, role int) ([]Event, error)
 	// EventDatesForCalendars batch-reads (year,month,day,name) for every
 	// event in the given calendars in one query, role-filtered.
 	EventDatesForCalendars(ctx context.Context, calIDs []string, role int) (map[string][]CalendarEventDate, error)
@@ -612,7 +615,9 @@ func (r *eventRepo) ListEventsForPage(ctx context.Context, calendarID, entityID 
 }
 
 // ListUpcomingEvents returns events on or after the given date, chronological.
-// A called-off event is not coming up, so it is left out.
+// A called-off event is not coming up, so it is left out. Repeating events
+// (Event.isRepeating) are too: ListRepeatingEvents reads those, and here they
+// would use up the limit on dates they no longer hold.
 func (r *eventRepo) ListUpcomingEvents(ctx context.Context, calendarID string, year, month, day int, role int, limit int) ([]Event, error) {
 	visFilter := "AND e.visibility = 'everyone'"
 	if permissions.CanSeeDmOnly(role) {
@@ -629,6 +634,9 @@ func (r *eventRepo) ListUpcomingEvents(ctx context.Context, calendarID string, y
 		    (e.year = ? AND e.month = ? AND e.day >= ?)
 		  )
 		  AND e.status <> 'called_off'
+		  AND NOT (e.is_recurring AND (
+		    COALESCE(e.recurrence_type, '') IN ('weekly', 'biweekly', 'monthly', 'custom', 'yearly')
+		    OR (COALESCE(e.recurrence_type, '') = 'rule' AND e.recurrence_rule IS NOT NULL)))
 		  %s
 		ORDER BY e.year, e.month, e.day, e.name
 		LIMIT ?`, visFilter)
@@ -717,6 +725,26 @@ func (r *eventRepo) SearchEvents(ctx context.Context, calendarID, query string, 
 	}
 	defer rows.Close()
 
+	return scanEvents(rows)
+}
+
+// ListRepeatingEvents returns the calendar's repeating events that were not
+// called off, role-filtered like ListUpcomingEvents.
+func (r *eventRepo) ListRepeatingEvents(ctx context.Context, calendarID string, role int) ([]Event, error) {
+	visFilter := "AND e.visibility = 'everyone'"
+	if permissions.CanSeeDmOnly(role) {
+		visFilter = ""
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT `+eventCols+`
+		 FROM calendar_events e `+eventJoins+`
+		 WHERE e.calendar_id = ? AND e.is_recurring AND e.recurrence_type IS NOT NULL
+		   AND e.status <> 'called_off' `+visFilter+`
+		 ORDER BY e.id`, calendarID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	return scanEvents(rows)
 }
 

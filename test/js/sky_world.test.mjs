@@ -220,6 +220,18 @@ test('real-time calendars use the Gregorian leap rule; manual reallife keeps its
   assert.equal(SW.monthDays(manual, 1, 2100), 29);
 });
 
+// The Go side of this rule is TestManualRealWorldCalendarKeepsRealDays.
+test('a real-world calendar with the Gregorian leap pair counts real days', () => {
+  const months = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].map((days, i) => ({ days, leap_year_days: i === 1 ? 1 : 0 }));
+  const cal = { mode: 'reallife', tracks_real_time: false, leap_year_every: 4, leap_year_offset: 2000, months };
+  assert.equal(SW.monthDays(cal, 1, 2028), 29);
+  assert.equal(SW.monthDays(cal, 1, 2100), 28);
+  assert.equal(SW.dayIndex(cal, 2000, 1, 1), 2451545);
+  const edited = { ...cal, months: [{ days: 5, leap_year_days: 0 }, ...months] };
+  assert.notEqual(SW.dayIndex(edited, 2000, 1, 1), 2451545);
+  assert.notEqual(SW.dayIndex({ ...cal, leap_year_offset: 0 }, 2000, 1, 1), 2451545);
+});
+
 // sunHue mirrors calendar.SunLook: yellow (and no sun at all) leaves the sky
 // as it always was; any other kind or an exact colour tints it, at the same
 // brightness as the ordinary sun.

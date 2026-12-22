@@ -70,37 +70,46 @@ func MatchCreatorFeatures(items []ReferenceItem, decl *CreatorFeatures, classWor
 	if !decl.Valid() || level < 1 {
 		return nil
 	}
-	hasWord := func(words []string, v any) bool {
-		k := featureWord(v)
-		for _, w := range words {
-			if k != "" && featureWord(w) == k {
-				return true
-			}
-		}
-		return false
-	}
 	var out []CreatorFeature
 	for _, it := range items {
-		p := it.Properties
-		if it.Name == "" || !hasWord(classWords, p[decl.ClassField]) {
+		if it.Name == "" || !decl.gives(it, decl.Kinds) || !decl.fits(it, classWords, subclassWords) {
 			continue
 		}
-		kind, _ := p["kind"].(string)
-		keep := false
-		for _, k := range decl.Kinds {
-			keep = keep || strings.EqualFold(k, kind)
-		}
-		if !keep {
-			continue
-		}
-		if sub, _ := p[decl.SubclassField].(string); strings.TrimSpace(sub) != "" && !hasWord(subclassWords, sub) {
-			continue
-		}
-		lv, ok := featureLevel(p["level"])
+		lv, ok := featureLevel(it.Properties["level"])
 		if !ok || lv < 1 || lv > level || (atLevel && lv != level) {
 			continue
 		}
 		out = append(out, CreatorFeature{Name: it.Name, Description: it.Description, Level: lv})
 	}
 	return out
+}
+
+// fits says whether an item belongs to the class, and to the subclass when it
+// names one.
+func (c *CreatorFeatures) fits(it ReferenceItem, classWords, subclassWords []string) bool {
+	if !hasFeatureWord(classWords, it.Properties[c.ClassField]) {
+		return false
+	}
+	sub, _ := it.Properties[c.SubclassField].(string)
+	return strings.TrimSpace(sub) == "" || hasFeatureWord(subclassWords, sub)
+}
+
+func (c *CreatorFeatures) gives(it ReferenceItem, kinds []string) bool {
+	kind, _ := it.Properties["kind"].(string)
+	for _, k := range kinds {
+		if strings.EqualFold(k, kind) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasFeatureWord(words []string, v any) bool {
+	k := featureWord(v)
+	for _, w := range words {
+		if k != "" && featureWord(w) == k {
+			return true
+		}
+	}
+	return false
 }

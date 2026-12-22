@@ -90,6 +90,7 @@ templ StructureEditFragment(data StructureEditData) {
 							ShowSeasons:   true,
 							ShowFlags:     true,
 							ShowMoonLore:  true,
+							NoLeapHint:    data.Calendar.Mode == ModeRealLife && data.Calendar.LeapYearEvery == 0,
 							ClearsPreview: true,
 							RevealPreview: true,
 							Extra:         weatherSettingsSection(data.Weather, data.Climates),
@@ -200,7 +201,7 @@ templ weatherKindsEditor(w WeatherSettings) {
 						<span class="calv5-wk-sum" x-text="summary(k)"></span>
 						<button type="button" class="btn quiet" :id="'calv5-wk-edit-' + k.key" :aria-label="'Edit ' + (k.name.trim() || 'new weather')" @click="edit(k)">Edit</button>
 					</div>
-					<div class="calv5-wk-form" x-show="editing === k.key" style="display:none">
+					<div class="calv5-wk-form" x-show="editing === k.key" style="display: none">
 						<label class="calv5-fld">
 							<span>Name</span>
 							<input type="text" maxlength="40" autocomplete="off" x-model="k.name" :id="'calv5-wk-name-' + k.key" @keydown.enter.prevent="done(k)"/>
@@ -356,14 +357,14 @@ templ structurePreviewBody(campaignID, calendarID, csrfToken, importJSON, notice
 					<i class="fa-solid fa-triangle-exclamation i"></i>
 					<div>
 						<b>{ fmt.Sprintf("%d %s will be on a day that no longer exists", p.StrandedTotal, nounFor(p.StrandedTotal, "event", "events")) }</b>
-						<p style="margin:4px 0 0">They are kept, not deleted, but the calendar can't show them until you move them or put the day back.</p>
+						<p style="margin: 4px 0 0">They are kept, not deleted, but the calendar can't show them until you move them or put the day back.</p>
 						<ul>
 							for _, ev := range p.Stranded {
 								<li><b>{ ev.Name }</b> ({ ev.Date }): { ev.Note }</li>
 							}
 						</ul>
 						if more := p.StrandedTotal - len(p.Stranded); more > 0 {
-							<p style="margin:4px 0 0">{ fmt.Sprintf("And %d more.", more) }</p>
+							<p style="margin: 4px 0 0">{ fmt.Sprintf("And %d more.", more) }</p>
 						}
 					</div>
 				</div>
@@ -373,7 +374,7 @@ templ structurePreviewBody(campaignID, calendarID, csrfToken, importJSON, notice
 					<i class="fa-solid fa-triangle-exclamation i"></i>
 					<div>
 						<b>{ fmt.Sprintf("%d day-weather %s will be deleted", p.WeatherReplaced, nounFor(p.WeatherReplaced, "reading", "readings")) }</b>
-						<p style="margin:4px 0 0">They are in months being removed, on days a moved month's own reading now takes.</p>
+						<p style="margin: 4px 0 0">They are in months being removed, on days a moved month's own reading now takes.</p>
 					</div>
 				</div>
 			}
@@ -388,7 +389,7 @@ templ structurePreviewBody(campaignID, calendarID, csrfToken, importJSON, notice
 							}
 						</ul>
 						if more := p.RedatedTotal - len(p.Redated); more > 0 {
-							<p style="margin:4px 0 0">{ fmt.Sprintf("And %d more.", more) }</p>
+							<p style="margin: 4px 0 0">{ fmt.Sprintf("And %d more.", more) }</p>
 						}
 					</div>
 				</div>
@@ -443,7 +444,7 @@ templ structurePreviewBody(campaignID, calendarID, csrfToken, importJSON, notice
 				hx-encoding="multipart/form-data"
 				hx-disabled-elt="#calv5-structure-save"
 				hx-indicator="#calv5-structure-spinner"
-				style="margin-top:18px;display:flex;gap:8px;align-items:center"
+				style="margin-top: 18px; display: flex; gap: 8px; align-items: center"
 			>
 				<input type="hidden" name="csrf_token" value={ csrfToken }/>
 				<input type="hidden" name="import_json" value={ importJSON }/>
@@ -459,7 +460,7 @@ templ structurePreviewBody(campaignID, calendarID, csrfToken, importJSON, notice
 					<input type="hidden" name="weather_forecast_days" value={ wx.ForecastDays }/>
 				}
 				<button type="button" class="btn quiet" onclick={ structureBackToEditingOnClick() }>Back to editing</button>
-				<span class="sp" style="flex:1"></span>
+				<span class="sp" style="flex: 1"></span>
 				<i id="calv5-structure-spinner" class="fa-solid fa-spinner fa-spin htmx-indicator" aria-hidden="true"></i>
 				<button id="calv5-structure-save" type="submit" class="btn primary">
 					if p.StrandedTotal > 0 || p.RedatedTotal > 0 {
