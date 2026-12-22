@@ -569,11 +569,7 @@ Chronicle.register('shop_inventory', {
         row.className = 'shop-inv-search-item';
         row.dataset.entityId = result.id;
 
-        var icon = document.createElement('span');
-        icon.style.color = result.type_color || '#6b7280';
-        icon.innerHTML = '<i class="fas ' + Chronicle.escapeHtml(result.type_icon || 'fa-box') + '"></i>';
-        row.appendChild(icon);
-
+        row.innerHTML = Chronicle.kindIcon(result.type_icon, result.type_color);
         var name = document.createElement('span');
         name.textContent = result.name;
         row.appendChild(name);

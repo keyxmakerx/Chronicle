@@ -1,6 +1,10 @@
 package campaigns
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
 
 // customizeWall is Customize's first page: a heading, Find, and the groups of
 // pictures. Each picture is a link to its workshop; customize_shell.js grows
@@ -175,11 +179,11 @@ templ wallHomePage(skin wallSkin, who string) {
 			<div class="czw-title"><span class="czw-h" data-share="type">{ skin.Campaign }</span></div>
 			<div class="czw-cards">
 				<div class="czw-card"><p>Your character</p><div class="czw-day"><i class="czw-round"></i><div><span class="czw-bar"></span><span class="czw-bar czw-short"></span></div></div></div>
-				<div class="czw-card"><p>Next session</p><div class="czw-day"><i></i><div><span class="czw-bar"></span><span class="czw-bar czw-short"></span></div></div></div>
+				<div class="czw-card"><p>Next game night</p><div class="czw-day"><i></i><div><span class="czw-bar"></span><span class="czw-bar czw-short"></span></div></div></div>
 			</div>
 			<div class="czw-card"><p>Notes</p>@wallRows(2)</div>
 		case HomeDirector:
-			<div class="czw-title"><span class="czw-h" data-share="type">{ skin.Campaign }</span><div class="czw-btns" data-share="colours"><span class="czw-b pri">Start session</span></div></div>
+			<div class="czw-title"><span class="czw-h" data-share="type">{ skin.Campaign }</span><div class="czw-btns" data-share="colours"><span class="czw-b pri">{ layouts.GMTerm(ctx) } Screen</span></div></div>
 			<div class="czw-tiles">
 				for i := 0; i < 3; i++ {
 					<div class="czw-card"><p>Waiting</p><span class="czw-big"></span><span class="czw-bar czw-short"></span></div>
@@ -190,7 +194,7 @@ templ wallHomePage(skin wallSkin, who string) {
 			<div class="czw-hero" data-share="colours"></div>
 			<div class="czw-title"><span class="czw-h" data-share="type">{ skin.Campaign }</span><div class="czw-btns" data-share="colours"><span class="czw-b pri">New page</span><span class="czw-b">Invite players</span></div></div>
 			<div class="czw-cards">
-				<div class="czw-card"><p>Next session</p><div class="czw-day"><i></i><div><span class="czw-bar"></span><span class="czw-bar czw-short"></span></div></div></div>
+				<div class="czw-card"><p>Next game night</p><div class="czw-day"><i></i><div><span class="czw-bar"></span><span class="czw-bar czw-short"></span></div></div></div>
 				<div class="czw-card"><p>Recent pages</p>@wallRows(3)</div>
 			</div>
 	}
@@ -252,7 +256,7 @@ templ wallEmailPage(skin wallSkin) {
 	<div class="czw-mail">
 		<div class="czw-mail-top" data-share="colours"><i>{ skin.Initial }</i><b>{ skin.Campaign }</b></div>
 		<div class="czw-mail-b">
-			<span class="czw-h" data-share="type">Session reminder</span>
+			<span class="czw-h" data-share="type">Game night reminder</span>
 			<span class="czw-bar"></span><span class="czw-bar czw-short"></span>
 			<span class="czw-b pri" data-share="colours">I'm coming</span>
 		</div>

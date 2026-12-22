@@ -23,7 +23,7 @@ func TestViewerAccessLabel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ViewerAccessLabel(&tt.cc); got != tt.want {
+			if got := ViewerAccessLabel(&tt.cc, "DM"); got != tt.want {
 				t.Errorf("ViewerAccessLabel = %q, want %q", got, tt.want)
 			}
 		})

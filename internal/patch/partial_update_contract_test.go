@@ -45,10 +45,9 @@ var contractGoverned = map[string]string{
 	// Visibility stays required (see governedFieldExceptions); VisibilityRules
 	// is the field this struct exists to protect — a visibility-flip call
 	// must not silently wipe an existing per-user allow/deny list.
-	"calendar.UpdateEventVisibilityInput":    "PUT .../calendar/events/:eid/visibility — a visibility-only flip (everyone <-> dm_only) must not clear an existing per-user visibility_rules blob",
-	"calendar.UpdateCalendarVisibilityInput": "same shape and same reason as calendar.UpdateEventVisibilityInput — the calendar reuses the event visibility model",
-	"calendar.UpdateEraInput":                "PUT .../eras/:eraID — a rename-only push must not reset the era's start/end dates, description or color",
-	"calendar.UpdateEventKindInput":          "PUT .../event-kinds/:kindID — a rename-only push must not reset the kind's icon, color or default_announced",
+	"calendar.UpdateEventVisibilityInput": "PUT .../calendar/events/:eid/visibility — a visibility-only flip (everyone <-> dm_only) must not clear an existing per-user visibility_rules blob",
+	"calendar.UpdateEraInput":             "PUT .../eras/:eraID — a rename-only push must not reset the era's start/end dates, description or color",
+	"calendar.UpdateEventKindInput":       "PUT .../event-kinds/:kindID — a rename-only push must not reset the kind's icon, color or default_announced",
 
 	"campaigns.UpdatePlayerGroupInput": "PUT /campaigns/:id/player-groups/:gid — the fold renames a group and edits its members as separate saves; a rename must not empty the members and a member edit must not rename the group",
 
@@ -120,12 +119,11 @@ var governedFieldExceptions = map[string]string{
 
 	// These are action endpoints ("set visibility"), not general settings
 	// saves — every call states the new visibility outright, so there is no
-	// absent-preserves case for it. VisibilityRules on both structs is
+	// absent-preserves case for it. VisibilityRules is
 	// presence-aware (patch.Field), which is the field the fix is actually
 	// about.
-	"calendar.UpdateEventVisibilityInput.Visibility":    "value-typed by choice: SetEventVisibility is a dedicated set-visibility action, not a general update — the caller always states the event's new visibility outright.",
-	"calendar.UpdateEventVisibilityInput.Announced":     "value-typed by choice: empty already leaves the stored announce setting alone and a value sets it, so an absent key preserves it; clearing back to the kind's default is not offered on this route.",
-	"calendar.UpdateCalendarVisibilityInput.Visibility": "value-typed by choice: same reason as calendar.UpdateEventVisibilityInput.Visibility — a dedicated set-visibility action, not a general update.",
+	"calendar.UpdateEventVisibilityInput.Visibility": "value-typed by choice: SetEventVisibility is a dedicated set-visibility action, not a general update — the caller always states the event's new visibility outright.",
+	"calendar.UpdateEventVisibilityInput.Announced":  "value-typed by choice: empty already leaves the stored announce setting alone and a value sets it, so an absent key preserves it; clearing back to the kind's default is not offered on this route.",
 }
 
 // fullReplaceByDesign lists update inputs that were audited and are NOT partial
@@ -137,7 +135,6 @@ var fullReplaceByDesign = map[string]string{
 	"relations.UpdateRelationMetadataRequest": "PUT .../relations/:rid/metadata — the endpoint exists to replace the relation's one opaque metadata blob, and its callers (the inventory widget, the Foundry item sync) send the complete object; the blob is replaced wholesale by design, not merged key by key; a body with no metadata key is refused (400) so it cannot clear the blob",
 	"smtp.UpdateSMTPRequest":                  "PUT /admin/smtp is the admin settings page's hx-put form, which posts every field on each save (the unticked Enable checkbox is absent by HTML's design, so it cannot be presence-aware on a form bind; an empty password already keeps the stored secret). Nothing else calls it",
 	"campaigns.UpdateRoleRequest":             "PUT /campaigns/:id/members/:uid/role — a one-field body: the role select is the whole request",
-	"entities.UpdateEntityRequest":            "PUT /campaigns/:id/entities/:eid is the edit page's hx-put form, which posts name, descriptor, parent and entry on every save and is bound as a form (patch.Field has no form binding); no script or API client calls it. The JSON and sync routes use entities.UpdateEntityInput, which is governed",
 	"addons.UpdateAddonInput":                 "addonService.Update has no caller outside tests (the admin UI only flips status through UpdateStatus), and it requires a name and a valid status, so it is a whole-record edit by construction. A route that reaches it with a subset must make the fields presence-aware first",
 	"packages.UpdatePolicyInput":              "PUT /admin/packages/:id/auto-update — a one-field body: the policy radio is the whole request, so there is nothing else to preserve",
 	"packages.UpdateRepoURLInput":             "PUT /admin/packages/:id/repo — a one-field body: the repository URL is the whole request, and an empty URL is refused by UpdateRepoURL's validation rather than stored",

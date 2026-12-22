@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -653,21 +652,21 @@ func (h *Handler) sendRSVPEmails(ctx context.Context, session *Session, mc mailC
 func (h *Handler) RedeemRSVPToken(c *echo.Context) error {
 	tokenStr := c.Param("token")
 	if tokenStr == "" {
-		return c.HTML(http.StatusBadRequest, rsvpResultHTML("Invalid Link", "This RSVP link is invalid.", false))
+		return middleware.Render(c, http.StatusBadRequest, LinkResultPage("This link doesn't work", "The address is cut short. Open the link from the email again."))
 	}
 	token, err := h.svc.ValidateRSVPToken(c.Request().Context(), tokenStr)
 	if err != nil {
-		msg := apperror.UserMessage(err, "This RSVP link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("RSVP Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
 	if !h.tokenUserStillBelongs(c.Request().Context(), token) {
-		return c.HTML(http.StatusOK, rsvpResultHTML("RSVP Failed",
-			"You're no longer a member of this campaign, so this link can't be used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved",
+			"You're no longer a member of this campaign, so this link can't be used."))
 	}
 	label := rsvpActionLabel(token.Action)
-	return c.HTML(http.StatusOK, tokenConfirmHTML("Confirm Your RSVP",
-		fmt.Sprintf("You're responding %q. Tap below to confirm.", label),
-		fmt.Sprintf("/rsvp/%s", tokenStr), "Confirm — "+label, middleware.GetCSRFToken(c)))
+	return middleware.Render(c, http.StatusOK, LinkConfirmPage("Confirm your answer",
+		fmt.Sprintf("You're answering “%s”. Nothing is saved until you press the button.", label),
+		fmt.Sprintf("/rsvp/%s", tokenStr), "Confirm: "+label, middleware.GetCSRFToken(c)))
 }
 
 // ApplyRSVPToken applies a one-click RSVP and consumes the token.
@@ -675,7 +674,7 @@ func (h *Handler) RedeemRSVPToken(c *echo.Context) error {
 func (h *Handler) ApplyRSVPToken(c *echo.Context) error {
 	tokenStr := c.Param("token")
 	if tokenStr == "" {
-		return c.HTML(http.StatusBadRequest, rsvpResultHTML("Invalid Link", "This RSVP link is invalid.", false))
+		return middleware.Render(c, http.StatusBadRequest, LinkResultPage("This link doesn't work", "The address is cut short. Open the link from the email again."))
 	}
 	// A link cannot outlive the access that justified it: the token is
 	// resolved and the roster re-checked BEFORE anything is applied, exactly
@@ -683,36 +682,27 @@ func (h *Handler) ApplyRSVPToken(c *echo.Context) error {
 	// removed from the campaign cannot still apply a stale RSVP link.
 	preToken, err := h.svc.ValidateRSVPToken(c.Request().Context(), tokenStr)
 	if err != nil {
-		msg := apperror.UserMessage(err, "This RSVP link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("RSVP Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
 	if !h.tokenUserStillBelongs(c.Request().Context(), preToken) {
-		return c.HTML(http.StatusOK, rsvpResultHTML("RSVP Failed",
-			"You're no longer a member of this campaign, so this link can't be used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved",
+			"You're no longer a member of this campaign, so this link can't be used."))
 	}
 	token, err := h.svc.ApplyRSVPToken(c.Request().Context(), tokenStr)
 	if err != nil {
-		msg := apperror.UserMessage(err, "This RSVP link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("RSVP Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
-	var action string
-	switch token.Action {
-	case RSVPDeclined:
-		action = "declined"
-	case RSVPTentative:
-		action = "marked as maybe"
-	default:
-		action = "accepted"
-	}
-	return c.HTML(http.StatusOK, rsvpResultHTML("RSVP Recorded",
-		"Your response has been "+action+". You can close this page.", true))
+	return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer is saved",
+		fmt.Sprintf("You answered “%s”. You can close this page.", rsvpActionLabel(token.Action))))
 }
 
 // rsvpActionLabel renders an RSVP action for the confirm interstitial.
 func rsvpActionLabel(action string) string {
 	switch action {
 	case RSVPDeclined:
-		return "Can't Make It"
+		return "Can't make it"
 	case RSVPTentative:
 		return "Maybe"
 	default:
@@ -755,53 +745,6 @@ func (h *Handler) isCampaignMember(ctx context.Context, campaignID, userID strin
 		}
 	}
 	return false
-}
-
-// rsvpResultHTML returns a simple standalone HTML page for RSVP token results.
-// title + message are escaped so any interpolated user/data value (e.g. a
-// session name in a confirm message) is inert.
-func rsvpResultHTML(title, message string, success bool) string {
-	icon := "fa-circle-xmark"
-	color := "red"
-	if success {
-		icon = "fa-circle-check"
-		color = "green"
-	}
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>` + html.EscapeString(title) + ` - Chronicle</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<style>body{font-family:system-ui;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f8f9fa}
-.card{text-align:center;padding:3rem;border-radius:12px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.08);max-width:400px}
-.icon{font-size:3rem;color:` + color + `;margin-bottom:1rem}h1{font-size:1.25rem;margin:0 0 .5rem}
-p{color:#666;margin:0;font-size:.9rem}</style></head><body>
-<div class="card"><div class="icon"><i class="fa-solid ` + icon + `"></i></div>
-<h1>` + html.EscapeString(title) + `</h1><p>` + html.EscapeString(message) + `</p></div></body></html>`
-}
-
-// tokenConfirmHTML renders the GET interstitial for a one-click token: a POST
-// form the user must submit to apply. Because a mail scanner / link
-// prefetcher issues a GET, not a POST, this page defeats the "state-changing
-// GET" hazard for both the RSVP and proposal token routes. All interpolated
-// values are escaped; actionURL is a same-origin token path.
-//
-// csrfToken is threaded into a hidden field because these POST routes ride the
-// global CSRF middleware (they are not under the exempt /api/ or /ws prefixes):
-// the GET already ran through the middleware and minted the cookie, so
-// double-submit matches on the POST. Without it the confirm click would 403 and
-// the apply would never run.
-func tokenConfirmHTML(title, message, actionURL, confirmLabel, csrfToken string) string {
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>` + html.EscapeString(title) + ` - Chronicle</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<style>body{font-family:system-ui;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f8f9fa}
-.card{text-align:center;padding:3rem;border-radius:12px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.08);max-width:400px}
-.icon{font-size:3rem;color:#6366f1;margin-bottom:1rem}h1{font-size:1.25rem;margin:0 0 .5rem}
-p{color:#666;margin:0 0 1.5rem;font-size:.9rem}
-button{font:inherit;font-weight:600;padding:.65rem 1.6rem;border:0;border-radius:8px;background:#6366f1;color:#fff;cursor:pointer}</style></head><body>
-<div class="card"><div class="icon"><i class="fa-solid fa-circle-question"></i></div>
-<h1>` + html.EscapeString(title) + `</h1><p>` + html.EscapeString(message) + `</p>
-<form method="POST" action="` + html.EscapeString(actionURL) + `"><input type="hidden" name="csrf_token" value="` + html.EscapeString(csrfToken) + `"><button type="submit">` + html.EscapeString(confirmLabel) + `</button></form>
-</div></body></html>`
 }
 
 // --- Calendar feed (operator answer #1: a private, replaceable per-member
@@ -902,18 +845,18 @@ func (h *Handler) RedeemSuggestToken(c *echo.Context) error {
 	tokenStr := c.Param("token")
 	token, err := h.svc.ValidateRSVPToken(c.Request().Context(), tokenStr)
 	if err != nil || token.Action != RSVPActionSuggest {
-		return c.HTML(http.StatusOK, rsvpResultHTML("Invalid Link",
-			"This link is invalid, has expired, or has already been used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("This link doesn't work",
+			"This link is invalid, has expired, or has already been used."))
 	}
 	// Same re-check every other token route in this file makes: a link
 	// cannot outlive the access that justified it. Without this, a member
 	// removed from the campaign (or a link for a since-deleted session)
 	// could still submit a suggestion and notify the organizer.
 	if !h.tokenUserStillBelongs(c.Request().Context(), token) {
-		return c.HTML(http.StatusOK, rsvpResultHTML("Invalid Link",
-			"You're no longer a member of this campaign, so this link can't be used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("This link doesn't work",
+			"You're no longer a member of this campaign, so this link can't be used."))
 	}
-	return c.HTML(http.StatusOK, suggestFormHTML(
+	return middleware.Render(c, http.StatusOK, SuggestTimePage(
 		fmt.Sprintf("/rsvp/%s/suggest", tokenStr), middleware.GetCSRFToken(c)))
 }
 
@@ -926,12 +869,12 @@ func (h *Handler) ApplySuggestToken(c *echo.Context) error {
 
 	preToken, err := h.svc.ValidateRSVPToken(c.Request().Context(), tokenStr)
 	if err != nil || preToken.Action != RSVPActionSuggest {
-		return c.HTML(http.StatusOK, rsvpResultHTML("Suggestion Failed",
-			"This link is invalid, has expired, or has already been used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your suggestion wasn't sent",
+			"This link is invalid, has expired, or has already been used."))
 	}
 	if !h.tokenUserStillBelongs(c.Request().Context(), preToken) {
-		return c.HTML(http.StatusOK, rsvpResultHTML("Suggestion Failed",
-			"You're no longer a member of this campaign, so this link can't be used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your suggestion wasn't sent",
+			"You're no longer a member of this campaign, so this link can't be used."))
 	}
 
 	date := c.FormValue("date")
@@ -945,8 +888,8 @@ func (h *Handler) ApplySuggestToken(c *echo.Context) error {
 
 	suggestion, err := h.svc.ValidateAndRecordSuggestion(c.Request().Context(), tokenStr, date, timeVal, note)
 	if err != nil {
-		msg := apperror.UserMessage(err, "This link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("Suggestion Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your suggestion wasn't sent", msg))
 	}
 
 	if sess, sErr := h.svc.GetSession(c.Request().Context(), suggestion.SessionID); sErr == nil && sess != nil {
@@ -958,70 +901,8 @@ func (h *Handler) ApplySuggestToken(c *echo.Context) error {
 		}
 	}
 
-	return c.HTML(http.StatusOK, rsvpResultHTML("Suggestion Sent",
-		"Thanks — the organizer has been told. You can close this page.", true))
-}
-
-// suggestFormHTML renders the "suggest another time" form, matching
-// tokenConfirmHTML/rsvpResultHTML's minimal inline-styled page.
-func suggestFormHTML(actionURL, csrfToken string) string {
-	return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Suggest another time - Chronicle</title>
-<style>body{font-family:system-ui;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f8f9fa}
-.card{text-align:center;padding:2.5rem;border-radius:12px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.08);max-width:360px;width:100%}
-h1{font-size:1.25rem;margin:0 0 .5rem}p{color:#666;margin:0 0 1.25rem;font-size:.9rem}
-label{display:block;text-align:left;font-size:.8rem;font-weight:600;margin:.75rem 0 .25rem}
-input,textarea{width:100%;box-sizing:border-box;padding:.5rem;border:1px solid #ddd;border-radius:6px;font:inherit}
-button{margin-top:1.25rem;font:inherit;font-weight:600;padding:.65rem 1.6rem;border:0;border-radius:8px;background:#6366f1;color:#fff;cursor:pointer;width:100%}</style></head><body>
-<div class="card"><h1>Suggest another time</h1><p>Pick a date and, if you know it, a time. The organizer will be told — this does not change your own answer.</p>
-<form method="POST" action="` + html.EscapeString(actionURL) + `">
-<input type="hidden" name="csrf_token" value="` + html.EscapeString(csrfToken) + `">
-<label for="sug-date">Date</label><input id="sug-date" type="date" name="date" required>
-<label for="sug-time">Time (optional)</label><input id="sug-time" type="time" name="time">
-<label for="sug-note">Note (optional)</label><textarea id="sug-note" name="note" maxlength="140" rows="2"></textarea>
-<button type="submit">Send suggestion</button>
-</form></div></body></html>`
-}
-
-// EmbedSessions returns an HTMX fragment for the dashboard session tracker block.
-// Shows upcoming planned sessions with RSVP counts in a compact format.
-// GET /campaigns/:id/sessions/embed
-func (h *Handler) EmbedSessions(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	ctx := c.Request().Context()
-	userID := auth.GetUserID(c)
-
-	planned, err := h.svc.ListPlannedSessions(ctx, cc.Campaign.ID)
-	if err != nil {
-		slog.Warn("embed sessions: list planned sessions failed", slog.Any("error", err))
-		return c.HTML(http.StatusOK, "")
-	}
-
-	// Apply limit from query param (default 5, max 20).
-	limit := 5
-	if l := c.QueryParam("limit"); l != "" {
-		if v, parseErr := strconv.Atoi(l); parseErr == nil && v >= 1 {
-			limit = v
-		}
-		if limit > 20 {
-			limit = 20
-		}
-	}
-	if limit > len(planned) {
-		limit = len(planned)
-	}
-	planned = planned[:limit]
-
-	// Fetch attendees for each session.
-	for i := range planned {
-		attendees, err := h.svc.ListAttendees(ctx, planned[i].ID)
-		if err == nil {
-			planned[i].Attendees = attendees
-		}
-	}
-
-	return middleware.Render(c, http.StatusOK,
-		SessionsEmbedFragment(cc.Campaign.ID, planned, userID, gameNightsToday(), h.storedTZ(ctx, userID)))
+	return middleware.Render(c, http.StatusOK, LinkResultPage("Your suggestion is sent",
+		"Thanks. The organizer has been told. You can close this page."))
 }
 
 // --- Helpers ---

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // sheetHistoryURL is the drawer's address for a page.
@@ -202,7 +203,7 @@ templ sheetHistoryRow(v SheetHistoryView, r SheetHistoryRowView, lead bool) {
 templ sheetHistoryAccessBox(v SheetHistoryView) {
 	<div class="shx-access">
 		<h3>Who else can use sheet history</h3>
-		<p class="shx-access-why">Only you and your co-DMs can, unless you let others in here. This is for every sheet in the campaign.</p>
+		<p class="shx-access-why">Only you and your co-{ layouts.GMTerm(ctx) }s can, unless you let others in here. This is for every sheet in the campaign.</p>
 		@sheetAccessRow(v, SheetAudienceScribes, "Scribes", "See and undo any sheet they can edit")
 		@sheetAccessRow(v, SheetAudiencePlayers, "Players", "See their own hero's, and undo their own numbers such as Recoveries")
 	</div>

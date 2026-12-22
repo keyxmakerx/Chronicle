@@ -3,7 +3,7 @@
 // entities.EntityService on an update (privacy, type label, field data
 // stay untouched unless front matter says otherwise). The other half —
 // that the service preserves an absent field — is pinned independently
-// against the real service by entities/permissions_inline_component_test.go
+// against the real service by entities/page_private_test.go
 // and internal/patch/partial_update_contract_test.go.
 package importer
 

@@ -49,7 +49,7 @@ func NewNPCRepository(db *sql.DB) NPCRepository {
 // npcSelectColumns is the column list for NPC gallery queries.
 const npcSelectColumns = `e.id, e.name, e.slug, e.image_path, e.type_label,
 	(e.is_private AND e.visibility = 'default') AS is_private, e.fields_data,
-	et.name, et.icon, et.color`
+	et.name, et.icon, et.color, e.entity_type_id, e.playable, e.field_overrides`
 
 // ListRevealedIDs fetches every character entity ID matching the campaign +
 // character types + search/tag filters, unfiltered by visibility and
@@ -157,6 +157,7 @@ func scanNPCCard(rows *sql.Rows) (*NPCCard, error) {
 		&c.ID, &c.Name, &c.Slug, &c.ImagePath, &c.TypeLabel,
 		&c.IsPrivate, &fieldsRaw,
 		&c.TypeName, &c.TypeIcon, &c.TypeColor,
+		&c.TypeID, &c.Playable, &c.OverridesRaw,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scanning NPC card: %w", err)

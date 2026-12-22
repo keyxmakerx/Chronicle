@@ -34,6 +34,7 @@ async function mount(items) {
   const Chronicle = {
     register: (_, w) => { widget = w; },
     escapeHtml: (s) => String(s),
+    kindIcon: () => '',
     notify() {},
     apiFetch: (url, opts) => {
       calls.push({ url, ...(opts || {}) });

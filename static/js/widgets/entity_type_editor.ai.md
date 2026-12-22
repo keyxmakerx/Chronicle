@@ -9,8 +9,9 @@ whole definition with one PUT.
 ## Mount
 
 `data-widget="entity-type-editor"`, loaded on sight from
-`coreWidgets` in `internal/app/routes.go` (ADR-063). Mounted twice in `plugins/entities/entity_type_config.templ`
-(the field-management tabs), both with `data-fields-only="true"`.
+`coreWidgets` in `internal/app/routes.go` (ADR-063). Mounted by `attributesTab` in
+`plugins/entities/entity_type_customize_tab.templ` (Customize's Fields tab), with
+`data-fields-only="true"` and `data-draft="true"`.
 
 | Attribute | Meaning |
 |---|---|

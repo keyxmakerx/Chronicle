@@ -91,7 +91,6 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Extra places a page is listed in the page tree (Scribe, and the page's own edit check).
 	cg.POST("/entities/:eid/places", h.AddPlaceAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.DELETE("/entities/:eid/places/:pid", h.RemovePlaceAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
-	cg.PUT("/entities/:eid", h.Update, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.PUT("/entities/:eid/reorder", h.ReorderAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.POST("/entities/bulk-move", h.BulkMoveAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/entities/bulk-type", h.BulkChangeTypeAPI, campaigns.RequireRole(campaigns.RoleScribe))
@@ -217,15 +216,10 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/entity-types/:etid", h.UpdateEntityTypeAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.DELETE("/entity-types/:etid", h.DeleteEntityType, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Template editor (Owner only) — standalone, kept for backward compat.
-	cg.GET("/entity-types/:etid/template", h.TemplateEditor, campaigns.RequireRole(campaigns.RoleOwner))
-
-	// Unified entity type configuration (Owner only).
-	cg.GET("/entity-types/:etid/config", h.EntityTypeConfig, campaigns.RequireRole(campaigns.RoleOwner))
-	// Customize Hub fragment: identity + category dashboard for one entity type.
-	cg.GET("/entity-types/:etid/customize", h.EntityTypeCustomizeFragment, campaigns.RequireRole(campaigns.RoleOwner))
-	// Customize Hub fragment: attributes field editor (used in Extensions tab).
-	cg.GET("/entity-types/:etid/attributes-fragment", h.EntityTypeAttributesFragment, campaigns.RequireRole(campaigns.RoleOwner))
+	// Old editor addresses (Owner only): each sends a saved link to Customize.
+	cg.GET("/entity-types/:etid/template", h.OldCategoryEditor, campaigns.RequireRole(campaigns.RoleOwner))
+	cg.GET("/entity-types/:etid/config", h.OldCategoryEditor, campaigns.RequireRole(campaigns.RoleOwner))
+	cg.GET("/entity-types/:etid/customize", h.OldCategoryEditor, campaigns.RequireRole(campaigns.RoleOwner))
 	// Customize's category workspace: the tabs that still use today's editors.
 	cg.GET("/entity-types/:etid/customize-tab/:tab", h.EntityTypeCustomizeTab, campaigns.RequireRole(campaigns.RoleOwner))
 	// A game system's one-time field switch for a category (field_switch.go).

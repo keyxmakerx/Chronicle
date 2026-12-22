@@ -362,22 +362,3 @@ func PlanProblems(ctx context.Context, db *sql.DB) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
-
-// PlanTables lists the tables a save point holds and those it holds but never
-// puts back, for the check above and for the page's "What a save point holds".
-func PlanTables(ctx context.Context, db *sql.DB) (saved, kept []string, err error) {
-	info, err := readSchema(ctx, db)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, t := range buildPlan(info).Tables {
-		if t.Kept {
-			kept = append(kept, t.Name)
-		} else {
-			saved = append(saved, t.Name)
-		}
-	}
-	sort.Strings(saved)
-	sort.Strings(kept)
-	return saved, kept, nil
-}

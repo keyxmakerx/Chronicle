@@ -21,11 +21,14 @@
  */
 (function () {
   'use strict';
+
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
   var K = window.QuestBoardKit;
   if (!K || !window.Chronicle) return;
   var I = K.I, esc = K.esc, lrow = K.lrow;
 
-  var WHO_TEXT = { dm: 'Only the DM changes this board', scribe: 'Scribes and the DM change this board', all: '' };
+  var WHO_TEXT = { dm: 'Only the ' + gm() + ' changes this board', scribe: 'Scribes and the ' + gm() + ' change this board', all: '' };
   var WHO_SET = { dm: 'Only me', scribe: 'Scribes and me', all: 'Everyone' };
   // What a board can fill itself with, as the server's status lists.
   var FILLS = [['', 'Nothing, I pin notices myself'], ['not_started,active', 'Open and taken quests'], ['not_started', 'Open quests'],
@@ -256,7 +259,7 @@
         return reload(S);
       }).then(function () {
         var now = itemById(S, it.id);
-        K.toast(now && now.unseen === 'page' ? 'Still hidden: this page is shared with chosen players only, or its category is for the DM. Change it on the page.' : 'Players can see it now.');
+        K.toast(now && now.unseen === 'page' ? 'Still hidden: this page is shared with chosen players only, or its category is for the ' + gm() + '. Change it on the page.' : 'Players can see it now.');
       }).catch(function (err) { K.toast(err.message); });
     } else if (a === 'done') {
       var qurl = S.campaignUrl + '/quests/' + encodeURIComponent(it.questId), want = it.status === 'done' ? 'active' : 'done';
@@ -415,7 +418,7 @@
       denied: function (item, narrow) {
         var it = itemById(S, item.dataset.id), b = board(S);
         K.toast(narrow ? 'Move things on a wider screen.' : !b.canChange ? WHO_TEXT[b.who] + '.' :
-          it && it.ownerName ? it.ownerName + ' pinned this, so only they or the DM can move it.' : 'Only the DM can move notices.');
+          it && it.ownerName ? it.ownerName + ' pinned this, so only they or the ' + gm() + ' can move it.' : 'Only the ' + gm() + ' can move notices.');
       },
       moved: function (item, x, y) {
         var it = itemById(S, item.dataset.id); if (!it) return;

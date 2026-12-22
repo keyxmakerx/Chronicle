@@ -50,16 +50,6 @@ func TestTemplateContextExcludesDashboardOnly(t *testing.T) {
 	}
 }
 
-// TestTemplateEditorRequestsTemplateContext pins that the page-template
-// editor requests the palette with context=template so the server filter
-// engages.
-func TestTemplateEditorRequestsTemplateContext(t *testing.T) {
-	js := readRepoFile(t, "static/js/widgets/template_editor.js")
-	if !strings.Contains(js, "entity-types/block-types?context=template") {
-		t.Errorf("template_editor.js must fetch block-types with ?context=template (BUG FIX 1)")
-	}
-}
-
 // TestRenderBlock_PlaceholderNotBlank pins that a registered block that is
 // dashboard-only (wrong context) or nil-renderer renders a placeholder on
 // an entity page; a real template block renders normally; an unregistered

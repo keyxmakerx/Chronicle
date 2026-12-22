@@ -184,12 +184,12 @@ type LeaveView struct {
 // leaveCharacterLine is the Leave box's line about the person's characters,
 // empty when they hold none. It never picks a pronoun for a character: the
 // code does not know one.
-func leaveCharacterLine(names []string) string {
+func leaveCharacterLine(names []string, gm string) string {
 	switch len(names) {
 	case 0:
 		return ""
 	case 1:
-		return names[0] + " stays with the campaign. The DM can give them to someone else."
+		return names[0] + " stays with the campaign. The " + gm + " can give them to someone else."
 	}
-	return joinNames(names) + " stay with the campaign. The DM can give them to someone else."
+	return joinNames(names) + " stay with the campaign. The " + gm + " can give them to someone else."
 }

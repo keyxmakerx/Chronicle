@@ -61,7 +61,7 @@ func markupTables() map[string]any {
 		"shape": markupTable{shapeClass, shapeValues}, "border": markupTable{borderClass, borderValues}, "turn": markupTable{turnClass, turnValues},
 		"window": markupTable{windowClass, windowValues}, "name": markupTable{nameClass, nameValues}, "lettering": markupTable{letteringClass, letteringValues},
 		"corner": markupTable{cornerClass, cornerValues}, "marker": markupTable{markerClass, markerValues}, "finish": markupTable{finishClass, finishValues},
-		"pattern": markupTable{patternClass, patternValues}, "palette": paletteClass, "sign": kindSignPath, "emblem": emblemPath, "fittings": fittingsFor,
+		"pattern": markupTable{patternClass, patternValues}, "palette": paletteClass, "sign": kindSignPath, "rune": runeSignPath, "emblem": emblemPath, "fittings": fittingsFor,
 	}
 }
 
@@ -145,6 +145,15 @@ func markupCases(t *testing.T) []markupCase {
 	for _, st := range faces {
 		add(looks[0], st, markupOpts{Size: "open"})
 		add(looks[8], st, markupOpts{Size: "hand"})
+	}
+	// Every rune a card can wear, with a kind, without one, and one that isn't
+	// a rune.
+	for i, r := range append([]string{"nonsense"}, runeValues...) {
+		f := Face{Name: "Rune", Sign: r}
+		if i%2 == 0 {
+			f.KindKey = "k1"
+		}
+		add(looks[0], markupState{Up: true, Face: &f}, markupOpts{Size: "hand"})
 	}
 	// Corner text against each corner style, at the edges of pips and roman.
 	for _, style := range []string{"pips", "roman", "suit"} {

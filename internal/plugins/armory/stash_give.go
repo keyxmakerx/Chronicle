@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 const (
@@ -454,7 +455,7 @@ func (s *stashService) notifyGiven(ctx context.Context, campaignID string, a Act
 		thing = fmt.Sprintf("%d × %s", qty, out.ItemName)
 	}
 	link := "/campaigns/" + campaignID + "/entities/" + char.ID
-	if err := s.Notifier.ItemGiven(ctx, campaignID, []string{char.OwnerUserID}, "Your GM gave you "+thing, "On "+char.Name, link); err != nil {
+	if err := s.Notifier.ItemGiven(ctx, campaignID, []string{char.OwnerUserID}, "Your "+layouts.GMTerm(ctx)+" gave you "+thing, "On "+char.Name, link); err != nil {
 		slog.Warn("give: could not notify the player", slog.Any("error", err))
 	}
 }

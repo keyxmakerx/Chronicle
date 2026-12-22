@@ -34,11 +34,6 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Campaign-wide map frame, set from the Customize page's Maps tab.
 	cg.PUT("/maps/frame-style", h.SetCampaignFrameAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Canonical marker icon vocabulary: Chronicle is authoritative; the
-	// Foundry sync module reads this to align its icon translation table.
-	// No :mid — it's a campaign-static catalog.
-	cg.GET("/maps/marker-icons", h.MarkerIconsAPI, campaigns.RequireRole(campaigns.RolePlayer))
-
 	// Marker CRUD (Player can list, Scribe+ can create/edit; delete is Scribe+ but the service limits a
 	// Scribe to markers it created, Owner deletes any).
 	cg.GET("/maps/:mid/markers", h.ListMarkersAPI, campaigns.RequireRole(campaigns.RolePlayer))

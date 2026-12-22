@@ -33,25 +33,6 @@ func (r ParticipationRole) IsValid() bool {
 	return false
 }
 
-// --- link rows ---
-
-// EntityEventLink is one entity<->event tie row.
-type EntityEventLink struct {
-	ID                int    `json:"id"`
-	EntityID          string `json:"entity_id"`
-	EventID           string `json:"event_id"`
-	ParticipationRole string `json:"participation_role"`
-}
-
-// EntityEraLink is one entity<->era tie row. ParticipationRole is nil when
-// the tie carries no finer semantics.
-type EntityEraLink struct {
-	ID                int     `json:"id"`
-	EntityID          string  `json:"entity_id"`
-	EraID             int     `json:"era_id"`
-	ParticipationRole *string `json:"participation_role,omitempty"`
-}
-
 // --- both-direction query result shapes ---
 //
 // These carry the joined display fields so a caller can render a tie without

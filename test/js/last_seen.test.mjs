@@ -83,7 +83,7 @@ test('sourceText: where a sighting came from', () => {
     { it: { source: 'link' }, dm: true, user: 'u1', want: 'From the game night' },
     { it: { source: 'checkin', addedBy: 'u1' }, dm: true, user: 'u1', want: 'From the game night check-in' },
     { it: { source: 'manual', addedBy: 'u1' }, dm: true, user: 'u1', want: 'Added by you' },
-    { it: { source: 'manual', addedBy: 'u2' }, dm: true, user: 'u1', want: 'Added by the DM' },
+    { it: { source: 'manual', addedBy: 'u2' }, dm: true, user: 'u1', want: 'Added by the GM' },
     { it: { source: 'manual' }, dm: false, user: 'u1', want: 'From the game night' },
     { it: { source: 'checkin' }, dm: false, user: 'u1', want: 'From the game night' },
     { it: { source: 'checkin' }, dm: true, user: 'u1', want: 'From the game night check-in' }

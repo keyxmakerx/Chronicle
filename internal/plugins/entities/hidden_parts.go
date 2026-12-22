@@ -203,11 +203,6 @@ func keepUndeclaredFields(stored, incoming map[string]any, declared []FieldDefin
 	return out
 }
 
-// KeepRestrictedFields is keepRestrictedFields for the sync API.
-func KeepRestrictedFields(stored, incoming map[string]any, keys map[string]struct{}) map[string]any {
-	return keepRestrictedFields(stored, incoming, keys)
-}
-
 // DropRestrictedFields is dropRestrictedFields for the sync API.
 func DropRestrictedFields(patch map[string]any, keys map[string]struct{}) map[string]any {
 	return dropRestrictedFields(patch, keys)

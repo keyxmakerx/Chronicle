@@ -16,7 +16,6 @@ type mockTransactionRepo struct {
 	createFn         func(ctx context.Context, tx *Transaction) error
 	listByCampaignFn func(ctx context.Context, campaignID string, opts TransactionListOptions) ([]Transaction, int, error)
 	listByShopFn     func(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
-	listByBuyerFn    func(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
 }
 
 func (m *mockTransactionRepo) Create(ctx context.Context, tx *Transaction) error {
@@ -37,13 +36,6 @@ func (m *mockTransactionRepo) ListByCampaign(ctx context.Context, campaignID str
 func (m *mockTransactionRepo) ListByShop(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
 	if m.listByShopFn != nil {
 		return m.listByShopFn(ctx, campaignID, shopEntityID, opts)
-	}
-	return nil, 0, nil
-}
-
-func (m *mockTransactionRepo) ListByBuyer(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
-	if m.listByBuyerFn != nil {
-		return m.listByBuyerFn(ctx, buyerEntityID, opts)
 	}
 	return nil, 0, nil
 }

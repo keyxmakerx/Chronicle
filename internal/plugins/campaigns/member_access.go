@@ -33,25 +33,26 @@ func MemberAccess(c *Campaign, m CampaignMember) string {
 	return AccessPlayer
 }
 
-// MemberAccessLabel is the member's role as the People page words it.
-func MemberAccessLabel(c *Campaign, m CampaignMember) string {
+// MemberAccessLabel is the member's role as the People page words it. gm is
+// the campaign's word for its game master.
+func MemberAccessLabel(c *Campaign, m CampaignMember, gm string) string {
 	switch {
 	case m.Role == RoleOwner:
 		return "Owner"
 	case MemberAccess(c, m) == AccessCoDM:
-		return "Co-DM"
+		return "Co-" + gm
 	case m.Role == RolePlayer && hasDmGrant(c, m.UserID):
-		return "Player with DM access"
+		return "Player with " + gm + " access"
 	default:
 		return m.Role.DisplayName()
 	}
 }
 
 // ViewerAccessLabel is the viewer's own role in the People page's words, so
-// a Co-DM reads "Co-DM" on the campaign home, not "Scribe". It is empty for
+// a co-DM reads "Co-" and the campaign's word for its game master on the home, not "Scribe". It is empty for
 // a viewer with no role (a public or admin visit), so the home leaves the chip
 // out rather than printing "None".
-func ViewerAccessLabel(cc *CampaignContext) string {
+func ViewerAccessLabel(cc *CampaignContext, gm string) string {
 	switch {
 	case cc.MemberRole == RoleNone && cc.VisitUntil != nil:
 		return "Visitor"
@@ -60,9 +61,9 @@ func ViewerAccessLabel(cc *CampaignContext) string {
 	case cc.MemberRole >= RoleOwner:
 		return "Owner"
 	case cc.MemberRole == RoleScribe && cc.IsDmGranted:
-		return "Co-DM"
+		return "Co-" + gm
 	case cc.MemberRole == RolePlayer && cc.IsDmGranted:
-		return "Player with DM access"
+		return "Player with " + gm + " access"
 	default:
 		return cc.MemberRole.DisplayName()
 	}
@@ -70,9 +71,9 @@ func ViewerAccessLabel(cc *CampaignContext) string {
 
 // MemberAccessNote explains the one setup the menu cannot show: a Player who
 // can also read DM-only content. It keeps that until their role is changed.
-func MemberAccessNote(c *Campaign, m CampaignMember) string {
+func MemberAccessNote(c *Campaign, m CampaignMember, gm string) string {
 	if m.Role == RolePlayer && hasDmGrant(c, m.UserID) {
-		return "Can also read DM-only content. Choosing a role here replaces that."
+		return "Can also read " + gm + "-only content. Choosing a role here replaces that."
 	}
 	return ""
 }

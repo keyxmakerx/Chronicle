@@ -87,6 +87,32 @@ func TestAppendBlockToCategoryLayout(t *testing.T) {
 		}
 	})
 
+	// Nothing saved means the page draws a built-in arrangement; saving the
+	// block alone would take the title, the text and the rest off every page.
+	t.Run("a category with no saved layout keeps what its pages show", func(t *testing.T) {
+		et := base
+		et.Layout = EntityTypeLayout{}
+		named := &PageLayouts{Extra: []PageLayout{{Key: "side", Name: "Side quest"}}}
+		svc, saved, mem := appendWorld(t, et, named)
+		if added, err := svc.AppendBlockToCategoryLayout(ctx, "c1", 4, "quest_board"); err != nil || !added {
+			t.Fatalf("added=%v err=%v", added, err)
+		}
+		var got EntityTypeLayout
+		if err := json.Unmarshal([]byte(*saved), &got); err != nil {
+			t.Fatal(err)
+		}
+		for name, l := range map[string]EntityTypeLayout{"main": got, "named": mem.types[4].Extra[0].Layout} {
+			for _, want := range []string{"title", "entry", "image", "quest_board"} {
+				if !layoutPlacesBlock(l, want) {
+					t.Errorf("the %s layout lost %q: %+v", name, want, l.Rows)
+				}
+			}
+			if last := l.Rows[len(l.Rows)-1]; last.Columns[0].Blocks[0].Type != "quest_board" {
+				t.Errorf("the %s layout's last section = %+v", name, last)
+			}
+		}
+	})
+
 	t.Run("each named layout gets it too", func(t *testing.T) {
 		named := &PageLayouts{Extra: []PageLayout{{Key: "side", Name: "Side quest", Layout: layoutOf("title")}}}
 		svc, _, mem := appendWorld(t, base, named)

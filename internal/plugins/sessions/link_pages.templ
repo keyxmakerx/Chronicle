@@ -1,0 +1,46 @@
+// link_pages.templ holds the pages a game night email's links open. They need no
+// sign-in: the link itself says who is answering.
+
+package sessions
+
+import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
+
+// LinkResultPage says what came of a link: the answer is saved, or why not.
+templ LinkResultPage(title, message string) {
+	@layouts.SiteDoorsNote(title, message)
+}
+
+// LinkConfirmPage asks for one press before a link's answer is saved. A mail
+// scanner opens links but never presses the button, so nothing is saved on
+// opening. These POST routes sit behind the CSRF check, so the form carries
+// the token the same request was given.
+templ LinkConfirmPage(title, message, action, confirmLabel, csrfToken string) {
+	@layouts.SiteDoorsNote(title, message) {
+		<form method="POST" action={ templ.SafeURL(action) }>
+			<input type="hidden" name="csrf_token" value={ csrfToken }/>
+			<button type="submit" class="btn-primary w-full py-2.5">{ confirmLabel }</button>
+		</form>
+	}
+}
+
+// SuggestTimePage asks for another date for a game night.
+templ SuggestTimePage(action, csrfToken string) {
+	@layouts.SiteDoorsNote("Suggest another time", "Pick a date and, if you know it, a time. The organizer will be told. Your own answer stays as it is.") {
+		<form class="space-y-4" method="POST" action={ templ.SafeURL(action) }>
+			<input type="hidden" name="csrf_token" value={ csrfToken }/>
+			<div>
+				<label for="sug-date" class="block text-sm font-medium text-fg-body mb-1.5">Date</label>
+				<input id="sug-date" type="date" name="date" required class="input w-full"/>
+			</div>
+			<div>
+				<label for="sug-time" class="block text-sm font-medium text-fg-body mb-1.5">Time <span class="font-normal text-fg-muted">(optional)</span></label>
+				<input id="sug-time" type="time" name="time" class="input w-full"/>
+			</div>
+			<div>
+				<label for="sug-note" class="block text-sm font-medium text-fg-body mb-1.5">Note <span class="font-normal text-fg-muted">(optional)</span></label>
+				<textarea id="sug-note" name="note" maxlength="140" rows="2" class="input w-full"></textarea>
+			</div>
+			<button type="submit" class="btn-primary w-full py-2.5">Send suggestion</button>
+		</form>
+	}
+}

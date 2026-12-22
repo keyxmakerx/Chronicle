@@ -44,7 +44,12 @@ templ mapListContent(cc *campaigns.CampaignContext, data MapListData) {
 						<div class="mp-frame mp-mini mb-3" data-frame={ data.CampaignFrame } data-tint="1" style="aspect-ratio: 16 / 9; flex: none;">
 							@mapFrameOrnaments(m.Name)
 							<div class="mp-viewport">
-								<div class="mp-art-wrap">
+								<div
+									class="mp-art-wrap"
+									if m.DrawsHexes() {
+										data-widget="map-hex-thumb"
+									}
+								>
 									if m.HasImage() {
 										<img
 											src={ mapImageSrc(ctx, &m) }
@@ -52,7 +57,8 @@ templ mapListContent(cc *campaigns.CampaignContext, data MapListData) {
 											class="mp-art group-hover:scale-105 transition-transform duration-300"
 										/>
 									} else {
-										<i class="fa-solid fa-map text-3xl text-fg-muted"></i>
+										@mapHexCanvas(data.CampaignID, &m, "mp-art mp-art-hex")
+										<i class="fa-solid fa-map text-3xl text-fg-muted" aria-hidden="true" data-mp-blank></i>
 									}
 								</div>
 							</div>

@@ -12,6 +12,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // The server's limits, mirrored so the editor can stop short of a refusal.
   var LIM = {
     readAloud: 4000, columns: 8, rows: 60, label: 80, cell: 500,
@@ -370,7 +373,7 @@
       var name = it.entityUrl
         ? h('a', 'pb-cl-name', it.name || it.entityName, { href: it.entityUrl })
         : h('span', 'pb-cl-name', it.name);
-      append(li, [h('span', 'pb-cl-dot', '', { 'aria-hidden': 'true' }), name, it.dm ? h('span', 'pb-dm cb-dm', 'DM') : null]);
+      append(li, [h('span', 'pb-cl-dot', '', { 'aria-hidden': 'true' }), name, it.dm ? h('span', 'pb-dm cb-dm', gm()) : null]);
       if (editable) {
         var pick = h('div', 'pb-cl-pick', '', { role: 'group', 'aria-label': 'Who holds ' + (it.name || 'this') });
         ['a', 'b', ''].forEach(function (side) {
@@ -395,7 +398,7 @@
       var th = h('th', '', c.label, { scope: 'col' });
       // A Director-only column marks its header and every cell, so player
       // view hides the whole column and the table keeps its shape.
-      if (c.dmOnly) { th.appendChild(h('span', 'pb-dm cb-dm', 'DM')); th.setAttribute('data-dm-only', ''); }
+      if (c.dmOnly) { th.appendChild(h('span', 'pb-dm cb-dm', gm())); th.setAttribute('data-dm-only', ''); }
       head.appendChild(th);
     });
     table.appendChild(h('thead', '', '', null)).appendChild(head);
@@ -572,7 +575,7 @@
       var dm = h('label', 'pb-check');
       var cb = h('input', '', '', { type: 'checkbox' }, { change: function () { c.dmOnly = cb.checked; } });
       cb.checked = c.dmOnly;
-      append(dm, [cb, h('span', '', 'DM only')]);
+      append(dm, [cb, h('span', '', gm() + ' only')]);
       var tools = h('div', 'pb-tools');
       append(tools, [
         iconBtn('←', 'Move column ' + (i + 1) + ' left', function () { t.columns = move(t.columns, i, -1); redraw(S, '.pb-ed [data-col="' + c.id + '"]'); }, i === 0),

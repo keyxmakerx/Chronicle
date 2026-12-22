@@ -19,6 +19,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // StashHandler serves the stash, move and downtime endpoints.
@@ -389,7 +390,7 @@ func (h *StashHandler) Move(c *echo.Context) error {
 	if out.Applied {
 		return done(c, cc, "Moved.")
 	}
-	return done(c, cc, "Asked the GM. It stays with you until they answer.")
+	return done(c, cc, "Asked the "+layouts.GMTerm(c.Request().Context())+". It stays with you until they answer.")
 }
 
 // moveID reads the :mid path parameter.

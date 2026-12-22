@@ -21,6 +21,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // ---- Pure helpers ----
 
   // foldTrail shortens a long trail by folding its middle into one gap entry:
@@ -77,7 +80,7 @@
 
   // audienceWords is the who-can-follow line of the pin card and form.
   function audienceWords(aud, members) {
-    if (aud.kind === 'dm') return 'Only you and members with DM access';
+    if (aud.kind === 'dm') return 'Only you and members with ' + gm() + ' access';
     if (aud.kind === 'some') return namesOf(aud.users, members) + ' can open this';
     if (aud.kind === 'except') return 'Players except ' + namesOf(aud.users, members) + ' can open this';
     return 'Players can open this';
@@ -88,7 +91,7 @@
   function badgeTip(mapName, aud, members, staff) {
     var t = 'Opens ' + mapName;
     if (!staff) return t;
-    if (aud.kind === 'dm') return t + '. Only you and members with DM access can open it.';
+    if (aud.kind === 'dm') return t + '. Only you and members with ' + gm() + ' access can open it.';
     if (aud.kind === 'some') return t + '. ' + namesOf(aud.users, members) + ' can open it too.';
     if (aud.kind === 'except') return t + '. Players except ' + namesOf(aud.users, members) + ' can open it too.';
     return t + '. Players can open it too.';
@@ -320,7 +323,7 @@
       b.setAttribute('aria-label', tip);
       b.appendChild(glyph());
       if (staff) b.appendChild(fa(dm ? 'fa-eye-slash' : 'fa-eye'));
-      if (dm) b.appendChild(el('span', 'mp-lbadge-l', 'DM only'));
+      if (dm) b.appendChild(el('span', 'mp-lbadge-l', gm() + ' only'));
       var t = el('span', 'mp-btip', tip);
       t.setAttribute('aria-hidden', 'true');
       b.appendChild(t);
@@ -582,9 +585,9 @@
         var tag = null;
         if (aud.kind === 'dm') {
           tag = el('span', 'mp-tvis dm');
-          tag.title = 'Only you and members with DM access can open this link';
+          tag.title = 'Only you and members with ' + gm() + ' access can open this link';
           tag.appendChild(fa('fa-eye-slash'));
-          tag.appendChild(document.createTextNode('DM only'));
+          tag.appendChild(document.createTextNode(gm() + ' only'));
         } else if (aud.kind !== 'everyone') {
           tag = el('span', 'mp-tvis');
           var words = audienceWords(aud, members);
@@ -628,7 +631,7 @@
       var foot = el('p', 'mp-tfoot');
       if (staff) {
         foot.appendChild(fa('fa-eye-slash'));
-        foot.appendChild(el('span', null, 'DM only: players can’t open that link. The pin’s “Who can see it” decides.'));
+        foot.appendChild(el('span', null, gm() + ' only: players can’t open that link. The pin’s “Who can see it” decides.'));
       } else {
         foot.appendChild(el('span', null, 'Maps you can open from pins.'));
       }

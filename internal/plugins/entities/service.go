@@ -3176,9 +3176,9 @@ const maxLayoutSize = 102400
 // block type can take as a tile (BlockMeta.TileSizes); if nil, a tile
 // section's types and size membership are not checked, only its shape.
 //
-// Error messages are written for the *user* in the layout editor:
-// concise, no internal IDs, no block-system jargon. The save toast in
-// layout_editor.js surfaces them verbatim, so they're the operator's
+// Error messages are written for the *user* in the Customizer:
+// concise, no internal IDs, no block-system jargon. The save toast
+// surfaces them verbatim, so they're the operator's
 // only feedback when a save fails.
 func ValidateLayout(layout EntityTypeLayout, isValidBlock func(string) bool, isSingletonBlock func(string) bool, tileSizes tilegrid.SizesFunc) error {
 	if len(layout.Rows) > maxLayoutRows {

@@ -1,6 +1,7 @@
 package entities
 
 import (
+	"fmt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
@@ -22,7 +23,36 @@ templ EntityTypeCustomizeTabTmpl(cc *campaigns.CampaignContext, et *EntityType, 
 			></div>
 		case "fields":
 			<div class="czs-fields">
-				@attributesTab(cc, et, csrfToken, true)
+				@attributesTab(cc, et, csrfToken)
 			</div>
 	}
+}
+
+// attributesTab is the category's field definitions. The edits go into the
+// Customizer's draft and save with everything else.
+templ attributesTab(cc *campaigns.CampaignContext, et *EntityType, csrfToken string) {
+	<div class="space-y-6">
+		<div>
+			<h1 class="czs-h1">Fields</h1>
+			<p class="czs-lede">The fields every { et.Name } page has. Each page keeps its own answers.</p>
+		</div>
+
+		@fieldSwitchSettings(cc, et)
+		<!-- Mount the entity-type-editor widget for field management -->
+		<div
+			data-widget="entity-type-editor"
+			data-entity-type-id={ fmt.Sprintf("%d", et.ID) }
+			data-endpoint={ fmt.Sprintf("/campaigns/%s/entity-types/%d", cc.Campaign.ID, et.ID) }
+			data-name={ et.Name }
+			data-name-plural={ et.NamePlural }
+			data-icon={ et.Icon }
+			data-color={ et.Color }
+			data-fields={ entityTypeFieldsJSON(et.Fields) }
+			data-csrf-token={ csrfToken }
+			data-fields-only="true"
+			data-draft="true"
+		>
+			<div class="text-sm text-fg-secondary">Loading field editor...</div>
+		</div>
+	</div>
 }
