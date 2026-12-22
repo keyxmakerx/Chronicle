@@ -171,7 +171,7 @@ func sameHistoryValue(a, b any) bool {
 // diffSheetFields lists the fields whose value differs between old and new,
 // by key, so a row reads the same however the map was ordered.
 func diffSheetFields(oldFields, newFields map[string]any) []SheetFieldChange {
-	keys := make(map[string]struct{}, len(oldFields)+len(newFields))
+	keys := make(map[string]struct{}, len(newFields))
 	for k := range oldFields {
 		keys[k] = struct{}{}
 	}
