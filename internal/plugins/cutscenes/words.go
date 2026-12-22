@@ -65,6 +65,9 @@ func OverlayWords(o Overlay) string {
 	if c != "" {
 		noun = c + " " + noun
 	}
+	if o.Kind == OverlayFilm {
+		return fmt.Sprintf("%s at %s", noun, Secs(o.At)) + LookWords(o.Kind, o.Params.Look)
+	}
 	return fmt.Sprintf("%s at %s, building over %s", noun, Secs(o.At), Secs(o.Seconds)) + EyeWords(o) + LookWords(o.Kind, o.Params.Look) + PupilWords(o)
 }
 

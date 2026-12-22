@@ -70,11 +70,15 @@ func Normalize(in Scene) (Scene, error) {
 		if err != nil {
 			return out, apperror.NewBadRequest(fmt.Sprintf("layer on top %d: %s", i+1, err.Error()))
 		}
-		if o.Kind == OverlayLetterbox {
-			c = "" // film bars are always black
+		if !takesColor(o.Kind) {
+			c = ""
 		}
 		p.Color, p.Look, p.Pupil = c, look(o.Kind, o.Params.Look), pupil(o.Kind, o.Params.Pupil)
-		out.Overlays = append(out.Overlays, Overlay{Kind: o.Kind, At: at(o.At), Seconds: seconds(o.Seconds, DefaultSeconds), Params: p})
+		layer := Overlay{Kind: o.Kind, At: at(o.At), Seconds: seconds(o.Seconds, DefaultSeconds), Params: p}
+		if o.Kind == OverlayFilm {
+			layer.Seconds = filmOf(p.Look).Seconds
+		}
+		out.Overlays = append(out.Overlays, layer)
 	}
 
 	if len(in.Text) > MaxTextLines {

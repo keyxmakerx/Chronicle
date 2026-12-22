@@ -52,7 +52,9 @@
  * dark and the layers on a canvas under this one, which then holds only the
  * words' effects. Without it, and under Calm and Off, everything drawn per
  * frame goes to this one canvas; soft shapes are drawn small on offscreen
- * canvases and scaled up, so a phone holds the frame rate. The words are DOM text set with textContent only: a scene's words are never
+ * canvases and scaled up, so a phone holds the frame rate. A film layer is a
+ * <video> of its own (see Film), with a still in its place where it should
+ * not or cannot play. The words are DOM text set with textContent only: a scene's words are never
  * markup.
  */
 (function (root) {
@@ -64,7 +66,7 @@
   // for each one so the two cannot drift.
   var KINDS = {
     background: ['fall-asleep', 'black', 'fade-to-black', 'none'],
-    overlays: ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust'],
+    overlays: ['eye', 'embers', 'letterbox', 'rain', 'lightning', 'snow', 'fog', 'stars', 'sigil', 'firelight', 'dust', 'film'],
     textStyles: ['whisper', 'title', 'plain', 'caption'],
     endings: ['tap', 'auto']
   };
@@ -122,9 +124,24 @@
     firelight: [
       { id: 'campfire', name: 'Campfire', about: 'A campfire burns low in the middle of the screen, its light flickering over the ground and up into the smoke; under Calm and Off only its light shows.' },
       { id: 'glow', name: 'Only its light', about: 'The warm, flickering light of a fire just out of sight below, with the dark gathering above it.' }
+    ],
+    // A film is a clip played full screen in its own colours. `secs` is how
+    // long its story takes, which is how long the layer builds; then it goes
+    // back to `loop` whenever it ends, or holds its last picture where it has
+    // none. A `light` one is bright, so what is written on it is dark. `x` is where an upright phone, which shows only the middle, looks.
+    film: [
+      { id: 'tear', name: 'A tear in the air', about: 'The air splits open on a violet sky over ruins, and something horned walks up to the other side.', secs: 8.6, loop: 6.75, x: 0.5 },
+      { id: 'sun', name: 'The black sun', about: 'The sun goes black over a bare ridge and red fire crawls out around its edge.', secs: 7, loop: 3.1818, x: 0.5 },
+      { id: 'deep', name: 'The deep', about: 'Under dark water a tentacle uncurls towards the light, and then the rest of it moves.', secs: 9.2, loop: 7.5455, x: 0.47 },
+      { id: 'slime', name: 'The slime', about: 'Black slime in the dark; one eye opens in it, then another, until it is full of them.', secs: 7.6, loop: 5.8, x: 0.52 },
+      { id: 'flesh', name: 'Look closer', about: 'Raw red lids draw back from one great eye, and its pupil turns out to be a cluster of smaller eyes, all looking at you. Body horror.', secs: 7.5, loop: 5.6667, x: 0.48 },
+      { id: 'horror', name: 'The wrong face', about: 'Black, then one ordinary eye opens, and a second beside it, a little too low and tilted. The first blinks sideways, and all at once many more kinds of eyes open round them. Body horror.', secs: 12, loop: 13.4167, x: 0.51 },
+      { id: 'glass', name: 'The broken world', about: 'A lone cottage on a hill; the world round it cracks like glass, each piece shows a different adventure, and the edges burn out to white.', secs: 8.4, loop: 8.4167, x: 0.5, light: true },
+      { id: 'time', name: 'Time turns back', about: 'A great clock slows and stops, its sand hangs in the air and the colour drains away, and then the same moment runs backwards.', secs: 8, x: 0.5 },
+      { id: 'step', name: 'The teleport', about: 'Through the traveller\u2019s own eyes: light climbs out of the floor, the hall comes apart, and they are pulled through a tunnel into the dark. Fast movement.', secs: 9, x: 0.5 }
     ]
   };
-  var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift', firelight: 'campfire' };
+  var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift', firelight: 'campfire', film: 'tear' };
   // Any eye can take either pupil; one that names none draws its look's own
   // (the `pupil` of its LOOKS entry).
   var PUPILS = [
@@ -190,6 +207,7 @@
     if (set.size !== 'full') return set.size === 'large' ? e.big : set.size === 'small' ? 0.55 : 1;
     return Math.max(e.big, Math.min(w * 0.94 / e.box[0], (cy - 8) / e.box[1], (h - cy - 8) / e.box[2]) / W);
   }
+  function filmOf(id) { return LOOKS.film.filter(function (f) { return f.id === id; })[0] || LOOKS.film[0]; }
   var DEFAULT_EYE = '#3dff7a';
   var DEFAULT_EMBER = '#ff9a3c';
   // Each kind that takes a colour starts from its own; the server keeps the
@@ -268,8 +286,12 @@
       if (!o || !inList(o.kind, KINDS.overlays)) return;
       var p = o.params && typeof o.params === 'object' ? o.params : {};
       var n = { kind: o.kind, at: num(o.at, 0, 120, 0), seconds: num(o.seconds, 0.5, 60, 3), params: {} };
-      // Film bars are always black; every other layer takes a colour.
-      if (o.kind !== 'letterbox') n.params.color = colour(p.color, DEFAULT_COLOR[o.kind]);
+      // Film bars are always black and a film keeps its own colours; every
+      // other layer takes a colour.
+      if (o.kind === 'film') {
+        n.params.look = look(o.kind, p.look);
+        n.seconds = filmOf(n.params.look).secs;
+      } else if (o.kind !== 'letterbox') n.params.color = colour(p.color, DEFAULT_COLOR[o.kind]);
       if (o.kind === 'eye') {
         n.params.look = look('eye', p.look);
         n.params.pupil = pupil(p.pupil, n.params.look);
@@ -499,6 +521,22 @@
     '.cs-cut.cs-cut-fold{transition:none;pointer-events:none}',
     '.cs-cut-veil{position:absolute;inset:0;pointer-events:none}',
     '.cs-cut-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    // A film fills a wide screen. Upright it keeps to the upper part, its
+    // edges fading into the black, and the words go under it (Film.layout).
+    '.cs-cut-film{position:absolute;inset:0;overflow:hidden;background:#000;opacity:0;transition:opacity .8s ease-out;pointer-events:none}',
+    '.cs-cut-film.cs-cut-on{opacity:1}',
+    '.cs-cut-still .cs-cut-film{transition:none}',
+    '.cs-cut-film video,.cs-cut-film img{position:absolute;left:0;width:100%;object-fit:cover;display:block}',
+    '.cs-cut-film .cs-cut-tall{-webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 84%,transparent);mask-image:linear-gradient(180deg,transparent,#000 12%,#000 84%,transparent)}',
+    '.cs-cut-film:after{content:"";position:absolute;inset:60% 0 0;background:radial-gradient(ellipse 46% 60% at 50% 72%,rgba(0,0,0,.62),transparent)}',
+    '.cs-cut-film.cs-cut-pale{background:#fafafa}',
+    '.cs-cut-film.cs-cut-pale:after{background:radial-gradient(ellipse 46% 60% at 50% 72%,rgba(250,250,250,.94) 30%,rgba(250,250,250,0))}',
+    '.cs-cut-light .cs-cut-line{color:#1c1822;text-shadow:0 0 16px #fff,0 0 3px #fff}',
+    '.cs-cut-light:not(.cs-cut-held) .cs-cut-x,.cs-cut-light:not(.cs-cut-held) .cs-cut-end{color:rgba(28,24,34,.78)}',
+    // Over film bars they sit on black, so they carry their own dark instead.
+    '.cs-cut-light.cs-cut-bars:not(.cs-cut-held) .cs-cut-x,.cs-cut-light.cs-cut-bars:not(.cs-cut-held) .cs-cut-end{color:#fff;background-color:rgba(20,18,26,.72)}',
+    '.cs-cut-words.cs-cut-foot{top:auto;bottom:max(68px,11%)}',
+    '.cs-cut-bars .cs-cut-words.cs-cut-foot{bottom:max(68px,15%)}',
     '.cs-cut-grain{position:absolute;inset:-64px;pointer-events:none;opacity:0;transition:opacity 3s ease-out;animation:cs-cut-grain .5s steps(4) infinite}',
     '@keyframes cs-cut-grain{0%{transform:translate(0,0)}25%{transform:translate(-23px,17px)}50%{transform:translate(19px,-29px)}75%{transform:translate(-11px,-7px)}100%{transform:translate(0,0)}}',
     '.cs-cut-words{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:.65em;box-sizing:border-box;padding:0 max(22px,env(safe-area-inset-right)) 0 max(22px,env(safe-area-inset-left));text-align:center;pointer-events:none}',
@@ -1543,6 +1581,106 @@
 
   // The layers above, by kind.
   var ATMOSPHERE = { rain: Rain, lightning: Lightning, snow: Snow, fog: Fog, stars: Stars, sigil: Sigil, firelight: Firelight, dust: Dust };
+
+  // ---------- Films ----------
+  // A film is a <video> the browser draws itself, so it costs the scene no
+  // drawing at all. Its still stands in under Calm and Off, where the device
+  // saves data, refuses to start it (a phone saving its battery) or cannot
+  // read it, and when it has not started FILM_WAIT seconds after its turn or
+  // has stood still FILM_STUCK seconds in all, waiting for more of itself:
+  // the words run on their own clock and never wait for it.
+  var FILM_WAIT = 4, FILM_STUCK = 2.5, FILM_TYPE = 'video/webm; codecs="vp9"';
+  var SRC = root && root.document && root.document.currentScript && root.document.currentScript.src;
+  var FILM_BASE = SRC ? SRC.replace(/[^/]*$/, 'cut_film/') : '/static/js/cut_film/';
+  var FILM_VER = (/\?v=[A-Za-z0-9._-]{1,80}$/.exec(SRC || '') || [''])[0];
+
+  function savesData() {
+    try {
+      var c = root.navigator.connection;
+      return !!(c && (c.saveData || /2g$/.test(c.effectiveType || ''))) || root.matchMedia('(prefers-reduced-data: reduce)').matches;
+    } catch (e) { return false; }
+  }
+
+  // onShown is called once its picture is up.
+  function Film(o, calm, onShown) {
+    var self = this, doc = root.document;
+    this.onShown = onShown;
+    this.set = filmOf(o.params.look);
+    this.el = doc.createElement('div');
+    this.el.className = 'cs-cut-film' + (this.set.light ? ' cs-cut-pale' : '');
+    this.el.setAttribute('aria-hidden', 'true');
+    this.pic = doc.createElement('img');
+    this.pic.alt = '';
+    this.pic.src = FILM_BASE + this.set.id + '.webp' + FILM_VER;
+    this.pic.style.visibility = 'hidden';
+    this.el.appendChild(this.pic);
+    this.begun = null;
+    this.stuck = 0;
+    this.at = o.at;
+    this.covered = false;
+    var v = calm || savesData() ? null : doc.createElement('video');
+    if (!v || !v.canPlayType || !v.canPlayType(FILM_TYPE)) return;
+    v.muted = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.disablePictureInPicture = true;
+    v.disableRemotePlayback = true;
+    v.preload = 'auto';
+    v.addEventListener('playing', function () { if (self.video && self.begun !== null) self.up(); });
+    v.addEventListener('error', function () { self.toStill(); });
+    v.src = FILM_BASE + this.set.id + '.webm' + FILM_VER;
+    this.video = v;
+    this.el.appendChild(v);
+  }
+  Film.prototype.layout = function (w, h) {
+    var tall = w < h, H = tall ? Math.max(h * 0.71, w * 9 / 16) : h, x = this.set.x, over = H * 16 / 9 - w;
+    // object-position is a share of what is cut off, not of the picture.
+    var at = over > 1 ? clamp01((x * H * 16 / 9 - w / 2) / over) : 0.5;
+    [this.pic, this.video].forEach(function (m) {
+      if (!m) return;
+      m.style.height = H + 'px';
+      m.style.top = (tall ? h * 0.1 : 0) + 'px';
+      m.style.objectPosition = at * 100 + '% 50%';
+      m.classList.toggle('cs-cut-tall', tall);
+    });
+  };
+  Film.prototype.toStill = function () {
+    this.drop();
+    if (this.begun !== null) this.showStill();
+  };
+  Film.prototype.showStill = function () {
+    this.pic.style.visibility = '';
+    this.up();
+  };
+  Film.prototype.up = function () {
+    if (this.el.classList.contains('cs-cut-on')) return;
+    this.el.classList.add('cs-cut-on');
+    this.onShown();
+  };
+  Film.prototype.drop = function () {
+    var v = this.video;
+    if (!v) return;
+    this.video = null;
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+    if (v.parentNode) v.parentNode.removeChild(v);
+  };
+  // show is called every frame of the film's turn; t is the wall clock.
+  Film.prototype.show = function (t, dt) {
+    var self = this, v = this.video, first = this.begun === null;
+    if (first) this.begun = t;
+    if (!v) { if (first) this.showStill(); return; }
+    if (first || (v.ended && this.set.loop && !this.covered)) {
+      if (!first) v.currentTime = this.set.loop;
+      var p = v.play();
+      if (p && p.catch) p.catch(function () { if (self.video && first) self.toStill(); });
+      return;
+    }
+    if (!this.el.classList.contains('cs-cut-on')) {
+      if (t - this.begun > FILM_WAIT) this.toStill();
+    } else if (v.readyState < 3 && !v.ended && (this.stuck += dt) > FILM_STUCK) this.toStill();
+  };
 
   // ---------- Fire ----------
   // The eye's fire is a field of turbulent noise worked out per pixel on a
@@ -2791,6 +2929,10 @@
     if (tint) {
       el.style.setProperty('--cs-cut-ink', css(mix(tint, WHITE, 0.8)));
       el.style.setProperty('--cs-cut-haze', css(tint, 0.4));
+    } else if (scene.overlays.some(function (o) { return o.kind === 'film'; })) {
+      // Plain bone-white words over a film, never tinted by one eye's green.
+      el.style.setProperty('--cs-cut-ink', '#ece7dc');
+      el.style.setProperty('--cs-cut-haze', 'rgba(0,0,0,.85)');
     }
     var veil = null;
     if (scene.background.kind === 'fall-asleep' && scene.background.params.look === 'drift' && !rm && backdropOK()) {
@@ -2840,16 +2982,33 @@
 
     var ctx = canvas.getContext('2d');
     var bg = new Background(scene.background, seed, rm, veil);
+    // The words take their colour from the film on top, and one that is
+    // covered plays out without going round again.
+    var films = [];
+    function filmShown() {
+      var up = films.filter(function (f) { return f.el.classList.contains('cs-cut-on'); }), top = up.pop();
+      up.forEach(function (f) { f.covered = true; });
+      el.classList.toggle('cs-cut-light', !!top.set.light);
+    }
     var layers = scene.overlays.map(function (o, i) {
       if (o.kind === 'eye') return new Eye(o, seed + i + 1, rm);
       if (o.kind === 'letterbox') return new Letterbox(rm);
+      if (o.kind === 'film') return new Film(o, rm || still, filmShown);
       if (ATMOSPHERE[o.kind]) return new ATMOSPHERE[o.kind](o, seed + i + 1, rm);
       return new EmberLayer(o, rm);
     });
     // The effects engine draws the scene on a canvas under this one;
     // null where it cannot run, or under Calm and Off, and then every layer
     // is drawn here as before.
-    var gpu = root.ChronicleCutsceneFX ? root.ChronicleCutsceneFX.attach(el, canvas, {
+    // Films play under the engine's canvas, so rain or sparks fall in front of
+    // them, and over a canvas of their own that holds the background. Only a
+    // scene change still belongs to the engine, and a film waits for its end.
+    // Two films lie in the order they start, the later one on top.
+    films = layers.filter(function (l) { return l instanceof Film; }).sort(function (a, b) { return a.at - b.at; });
+    if (scene.overlays.some(function (o) { return o.kind === 'letterbox'; })) el.classList.add('cs-cut-bars');
+    var change = scene.background.kind === 'fade-to-black' && !!scene.background.params.look;
+    var needsFX = change || layers.some(function (l) { return !(l instanceof Film); });
+    var gpu = root.ChronicleCutsceneFX && (needsFX || !films.length) ? root.ChronicleCutsceneFX.attach(el, canvas, {
       reduced: rm || still, scene: scene,
       // A scene at rest draws no more frames, so it is drawn once by hand.
       onLost: function () { if (resting && !done) draw(0); }
@@ -2857,11 +3016,12 @@
     // Falling asleep is drawn here even so, on a canvas of its own under the
     // engine's, so the scene's layers stay in front of the dark.
     var under = null, uctx = null;
-    if (gpu && scene.background.kind === 'fall-asleep') {
+    if (films.length || (gpu && scene.background.kind === 'fall-asleep')) {
       under = doc.createElement('canvas');
       under.className = 'cs-cut-canvas';
       under.setAttribute('aria-hidden', 'true');
-      el.insertBefore(under, gpu.canvas);
+      el.insertBefore(under, gpu ? gpu.canvas : canvas);
+      films.forEach(function (f) { el.insertBefore(f.el, gpu ? gpu.canvas : canvas); });
       uctx = under.getContext('2d');
     }
     var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm, el, rm || still);
@@ -2877,18 +3037,22 @@
       dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
-      if (under) { under.width = canvas.width; under.height = canvas.height; }
+      if (under) { under.width = canvas.width; under.height = canvas.height; slept = false; }
       bg.resize(w, h);
       var W = Math.min(w * 0.72, h * 0.5, 560);
       // The eye makes room only for words in the middle; a corner card sits clear of it.
       var cy = hasEye && scene.text.some(function (x) { return !x.layout; }) ? h * 0.4 : h * 0.47, eye = layers.filter(function (l) { return l instanceof Eye; })[0];
       if (eye && eye.set.size === 'full') cy = h * (cy < h * 0.45 ? 0.45 : 0.49);
       layers.forEach(function (l) { if (l instanceof Eye) l.layout(w / 2, cy, W, dpr, w, h); else l.layout(w, h); });
+      wordsEl.classList.toggle('cs-cut-foot', !hasEye && films.length > 0);
       if (hasEye) {
         wordsEl.classList.remove('cs-cut-mid');
         // Under the lids; an eye that fills the screen has them across its foot.
         var foot = cy + Math.max(0.306 * W, eyePick('eye', eye.set.eye).box[2] * eye.size) + Math.max(26, h * 0.05);
         wordsEl.style.top = Math.round(Math.min(foot, Math.max(h * 0.83, cy + 0.306 * W))) + 'px';
+      } else if (films.length) {
+        wordsEl.classList.remove('cs-cut-mid');
+        wordsEl.style.top = '';
       } else if (sigil) {
         // Words in the middle sit under a magic circle, never across it.
         wordsEl.classList.remove('cs-cut-mid');
@@ -2922,16 +3086,18 @@
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       var bgp = 0, fx = gpu && !gpu.dead ? gpu : null;
-      if (!fx && under) { el.removeChild(under); under = null; }
+      if (!fx && under && !films.length) { el.removeChild(under); under = null; }
       if (fx) fx.begin();
       for (var i = 0; i < act.length; i++) {
         var a = act[i];
         if (a.type !== 'background') continue;
         bgp = a.progress;
-        if (!fx) { bg.draw(ctx, t, a.progress); continue; }
-        if (fx.claimsBackground(scene.background)) { fx.background(scene.background, a.progress); continue; }
+        if (films.length) {
+          if (fx && change && a.progress < 1) { fx.background(scene.background, a.progress); continue; }
+        } else if (!fx) { bg.draw(ctx, t, a.progress); continue; }
+        else if (fx.claimsBackground(scene.background)) { fx.background(scene.background, a.progress); continue; }
         // Once it is dark the engine keeps it dark, and this canvas rests.
-        if (a.progress >= 1) fx.dark();
+        else if (a.progress >= 1) fx.dark();
         if (slept) continue;
         slept = a.progress >= 1;
         uctx.clearRect(0, 0, under.width, under.height);
@@ -2944,6 +3110,10 @@
         // A layer already built goes on living through a hold.
         if (since >= 0 && builtLag[act[i].index] == null) builtLag[act[i].index] = t - tc;
         if (builtLag[act[i].index] != null) since += t - tc - builtLag[act[i].index];
+        if (layers[act[i].index] instanceof Film) {
+          if (!(fx && change && bgp < 1)) layers[act[i].index].show(t, dt);
+          continue;
+        }
         // Under reduced motion a layer simply fades in over its build-up.
         if (fx && fx.claims(ov.kind)) {
           var lay = layers[act[i].index], eye = lay instanceof Eye;
@@ -3377,6 +3547,7 @@
       setTimeout(function () {
         // A browser allows only a few WebGL contexts, so the scene gives its own back.
         if (gpu) gpu.destroy();
+        films.forEach(function (f) { f.drop(); });
         if (el.parentNode) el.parentNode.removeChild(el);
       }, why === 'stopped' ? 300 : folding ? FOLD_MS + 60 : 560);
       if (prevFocus && prevFocus.focus && doc.contains(prevFocus)) {

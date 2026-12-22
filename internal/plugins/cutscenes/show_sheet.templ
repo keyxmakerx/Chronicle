@@ -71,6 +71,9 @@ templ ShowSheet(s showSheet) {
 					}
 				</div>
 			</fieldset>
+			for _, w := range filmWarnings(s.Scene) {
+				<p class="csw-err">{ w }</p>
+			}
 			<p class="csw-err" role="alert" hidden?={ s.Error == "" }>{ s.Error }</p>
 			<div class="csw-sheet-foot">
 				<button type="submit" class="btn-primary" disabled?={ len(s.Rows) == 0 }>Show</button>
