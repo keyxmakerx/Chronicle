@@ -277,7 +277,7 @@
         if (editable) {
           h += '<div class="relative" data-dropdown>';
           h += '<button class="text-fg-muted hover:text-fg text-xs p-1" data-action="post-menu" data-post-id="' + esc(post.id) + '" title="More actions"><i class="fa-solid fa-ellipsis-vertical"></i></button>';
-          h += '<div class="hidden absolute right-0 top-full mt-1 bg-surface border border-edge rounded-lg shadow-elev-hover py-1 z-20 min-w-[140px]" data-menu="' + esc(post.id) + '">';
+          h += '<div class="hidden absolute right-0 top-full mt-1 bg-surface border border-edge rounded-lg shadow-elev-hover py-1 z-20 min-w-[180px]" data-menu="' + esc(post.id) + '">';
           h += '<button class="w-full text-left px-3 py-1.5 text-xs hover:bg-surface-alt" data-action="rename-post" data-post-id="' + esc(post.id) + '"><i class="fa-solid fa-pen word-ic mr-2"></i>Rename</button>';
           h += moveItem(post, -1, index === 0) + moveItem(post, 1, index === state.posts.length - 1);
           if (canHide) {
