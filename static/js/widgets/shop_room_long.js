@@ -271,7 +271,9 @@
     '.srl-spots{position:absolute;inset:0;z-index:3}',
     '.srl-glow{position:absolute;border-radius:50%;pointer-events:none;mix-blend-mode:screen;transform:translate(-50%,-50%)}',
     '.srl-hot{position:absolute;padding:0;border:0;background:none;border-radius:10px;transform:translate(-50%,-100%);cursor:pointer;min-width:44px;min-height:44px}',
-    '.srl-hot:hover,.srl-hot.sel{background:radial-gradient(closest-side,rgb(255 220 140/.42),transparent)}.srl-hot:focus-visible{outline:2px solid #ffd28a;outline-offset:-2px}.srl-hot:disabled{cursor:default;background:none}',
+    // Only a pointer that can hover lights a thing up; a tap would leave it lit.
+    '@media (hover:hover){.srl-hot:hover:not(:disabled){background:radial-gradient(closest-side,rgb(255 220 140/.3),transparent)}}',
+    '.srl-hot.sel{background:radial-gradient(closest-side,rgb(255 220 140/.42),transparent)}.srl-hot:focus-visible{outline:2px solid #ffd28a;outline-offset:-2px}.srl-hot:disabled{cursor:default;background:none}',
     '.srl-pick{position:absolute;inset:0;border:3px solid transparent;background:none;cursor:pointer;padding:0}.srl-pick:hover{border-color:rgb(255 255 255/.4)}.srl-pick.cur{border-color:#ffd28a}.srl-pick:focus-visible{outline:2px solid #fff;outline-offset:-6px}',
     '.srl-prop{position:absolute;transform:translate(-50%,-50%);min-width:44px;min-height:44px;border:1.5px dashed rgb(255 220 150/.75);border-radius:8px;background:none;cursor:move;touch-action:none;padding:0}.srl-prop:hover,.srl-prop:focus-visible{background:rgb(255 220 150/.12);outline:none;border-style:solid}',
     // The panel covers the right of the window while arranging, or its lower half on a phone, so the room keeps to the rest.
@@ -429,7 +431,11 @@
         return;
       }
       function hot(key, x, y, w, hh, label, off) { h += '<button type="button" class="srl-hot' + (looking && key === 'ware:' + looking ? ' sel' : '') + '" data-k="' + esc(key) + '" style="left:' + x * k + 'px;top:' + y * k + 'px;width:' + w * k + 'px;height:' + hh * k + 'px" aria-label="' + esc(label) + '"' + (off ? ' disabled' : '') + '></button>'; }
-      if (b.kind === 'keeper' || b.kind === 'window') { var r = (b.kind === 'keeper' ? 420 : 240) * k; h += '<span class="srl-glow" style="left:' + v.light[0] * k + 'px;top:' + v.light[1] * k + 'px;width:' + r + 'px;height:' + r + 'px;background:radial-gradient(closest-side,' + v.light[2] + '55,transparent)"></span>'; }
+      if (b.kind === 'keeper' || b.kind === 'window') {
+        // The keeper's portrait hangs in front of the lamp's glow, so the glow is cut out where it hangs.
+        var r = (b.kind === 'keeper' ? 420 : 240) * k, hole = v.who ? 'radial-gradient(' + 106 * k + 'px ' + 140 * k + 'px at ' + ((v.who - v.light[0]) * k + r / 2) + 'px ' + ((211 - v.light[1]) * k + r / 2) + 'px,transparent 88%,#000)' : 'none';
+        h += '<span class="srl-glow" style="left:' + v.light[0] * k + 'px;top:' + v.light[1] * k + 'px;width:' + r + 'px;height:' + r + 'px;background:radial-gradient(closest-side,' + v.light[2] + '55,transparent);-webkit-mask-image:' + hole + ';mask-image:' + hole + '"></span>';
+      }
       if (b.kind === 'door') hot('door', 136, 476, 200, 370, 'The door. Leave the shop');
       if (b.kind === 'keeper') {
         hot('keeper', v.who || KEEPER.x, 345, 190, 190, M.name + ', the keeper' + (M.lines ? '. Press to talk' : ''));
