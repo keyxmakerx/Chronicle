@@ -8,7 +8,7 @@ package layouts
 // The contents parameter receives the page-specific body content.
 templ Base(title string) {
 	<!DOCTYPE html>
-	<html lang="en" class="h-full" { AppearanceAttrs(ctx)... } data-view-as-player?={ IsViewingAsPlayer(ctx) } data-gm-term={ GMTerm(ctx) } data-can-see-scenes?={ IsOwner(ctx) || IsDmGranted(ctx) } data-campaign-member?={ IsCampaignMember(ctx) } data-kit-try-ok?={ topbarHasBrush(ctx) && PageLookAnnals(ctx) }>
+	<html lang="en" class="h-full" { AppearanceAttrs(ctx)... } data-view-as-player?={ IsViewingAsPlayer(ctx) } data-gm-term={ GMTerm(ctx) } data-can-see-scenes?={ IsOwner(ctx) || IsDmGranted(ctx) } data-campaign-member?={ IsCampaignMember(ctx) } data-signed-in={ GetUserID(ctx) } data-kit-try-ok?={ topbarHasBrush(ctx) && PageLookAnnals(ctx) }>
 	<head>
 		<meta charset="UTF-8"/>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -320,7 +320,7 @@ templ Base(title string) {
 		<!-- Create page as a small sheet over the current screen -->
 		<script src={ AssetURL("/static/js/new_page_sheet.js") } defer></script>
 
-		<!-- Quick Capture modal (Ctrl+Shift+N) and Session Journal -->
+		<!-- Quick Capture modal (Ctrl+Shift+N) -->
 		<script src={ AssetURL("/static/js/quick_capture.js") } defer></script>
 
 		<!-- Quick Search modal (Ctrl+K / Cmd+K) -->

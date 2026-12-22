@@ -1659,6 +1659,7 @@
     this.active = note;
     this.dirtyTitle = false;
     this.dirtyBody = false;
+    this.ownWords = false; // typed before the edit lock was ours
     store(this.prefix + 'last', note.id);
     this.setUrl(note.id);
     this.dom.blank.hidden = true;
@@ -2045,6 +2046,7 @@
   Journal.prototype.onBodyChange = function () {
     if (this.readOnly || !this.active) return;
     this.dirtyBody = true;
+    this.ownWords = this.lockHeld !== this.active.id;
     this.ensureLock();
     this.scheduleSave();
     this.linksSoon();
@@ -2053,6 +2055,7 @@
   Journal.prototype.onTitleInput = function () {
     if (this.readOnly || !this.active) return;
     this.dirtyTitle = true;
+    this.ownWords = this.lockHeld !== this.active.id;
     this.ensureLock();
     this.scheduleSave();
     var t = this.dom.title.value.trim() || 'Untitled';
@@ -2068,7 +2071,12 @@
     this.guardLeaving();
     this.setStatus('Edited');
     clearTimeout(this.timers.save);
-    this.timers.save = setTimeout(function () { self.save(); }, AUTOSAVE_DELAY);
+    this.timers.save = setTimeout(function () {
+      // Until the edit lock answers, these words may be going into a note
+      // someone else is writing.
+      if (self.active && self.locking === self.active.id) { self.scheduleSave(); return; }
+      self.save();
+    }, AUTOSAVE_DELAY);
   };
 
   /** Saves pending edits now (switching notes, blur, leaving the page). */
@@ -2350,6 +2358,7 @@
       self.locking = null;
       if (!self.active || self.active.id !== id) { self.unlock(id); return; }
       self.lockHeld = id;
+      self.ownWords = false;
       clearInterval(self.timers.heartbeat);
       self.timers.heartbeat = setInterval(function () {
         // Reading a note is not editing it: after a quiet spell the lock goes
@@ -2364,17 +2373,54 @@
     }).catch(function (err) {
       self.locking = null;
       if (!err || err.status !== 409 || !self.active || self.active.id !== id) return;
-      // Someone else got there first: drop what was typed in the meantime
-      // and show the note as they are leaving it.
+      // Someone else got there first: show the note as they are leaving it,
+      // and offer back what was typed before the answer came.
+      var mine = self.ownWords && self.editor ? {
+        title: self.dom.title.value.trim() || 'Untitled', entry: JSON.stringify(self.editor.getJSON()), entryHtml: self.editor.getHTML()
+      } : null;
       self.dirtyTitle = self.dirtyBody = false;
       Chronicle.markClean('journal');
       clearTimeout(self.timers.save);
       self.reloadActive().then(function () {
         var who = self.lockedByOther();
-        self.toast((who ? self.memberName(who) : 'Someone') + ' is editing this note.');
+        who = who ? self.memberName(who) : 'Someone';
+        if (mine) self.offerOwnWords(who + ' is editing this note, so what you just typed was not added.', mine);
+        else self.toast(who + ' is editing this note.');
       });
     });
   };
+
+  /**
+   * Offers text that could not go into its note a private note of its own. The
+   * offer goes when the reader does, or the text would land in whoever signed
+   * in next.
+   */
+  Journal.prototype.offerOwnWords = function (message, mine) {
+    var self = this;
+    Chronicle.notify(message, 'warning', { duration: 0, forReader: true, action: { label: 'Keep it in a new note', dismiss: true, onClick: function () {
+      if (!Chronicle.sameReader()) return;
+      // A second try fills the note the first one made.
+      var made = mine.noteId ? Promise.resolve({ id: mine.noteId }) :
+        Chronicle.apiFetch(self.api(''), { method: 'POST', body: { title: titled(mine.title, ' (what I typed)'), content: [], visibility: 'private' } }).then(json);
+      made.then(function (note) {
+        mine.noteId = note.id;
+        return Chronicle.apiFetch(self.api('/' + encodeURIComponent(note.id)), { method: 'PUT', body: { entry: mine.entry, entryHtml: mine.entryHtml } }).then(json);
+      }).then(function (note) {
+        if (!self.dead) { self.upsertRow(note); self.renderList(); }
+        Chronicle.notify('Kept in “' + note.title + '”, which only you can see.', 'success', { duration: 6000 });
+      }).catch(function () {
+        if (!Chronicle.sameReader()) return;
+        self.offerOwnWords('What you typed could not be kept yet.', mine);
+      });
+    } } });
+  };
+
+  // A title with an ending, cut to the 200 bytes the server takes.
+  function titled(title, ending) {
+    var letters = Array.from(title), size = new TextEncoder();
+    while (size.encode(letters.join('') + ending).length > 200) letters.pop();
+    return letters.join('') + ending;
+  }
 
   Journal.prototype.unlock = function (id, keepalive) {
     var url = this.api('/' + encodeURIComponent(id) + '/unlock');

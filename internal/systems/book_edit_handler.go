@@ -2,6 +2,7 @@ package systems
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -79,20 +80,22 @@ func readBookBody(c *echo.Context) ([]byte, error) {
 	return data, nil
 }
 
-// readPageEnvelope returns the raw "page" of {"page": {...}}. The page itself
-// is decoded by the service with the strict book decoder.
-func readPageEnvelope(c *echo.Context) ([]byte, error) {
+// readPageEnvelope returns the raw "page" of {"page": {...}} and its optional
+// "base_rev". The page itself is decoded by the service with the strict book
+// decoder.
+func readPageEnvelope(c *echo.Context) (page []byte, baseRev string, err error) {
 	data, err := readBookBody(c)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var env struct {
-		Page json.RawMessage `json:"page"`
+		Page    json.RawMessage `json:"page"`
+		BaseRev string          `json:"base_rev"`
 	}
 	if err := json.Unmarshal(data, &env); err != nil {
-		return nil, apperror.NewBadRequest("the request is not valid JSON")
+		return nil, "", apperror.NewBadRequest("the request is not valid JSON")
 	}
-	return env.Page, nil
+	return env.Page, env.BaseRev, nil
 }
 
 // BookEditPage renders the full-screen editor.
@@ -128,6 +131,71 @@ func (h *SystemHandler) BookSourceAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, src)
 }
 
+// clashJSON answers a save whose page someone else saved first: 409 with the
+// page as it is now, in the shape the page editor's clash uses. Any other
+// error passes through.
+func clashJSON(c *echo.Context, err error) error {
+	var clash *BookPageClash
+	if !errors.As(err, &clash) {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "private, no-store")
+	return c.JSON(http.StatusConflict, map[string]any{"error": "edit_conflict", "entry": clash.Entry})
+}
+
+// readMove reads {"by": -1|1}.
+func readMove(c *echo.Context) (int, error) {
+	data, err := readBookBody(c)
+	if err != nil {
+		return 0, err
+	}
+	var in struct {
+		By int `json:"by"`
+	}
+	if err := json.Unmarshal(data, &in); err != nil {
+		return 0, apperror.NewBadRequest("the request is not valid JSON")
+	}
+	return in.By, nil
+}
+
+// BookPageMove moves a page the campaign added one place among its own.
+//
+// POST /campaigns/:id/systems/:mod/book/chapters/:chapter/pages/:key/move
+func (h *SystemHandler) BookPageMove(c *echo.Context) error {
+	r, err := h.bookEditor(c)
+	if err != nil {
+		return err
+	}
+	by, err := readMove(c)
+	if err != nil {
+		return err
+	}
+	order, err := h.bookEdits.MovePage(c.Request().Context(), r.cc.Campaign.ID, r.pkg, c.Param("chapter"), c.Param("key"), by)
+	if err != nil {
+		return err
+	}
+	return bookJSON(c, map[string]any{"order": order})
+}
+
+// BookChapterMove moves a house-rules chapter one place among them.
+//
+// POST /campaigns/:id/systems/:mod/book/chapters/:chapter/move
+func (h *SystemHandler) BookChapterMove(c *echo.Context) error {
+	r, err := h.bookEditor(c)
+	if err != nil {
+		return err
+	}
+	by, err := readMove(c)
+	if err != nil {
+		return err
+	}
+	order, err := h.bookEdits.MoveChapter(c.Request().Context(), r.cc.Campaign.ID, r.pkg, c.Param("chapter"), by)
+	if err != nil {
+		return err
+	}
+	return bookJSON(c, map[string]any{"order": order})
+}
+
 // BookPageSave replaces a page's content.
 //
 // PUT /campaigns/:id/systems/:mod/book/chapters/:chapter/pages/:key
@@ -136,13 +204,13 @@ func (h *SystemHandler) BookPageSave(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	raw, err := readPageEnvelope(c)
+	raw, baseRev, err := readPageEnvelope(c)
 	if err != nil {
 		return err
 	}
-	e, err := h.bookEdits.SavePage(c.Request().Context(), r.cc.Campaign.ID, auth.GetUserID(c), r.pkg, c.Param("chapter"), c.Param("key"), raw)
+	e, err := h.bookEdits.SavePage(c.Request().Context(), r.cc.Campaign.ID, auth.GetUserID(c), r.pkg, c.Param("chapter"), c.Param("key"), baseRev, raw)
 	if err != nil {
-		return err
+		return clashJSON(c, err)
 	}
 	return bookJSON(c, map[string]any{"entry": e})
 }
@@ -155,7 +223,7 @@ func (h *SystemHandler) BookPageAdd(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	raw, err := readPageEnvelope(c)
+	raw, _, err := readPageEnvelope(c)
 	if err != nil {
 		return err
 	}
@@ -193,7 +261,7 @@ func (h *SystemHandler) BookPageKeep(c *echo.Context) error {
 	}
 	e, err := h.bookEdits.KeepPage(c.Request().Context(), r.cc.Campaign.ID, auth.GetUserID(c), r.pkg, c.Param("chapter"), c.Param("key"))
 	if err != nil {
-		return err
+		return clashJSON(c, err)
 	}
 	return bookJSON(c, map[string]any{"entry": e})
 }

@@ -64,6 +64,7 @@ function boot(mountNames) {
       addEventListener() {}, removeEventListener() {},
       querySelector() { return null; },
     }),
+    documentElement: { getAttribute: () => null },
     addEventListener: (ev, fn) => {
       (docHandlers[ev] = docHandlers[ev] || []).push(fn);
     },

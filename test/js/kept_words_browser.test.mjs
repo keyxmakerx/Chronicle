@@ -119,3 +119,21 @@ test('a new post opens ready to write, and folding it keeps the words', { skip }
   await until(() => store.saved.length > 0, 'the post was not saved');
   assert.match(store.saved.at(-1).entry_html, /The well is dry/);
 });
+
+test('posts move from their menu, where a drag can\'t reach', { skip }, async (t) => {
+  const { p, store } = await open(t, '<style>.hidden{display:none}</style>');
+  store.posts.push(...['One', 'Two', 'Three'].map((name, i) => ({ id: 'p' + (i + 1), name, isPrivate: false })));
+  await p.evaluate(() => {
+    const el = document.createElement('div');
+    el.innerHTML = '<div data-widget="entity-posts" data-endpoint="/posts" data-campaign-id="c1" data-editable="true"></div>';
+    document.getElementById('main-content').appendChild(el);
+    Chronicle.mountWidgets(el);
+  });
+  const menu = (id) => p.locator(`[data-action="post-menu"][data-post-id="${id}"]`);
+  await menu('p1').click();
+  assert.equal(await p.locator('[data-menu="p1"] [data-by="-1"]').isDisabled(), true, 'the first post has nowhere up to go');
+  await p.locator('[data-menu="p1"] [data-by="1"]').click();
+  await until(() => store.saved.length > 0, 'the order was not saved');
+  assert.deepEqual(store.saved[0], { postIds: ['p2', 'p1', 'p3'] });
+  assert.equal(await p.evaluate(() => document.activeElement.getAttribute('data-post-id')), 'p1', 'focus stays on the moved post');
+});

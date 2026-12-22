@@ -1051,6 +1051,14 @@
   }
 
   /**
+   * Opens stored text. It is where undo stops: counted as an edit, one undo
+   * too many would empty the page and save it empty.
+   */
+  function openText(editor, content) {
+    editor.chain().setMeta('addToHistory', false).setContent(content).run();
+  }
+
+  /**
    * Put what the entry endpoint answers into the editor. The page may send
    * the same answer with itself, so this is the one place it is read.
    */
@@ -1058,11 +1066,11 @@
     if (data.entry) {
       // entry is ProseMirror JSON stored as a string.
       var content = typeof data.entry === 'string' ? JSON.parse(data.entry) : data.entry;
-      state.editor.commands.setContent(content);
+      openText(state.editor, content);
     } else if (data.entry_html) {
       // A body written as HTML (e.g. synced from Foundry) has no editor
       // JSON yet; open the HTML so editing starts from what the page shows.
-      state.editor.commands.setContent(data.entry_html);
+      openText(state.editor, data.entry_html);
     }
     if (typeof data.rev === 'number') state.rev = data.rev;
     if (data.locked === true && state.headerEl) {

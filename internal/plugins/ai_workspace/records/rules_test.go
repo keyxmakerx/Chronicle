@@ -30,7 +30,11 @@ func (m *memBookRepo) Load(_ context.Context, _, _ string) (*systems.BookEdits, 
 		Pages:    append([]systems.StoredBookPage(nil), m.pages...),
 	}, nil
 }
-func (m *memBookRepo) SaveCopy(context.Context, systems.StoredBookPage) error { return nil }
+func (m *memBookRepo) SaveCopy(context.Context, systems.StoredBookPage, *systems.StoredBookPage) (bool, error) {
+	return true, nil
+}
+func (m *memBookRepo) OrderOwn(context.Context, string, string, string, []int64) error { return nil }
+func (m *memBookRepo) OrderChapters(context.Context, string, string, []string) error   { return nil }
 func (m *memBookRepo) AddOwn(_ context.Context, p systems.StoredBookPage) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -39,8 +43,8 @@ func (m *memBookRepo) AddOwn(_ context.Context, p systems.StoredBookPage) (int64
 	m.pages = append(m.pages, p)
 	return p.ID, nil
 }
-func (m *memBookRepo) UpdateOwn(context.Context, string, string, string, int64, string, string) error {
-	return nil
+func (m *memBookRepo) UpdateOwn(context.Context, systems.StoredBookPage, string, string) (bool, error) {
+	return true, nil
 }
 func (m *memBookRepo) DeleteCopy(context.Context, string, string, string, int) (bool, error) {
 	return false, nil

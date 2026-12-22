@@ -52,6 +52,7 @@ function boot(mountNames, manifest, extras) {
     getElementById: (id) => (id === 'chronicle-widget-scripts' ? manifestEl
       : id === 'chronicle-widget-extras' && extras ? { textContent: JSON.stringify(extras) } : null),
     createElement: plainEl,
+    documentElement: { getAttribute: () => null },
     addEventListener: (ev, fn) => { (docHandlers[ev] = docHandlers[ev] || []).push(fn); },
     removeEventListener: () => {},
     dispatchEvent: () => {},
