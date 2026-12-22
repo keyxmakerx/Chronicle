@@ -47,7 +47,6 @@
 .perm-mode-option
 .perm-mode-option:hover
 .perm-mode-option.perm-mode-active
-.perm-mode-option.perm-mode-disabled
 .perm-mode-option input[type=radio]
 .perm-mode-icon
 .perm-mode-option.perm-mode-active .perm-mode-icon
@@ -71,7 +70,6 @@
 .dark .perm-warning
 .perm-loading
 .perm-readonly-badge
-.perm-draft-note
 .perm-tag-note
 .perm-tag-note .perm-tag-note-title
 .perm-tag-note .perm-tag-chip

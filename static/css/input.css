@@ -8485,7 +8485,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .perm-mode-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1.5px solid var(--color-border, #e5e7eb); background: var(--color-card-bg, #fff); cursor: pointer; transition: border-color var(--dur-micro), background var(--dur-micro), box-shadow var(--dur-micro); }
 .perm-mode-option:hover { background: var(--color-bg-tertiary, #f9fafb); }
 .perm-mode-option.perm-mode-active { border-color: var(--color-accent, #6366f1); background: color-mix(in srgb, var(--color-accent, #6366f1) 12%, transparent); box-shadow: 0 1px 3px rgba(99, 102, 241, 0.12); }
-.perm-mode-option.perm-mode-disabled { opacity: 0.6; cursor: not-allowed; }
 .perm-mode-option input[type=radio] { margin-top: 2px; accent-color: var(--color-accent, #6366f1); }
 .perm-mode-icon { width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-bg-tertiary, #f3f4f6); color: var(--color-text-muted, #6b7280); margin-top: 1px; }
 .perm-mode-option.perm-mode-active .perm-mode-icon { background: var(--color-accent, #6366f1); color: white; }
@@ -8510,7 +8509,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .dark .perm-warning { background: #451a03; border-color: #92400e; color: #fbbf24; }
 .perm-loading { padding: 24px; text-align: center; color: var(--color-text-muted, #9ca3af); font-size: 13px; }
 .perm-readonly-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; font-size: 13px; background: var(--color-bg-tertiary, #f3f4f6); color: var(--color-text-body, #374151); }
-.perm-draft-note { font-size: 11px; color: var(--color-text-muted, #6b7280); margin-top: 10px; padding: 8px 10px; background: var(--color-bg-tertiary, #f9fafb); border-radius: 6px; border-left: 3px solid var(--color-accent, #6366f1); line-height: 1.4; }
 /* Tag-derived grants note: amber to distinguish a widening exposed */
 /* by a tag from the page-level permission controls. */
 .perm-tag-note { font-size: 12px; color: var(--color-text-body, #374151); margin-bottom: 12px; padding: 8px 10px; background: var(--color-bg-tertiary, #f9fafb); border-radius: 6px; border-left: 3px solid #f59e0b; line-height: 1.5; }

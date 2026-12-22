@@ -4,8 +4,7 @@
 // content — since static/js/widgets/permissions.js's init defaults
 // ('Everyone') would otherwise render as an actively wrong claim about who
 // can see the page for a user the load route 403s (e.g. non-Owner). Only the
-// existing perm-error styling may speak. Draft mode has no endpoint and is
-// not a failed load, and must keep showing its mode.
+// existing perm-error styling may speak.
 //
 // Harness mirrors test/js/permissions_inline.test.mjs (same dependency-free
 // mini-DOM, same vm sandbox).
@@ -190,19 +189,6 @@ test('a network-level rejection (not just a 403 body) is treated the same as a f
   assert.equal(findByClass(body, 'perm-mode-list'), null, 'still no mode picker');
 });
 
-test('draft mode is NOT treated as a failed load and keeps showing its mode', async () => {
-  const { sandbox, body, apiCalls } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const el = makeNode('div');
-  impl.init(el, { mode: 'draft', draftTarget: '#is_private', editable: true });
-  await flush();
-
-  assert.equal(apiCalls.length, 0, 'draft mode never calls the network');
-  const trigger = findByClass(el, 'perm-trigger');
-  assert.ok(/Everyone/.test(gatherText(trigger)), 'draft mode legitimately starts as Everyone, and must still say so');
-  assert.equal(findByClass(body, 'perm-error'), null, 'draft mode has no endpoint — that is not a failure');
-});
-
 // --- Three more defects in the loadFailed guard above. ---
 
 test('DEFECT 1: a fetch that has not resolved yet shows no mode word (renderTrigger must guard on state.loading too)', () => {
@@ -224,20 +210,6 @@ test('DEFECT 1: a fetch that has not resolved yet shows no mode word (renderTrig
   assert.ok(!/Custom/.test(text), 'no mode word while the load is still in flight: got ' + JSON.stringify(text));
   const modeBadge = findByClass(trigger, 'perm-trigger-mode');
   assert.equal(modeBadge, null, 'no perm-trigger-mode badge while the load is still in flight');
-});
-
-test('DEFECT 1 (draft-mode guard rail): draft mode must keep showing its mode immediately, synchronously, with no endpoint ever called', () => {
-  // Draft mode has no endpoint, never "loads" in the network sense, and owns
-  // its mode locally from init -- a naive `if (state.loading)` guard in
-  // renderTrigger() would blank it too, since state.loading defaults to true
-  // for every mode including draft.
-  const { sandbox, apiCalls } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const el = makeNode('div');
-  impl.init(el, { mode: 'draft', draftTarget: '#is_private', editable: true });
-  assert.equal(apiCalls.length, 0, 'draft mode never calls the network');
-  const trigger = findByClass(el, 'perm-trigger');
-  assert.ok(/Everyone/.test(gatherText(trigger)), 'draft mode must show its mode immediately: got ' + JSON.stringify(gatherText(trigger)));
 });
 
 test('DEFECT 2: a failed load does not offer a dismiss that empties the panel', async () => {

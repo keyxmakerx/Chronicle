@@ -69,9 +69,6 @@ type NPCService interface {
 	// ListNPCs returns revealed character entities for the NPC gallery.
 	ListNPCs(ctx context.Context, campaignID string, role int, userID string, opts NPCListOptions) ([]NPCCard, int, error)
 
-	// CountNPCs returns the number of visible NPCs for badge/nav display.
-	CountNPCs(ctx context.Context, campaignID string, role int, userID string) (int, error)
-
 	// ListTags returns the distinct tags on the NPCs this viewer can see, for
 	// the list's tag filter. Derived from the visibility-narrowed set so a tag
 	// that only sits on hidden NPCs is never offered.
@@ -200,25 +197,6 @@ func (s *npcService) ListNPCs(ctx context.Context, campaignID string, role int, 
 	s.fillStandIns(ctx, campaignID, cards, opts.IncludeDmOnlyTags)
 
 	return cards, total, nil
-}
-
-// CountNPCs resolves the character types and returns the revealed count,
-// computed from the exact same visibleNPCIDs path ListNPCs uses — never a
-// separate SQL COUNT that could drift from what the list actually shows.
-// Returns 0 if the campaign has no character entity types.
-func (s *npcService) CountNPCs(ctx context.Context, campaignID string, role int, userID string) (int, error) {
-	typeIDs, err := s.characterTypeIDs(ctx, campaignID)
-	if err != nil {
-		return 0, err
-	}
-	if len(typeIDs) == 0 {
-		return 0, nil
-	}
-	visibleIDs, err := s.visibleNPCIDs(ctx, campaignID, typeIDs, role, userID, NPCListOptions{})
-	if err != nil {
-		return 0, err
-	}
-	return len(visibleIDs), nil
 }
 
 // ListTags aggregates the tags carried by the viewer's visible NPCs, sorted by

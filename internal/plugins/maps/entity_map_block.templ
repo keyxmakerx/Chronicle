@@ -29,7 +29,6 @@ templ BlockEntityMapEmbed(cc *campaigns.CampaignContext, entityID string, data M
 		data-entity-id={ entityID }
 		data-campaign-id={ cc.Campaign.ID }
 		data-map-id={ data.Map.ID }
-		data-is-scribe={ fmt.Sprintf("%t", isScribe) }
 		class="entity-map-embed"
 	>
 		if isScribe {

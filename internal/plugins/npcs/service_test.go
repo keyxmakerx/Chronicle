@@ -14,8 +14,7 @@ import (
 // enforces visibility — that is internal/app/armory_npcs_visibility_leak_test.go,
 // against the real entities repository. What these tests do check, without a
 // database, is the service's own orchestration: whether it calls the
-// visibility filter for the right roles, fails closed with no filter wired,
-// and keeps ListNPCs/CountNPCs in agreement.
+// visibility filter for the right roles and fails closed with no filter wired.
 
 type mockNPCRepo struct {
 	listIDsFn    func(ctx context.Context, campaignID string, characterTypeIDs []int, opts NPCListOptions) ([]string, error)
@@ -137,28 +136,6 @@ func TestListNPCs_EmptyWhenNoCharacterTypes(t *testing.T) {
 	cards, total, err := svc.ListNPCs(context.Background(), "campaign-1", permissions.RoleOwner, "owner-1", DefaultNPCListOptions())
 	if err != nil || total != 0 || len(cards) != 0 {
 		t.Fatalf("got cards=%v total=%d err=%v, want empty and no error", cards, total, err)
-	}
-}
-
-func TestCountNPCs(t *testing.T) {
-	repo := &mockNPCRepo{
-		listIDsFn: func(_ context.Context, _ string, _ []int, _ NPCListOptions) ([]string, error) {
-			ids := make([]string, 7)
-			for i := range ids {
-				ids[i] = string(rune('a' + i))
-			}
-			return ids, nil
-		},
-	}
-	// role=3 (Owner) bypasses the filter entirely.
-	svc := NewNPCService(repo, &mockTypeFinder{typeID: 10}, nil)
-
-	count, err := svc.CountNPCs(context.Background(), "campaign-1", permissions.RoleOwner, "owner-1")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if count != 7 {
-		t.Fatalf("expected count=7, got %d", count)
 	}
 }
 
@@ -362,45 +339,6 @@ func TestVisibleNPCIDs_FailsClosedWithNoFilterWired(t *testing.T) {
 	}
 }
 
-// TestListAndCountNPCs_NeverDisagree drives ListNPCs and CountNPCs off the
-// same fixture and requires their totals to match, for every role: an
-// inflated count is itself a visibility leak (ADR-055 rule 3).
-func TestListAndCountNPCs_NeverDisagree(t *testing.T) {
-	candidateIDs := []string{"public-npc", "restricted-npc"}
-
-	for _, tc := range []struct {
-		name string
-		role int
-	}{
-		{"anonymous", permissions.RoleNone},
-		{"player", permissions.RolePlayer},
-		{"scribe", permissions.RoleScribe},
-		{"owner", permissions.RoleOwner},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := &mockNPCRepo{
-				listIDsFn: func(_ context.Context, _ string, _ []int, _ NPCListOptions) ([]string, error) {
-					return candidateIDs, nil
-				},
-			}
-			vf := &mockVisibilityFilter{viewable: map[string]bool{"public-npc": true}}
-			svc := NewNPCService(repo, &mockTypeFinder{typeID: 1}, vf)
-
-			_, total, err := svc.ListNPCs(context.Background(), "camp-1", tc.role, "u1", DefaultNPCListOptions())
-			if err != nil {
-				t.Fatalf("ListNPCs: %v", err)
-			}
-			count, err := svc.CountNPCs(context.Background(), "camp-1", tc.role, "u1")
-			if err != nil {
-				t.Fatalf("CountNPCs: %v", err)
-			}
-			if total != count {
-				t.Errorf("ListNPCs total=%d, CountNPCs=%d — must never disagree", total, count)
-			}
-		})
-	}
-}
-
 // TestListNPCs_PaginatesTheFilteredSet proves pagination is applied AFTER
 // visibility narrowing, not before — pagination against the unfiltered set
 // would let a restricted row occupy a page slot a visible row should have
@@ -456,11 +394,8 @@ func TestNPCService_PlayableLeavesOnlyForAParty(t *testing.T) {
 			if _, _, err := svc.ListNPCs(context.Background(), "c1", int(permissions.RoleOwner), "u1", NPCListOptions{Page: 1, PerPage: 24, hidePlayable: !tc.want}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := svc.CountNPCs(context.Background(), "c1", int(permissions.RolePlayer), "u1"); err != nil {
-				t.Fatal(err)
-			}
-			if len(got) != 2 || got[0] != tc.want || got[1] != tc.want {
-				t.Fatalf("hidePlayable = %v, want %v for the list and the count", got, tc.want)
+			if len(got) != 1 || got[0] != tc.want {
+				t.Fatalf("hidePlayable = %v, want %v", got, tc.want)
 			}
 		})
 	}

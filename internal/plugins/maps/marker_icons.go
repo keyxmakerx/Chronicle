@@ -7,8 +7,7 @@
 // so the SAME ID means the SAME concept on both sides.
 //
 // This file is the single source of truth: the editor's icon picker renders
-// from it, and GET /campaigns/:id/maps/marker-icons exposes it so the Foundry
-// module can align its translation table against a concrete contract.
+// from it, and the sync API's map look answer sends it to the Foundry module.
 package maps
 
 // MarkerIcon is one entry in the canonical vocabulary. ID is the stable Font
@@ -119,13 +118,3 @@ func MarkerIconGroups() []MarkerIconGroup {
 
 // IsValidMarkerIcon reports whether id is in the canonical vocabulary.
 func IsValidMarkerIcon(id string) bool { return markerIconSet[id] }
-
-// NormalizeMarkerIcon returns id when it's canonical, else DefaultMarkerIcon.
-// Render-time safety net so an unknown/empty icon (e.g. from an out-of-date
-// sync peer) degrades to the pin rather than a broken glyph.
-func NormalizeMarkerIcon(id string) string {
-	if IsValidMarkerIcon(id) {
-		return id
-	}
-	return DefaultMarkerIcon
-}

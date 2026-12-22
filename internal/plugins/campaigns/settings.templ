@@ -97,28 +97,6 @@ templ peopleSections(cc *CampaignContext, v MemberListView, transfer *OwnershipT
 	</div>
 }
 
-// pluginURL returns the main page URL for a given addon slug within a campaign.
-func pluginURL(campaignID, slug string) string {
-	switch slug {
-	case "calendar":
-		return fmt.Sprintf("/campaigns/%s/apps/calendar", campaignID)
-	case "maps":
-		return fmt.Sprintf("/campaigns/%s/maps", campaignID)
-	case "timeline":
-		return fmt.Sprintf("/campaigns/%s/timelines", campaignID)
-	case "sessions":
-		return fmt.Sprintf("/campaigns/%s/game-nights", campaignID)
-	case "notes":
-		return fmt.Sprintf("/campaigns/%s/journal", campaignID)
-	case "armory":
-		return fmt.Sprintf("/campaigns/%s/armory", campaignID)
-	case "sync-api":
-		return fmt.Sprintf("/campaigns/%s/connections", campaignID) // Foundry and the API keys are on Connections.
-	default:
-		return fmt.Sprintf("/campaigns/%s", campaignID)
-	}
-}
-
 // handoverCard is the owner's "If you're away" choice: how long they can go
 // unseen before a site admin may give the campaign to another member.
 templ handoverCard(cc *CampaignContext) {

@@ -45,10 +45,9 @@ var contractGoverned = map[string]string{
 	// Visibility stays required (see governedFieldExceptions); VisibilityRules
 	// is the field this struct exists to protect — a visibility-flip call
 	// must not silently wipe an existing per-user allow/deny list.
-	"calendar.UpdateEventVisibilityInput":    "PUT .../calendar/events/:eid/visibility — a visibility-only flip (everyone <-> dm_only) must not clear an existing per-user visibility_rules blob",
-	"calendar.UpdateCalendarVisibilityInput": "same shape and same reason as calendar.UpdateEventVisibilityInput — the calendar reuses the event visibility model",
-	"calendar.UpdateEraInput":                "PUT .../eras/:eraID — a rename-only push must not reset the era's start/end dates, description or color",
-	"calendar.UpdateEventKindInput":          "PUT .../event-kinds/:kindID — a rename-only push must not reset the kind's icon, color or default_announced",
+	"calendar.UpdateEventVisibilityInput": "PUT .../calendar/events/:eid/visibility — a visibility-only flip (everyone <-> dm_only) must not clear an existing per-user visibility_rules blob",
+	"calendar.UpdateEraInput":             "PUT .../eras/:eraID — a rename-only push must not reset the era's start/end dates, description or color",
+	"calendar.UpdateEventKindInput":       "PUT .../event-kinds/:kindID — a rename-only push must not reset the kind's icon, color or default_announced",
 
 	"campaigns.UpdatePlayerGroupInput": "PUT /campaigns/:id/player-groups/:gid — the fold renames a group and edits its members as separate saves; a rename must not empty the members and a member edit must not rename the group",
 
@@ -120,12 +119,11 @@ var governedFieldExceptions = map[string]string{
 
 	// These are action endpoints ("set visibility"), not general settings
 	// saves — every call states the new visibility outright, so there is no
-	// absent-preserves case for it. VisibilityRules on both structs is
+	// absent-preserves case for it. VisibilityRules is
 	// presence-aware (patch.Field), which is the field the fix is actually
 	// about.
-	"calendar.UpdateEventVisibilityInput.Visibility":    "value-typed by choice: SetEventVisibility is a dedicated set-visibility action, not a general update — the caller always states the event's new visibility outright.",
-	"calendar.UpdateEventVisibilityInput.Announced":     "value-typed by choice: empty already leaves the stored announce setting alone and a value sets it, so an absent key preserves it; clearing back to the kind's default is not offered on this route.",
-	"calendar.UpdateCalendarVisibilityInput.Visibility": "value-typed by choice: same reason as calendar.UpdateEventVisibilityInput.Visibility — a dedicated set-visibility action, not a general update.",
+	"calendar.UpdateEventVisibilityInput.Visibility": "value-typed by choice: SetEventVisibility is a dedicated set-visibility action, not a general update — the caller always states the event's new visibility outright.",
+	"calendar.UpdateEventVisibilityInput.Announced":  "value-typed by choice: empty already leaves the stored announce setting alone and a value sets it, so an absent key preserves it; clearing back to the kind's default is not offered on this route.",
 }
 
 // fullReplaceByDesign lists update inputs that were audited and are NOT partial
