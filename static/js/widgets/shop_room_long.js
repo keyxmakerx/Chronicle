@@ -151,6 +151,18 @@
     var left = urls.length; if (!left) { cb(svg); return; }
     urls.forEach(function (u) { readPicture(u, function (d) { svg = svg.split('href="' + esc(u) + '"').join(d ? 'href="' + d + '"' : ''); if (!--left) cb(svg); }); });
   }
+  /* The bay's drawing and every picture it carries: cb gets the drawing and
+     its urls. When a painting of ours cannot be read the bay is drawn without
+     any, so a wall is never left bare. */
+  function ready(spec, icons, image, cb) {
+    var C = counter(), v = C.drawBay(spec, icons, image), left = v.pics.length, bad = false;
+    function done() {
+      if (bad) { spec = Object.assign({}, spec, { plain: true }); v = C.drawBay(spec, icons, image); }
+      cb(v, spec, [image, (spec.theme.theme.picture || {}).url].filter(function (u, i, a) { return u && a.indexOf(u) === i; }).concat(v.pics));
+    }
+    if (!left) { done(); return; }
+    v.pics.forEach(function (u) { readPicture(u, function (d) { if (!d) bad = true; if (!--left) done(); }); });
+  }
   /* The glass of a bay, made truly see-through: the same bay drawn on white
      and on black differs only where its sky shows, and by how much says how
      clear each spot is, tint and leading and all. Returns the picture with
@@ -171,14 +183,16 @@
   /* Draws one bay: cb gets { cv, box, v } (box when its sky was cut out), or
      null when the browser would not draw it. */
   function drawPicture(spec, icons, image, w, h, open, cb) {
-    var C = counter(), v = C.drawBay(spec, icons, image), box = [v.x, 0, v.w, H], urls = [image, ((spec.theme.theme.picture || {}).url)].filter(function (u, i, a) { return u && a.indexOf(u) === i; });
-    function one(sky, done) { withPictures(sky ? C.drawBay(Object.assign({}, spec, { sky: sky }), icons, image).svg : v.svg, urls, function (s) { raster(s, box, w, h, done); }); }
-    if (!open || !v.sky) { one('', function (cv) { cb(cv && { cv: cv, box: null, v: v }); }); return; }
-    one('#ffffff', function (A) {
-      if (!A) { cb(null); return; }
-      one('#000000', function (B) {
-        var cut = null; try { cut = B && cutSky(A, B); } catch (e) { cut = null; }
-        if (cut) cb({ cv: cut.cv, box: cut.box, v: v }); else one('', function (cv) { cb(cv && { cv: cv, box: null, v: v }); });
+    ready(spec, icons, image, function (v, spec, urls) {
+      var C = counter(), box = [v.x, 0, v.w, H];
+      function one(sky, done) { withPictures(sky ? C.drawBay(Object.assign({}, spec, { sky: sky }), icons, image).svg : v.svg, urls, function (s) { raster(s, box, w, h, done); }); }
+      if (!open || !v.sky) { one('', function (cv) { cb(cv && { cv: cv, box: null, v: v }); }); return; }
+      one('#ffffff', function (A) {
+        if (!A) { cb(null); return; }
+        one('#000000', function (B) {
+          var cut = null; try { cut = B && cutSky(A, B); } catch (e) { cut = null; }
+          if (cut) cb({ cv: cut.cv, box: cut.box, v: v }); else one('', function (cv) { cb(cv && { cv: cv, box: null, v: v }); });
+        });
       });
     });
   }
@@ -188,11 +202,13 @@
   function thumb(spec, icons, image, crop, cb, alive) {
     var key = JSON.stringify([spec, crop, image]); if (SMALL[key]) { cb(SMALL[key]); return; }
     queue({ near: function () { return 1e6; }, alive: alive || function () { return true; }, run: function (done) {
-      var v = counter().drawBay(spec, icons, image), f = FRAME[spec.kind] || [40, 430], h = f[1], w = h * 12 / 7, urls = [image, ((spec.theme.theme.picture || {}).url)].filter(Boolean);
-      if (w > v.w) { w = v.w; h = w * 7 / 12; f = [f[0] + (f[1] - h) / 2, h]; }
-      var pr = crop && v.props.filter(function (p) { return p.prop === crop; })[0], ph = pr && Math.max(pr.h, pr.w * 7 / 12) * 1.15;
-      var box = pr ? [v.x + pr.x - ph * 6 / 7, pr.y - ph / 2, ph * 12 / 7, ph] : [v.x + (v.w - w) / 2, f[0], w, h];
-      withPictures(v.svg, urls, function (s) { raster(s, box, 288, 168, function (cv) { var u = ''; try { u = cv ? cv.toDataURL('image/webp', .82) : ''; } catch (e) { u = ''; } if (u) SMALL[key] = u; cb(u); done(); }); });
+      ready(spec, icons, image, function (v, spec, urls) {
+          var f = FRAME[spec.kind] || [40, 430], h = f[1], w = h * 12 / 7;
+        if (w > v.w) { w = v.w; h = w * 7 / 12; f = [f[0] + (f[1] - h) / 2, h]; }
+        var pr = crop && v.props.filter(function (p) { return p.prop === crop; })[0], ph = pr && Math.max(pr.h, pr.w * 7 / 12) * 1.15;
+        var box = pr ? [v.x + pr.x - ph * 6 / 7, pr.y - ph / 2, ph * 12 / 7, ph] : [v.x + (v.w - w) / 2, f[0], w, h];
+        withPictures(v.svg, urls, function (s) { raster(s, box, 288, 168, function (cv) { var u = ''; try { u = cv ? cv.toDataURL('image/webp', .82) : ''; } catch (e) { u = ''; } if (u) SMALL[key] = u; cb(u); done(); }); });
+      });
     } });
   }
   // One picture at a time, the nearest first, giving the page a breath between.
@@ -331,7 +347,7 @@
         order.forEach(function (el, i) { if (!i) return; var c = document.createElement('canvas'); c.className = 'srl-post'; c.width = postCv.width; c.height = postCv.height; c.getContext('2d').drawImage(postCv, 0, 0); c.style.cssText = 'left:' + (el.offsetLeft - w / 2) + 'px;width:' + w + 'px'; room.appendChild(c); });
       }
       if (key === postKey) { stand(); return; }
-      postKey = key; raster(C.drawPost(wood, soft), [0, 0, 60, H], Math.max(1, w * 2), Math.round(H * k * 2), function (cv) { if (!dead && postKey === key) { postCv = cv; stand(); } });
+      postKey = key; readPicture(C.postArt, function (pic) { raster(C.drawPost(wood, soft, !!pic).replace(C.postArt, pic), [0, 0, 60, H], Math.max(1, w * 2), Math.round(H * k * 2), function (cv) { if (!dead && postKey === key) { postCv = cv; stand(); } }); });
     }
 
     // ---- What can be pressed ----
@@ -349,7 +365,7 @@
       if (b.kind === 'keeper' || b.kind === 'window') { var r = (b.kind === 'keeper' ? 420 : 240) * k; h += '<span class="srl-glow" style="left:' + v.light[0] * k + 'px;top:' + v.light[1] * k + 'px;width:' + r + 'px;height:' + r + 'px;background:radial-gradient(closest-side,' + v.light[2] + '55,transparent)"></span>'; }
       if (b.kind === 'door') hot('door', 136, 476, 200, 370, 'The door. Leave the shop');
       if (b.kind === 'keeper') {
-        hot('keeper', KEEPER.x, 345, 190, 190, M.name + ', the keeper' + (M.lines ? '. Press to talk' : ''));
+        hot('keeper', v.who || KEEPER.x, 345, 190, 190, M.name + ', the keeper' + (M.lines ? '. Press to talk' : ''));
         if (ST[b.id].length) hot('case', 500, 492, 100, 60, 'The keeper’s case of finer goods');
         // What is on your pile waits by the scales.
         var pile = []; M.its.forEach(function (it) { for (var i = 0; i < inBasket(it.id) && pile.length < 5; i++) pile.push(it); });
