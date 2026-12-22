@@ -48,7 +48,7 @@ func TestMapRoadKind_Create(t *testing.T) {
 	if p.Error != "" {
 		t.Fatal(p.Error)
 	}
-	if p.Summary != "a sea lane on the Grimvale map through Oakhold → Millbrook → 62.5,40 → Harbor" {
+	if p.Summary != "a sea lane on the Grimvale map through Oakhold → Millbrook → 62.5,40 → Harbor, players see it" {
 		t.Errorf("summary = %q", p.Summary)
 	}
 	if err := k.Apply(ctx, camp, owner, row); err != nil {

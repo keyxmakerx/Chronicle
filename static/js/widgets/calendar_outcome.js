@@ -1,8 +1,8 @@
 /**
  * calendar_outcome.js — changing what became of events: the sheet that asks
  * about the events on the days the Director has just moved today past, and
- * the change form in an event's card. Kept out of calendar_view.js, which
- * every page loads, since both are wanted only now and then.
+ * the change form in an event's card. Kept out of calendar_view.js since
+ * both are wanted only now and then.
  *
  * calendar_view.js fetches this the first time today moves forward over
  * events (only the owner moves today, and Calendar settings can switch the

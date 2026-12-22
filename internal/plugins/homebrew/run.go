@@ -818,11 +818,24 @@ func (s *service) heldRun(ctx context.Context, campaignID, id string, v Viewer) 
 	return r, nil
 }
 
+// claimedBudget bounds the work on a run already claimed.
+const claimedBudget = 2 * time.Minute
+
+// claimed detaches a run's work from the request before claiming it: a closed
+// tab or dropped connection would otherwise leave it running for ever.
+func claimed(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), claimedBudget)
+}
+
 // finish moves a run on from status from, refusing if someone else got
 // there first.
 func (s *service) finish(ctx context.Context, r Run, from, status string, lines []string, v Viewer) (*RunView, error) {
 	now := time.Now().UTC()
 	r.Status, r.Lines, r.DoneBy, r.DoneAt = status, lines, v.UserID, &now
+	if from == RunRunning {
+		// Recorded even when the work used up its time.
+		ctx = context.WithoutCancel(ctx)
+	}
 	ok, err := s.runs.FinishRun(ctx, r, from)
 	if err != nil {
 		return nil, errInternal(err)
@@ -850,6 +863,8 @@ func (s *service) RunHeld(ctx context.Context, campaignID, id string, v Viewer) 
 	} else if ok {
 		recipe = got
 	}
+	ctx, cancel := claimed(ctx)
+	defer cancel()
 	// Claim it first, so two Directors pressing Run can't both run it.
 	if _, err := s.finish(ctx, r, RunHeld, RunRunning, nil, v); err != nil {
 		return nil, err

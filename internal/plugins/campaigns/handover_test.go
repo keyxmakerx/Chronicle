@@ -199,3 +199,23 @@ func TestMembershipEnd_CancelsHandOver(t *testing.T) {
 		})
 	}
 }
+
+// Only the person the offer names may accept it, even when the person holding
+// the link is a member.
+func TestAcceptTransfer_SomeoneElsesOffer(t *testing.T) {
+	transferred := false
+	repo := &mockCampaignRepo{
+		findTransferByTokenFn: func(context.Context, string) (*OwnershipTransfer, error) {
+			return &OwnershipTransfer{ID: "t1", CampaignID: "camp-1", FromUserID: "owner", ToUserID: "heir", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		},
+		findMemberFn: func(context.Context, string, string) (*CampaignMember, error) {
+			return &CampaignMember{Role: RolePlayer}, nil
+		},
+		transferOwnershipFn: func(context.Context, string, string, string) error { transferred = true; return nil },
+	}
+	svc := newTestCampaignService(repo, &mockUserFinder{})
+	assertAppError(t, svc.AcceptTransfer(context.Background(), "tok", "someone-else"), 403)
+	if transferred {
+		t.Error("ownership moved on someone else's link")
+	}
+}

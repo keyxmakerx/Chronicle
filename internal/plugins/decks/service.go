@@ -1207,7 +1207,7 @@ func (s *service) SetPlayers(ctx context.Context, campaignID, deckID string, v V
 		if old, had := existing[p.UserID]; had && !old.GrantedAt.Before(m.JoinedAt) {
 			granted = old.GrantedAt
 		}
-		players = append(players, Player{UserID: p.UserID, DrawsLeft: p.DrawsLeft, GrantedAt: granted})
+		players = append(players, Player{UserID: p.UserID, DrawsLeft: p.DrawsLeft, KeepDraws: p.KeepDraws, GrantedAt: granted})
 	}
 	saved, err := s.repo.SetPlayers(ctx, campaignID, deckID, players, in.Version)
 	if err != nil {

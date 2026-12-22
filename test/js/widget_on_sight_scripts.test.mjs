@@ -25,7 +25,7 @@ function makeMount(name) {
  * Boot boot.js in a vm over a document holding the given mounts and the
  * given widget script list, recording every script it appends to <head>.
  */
-function boot(mountNames, manifest) {
+function boot(mountNames, manifest, extras) {
   const docHandlers = {};
   const warnings = [];
   const timers = [];
@@ -49,7 +49,8 @@ function boot(mountNames, manifest) {
   const document = {
     querySelectorAll: queryAll,
     querySelector: () => null,
-    getElementById: (id) => (id === 'chronicle-widget-scripts' ? manifestEl : null),
+    getElementById: (id) => (id === 'chronicle-widget-scripts' ? manifestEl
+      : id === 'chronicle-widget-extras' && extras ? { textContent: JSON.stringify(extras) } : null),
     createElement: plainEl,
     documentElement: { getAttribute: () => null },
     addEventListener: (ev, fn) => { (docHandlers[ev] = docHandlers[ev] || []).push(fn); },
@@ -67,7 +68,7 @@ function boot(mountNames, manifest) {
     console: { warn: (msg) => warnings.push(String(msg)), error: () => {}, log: () => {} },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
-    Promise, WeakMap,
+    Promise, WeakMap, WeakSet,
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
@@ -170,4 +171,82 @@ test('only same-origin /static/ scripts are loaded, whatever the list says', () 
   b.fireDOMContentLoaded();
   assert.deepEqual(b.appended.map((s) => s.src), ['/static/plugins/a/js/w.js?v=Ab_1-2']);
   assert.equal(b.warnings.filter((w) => /Refused widget script/.test(w)).length, bad.length);
+});
+
+const SYS = '/campaigns/11111111-2222-3333-4444-555555555555/systems/drawsteel/widgets/';
+const SYS_LIST = { 'stat-block': [SYS + 'math.js?v=3.9.0', SYS + 'stat-block.js?v=3.9.0'] };
+
+test('a game system widget loads from its campaign path', () => {
+  const b = boot(['stat-block'], SYS_LIST);
+  b.fireDOMContentLoaded();
+  assert.deepEqual(b.appended.map((s) => s.src), SYS_LIST['stat-block']);
+  assert.deepEqual(b.warnings, []);
+});
+
+test('other campaign paths are refused', () => {
+  const b = boot(['stat-block'], { 'stat-block': ['/campaigns/c1/media/x.js', '/campaigns/c1/systems/s/widgets/../../x.js', '//evil.test/x.js'] });
+  b.fireDOMContentLoaded();
+  assert.equal(b.appended.length, 0);
+  assert.equal(b.warnings.length, 3);
+});
+
+test('a widget that adds to another loads when that one appears', async () => {
+  const b = boot(['review'], SYS_LIST, { review: ['stat-block'] });
+  b.fireDOMContentLoaded();
+  assert.equal(b.appended.length, 2);
+  let ready = false;
+  const wait = b.Chronicle.widgetExtras('review').then(() => { ready = true; });
+  assert.equal(b.appended.length, 2, 'asking again loads nothing twice');
+  b.appended[0].onload();
+  await Promise.resolve();
+  assert.equal(ready, false, 'not ready until every script has settled');
+  b.appended[1].onerror();
+  await wait;
+  assert.equal(ready, true, 'a failed script still lets the host go on');
+});
+
+test('a widget nothing adds to is ready at once', async () => {
+  const b = boot([], {}, {});
+  await b.Chronicle.widgetExtras('review');
+  assert.equal(b.appended.length, 0);
+});
+
+test('widgetReady fetches a widget\'s scripts without a mount and resolves once they are in', async () => {
+  const b = boot([], LIST);
+  let ready = false;
+  const p = b.Chronicle.widgetReady('timeline-viz').then(() => { ready = true; });
+  assert.deepEqual(b.appended.map((s) => s.src), LIST['timeline-viz']);
+  b.appended[0].onload();
+  await Promise.resolve();
+  assert.equal(ready, false, 'the last script is still loading');
+  b.appended[1].onerror();
+  await p;
+  assert.equal(ready, true, 'a failed download still lets the caller go on');
+  await b.Chronicle.widgetReady('not-listed');
+});
+
+test('a widget registered by another widget\'s list waits for the rest of its own', async () => {
+  const b = boot([], { river: ['/static/js/view.js', '/static/js/river.js'], view: ['/static/js/blend.js', '/static/js/view.js', '/static/js/editor.js'] });
+  const inits = [];
+  b.Chronicle.widgetReady('river');
+  b.document.readyState = 'complete';
+  b.Chronicle.register('view', { init: (el) => inits.push(el) });
+  const el = makeMount('view');
+  const settle = () => b.fireAfterSettle({ querySelectorAll: (sel) => (sel === '[data-widget]' ? [el] : []) });
+  settle();
+  settle();
+  assert.deepEqual(b.appended.map((s) => s.src), ['/static/js/view.js', '/static/js/river.js', '/static/js/blend.js', '/static/js/editor.js']);
+  assert.equal(inits.length, 0, 'not mounted before its helpers');
+  b.appended.forEach((s) => s.onload());
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(inits, [el], 'mounted once');
+});
+
+test('a script that failed is asked for again by the next mount, once', async () => {
+  const b = boot(['timeline-viz'], LIST);
+  b.fireDOMContentLoaded();
+  b.appended[0].onerror();
+  assert.equal(b.appended.length, 2, 'no retry by itself');
+  b.fireAfterSettle({ querySelectorAll: (sel) => (sel === '[data-widget]' ? [makeMount('timeline-viz')] : []) });
+  assert.deepEqual(b.appended.slice(2).map((s) => s.src), [LIST['timeline-viz'][0]]);
 });

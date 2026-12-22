@@ -15,8 +15,7 @@
  * of the rule in the browser.
  *
  * calendar_editor.js opens it (Edit on an event, and "Add an event") through Chronicle.calendarEventDrawer.open; it renders nothing
- * by itself. Loaded on every page with the other calendar scripts and inert
- * until opened.
+ * by itself. Loaded with the other calendar scripts and inert until opened.
  *
  * The Roll section (calendar_event_roll.js, loaded on sight) is the
  * Director's: dice or a rolling table each night the event lands on. Its

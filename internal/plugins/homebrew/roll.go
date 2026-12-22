@@ -245,6 +245,8 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 	} else if ok {
 		recipe = got
 	}
+	ctx, cancel := claimed(ctx)
+	defer cancel()
 	// Claim it first, so a second press can't roll again.
 	held := r.Lines
 	if _, err := s.finish(ctx, r, RunHeld, RunRunning, held, v); err != nil {
@@ -266,7 +268,7 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 	got, err := a.Rolls.Roll(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: player, Note: s.note(recipe, r.Rule, r.Payload), Payload: r.Payload})
 	if err != nil {
 		// Nothing was decided: the roll waits again for another press.
-		if _, perr := s.runs.FinishRun(ctx, r, RunRunning); perr != nil {
+		if _, perr := s.runs.FinishRun(context.WithoutCancel(ctx), r, RunRunning); perr != nil {
 			slog.Warn("homebrew: a roll that failed could not wait again", slog.String("run", r.ID), slog.Any("error", perr))
 		}
 		return nil, err
@@ -277,7 +279,7 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 		vd, err := a.Rolls.Judge(ctx, campaignID, Act{RecipeID: r.RecipeID, Args: d.Args, Path: stepPath(d, r.Asked-1), Scope: r.Scope, By: player, Payload: r.Payload}, got)
 		if err != nil {
 			// The roll was made but could not be read: it waits again.
-			if _, perr := s.runs.FinishRun(ctx, r, RunRunning); perr != nil {
+			if _, perr := s.runs.FinishRun(context.WithoutCancel(ctx), r, RunRunning); perr != nil {
 				slog.Warn("homebrew: a test that failed could not wait again", slog.String("run", r.ID), slog.Any("error", perr))
 			}
 			return nil, err
@@ -337,7 +339,7 @@ func (s *service) Roll(ctx context.Context, campaignID, id string, v Viewer) (*A
 
 // rollWaitsAgain puts a claimed roll back to waiting when nothing was decided.
 func (s *service) rollWaitsAgain(ctx context.Context, r Run) {
-	if _, err := s.runs.FinishRun(ctx, r, RunRunning); err != nil {
+	if _, err := s.runs.FinishRun(context.WithoutCancel(ctx), r, RunRunning); err != nil {
 		slog.Warn("homebrew: a roll that was not made could not wait again", slog.String("run", r.ID), slog.Any("error", err))
 	}
 }

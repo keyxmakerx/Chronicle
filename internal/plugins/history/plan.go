@@ -54,6 +54,10 @@ var notSaved = map[string]bool{
 	"member_availability_status": true, "availability_exceptions": true,
 	"session_event_dismissals": true,
 
+	// The heroes' tokens for tonight's session, which is played in real time.
+	// Going back to before they were kept would refill them unannounced.
+	"encounter_party_pools": true,
+
 	// One person's own settings and in-progress work.
 	"dm_screen_prefs": true, "entity_favorites": true, "saved_filters": true,
 	"campaign_member_look_picks": true, "customize_drafts": true,

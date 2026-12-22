@@ -141,6 +141,8 @@ type Player struct {
 	// GrantedAt is when the Director chose the player; a grant older than the
 	// member's joined_at belongs to an earlier stay and counts for nothing.
 	GrantedAt time.Time
+	// KeepDraws, on a save, leaves a stored player's DrawsLeft as it is.
+	KeepDraws bool
 }
 
 // Card is a card definition.
@@ -259,6 +261,9 @@ type PlayerInput struct {
 	UserID string `json:"userId"`
 	// DrawsLeft nil is no limit.
 	DrawsLeft *int `json:"drawsLeft"`
+	// KeepDraws says the Director did not touch this number: the stored
+	// count stands, with any draws spent since the page was opened.
+	KeepDraws bool `json:"keepDraws"`
 }
 
 // SetPlayersInput replaces a deck's chosen players.

@@ -301,40 +301,63 @@ func (h *Handler) DeleteRelation(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// UpdateRelationMetadata updates the metadata JSON for a single relation
+// UpdateRelationMetadata replaces the metadata JSON of a single relation
 // (PUT /campaigns/:id/entities/:eid/relations/:rid/metadata).
 func (h *Handler) UpdateRelationMetadata(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	relationID, err := strconv.Atoi(c.Param("rid"))
-	if err != nil {
-		return apperror.NewBadRequest("invalid relation ID")
-	}
-
-	existing, err := h.service.GetByID(c.Request().Context(), relationID)
+	relationID, req, err := h.metadataRequest(c)
 	if err != nil {
 		return err
-	}
-	if err := h.requireRelationAccess(c, cc, existing); err != nil {
-		return err
-	}
-
-	var req UpdateRelationMetadataRequest
-	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
-		return apperror.NewBadRequest("invalid JSON body")
 	}
 	if len(req.Metadata) == 0 {
 		return apperror.NewBadRequest("metadata is required")
 	}
-
 	if err := h.service.UpdateMetadata(c.Request().Context(), relationID, req.Metadata); err != nil {
 		return err
 	}
-
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// PatchRelationMetadata changes only the metadata keys sent
+// (PATCH /campaigns/:id/entities/:eid/relations/:rid/metadata), so an edit
+// from a page loaded a while ago does not undo stock sold since.
+func (h *Handler) PatchRelationMetadata(c *echo.Context) error {
+	relationID, req, err := h.metadataRequest(c)
+	if err != nil {
+		return err
+	}
+	var changes map[string]json.RawMessage
+	if err := json.Unmarshal(req.Metadata, &changes); err != nil || len(changes) == 0 {
+		return apperror.NewBadRequest("metadata must be an object with the keys to change")
+	}
+	if err := h.service.MergeMetadata(c.Request().Context(), relationID, changes); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// metadataRequest checks the caller may change the relation and reads the
+// body; both metadata writes go through it.
+func (h *Handler) metadataRequest(c *echo.Context) (int, UpdateRelationMetadataRequest, error) {
+	var req UpdateRelationMetadataRequest
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return 0, req, apperror.NewMissingContext()
+	}
+	relationID, err := strconv.Atoi(c.Param("rid"))
+	if err != nil {
+		return 0, req, apperror.NewBadRequest("invalid relation ID")
+	}
+	existing, err := h.service.GetByID(c.Request().Context(), relationID)
+	if err != nil {
+		return 0, req, err
+	}
+	if err := h.requireRelationAccess(c, cc, existing); err != nil {
+		return 0, req, err
+	}
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
+		return 0, req, apperror.NewBadRequest("invalid JSON body")
+	}
+	return relationID, req, nil
 }
 
 // GetCommonTypes returns the predefined relation type pairs for the frontend

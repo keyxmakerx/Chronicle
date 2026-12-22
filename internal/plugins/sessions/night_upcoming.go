@@ -11,6 +11,26 @@ func nightsToday(now time.Time) string {
 	return now.UTC().Add(-12 * time.Hour).Format("2006-01-02")
 }
 
+// nightStillAheadMessage answers an attempt to mark a coming night played.
+const nightStillAheadMessage = "this game night hasn't happened yet, so it can't be marked complete"
+
+// notYetPlayed reports whether a night's day has yet to begin in its own zone,
+// or, when it has none, anywhere on Earth (UTC+14 is first). Such a night
+// can't be marked played. Doing so closes its answers, and for a repeating
+// night it also makes the next one and emails every member about it.
+func notYetPlayed(s *Session, now time.Time) bool {
+	if s.ScheduledDate == nil {
+		return false
+	}
+	day := now.UTC().Add(14 * time.Hour)
+	if tz := strPtrVal(s.ScheduledTZ); tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			day = now.In(loc)
+		}
+	}
+	return *s.ScheduledDate > day.Format("2006-01-02")
+}
+
 // upcomingNight reports the night a cancel, move or back-on notice is about:
 // the date itself for a one-off night, the next night on or after today for
 // a repeating one. ok is false when every night is already over, which is
@@ -24,14 +44,7 @@ func upcomingNight(s *Session, today string) (date string, ok bool) {
 		return *s.ScheduledDate, *s.ScheduledDate >= today
 	}
 	next := nextUpcomingOccurrenceDate(s, today)
-	if next < today {
-		return "", false
-	}
-	// nextUpcomingOccurrenceDate keeps counting past the series' end date.
-	if s.RecurrenceEndDate != nil && *s.RecurrenceEndDate != "" && next > *s.RecurrenceEndDate {
-		return "", false
-	}
-	return next, true
+	return next, next != ""
 }
 
 // NightAudience is who hears about a change to a game night and which night

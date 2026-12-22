@@ -67,3 +67,30 @@ func TestPackageRootRefusesOddSlugs(t *testing.T) {
 		}
 	}
 }
+
+// Foundry module entries share one folder, so removing a turned-down one
+// leaves the real module's files alone.
+func TestRemoveRejectedFoundryModuleKeepsSharedFolder(t *testing.T) {
+	media := t.TempDir()
+	live := filepath.Join(media, "packages", string(PackageTypeFoundryModule), "1.0.0")
+	if err := os.MkdirAll(live, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := newFakeRepo()
+	repo.packages["bad"] = &Package{ID: "bad", Slug: "other", Type: PackageTypeFoundryModule, Status: StatusRejected}
+	repo.packages["real"] = &Package{ID: "real", Slug: "mod", Type: PackageTypeFoundryModule, Status: StatusApproved, InstallPath: live}
+	svc := NewPackageService(repo, &GitHubClient{}, media, "http://x")
+
+	if err := svc.RemovePackage(context.Background(), "bad"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(live); err != nil {
+		t.Fatalf("the module's folder was deleted: %v", err)
+	}
+	if err := svc.RemovePackage(context.Background(), "real"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(live); !os.IsNotExist(err) {
+		t.Fatalf("removing the module left its folder: %v", err)
+	}
+}

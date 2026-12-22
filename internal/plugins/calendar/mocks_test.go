@@ -286,10 +286,18 @@ type fakeEventRepo struct {
 	entitiesForCalendarFn func(ctx context.Context, calendarID string, role int, userID string) ([]EntityTieRef, error)
 	eventsForEntityFn     func(ctx context.Context, campaignID, entityID string, role int) ([]EntityEventTie, error)
 	erasForEntityFn       func(ctx context.Context, campaignID, entityID string) ([]EntityEraTie, error)
+	listRepeatingFn       func(ctx context.Context, calendarID string, role int) ([]Event, error)
 	listRuleEventsFn      func(ctx context.Context, calendarID string) ([]Event, error)
 	setOverrideFn         func(ctx context.Context, o OccurrenceOverride) error
 	deleteOverrideFn      func(ctx context.Context, eventID string, year, month, day int) (bool, error)
 	listOverridesFn       func(ctx context.Context, eventIDs []string) (map[string][]OccurrenceOverride, error)
+}
+
+func (m *fakeEventRepo) ListRepeatingEvents(ctx context.Context, calendarID string, role int) ([]Event, error) {
+	if m.listRepeatingFn != nil {
+		return m.listRepeatingFn(ctx, calendarID, role)
+	}
+	return nil, nil
 }
 
 func (m *fakeEventRepo) ListRuleEvents(ctx context.Context, calendarID string) ([]Event, error) {

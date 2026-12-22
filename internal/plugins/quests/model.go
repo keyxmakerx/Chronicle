@@ -144,6 +144,8 @@ type Quest struct {
 	// that event instead of adding another.
 	DueDate    *DueDay `json:"dueDate,omitempty"`
 	DueEventID string  `json:"dueEventId,omitempty"`
+	// Paid is written only by ClaimStep and ReleaseStep, never by a PUT.
+	Paid []PaidStep `json:"paid,omitempty"`
 }
 
 // QuestPatch is the PUT body. Absent key preserves, present replaces; an
@@ -275,6 +277,7 @@ type DMQuestView struct {
 	Rewards   []RewardView `json:"rewards"`
 	Foes      []FoeView    `json:"foes"`
 	Links     []LinkView   `json:"links"`
+	Paid      []PaidStep   `json:"paid"`
 	MapID     string       `json:"mapId"`
 	MapName   string       `json:"mapName"`
 	Layout    Layout       `json:"layout"`

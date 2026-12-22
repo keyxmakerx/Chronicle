@@ -606,13 +606,18 @@ func (h *Handler) requireVisiblePage(c *echo.Context, cc *campaigns.CampaignCont
 // Going, Maybe and Can't make it answers. Runs in a goroutine to avoid
 // blocking the HTTP response.
 func (h *Handler) sendRSVPEmails(ctx context.Context, session *Session, mc mailCampaign, members []campaigns.CampaignMember) {
+	session = h.svc.NightToAsk(ctx, session)
+	night := ""
+	if session.IsRecurring {
+		night = strPtrVal(session.ScheduledDate)
+	}
 	subject := fmt.Sprintf("Game night: %s — %s", session.Name, mc.Name)
 	from := mc.senderAmong(members, session.CreatedBy, h.resolveDisplayName(ctx, session.CreatedBy))
 	for _, m := range members {
 		if m.Email == "" || !h.emailWanted(ctx, m.UserID, notifyprefs.GameNightInvites) {
 			continue
 		}
-		tokens, err := h.svc.CreateRSVPTokens(ctx, session.ID, m.UserID)
+		tokens, err := h.svc.CreateRSVPTokens(ctx, session.ID, m.UserID, night)
 		if err != nil {
 			slog.Warn("failed to create rsvp tokens", slog.Any("error", err), slog.String("user_id", m.UserID))
 			continue

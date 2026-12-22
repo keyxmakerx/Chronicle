@@ -31,9 +31,9 @@
 
   // The page hands over the library's versioned URL; only that one file is
   // ever loaded from it.
-  var SELF = document.currentScript;
   var SRC_RE = /^\/static\/vendor\/mermaid\.min\.js(\?v=[A-Za-z0-9._-]{1,80})?$/;
-  var RAW_SRC = (SELF && SELF.getAttribute && SELF.getAttribute('data-mermaid-src')) || '';
+  var SRC_EL = document.getElementById ? document.getElementById('chronicle-mermaid-src') : null;
+  var RAW_SRC = (SRC_EL && SRC_EL.getAttribute('data-src')) || '';
   var MERMAID_SRC = SRC_RE.test(RAW_SRC) ? RAW_SRC : '/static/vendor/mermaid.min.js';
 
   // The kinds writers can draw. Anything else (pie, gantt, architecture with

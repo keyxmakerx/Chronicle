@@ -146,7 +146,7 @@ func (k PinKind) Plan(ctx context.Context, campaignID string, a Actor, r Record)
 	}
 	if r.Action == ActionCreate && pendingMaps(ctx)[mapKey(r.Str("map"))] {
 		if _, err := k.findMap(ctx, campaignID, r.Str("map")); err != nil {
-			return Plan{Summary: "on the " + r.Str("map") + " map, made earlier in this paste"}
+			return Plan{Summary: "on the " + r.Str("map") + " map, made earlier in this paste" + playersSee(vis == "dm_only")}
 		}
 	}
 	m, pin, err := k.find(ctx, campaignID, a, r)
@@ -155,7 +155,7 @@ func (k PinKind) Plan(ctx context.Context, campaignID string, a Actor, r Record)
 	}
 	switch r.Action {
 	case ActionCreate:
-		p := Plan{Summary: "on the " + m.Name + " map"}
+		p := Plan{Summary: "on the " + m.Name + " map" + playersSee(vis == "dm_only")}
 		if pin != nil {
 			p.Warnings = append(p.Warnings, "A pin with this name is already on this map; this adds another")
 		}
@@ -164,13 +164,34 @@ func (k PinKind) Plan(ctx context.Context, campaignID string, a Actor, r Record)
 		if pin == nil {
 			return Plan{Error: "no pin called " + quote(r.Name) + " on " + m.Name}
 		}
-		return Plan{Summary: "changes the pin on the " + m.Name + " map"}
+		return Plan{Summary: "changes the pin on the " + m.Name + " map" + pinChanges(r, pin)}
 	default:
 		if pin == nil {
 			return Plan{Error: "no pin called " + quote(r.Name) + " on " + m.Name}
 		}
 		return Plan{Summary: "on the " + m.Name + " map"}
 	}
+}
+
+// pinChanges names a rename, a move or a change of who sees the pin.
+func pinChanges(r Record, pin *PinRef) string {
+	out := ""
+	if to := r.Str("rename_to"); to != "" && to != pin.Name {
+		out += "; renames it to " + quote(to)
+	}
+	x, hasX, _ := r.Float("x")
+	y, hasY, _ := r.Float("y")
+	if (hasX && x != pin.X) || (hasY && y != pin.Y) {
+		out += "; moves it"
+	}
+	if v := r.Visibility(); v != "" && (v == "dm_only") != pin.DMOnly {
+		if v == "dm_only" {
+			out += "; hides it from players"
+		} else {
+			out += "; shows it to players"
+		}
+	}
+	return out
 }
 
 func (k PinKind) linkedPage(ctx context.Context, campaignID string, r Record) (*string, error) {

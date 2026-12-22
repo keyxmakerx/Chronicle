@@ -305,11 +305,7 @@
   if (window.Chronicle && Chronicle.SlashCommands && Chronicle.SlashCommands.addCommand) {
     registerTemplateSlashCommand();
   } else {
-    // Wait for SlashCommands to be registered.
-    document.addEventListener('DOMContentLoaded', function () {
-      if (window.Chronicle && Chronicle.SlashCommands && Chronicle.SlashCommands.addCommand) {
-        registerTemplateSlashCommand();
-      }
-    });
+    // The editor's scripts load with the first editor on screen.
+    document.addEventListener('chronicle:slash-commands', registerTemplateSlashCommand, { once: true });
   }
 })();

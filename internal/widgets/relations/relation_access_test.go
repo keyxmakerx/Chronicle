@@ -32,6 +32,11 @@ func (s *relWriteService) UpdateMetadata(context.Context, int, json.RawMessage) 
 	return nil
 }
 
+func (s *relWriteService) MergeMetadata(context.Context, int, map[string]json.RawMessage) error {
+	s.calls++
+	return nil
+}
+
 func TestRelationWrites_RequireAccess(t *testing.T) {
 	gate := relDmGrantGate{
 		campaignOf: map[string]string{"a": "camp-1", "b": "camp-1", "hidden": "camp-1"},
@@ -60,6 +65,7 @@ func TestRelationWrites_RequireAccess(t *testing.T) {
 	ops := map[string]func(*Handler, *echo.Context) error{
 		"delete":   (*Handler).DeleteRelation,
 		"metadata": (*Handler).UpdateRelationMetadata,
+		"patch":    (*Handler).PatchRelationMetadata,
 	}
 	for opName, op := range ops {
 		for _, tc := range tests {
@@ -69,7 +75,7 @@ func TestRelationWrites_RequireAccess(t *testing.T) {
 				h := NewHandler(svc)
 				h.SetEntityGate(gate)
 				e := echo.New()
-				req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"metadata":{}}`))
+				req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"metadata":{"price":1}}`))
 				c := e.NewContext(req, httptest.NewRecorder())
 				c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "eid", Value: "a"}, {Name: "rid", Value: "7"}})
 				c.Set("campaign_context", tc.cc)
@@ -104,6 +110,7 @@ func TestRelationWrites_RequireEditOnSource(t *testing.T) {
 	ops := map[string]func(*Handler, *echo.Context) error{
 		"delete":   (*Handler).DeleteRelation,
 		"metadata": (*Handler).UpdateRelationMetadata,
+		"patch":    (*Handler).PatchRelationMetadata,
 	}
 	for opName, op := range ops {
 		for _, tc := range []struct {
@@ -119,7 +126,7 @@ func TestRelationWrites_RequireEditOnSource(t *testing.T) {
 				svc := &relWriteService{rel: &rel}
 				h := NewHandler(svc)
 				h.SetEntityGate(gate)
-				req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"metadata":{}}`))
+				req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"metadata":{"price":1}}`))
 				c := echo.New().NewContext(req, httptest.NewRecorder())
 				c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "eid", Value: rel.SourceEntityID}, {Name: "rid", Value: "7"}})
 				c.Set("campaign_context", scribe)

@@ -272,3 +272,14 @@ test('dayIndex counts leap days before year 1 like Calendar.absDayIndex', () => 
   // The count runs on into year 0 without a gap or an overlap.
   assert.equal(CalDate.dayIndex(cal, 0, 1, 1), CalDate.dayIndex(cal, -1, 3, 32) + 1);
 });
+
+test('CalDate counts real days for a manual real-world calendar with the Gregorian leap pair', () => {
+  const { CalDate } = loadCalendarMath();
+  const pair = { ...manualRealWorld, leap_year_every: 4, leap_year_offset: 2000,
+    months: realWorldMonths.map((m, i) => ({ ...m, leap_year_days: i === 1 ? 1 : 0 })) };
+  assert.equal(CalDate.monthDays(pair, 1, 2028), 29);
+  assert.equal(CalDate.monthDays(pair, 1, 2100), 28);
+  assert.equal(CalDate.dayIndex(pair, 2026, 12, 21), CalDate.gregorianJDN(2026, 12, 21));
+  assert.equal(CalDate.countsGregorian({ ...pair, leap_year_offset: 0 }), false);
+  assert.equal(CalDate.countsGregorian({ ...pair, months: pair.months.slice(1) }), false);
+});

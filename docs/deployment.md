@@ -55,12 +55,13 @@ Read §11 before exposing it.
 | **User uploads** | volume `chronicle-data`, `/app/data/media/uploads` | **Yes** | Broken image references. |
 | **User avatars** | volume `chronicle-data`, `/app/data/media/avatars` | **Yes** | Avatars revert to default. |
 | Installed system packages | `/app/data/media/packages/systems/` | No | Re-install via Site admin > Game systems & modules. |
+| Installed extensions | `/app/data/extensions/` | No | Re-install under Site admin > Extensions. |
 | Foundry module package | `/app/data/media/packages/foundry-module/` | No | Same. |
 | Pre-migration auto-backups | `/app/data/backups/chronicle_pre_migrate_*` | Operator's call | No safety net for the next migration. |
 | Operator backups | `/app/data/backups/chronicle_db_*` etc. | n/a | n/a |
 | Redis AOF (sessions) | volume `chronicle-redisdata` | Optional | Everyone logged out. |
 | Migration version | `schema_migrations` in MariaDB | In the DB dump | n/a |
-| **Secrets** (`SECRET_KEY`, DB passwords) | `.env` on host | **Yes, out of band** | Sessions invalidated; stored two-factor and sign-in provider secrets unreadable; DB auth breaks. |
+| **Secrets** (`SECRET_KEY`, DB passwords) | `.env` on host | **Yes, out of band** | Stored two-factor, sign-in provider and SMTP secrets unreadable; DB auth breaks. |
 
 State lives in three named volumes (`chronicle-data`, `chronicle-dbdata`,
 `chronicle-redisdata`) and `.env`. Relational state, including player-character
@@ -97,27 +98,29 @@ Cosmos handles TLS and routing.
 
 ## 5. Configuration
 
-Every env var Chronicle reads. **Bold = required in production.**
+Every env var Chronicle reads. **Bold = required in production.** With the
+shipped `docker-compose.yml`, put a setting in `.env` and run
+`docker compose up -d`; only the variables that file lists reach the container.
 
 | Var | Default | Notes |
 |---|---|---|
 | `ENV` | `development` (compose: `production`) | `production` raises security audit warnings to errors. |
 | `PORT` | `8080` | Change the compose port mapping, not this. |
 | **`BASE_URL`** | `http://localhost:8080` | Production must be `https://`. Also the base of the sign-in provider redirect: register `BASE_URL` + `/login/oidc/callback` with the provider. |
-| `LOG_LEVEL` | `debug` | `info` / `warn` / `error` in production. |
+| `LOG_LEVEL` | `debug` | Read but not applied: development logs at debug, production at info. |
 | `DB_HOST` | `localhost:3306` | `host:port`; compose sets `chronicle-db:3306`. |
 | `DB_USER` | `chronicle` | |
 | **`DB_PASSWORD`** | `chronicle` | The audit rejects `chronicle`, `password`, `secret`, `changeme`, `root`, `admin`. |
 | `DB_NAME` | `chronicle` | |
 | `DB_TLS_MODE` | (disabled) | `required` / `skip-verify` / `preferred`. Production with a remote DB: `required`. |
-| `DATABASE_URL` | (empty) | Full DSN; bypasses the `DB_*` vars. |
+| `DATABASE_URL` | (empty) | Full DSN; bypasses the `DB_*` vars. For running the binary yourself: `docker-compose.yml` does not pass it, because the stack runs its own database and older `.env` files carry a `localhost` value. Under compose, point `DB_HOST` and the other `DB_*` vars at another database instead. |
 | `DB_MAX_OPEN_CONNS` | `25` | |
 | `DB_MAX_IDLE_CONNS` | `5` | |
 | `DB_CONN_MAX_LIFETIME` | `5m` | |
 | `REDIS_URL` | `redis://localhost:6379` | |
-| **`SECRET_KEY`** | required | 32+ bytes base64 (`openssl rand -base64 32`). PASETO session signing key; rotating it logs everyone out. It also derives the keys for stored two-factor secrets and the sign-in provider's client secret: after a rotation users sign in with a recovery code (or an admin switches their two-factor off), and the provider secret is re-entered under Site admin > Sign-ins & sessions > Sign-in provider. |
+| **`SECRET_KEY`** | required | 32+ bytes base64 (`openssl rand -base64 32`). Encrypts stored secrets and keys the players' weather forecast; it does not sign sessions. See "What `SECRET_KEY` protects" below. |
 | `SESSION_TTL` | `720h` | |
-| `EXTENSIONS_PATH` | `./extensions` | User-installable content extensions. |
+| `EXTENSIONS_PATH` | `./extensions` | User-installable content extensions. The image and compose use `/app/data/extensions`, inside the data volume. Content at the old `/app/extensions` is still used while the new folder is empty. |
 | `MAX_UPLOAD_SIZE` | `10485760` | Plain integer bytes; `10MB` does not parse and silently falls back to the default. |
 | `MEDIA_PATH` | `./data/media` | `/app/data/media` in the container. |
 | `MEDIA_SIGNING_SECRET` | (auto) | HMAC-SHA256 key for signed media URLs; generated if empty. |
@@ -134,6 +137,34 @@ Every env var Chronicle reads. **Bold = required in production.**
 | `GITHUB_TOKEN` | (empty) | Optional; raises the GitHub API rate limit for update checks. |
 | `MYSQL_ROOT_PASSWORD` | compose, **required** | Sets the bundled MariaDB root password on first initialisation only; compose refuses to start without it. An older install may still have `rootsecret`; see below. |
 | `MYSQL_PASSWORD` | derived | Compose passes `DB_PASSWORD` to the bundled MariaDB; do not set separately. |
+
+### What `SECRET_KEY` protects
+
+| What | If the key changes |
+|---|---|
+| Authenticator (two-factor) secrets | Users sign in with a recovery code, or an admin switches their two-factor off. |
+| Sign-in provider client secret | Re-enter it under Site admin > Sign-ins & sessions > Sign-in provider. |
+| Outgoing mail (SMTP) password | Re-enter it in the SMTP settings and save. |
+| The blur on players' weather forecasts | The forecast shown to players is blurred differently. |
+
+Changing the key does **not** sign anyone out: a session is a random token kept
+in Redis. Signed media links use their own secret (`MEDIA_SIGNING_SECRET`).
+
+### Signing everyone out
+
+One person: Site admin > People, then "Force logout" on their row.
+There is no button for everyone. With the bundled Redis, run:
+
+```sh
+docker compose exec -T chronicle-redis sh -c \
+  "for p in 'session:*' 'user_sessions:*' 'trusted_device:*' 'user_trusted_devices:*'; do
+     redis-cli --scan --pattern \"\$p\" | xargs -r redis-cli del
+   done"
+```
+
+Everyone signs in again, with their two-factor code if they use one. Guests
+have no password, so they need a new guest code. API keys are not sessions and
+keep working; revoke those separately.
 
 ### Rotating the root password
 
@@ -353,7 +384,8 @@ docker compose exec -T chronicle ls -lt /app/data/backups/chronicle_pre_migrate_
 
 docker compose stop chronicle   # leave DB + Redis up
 
-# restore.sh verifies each artifact's sha256 before touching the live DB
+# restore.sh refuses while the server still answers (at chronicle:8080, or
+# CHRONICLE_SERVICE_ADDR) and verifies each artifact's sha256 first
 docker compose run --rm chronicle sh /app/scripts/restore.sh \
   --manifest /app/data/backups/chronicle_pre_migrate_manifest_<TS>.txt \
   --yes --force
@@ -480,7 +512,9 @@ closed, so container health checks do not report a restore as an outage.
 ```sh
 make backup-list   # 1. pick the newest chronicle_manifest_<TS>.txt you trust
 
-# 2. The script refuses if /healthz answers.
+# 2. The script refuses if /healthz answers on localhost or at chronicle:8080,
+#    the compose service. Behind a different name or port, add
+#    -e CHRONICLE_SERVICE_ADDR=<host:port> to the run command below.
 docker compose stop chronicle
 
 # 3. --manifest is required; type "RESTORE" at the prompt. --force restores
@@ -520,7 +554,7 @@ End to end: log in as a player whose character predates the backup, open
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `RESTORE=failed reason=server_running` | Chronicle still answers `/healthz`. | `docker compose stop chronicle`, retry. Or use the admin page. |
+| `RESTORE=failed reason=server_running` | Chronicle still answers `/healthz`, at the address the message names. | `docker compose stop chronicle`, retry. Or use the admin page. |
 | `RESTORE=failed reason=maintenance_not_confirmed` | `--from-inside` was given but Chronicle is not in maintenance for this manifest. | Run it from the admin page, or stop Chronicle and run without the flag. |
 | `RESTORE=failed reason=safety_backup_failed` | The current database could not be saved first; nothing was changed. | Fix the disk or `mysqldump` problem, or pass `--no-safety-backup`. |
 | `RESTORE=failed reason=sha_mismatch` | Manifest paired with a different artifact than on disk. | Use another manifest, or re-run `backup.sh`. |

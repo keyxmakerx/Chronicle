@@ -15,8 +15,8 @@
  * script, or when the fetch fails, it is ordinary navigation, and a direct
  * visit to a calendar never runs any of it.
  *
- * Loaded on every page (internal/app/routes.go's pluginBodyScripts) and idle
- * off the Calendars page. The pure helpers first are exported for
+ * Loaded where the list is mounted (data-widget="calendar_open"), with the
+ * calendar's own scripts, and idle once the person leaves the Calendars page. The pure helpers first are exported for
  * test/js/calendar_open.test.mjs.
  */
 (function () {
@@ -708,4 +708,7 @@
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('htmx:beforeSwap', onBeforeSwap);
   window.addEventListener('popstate', onPopState);
+
+  // The listeners above do the work; the mount is what loads this script.
+  Chronicle.register('calendar_open', { init: function () {} });
 })();

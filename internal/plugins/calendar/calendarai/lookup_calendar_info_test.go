@@ -3,6 +3,7 @@ package calendarai
 import (
 	"context"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -89,6 +90,25 @@ func TestNextPhases(t *testing.T) {
 	}
 	if fm.Before(today) || nm.Before(today) {
 		t.Fatal("phases must be today or later")
+	}
+}
+
+// A real-time calendar's moon runs on the real day count, so the next full
+// moon named is a real one: 24 December 2026 (and new on 7 January 2027).
+func TestNextPhases_RealMoon(t *testing.T) {
+	c := calendar.Calendar{Mode: calendar.ModeRealLife, TracksRealTime: true}
+	for i, d := range []int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31} {
+		c.Months = append(c.Months, calendar.Month{Name: strconv.Itoa(i + 1), Days: d})
+	}
+	const cycle = 29.530588853
+	epoch := c.DayNumber(2000, 1, 6) // a new moon, 18:14 UTC
+	nm, fm := nextPhases(&c, calendar.Moon{CycleDays: cycle, PhaseOffset: -(float64(epoch) + 0.26)}, calDate{2026, 12, 21})
+	near := func(got, want calDate) bool {
+		n := c.DayNumber(got.Y, got.M, got.D) - c.DayNumber(want.Y, want.M, want.D)
+		return n >= -1 && n <= 1
+	}
+	if !near(fm, calDate{2026, 12, 24}) || !near(nm, calDate{2027, 1, 7}) {
+		t.Errorf("next full %v, next new %v", fm, nm)
 	}
 }
 

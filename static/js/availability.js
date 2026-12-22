@@ -1518,14 +1518,11 @@
   };
 
   // ================= boot =================
-  function boot() {
-    var root = document.querySelector('[data-availability-root]');
-    if (!root || root.getAttribute('data-avail-booted')) return;
-    root.setAttribute('data-avail-booted', '1');
-    new AvailabilityApp(root).init();
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
-  // Re-boot after HTMX swaps that replace the page body.
-  document.body && document.body.addEventListener('htmx:afterSettle', boot);
+  Chronicle.register('availability', {
+    init: function (root) {
+      if (root.getAttribute('data-avail-booted')) return;
+      root.setAttribute('data-avail-booted', '1');
+      new AvailabilityApp(root).init();
+    }
+  });
 })();
