@@ -70,10 +70,9 @@ func (h *Handler) RemindNightAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, rem.Result)
 }
 
-// sendNightReminderEmails emails each reminded player. A one-off night's
-// email carries the same one-press Going, Maybe and Can't make it answers as
-// the invite; a repeating night's answers are kept per night, which those
-// links can't name, so its email opens the night on the calendar instead.
+// sendNightReminderEmails emails each reminded player. It carries
+// the same one-press Going, Maybe and Can't make it answers as the invite; on a
+// repeating night they name the night asked about, whose answers are its own.
 // Best-effort and off the request path: the bell already carries it.
 func (h *Handler) sendNightReminderEmails(ctx context.Context, session *Session, night GameNight, mc mailCampaign, asker string, members []campaigns.CampaignMember) {
 	if h.mailer == nil || !h.mailer.IsConfigured(ctx) {
@@ -91,6 +90,10 @@ func (h *Handler) sendNightReminderEmails(ctx context.Context, session *Session,
 	if asker != askerLabel("") {
 		from = mc.sender(asker, false)
 	}
+	series := ""
+	if night.Recurring {
+		series = night.Date
+	}
 	for _, m := range members {
 		if m.Email == "" || !h.emailWanted(ctx, m.UserID, notifyprefs.GameNightInvites) {
 			continue
@@ -99,15 +102,13 @@ func (h *Handler) sendNightReminderEmails(ctx context.Context, session *Session,
 		msg.Lines = []string{fmt.Sprintf("%s asked whether you're coming on %s.", asker, when)}
 		msg.Stub = stub
 		msg.Sender = from
-		if !night.Recurring {
-			tokens, err := h.svc.CreateRSVPTokens(ctx, session.ID, m.UserID, "")
-			if err != nil {
-				slog.Warn("night reminder: creating rsvp tokens failed", slog.Any("error", err), slog.String("user_id", m.UserID))
-				continue
-			}
-			msg.Answers = h.rsvpAnswers(tokens)
-			msg.Small = linksExpire
+		tokens, err := h.svc.CreateRSVPTokens(ctx, session.ID, m.UserID, series)
+		if err != nil {
+			slog.Warn("night reminder: creating rsvp tokens failed", slog.Any("error", err), slog.String("user_id", m.UserID))
+			continue
 		}
+		msg.Answers = h.rsvpAnswers(tokens)
+		msg.Small = linksExpire
 		msg.Links = []email.Answer{{Label: "Answer on the calendar", URL: openURL}}
 		if err := h.sendMessage(ctx, mc, m.Email, subject, msg); err != nil {
 			slog.Warn("night reminder: sending email failed", slog.Any("error", err), slog.String("session_id", session.ID))

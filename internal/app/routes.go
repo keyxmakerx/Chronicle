@@ -2262,7 +2262,7 @@ func (a *foundryCampaignSettingsAdapter) CampaignExists(ctx context.Context, cam
 
 // foundryCampaignOwnerLookupAdapter resolves a campaign's owner email
 // for foundry_vtt's NotifyOlderCampaigns SMTP fan-out. Pulls the
-// creator's user row, then their email from the auth service.
+// owner's user row, then their email from the auth service.
 // Best-effort — soft-fails to ("", "", err) which the notify path
 // treats as "skip email but still log the audit event."
 type foundryCampaignOwnerLookupAdapter struct {
@@ -2281,10 +2281,8 @@ func (a *foundryCampaignOwnerLookupAdapter) GetCampaignOwnerEmail(ctx context.Co
 	if c == nil {
 		return "", "", nil
 	}
-	// Campaign's original creator is treated as the primary owner for
-	// notify emails. Campaigns can have multiple RoleOwner members but
-	// the notify path is "tell THE owner" — multi-owner emailing is
-	// a future iteration.
+	// CreatedBy is the current owner, not the first one: every change of
+	// owner rewrites it along with the member roles.
 	user, err := a.authSvc.GetUser(ctx, c.CreatedBy)
 	if err != nil || user == nil {
 		return "", "", err
