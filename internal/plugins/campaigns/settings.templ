@@ -1,6 +1,6 @@
 // settings.templ holds parts several Campaign settings pages draw: the
-// activity log's lazy fragment (Data), the People page's sections, the
-// feature cards' list and the "If you're away" choice.
+// activity log's lazy fragment (Data), the People page's sections and the
+// "If you're away" choice.
 
 package campaigns
 
@@ -9,18 +9,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
-
-// entityTypesJSON serializes entity types to JSON for the entity type config widget.
-func entityTypesJSON(types []SettingsEntityType) string {
-	b, err := json.Marshal(types)
-	if err != nil {
-		return "[]"
-	}
-	return string(b)
-}
 
 // SystemOption is a minimal system manifest for the game system selector dropdown.
 type SystemOption struct {
@@ -105,157 +95,6 @@ templ peopleSections(cc *CampaignContext, v MemberListView, transfer *OwnershipT
 			@handoverCard(cc)
 		}
 	</div>
-}
-
-// pluginURL returns the main page URL for a given addon slug within a campaign.
-func pluginURL(campaignID, slug string) string {
-	switch slug {
-	case "calendar":
-		return fmt.Sprintf("/campaigns/%s/apps/calendar", campaignID)
-	case "maps":
-		return fmt.Sprintf("/campaigns/%s/maps", campaignID)
-	case "timeline":
-		return fmt.Sprintf("/campaigns/%s/timelines", campaignID)
-	case "sessions":
-		return fmt.Sprintf("/campaigns/%s/game-nights", campaignID)
-	case "notes":
-		return fmt.Sprintf("/campaigns/%s/journal", campaignID)
-	case "armory":
-		return fmt.Sprintf("/campaigns/%s/armory", campaignID)
-	case "sync-api":
-		return fmt.Sprintf("/campaigns/%s/connections", campaignID) // Foundry and the API keys are on Connections.
-	default:
-		return fmt.Sprintf("/campaigns/%s", campaignID)
-	}
-}
-
-// PluginHubListContent renders the feature list for PluginHubFragment (GET
-// /campaigns/:id/plugins/fragment). Each card's description is the addons
-// service's builtinAddons copy (ADR-056).
-templ PluginHubListContent(cc *CampaignContext, addons []PluginHubAddon, isOwner bool, csrfToken string) {
-	// Enabled features with quick access links.
-	if hasEnabled(addons) {
-		<div class="mb-8">
-			<h2 class="section-header mb-3">
-				<i class="fa-solid fa-check-circle mr-2 text-emerald-500"></i>Enabled
-			</h2>
-			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-				for _, addon := range addons {
-					if addon.Enabled {
-						@pluginHubCard(cc, addon, isOwner, csrfToken)
-					}
-				}
-			</div>
-		</div>
-	}
-
-	// Disabled/available features.
-	if hasDisabled(addons) {
-		<div class="mb-6">
-			<h2 class="section-header mb-3">
-				<i class="fa-solid fa-circle-plus mr-2 text-fg-muted"></i>Available
-			</h2>
-			<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-				for _, addon := range addons {
-					if !addon.Enabled {
-						@pluginHubCard(cc, addon, isOwner, csrfToken)
-					}
-				}
-			</div>
-		</div>
-	}
-
-	if len(addons) == 0 {
-		<div class="card p-8 text-center">
-			<p class="text-fg-muted">No features available yet.</p>
-		</div>
-	}
-}
-
-// pluginHubCard renders a single feature card with optional toggle for owners.
-templ pluginHubCard(cc *CampaignContext, addon PluginHubAddon, isOwner bool, csrfToken string) {
-	<div class={ "card p-4 flex items-start gap-3 transition-shadow",
-		templ.KV("hover:ring-2 hover:ring-accent/50", addon.Enabled),
-		templ.KV("opacity-60", !addon.Enabled && !isOwner) }>
-		<div class={ "w-10 h-10 rounded-lg flex items-center justify-center shrink-0",
-			templ.KV("bg-accent/10", addon.Enabled),
-			templ.KV("bg-surface-alt", !addon.Enabled) }>
-			if addon.Icon != "" {
-				<i class={ "fa-solid " + addon.Icon, "text-lg",
-					templ.KV("text-accent", addon.Enabled),
-					templ.KV("text-fg-muted", !addon.Enabled) }></i>
-			} else {
-				<i class={ "fa-solid fa-puzzle-piece text-lg",
-					templ.KV("text-accent", addon.Enabled),
-					templ.KV("text-fg-muted", !addon.Enabled) }></i>
-			}
-		</div>
-		<div class="flex-1 min-w-0">
-			if addon.Enabled {
-				<a
-					href={ templ.SafeURL(pluginURL(cc.Campaign.ID, addon.Slug)) }
-					class="font-semibold text-fg hover:text-accent transition-colors"
-				>
-					{ addon.Name }
-					<i class="fa-solid fa-arrow-right text-fg-muted text-xs ml-1"></i>
-				</a>
-			} else {
-				<div class="font-semibold text-fg">{ addon.Name }</div>
-			}
-			<p class="text-xs text-fg-muted mt-0.5">{ addon.Description }</p>
-		</div>
-		// Toggle button for owners; "Coming Soon" badge for uninstalled addons.
-		if isOwner {
-			if addon.Installed {
-				<form
-					method="POST"
-					hx-put={ fmt.Sprintf("/campaigns/%s/addons/%s/toggle", cc.Campaign.ID, strconv.Itoa(addon.AddonID)) }
-					class="shrink-0"
-				>
-					<input type="hidden" name="csrf_token" value={ csrfToken }/>
-					<input type="hidden" name="redirect_to" value="plugins"/>
-					if addon.Enabled {
-						<input type="hidden" name="action" value="disable"/>
-						<button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50 transition-colors" title="Click to disable">
-							<i class="fa-solid fa-check text-[10px]"></i>
-							Enabled
-						</button>
-					} else {
-						<input type="hidden" name="action" value="enable"/>
-						<button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-surface-alt text-fg-muted border border-edge hover:bg-accent/10 hover:text-accent transition-colors" title="Click to enable">
-							<i class="fa-solid fa-plus text-[10px] word-ic"></i>
-							Enable
-						</button>
-					}
-				</form>
-			} else {
-				<span class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-surface-alt text-fg-muted border border-edge cursor-default shrink-0">
-					<i class="fa-solid fa-clock text-[10px]"></i>
-					Coming Soon
-				</span>
-			}
-		}
-	</div>
-}
-
-// hasEnabled checks if any addon in the list is enabled.
-func hasEnabled(addons []PluginHubAddon) bool {
-	for _, a := range addons {
-		if a.Enabled {
-			return true
-		}
-	}
-	return false
-}
-
-// hasDisabled checks if any addon in the list is disabled.
-func hasDisabled(addons []PluginHubAddon) bool {
-	for _, a := range addons {
-		if !a.Enabled {
-			return true
-		}
-	}
-	return false
 }
 
 // handoverCard is the owner's "If you're away" choice: how long they can go

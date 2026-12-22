@@ -46,6 +46,10 @@ type CampaignExport struct {
 	RollTables json.RawMessage `json:"roll_tables,omitempty"`
 	Quests     []ExportQuest   `json:"quests,omitempty"`
 	Recipes    []ExportRecipe  `json:"recipes,omitempty"`
+	// FieldRules are the homebrew rules a category's worked-out fields follow,
+	// and LocalWords what a place or an era calls a word.
+	FieldRules []ExportFieldRule `json:"field_rules,omitempty"`
+	LocalWords []ExportLocalWord `json:"local_words,omitempty"`
 
 	// Warnings say what this copy could not include, such as a picture file
 	// missing on the server. An import shows them.
@@ -53,6 +57,24 @@ type CampaignExport struct {
 
 	// ExportedAt records when this export was generated.
 	ExportedAt time.Time `json:"exported_at"`
+}
+
+// ExportFieldRule is one homebrew rule in the fieldrules plugin's own JSON.
+// Categories name rules by OriginalID.
+type ExportFieldRule struct {
+	OriginalID int             `json:"original_id"`
+	Name       string          `json:"name"`
+	Rule       json.RawMessage `json:"rule"`
+}
+
+// ExportLocalWord is what one place (a page) or one era calls a word. The era
+// goes by name, since an era has no id outside its campaign.
+type ExportLocalWord struct {
+	Word    string `json:"word"`
+	Local   string `json:"local"`
+	PlaceID string `json:"place_id,omitempty"`
+	Era     string `json:"era,omitempty"`
+	DmOnly  bool   `json:"dm_only,omitempty"`
 }
 
 // --- Campaign Metadata ---
@@ -95,6 +117,9 @@ type ExportEntityType struct {
 	PresetCategory *string `json:"preset_category,omitempty"`
 	ParentTypeSlug *string `json:"parent_type_slug,omitempty"`
 	Claimable      *bool   `json:"claimable,omitempty"`
+	// NewPagesHidden is the owner's choice of how new pages start; nil keeps
+	// the built-in default.
+	NewPagesHidden *bool `json:"new_pages_hidden,omitempty"`
 	// PageLayouts is the category's named layouts besides Layout (additive).
 	PageLayouts json.RawMessage `json:"page_layouts,omitempty"`
 	// FieldSwitch is the owner's answer to a game system's offer of its own
@@ -152,7 +177,12 @@ type ExportEntity struct {
 	IsPrivate       bool     `json:"is_private"`
 	IsTemplate      bool     `json:"is_template"`
 	// ShopGood is additive; a file without it is read as an ordinary page.
-	ShopGood       bool                     `json:"shop_good,omitempty"`
+	ShopGood bool `json:"shop_good,omitempty"`
+	// OtherNames are the page's aliases, which links and search also match.
+	OtherNames []string `json:"other_names,omitempty"`
+	// Playable marks a ready-made hero a player may still claim. Who plays a
+	// claimed one is not carried.
+	Playable       bool                     `json:"playable,omitempty"`
 	Visibility     string                   `json:"visibility,omitempty"`
 	Permissions    []ExportEntityPermission `json:"permissions,omitempty"`
 	FieldsData     json.RawMessage          `json:"fields_data,omitempty"`
@@ -245,7 +275,14 @@ type ExportCalendarData struct {
 	EraLook *ExportCalendarEraLook `json:"era_look,omitempty"`
 	// Sun is the calendar's kind of star; nil in a backup from before suns
 	// had a kind, which keeps the yellow sun on restore.
-	Sun      *ExportCalendarSun      `json:"sun,omitempty"`
+	Sun *ExportCalendarSun `json:"sun,omitempty"`
+	// AskWhenDayPasses is the sheet asking what became of a day's events.
+	AskWhenDayPasses bool `json:"ask_when_day_passes,omitempty"`
+	// WeatherSettings is the world's climate and the owner's own kinds of
+	// weather; nil in a backup from before it was carried, which keeps the
+	// defaults on restore.
+	WeatherSettings *ExportCalendarWeatherSettings `json:"weather_settings,omitempty"`
+
 	Months   []ExportCalendarMonth   `json:"months"`
 	Weekdays []ExportCalendarWeekday `json:"weekdays"`
 	Moons    []ExportCalendarMoon    `json:"moons,omitempty"`
@@ -290,6 +327,7 @@ type ExportCalendarMonth struct {
 type ExportCalendarWeekday struct {
 	Name      string `json:"name"`
 	SortOrder int    `json:"sort_order"`
+	IsRestDay bool   `json:"is_rest_day,omitempty"`
 }
 
 // ExportCalendarMoon is a moon definition for export.
@@ -482,6 +520,16 @@ type ExportCalendarWeather struct {
 	ZoneID                 *string  `json:"zone_id,omitempty"`
 	ZoneName               *string  `json:"zone_name,omitempty"`
 	Description            *string  `json:"description,omitempty"`
+}
+
+// ExportCalendarWeatherSettings is what the calendar makes its weather from.
+// Kinds is the calendar's own JSON for the owner's kinds of weather, which
+// day readings name by id. The forecast switch is ForecastsEnabled above.
+type ExportCalendarWeatherSettings struct {
+	Climate      string          `json:"climate"`
+	Continuity   float64         `json:"continuity"`
+	ForecastDays int             `json:"forecast_days,omitempty"`
+	Kinds        json.RawMessage `json:"kinds,omitempty"`
 }
 
 // ExportCalendarWeatherDay is one day's weather reading: Month is the
@@ -732,6 +780,10 @@ type ExportSession struct {
 	IsRecurring        bool    `json:"is_recurring"`
 	RecurrenceType     *string `json:"recurrence_type,omitempty"`
 	RecurrenceInterval int     `json:"recurrence_interval,omitempty"`
+	// RecurrenceDayOfWeek and RecurrenceEndDate are when a series falls and
+	// when it stops.
+	RecurrenceDayOfWeek *int    `json:"recurrence_day_of_week,omitempty"`
+	RecurrenceEndDate   *string `json:"recurrence_end_date,omitempty"`
 	// RecurrenceDayOfMonth is a monthly series' own day of the month, which
 	// differs from ScheduledDate's day when the night falls in a short month.
 	RecurrenceDayOfMonth *int                  `json:"recurrence_day_of_month,omitempty"`

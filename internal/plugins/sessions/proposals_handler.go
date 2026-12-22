@@ -156,25 +156,25 @@ func (h *Handler) RespondOptionAPI(c *echo.Context) error {
 func (h *Handler) RedeemProposalToken(c *echo.Context) error {
 	tokenStr := c.Param("token")
 	if tokenStr == "" {
-		return c.HTML(http.StatusBadRequest, rsvpResultHTML("Invalid Link", "This response link is invalid.", false))
+		return middleware.Render(c, http.StatusBadRequest, LinkResultPage("This link doesn't work", "This response link is invalid."))
 	}
 	tc, err := h.svc.ValidateProposalToken(c.Request().Context(), tokenStr)
 	if err != nil {
-		msg := apperror.UserMessage(err, "This response link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
 	// The token's user must still belong to the proposal's campaign. Derived
 	// from the proposal (the token, not a URL, is the credential); fail-closed.
 	if !h.isCampaignMember(c.Request().Context(), tc.Proposal.CampaignID, tc.Token.UserID) {
-		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed",
-			"You're no longer a member of this campaign, so this link can't be used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved",
+			"You're no longer a member of this campaign, so this link can't be used."))
 	}
 	respLabel := proposalResponseLabel(tc.Token.Response)
 	local := renderLocalSlotForTZ(*tc.Option, h.tokenUserTZ(c.Request().Context(), tc.Token.UserID))
-	msg := fmt.Sprintf("Mark %q for %s (%s) on %q. Tap below to confirm.",
+	msg := fmt.Sprintf("You're answering “%s” for %s (%s) in “%s”. Nothing is saved until you press the button.",
 		respLabel, local.DateLabel, local.TimeLabel, tc.Proposal.Title)
-	return c.HTML(http.StatusOK, tokenConfirmHTML("Confirm Your Response", msg,
-		fmt.Sprintf("/proposals/respond/%s", tokenStr), "Confirm — "+respLabel, middleware.GetCSRFToken(c)))
+	return middleware.Render(c, http.StatusOK, LinkConfirmPage("Confirm your answer", msg,
+		fmt.Sprintf("/proposals/respond/%s", tokenStr), "Confirm: "+respLabel, middleware.GetCSRFToken(c)))
 }
 
 // ApplyProposalToken records a one-click response and consumes the token.
@@ -184,23 +184,23 @@ func (h *Handler) RedeemProposalToken(c *echo.Context) error {
 func (h *Handler) ApplyProposalToken(c *echo.Context) error {
 	tokenStr := c.Param("token")
 	if tokenStr == "" {
-		return c.HTML(http.StatusBadRequest, rsvpResultHTML("Invalid Link", "This response link is invalid.", false))
+		return middleware.Render(c, http.StatusBadRequest, LinkResultPage("This link doesn't work", "This response link is invalid."))
 	}
 	tc, err := h.svc.ValidateProposalToken(c.Request().Context(), tokenStr)
 	if err != nil {
-		msg := apperror.UserMessage(err, "This response link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
 	if !h.isCampaignMember(c.Request().Context(), tc.Proposal.CampaignID, tc.Token.UserID) {
-		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed",
-			"You're no longer a member of this campaign, so this link can't be used.", false))
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved",
+			"You're no longer a member of this campaign, so this link can't be used."))
 	}
 	if _, err := h.svc.ApplyProposalToken(c.Request().Context(), tokenStr); err != nil {
-		msg := apperror.UserMessage(err, "This response link is invalid or has expired.")
-		return c.HTML(http.StatusOK, rsvpResultHTML("Response Failed", msg, false))
+		msg := apperror.UserMessage(err, "This link doesn't work any more.")
+		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
-	return c.HTML(http.StatusOK, rsvpResultHTML("Response Recorded",
-		"Thanks — your availability has been recorded. You can close this page.", true))
+	return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer is saved",
+		"Thanks. You can close this page."))
 }
 
 // ConfirmProposalAPI is the DM/Scribe confirm-winner action: pick a winning

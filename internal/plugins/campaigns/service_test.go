@@ -44,6 +44,7 @@ type mockCampaignRepo struct {
 	findMemberFn               func(ctx context.Context, campaignID, userID string) (*CampaignMember, error)
 	findByJoinCodeFn           func(ctx context.Context, code string) (*Campaign, error)
 	listMembersFn              func(ctx context.Context, campaignID string) ([]CampaignMember, error)
+	listFirstMembersFn         func(ctx context.Context, viewerID string, ids []string, limit int) ([]CampaignMember, error)
 	updateMemberRoleFn         func(ctx context.Context, campaignID, userID string, role Role) error
 	findOwnerMemberFn          func(ctx context.Context, campaignID string) (*CampaignMember, error)
 	createTransferFn           func(ctx context.Context, transfer *OwnershipTransfer) error
@@ -205,6 +206,13 @@ func (m *mockCampaignRepo) FindMember(ctx context.Context, campaignID, userID st
 		return m.findMemberFn(ctx, campaignID, userID)
 	}
 	return nil, apperror.NewNotFound("member not found")
+}
+
+func (m *mockCampaignRepo) ListFirstMembers(ctx context.Context, viewerID string, ids []string, limit int) ([]CampaignMember, error) {
+	if m.listFirstMembersFn != nil {
+		return m.listFirstMembersFn(ctx, viewerID, ids, limit)
+	}
+	return nil, nil
 }
 
 func (m *mockCampaignRepo) ListMembers(ctx context.Context, campaignID string) ([]CampaignMember, error) {

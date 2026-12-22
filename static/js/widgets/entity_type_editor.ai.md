@@ -4,9 +4,9 @@ The editor for a category's custom fields: label, type, section and order.
 
 ## Mount
 
-`data-widget="entity-type-editor"`, loaded on sight. Mounted by `attributesTab` and
-`EntityTypeAttributesFragmentTmpl` in the entities plugin's
-`entity_type_config.templ`, both with `data-fields-only="true"`.
+`data-widget="entity-type-editor"`, loaded on sight. Mounted by `attributesTab` in the
+entities plugin's `entity_type_customize_tab.templ` (Customize's Fields tab), with
+`data-fields-only="true"` and `data-draft="true"`.
 
 | Attribute | Meaning |
 |---|---|

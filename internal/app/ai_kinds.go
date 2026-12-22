@@ -7,6 +7,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/aiplug"
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/database"
+	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/aiexport"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
@@ -150,7 +151,7 @@ func newAIDeps(d aiDeps) *aiDeps {
 	if d.FieldRules != nil {
 		d.Homebrew = aiHomebrewAdapter{svc: d.FieldRules}
 	}
-	d.Nights = sessions.NewAIGameNights(d.Sessions, d.Campaigns, d.AccountZone)
+	d.Nights = sessions.NewAIGameNights(d.Sessions, d.Campaigns, d.AccountZone, aiexport.RecapMarkdown)
 	if d.Layers != nil {
 		addons := d.Addons
 		d.LayersAI = transformations.NewAILayers(d.Layers, aiLayerPages{pages: d.Entities}, func(ctx context.Context, campaignID string) bool {

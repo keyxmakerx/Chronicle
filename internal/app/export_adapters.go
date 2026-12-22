@@ -135,6 +135,7 @@ func (a *entityExportAdapter) ExportEntities(ctx context.Context, campaignID str
 			PresetCategory:  et.PresetCategory,
 			ParentTypeSlug:  parentSlug,
 			Claimable:       et.Claimable,
+			NewPagesHidden:  et.NewPagesHiddenSetting,
 			PageLayouts:     pageLayoutsJSON(typeLayouts[et.ID]),
 			FieldSwitch:     exportFieldSwitch(switches[et.ID]),
 		})
@@ -192,6 +193,7 @@ func (a *entityExportAdapter) ExportEntities(ctx context.Context, campaignID str
 				IsPrivate:      e.IsPrivate,
 				IsTemplate:     e.IsTemplate,
 				ShopGood:       e.ShopGood,
+				Playable:       e.Playable,
 				Visibility:     string(e.Visibility),
 				FieldsData:     fieldsData,
 				FieldOverrides: fieldOverrides,
@@ -200,6 +202,13 @@ func (a *entityExportAdapter) ExportEntities(ctx context.Context, campaignID str
 			}
 			if kept := keptAside[e.ID]; len(kept) > 0 {
 				exportEntity.SetAside, _ = json.Marshal(kept)
+			}
+			names, err := a.entitySvc.GetAliases(ctx, e.ID)
+			if err != nil {
+				return nil, fmt.Errorf("export other names of page %q: %w", e.Name, err)
+			}
+			for _, n := range names {
+				exportEntity.OtherNames = append(exportEntity.OtherNames, n.Alias)
 			}
 
 			// A hidden page may still hold the people it was shared with, for
@@ -490,7 +499,7 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 	}
 	for _, w := range cal.Weekdays {
 		data.Weekdays = append(data.Weekdays, campaigns.ExportCalendarWeekday{
-			Name: w.Name, SortOrder: w.SortOrder,
+			Name: w.Name, SortOrder: w.SortOrder, IsRestDay: w.IsRestDay,
 		})
 	}
 	for _, m := range cal.Moons {
@@ -545,6 +554,7 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 		Intensity: cal.EraLook.Intensity, Speed: cal.EraLook.Speed,
 	}
 	data.Sun = &campaigns.ExportCalendarSun{Kind: cal.Sun.Kind, Color: cal.Sun.Color, Style: cal.Sun.Style}
+	data.AskWhenDayPasses = cal.AskWhenDayPasses
 	for _, e := range cal.Eras {
 		var loreSlug *string
 		if e.LoreEntityID != nil {
@@ -615,6 +625,17 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 		}
 		if rolls, err = backup.EventRollsForBackup(ctx, cal.ID, campaignID, systemViewer); err != nil {
 			return nil, fmt.Errorf("export event rolls: %w", err)
+		}
+		ws, err := a.svc.GetWeatherSettings(ctx, cal.ID, campaignID, systemViewer)
+		if err != nil {
+			return nil, fmt.Errorf("export weather settings: %w", err)
+		}
+		kinds, err := json.Marshal(ws.Kinds)
+		if err != nil {
+			return nil, fmt.Errorf("export kinds of weather: %w", err)
+		}
+		data.WeatherSettings = &campaigns.ExportCalendarWeatherSettings{
+			Climate: ws.Climate, Continuity: ws.Continuity, ForecastDays: ws.ForecastDays, Kinds: kinds,
 		}
 	}
 	if pb, ok := a.svc.(calendar.PlaceBackupService); ok {
@@ -867,7 +888,13 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 	}
 
 	var result []campaigns.ExportSession
-	for _, sess := range allSessions {
+	for _, listed := range allSessions {
+		// The list carries neither the recap nor the linked pages; the night
+		// itself does.
+		sess, err := a.svc.GetSession(ctx, listed.ID)
+		if err != nil {
+			return nil, fmt.Errorf("export game night %q: %w", listed.Name, err)
+		}
 		es := campaigns.ExportSession{
 			Name:                 sess.Name,
 			Summary:              sess.Summary,
@@ -884,6 +911,8 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 			IsRecurring:          sess.IsRecurring,
 			RecurrenceType:       sess.RecurrenceType,
 			RecurrenceInterval:   sess.RecurrenceInterval,
+			RecurrenceDayOfWeek:  sess.RecurrenceDayOfWeek,
+			RecurrenceEndDate:    sess.RecurrenceEndDate,
 			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
 			SortOrder:            sess.SortOrder,
 		}
@@ -900,17 +929,11 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 		}
 
 		// Session attendees (RSVP statuses).
-		attendees, err := a.svc.ListAttendees(ctx, sess.ID)
-		if err != nil && !isNotFound(err) {
-			return nil, fmt.Errorf("export session attendance: %w", err)
-		}
-		if err == nil {
-			for _, att := range attendees {
-				es.Attendees = append(es.Attendees, campaigns.ExportAttendee{
-					UserID: att.UserID,
-					Status: att.Status,
-				})
-			}
+		for _, att := range sess.Attendees {
+			es.Attendees = append(es.Attendees, campaigns.ExportAttendee{
+				UserID: att.UserID,
+				Status: att.Status,
+			})
 		}
 
 		result = append(result, es)
@@ -1370,6 +1393,14 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 	}
 	claimed := make(map[int]bool, len(existing))
 	typeSlugToNewID := make(map[string]int)
+	// Categories whose fields name another category or a homebrew rule, by new
+	// id: written plain first and given the new ids once every category exists.
+	typeFields := make(map[int][]entities.FieldDefinition)
+	type heldType struct {
+		id   int
+		name string
+	}
+	var heldTypes []heldType
 	for _, et := range importTypeOrder(data.Types) {
 		var fields []entities.FieldDefinition
 		fieldsOK := len(et.Fields) == 0
@@ -1381,6 +1412,8 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 				fieldsOK = true
 			}
 		}
+		allFields := fields
+		fields, held := fieldsBeforeIDs(fields)
 		var parentID *int
 		if et.ParentTypeSlug != nil {
 			if id, ok := typeSlugToNewID[*et.ParentTypeSlug]; ok {
@@ -1409,9 +1442,6 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 			}
 			if fieldsOK {
 				in.Fields = fields
-				if in.Fields == nil {
-					in.Fields = []entities.FieldDefinition{}
-				}
 			}
 			newType, err = a.entitySvc.UpdateEntityType(ctx, match.ID, in)
 		} else {
@@ -1434,6 +1464,10 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 
 		idMap.EntityTypeIDs[et.OriginalID] = newType.ID
 		typeSlugToNewID[et.Slug] = newType.ID
+		typeFields[newType.ID] = allFields
+		if held {
+			heldTypes = append(heldTypes, heldType{id: newType.ID, name: et.Name})
+		}
 
 		// Create and update both leave the position, default flag and on/off
 		// state as they were, so the file's values are written here.
@@ -1441,6 +1475,12 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		if err := a.entitySvc.RestoreEntityTypePlacement(ctx, campaignID, newType.ID, et.SortOrder, et.IsDefault, enabled); err != nil {
 			slog.Warn("import: restore entity type order failed", slog.String("type", et.Slug), slog.Any("error", err))
 			report.Fail("entities", "entity type order", et.Name, apperror.SafeMessage(err))
+		}
+		if et.NewPagesHidden != nil {
+			if _, err := a.entitySvc.UpdateEntityType(ctx, newType.ID, entities.UpdateEntityTypeInput{NewPagesHidden: patch.Of(*et.NewPagesHidden)}); err != nil {
+				slog.Warn("import: restore how new pages start failed", slog.String("type", et.Slug), slog.Any("error", err))
+				report.Fail("entities", "how new pages start", et.Name, apperror.SafeMessage(err))
+			}
 		}
 
 		// Apply layout if present.
@@ -1459,8 +1499,18 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		}
 	}
 
-	// 2. Create entities (first pass: without parent references).
+	for _, t := range heldTypes {
+		fields := fieldsWithNewIDs(typeFields[t.id], idMap, t.name, report)
+		if _, err := a.entitySvc.UpdateEntityType(ctx, t.id, entities.UpdateEntityTypeInput{Fields: fields}); err != nil {
+			slog.Warn("import: restore link fields failed", slog.String("type", t.name), slog.Any("error", err))
+			report.Fail("entities", "entity type field set", t.name, apperror.SafeMessage(err))
+		}
+	}
+
+	// 2. Create entities (first pass: without parent references, text or
+	// links to other pages).
 	entitySlugToNewID := make(map[string]string)
+	var toFinish []pageToFinish
 	missingPictures := 0
 	droppedTokens := 0
 	for _, e := range data.Entities {
@@ -1476,6 +1526,15 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 			_ = json.Unmarshal(e.FieldsData, &fieldsData)
 		}
 		droppedTokens += importTokenFields(fieldsData, idMap)
+		var overrides *entities.FieldOverrides
+		if len(e.FieldOverrides) > 0 {
+			var o entities.FieldOverrides
+			if err := json.Unmarshal(e.FieldOverrides, &o); err == nil {
+				o.Added = fieldsWithNewIDs(o.Added, idMap, e.Name, report)
+				overrides = &o
+			}
+		}
+		links := holdLinks(fieldsData, typeFields[typeID], addedFields(overrides))
 
 		newEntity, err := a.entitySvc.Create(ctx, campaignID, userID, entities.CreateEntityInput{
 			Name:         e.Name,
@@ -1499,25 +1558,32 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		idMap.EntitySlugToID[e.Slug] = newEntity.ID
 		entitySlugToNewID[e.Slug] = newEntity.ID
 
+		toFinish = append(toFinish, pageToFinish{id: newEntity.ID, entry: e, fields: fieldsData, links: links})
+
 		// Create already wrote the name, label, privacy and fields; the
-		// page text and pictures each have their own writer.
-		if err := a.restoreEntityBody(ctx, newEntity.ID, e); err != nil {
-			slog.Warn("import: restore entity text failed", slog.String("entity", e.Name), slog.Any("error", err))
-			report.Fail("entities", "entity body", e.Name, apperror.SafeMessage(err))
-		}
+		// pictures have their own writer, and the text waits for finishPage.
 		missingPictures += a.restoreEntityPicture(ctx, newEntity.ID, e.Name, e.ImagePath, idMap, a.entitySvc.UpdateImage, report)
 		missingPictures += a.restoreEntityPicture(ctx, newEntity.ID, e.Name, e.CoverImagePath, idMap, a.entitySvc.UpdateCoverImage, report)
 		a.restorePageLayout(ctx, newEntity, e.Layout, e.Name, report)
 		a.restoreSetAside(ctx, campaignID, typeID, newEntity.ID, e, report)
+		if len(e.OtherNames) > 0 {
+			if err := a.entitySvc.SetAliases(ctx, newEntity.ID, e.OtherNames); err != nil {
+				slog.Warn("import: restore other names failed", slog.String("entity", e.Name), slog.Any("error", err))
+				report.Fail("entities", "other names", e.Name, apperror.SafeMessage(err))
+			}
+		}
+		if e.Playable {
+			if _, err := a.entitySvc.SetPlayable(ctx, campaignID, newEntity.ID, true); err != nil {
+				slog.Warn("import: restore playable mark failed", slog.String("entity", e.Name), slog.Any("error", err))
+				report.Fail("entities", "playable mark", e.Name, apperror.SafeMessage(err))
+			}
+		}
 
 		// Apply field overrides.
-		if len(e.FieldOverrides) > 0 {
-			var overrides entities.FieldOverrides
-			if err := json.Unmarshal(e.FieldOverrides, &overrides); err == nil {
-				if err := a.entitySvc.UpdateFieldOverrides(ctx, newEntity.ID, &overrides); err != nil {
-					slog.Warn("import: apply field overrides failed", slog.String("entity", e.Name), slog.Any("error", err))
-					report.Fail("entities", "entity field override", e.Name, apperror.SafeMessage(err))
-				}
+		if overrides != nil {
+			if err := a.entitySvc.UpdateFieldOverrides(ctx, newEntity.ID, overrides); err != nil {
+				slog.Warn("import: apply field overrides failed", slog.String("entity", e.Name), slog.Any("error", err))
+				report.Fail("entities", "entity field override", e.Name, apperror.SafeMessage(err))
 			}
 		}
 
@@ -1565,7 +1631,12 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		}
 	}
 
-	// 2b. Resolve parent references (second pass: all entities now exist).
+	// 2b. Every page exists, so its text and links can name the others.
+	for _, p := range toFinish {
+		a.finishPage(ctx, p, idMap, report)
+	}
+
+	// 2c. Resolve parent references (second pass: all entities now exist).
 	for _, e := range data.Entities {
 		if e.ParentSlug == nil {
 			continue
@@ -1592,7 +1663,7 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 		}
 	}
 
-	// 2c. Extra places in the tree. They go in after every parent is set so the
+	// 2d. Extra places in the tree. They go in after every parent is set so the
 	// cycle rule sees the finished tree; one that is refused is reported, not
 	// fatal, and the page itself is already imported.
 	if a.placeSvc != nil {
@@ -1620,7 +1691,7 @@ func (a *entityImportAdapter) ImportEntities(ctx context.Context, campaignID, us
 	report.FailN("entities", "token picture", "",
 		"moving tokens are not part of an export, and a token or framed picture whose file was not restored is left out; open the page in the token maker to make them again", droppedTokens)
 
-	// 2c. Category descriptions and pinned pages. Pins name pages by id, so
+	// 2e. Category descriptions and pinned pages. Pins name pages by id, so
 	// they wait until every page has its new one; a pin whose page did not
 	// come back is dropped.
 	for _, et := range data.Types {
@@ -2063,7 +2134,7 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 	}
 	weekdays := make([]calendar.WeekdayInput, len(data.Weekdays))
 	for i, w := range data.Weekdays {
-		weekdays[i] = calendar.WeekdayInput{Name: w.Name, SortOrder: w.SortOrder}
+		weekdays[i] = calendar.WeekdayInput{Name: w.Name, SortOrder: w.SortOrder, IsRestDay: w.IsRestDay}
 	}
 
 	calVis, calRules, demoted := importPlayerRules(ctx, a.users, importCalendarVisibility(data.Visibility), data.VisibilityRules)
@@ -2206,6 +2277,16 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 	// backup half, as a system caller; a service without it restores none.
 	backup, _ := a.svc.(calendar.BackupService)
 	systemViewer := permissions.SystemViewer(3)
+	// Settings before days: a day may name one of the owner's own kinds.
+	if data.WeatherSettings != nil {
+		a.importWeatherSettings(ctx, cal.ID, campaignID, data, report)
+	}
+	if data.AskWhenDayPasses {
+		if err := a.svc.SetAskWhenDayPasses(ctx, cal.ID, campaignID, true); err != nil {
+			slog.Warn("import: set ask when a day passes failed", slog.Any("error", err))
+			report.Fail(campaigns.SectionCalendar, campaigns.KindCalendar, data.Name, apperror.SafeMessage(err))
+		}
+	}
 	if backup != nil && len(data.WeatherDays) > 0 {
 		a.importWeatherDays(ctx, backup, cal.ID, campaignID, data, systemViewer, report)
 	}
@@ -2362,6 +2443,30 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 	}
 
 	return kindIDBySlug, nil
+}
+
+// importWeatherSettings restores the world's climate and the owner's own
+// kinds of weather. Kinds that can't be read are reported and the climate is
+// still kept.
+func (a *calendarImportAdapter) importWeatherSettings(ctx context.Context, calendarID, campaignID string, data *campaigns.ExportCalendarData, report *campaigns.ImportReport) {
+	ws := data.WeatherSettings
+	in := calendar.WeatherSettings{
+		Climate: ws.Climate, Continuity: ws.Continuity, Kinds: []calendar.WeatherKind{},
+		ForecastDays: ws.ForecastDays, ForecastsEnabled: data.ForecastsEnabled,
+	}
+	if in.ForecastDays == 0 {
+		in.ForecastDays = calendar.DefaultForecastDays
+	}
+	if len(ws.Kinds) > 0 {
+		if err := json.Unmarshal(ws.Kinds, &in.Kinds); err != nil {
+			in.Kinds = []calendar.WeatherKind{}
+			report.Fail(campaigns.SectionCalendar, "kinds of weather", data.Name, "they were not readable")
+		}
+	}
+	if err := a.svc.SetWeatherSettings(ctx, calendarID, campaignID, in); err != nil {
+		slog.Warn("import: set weather settings failed", slog.Any("error", err))
+		report.Fail(campaigns.SectionCalendar, "weather settings", data.Name, apperror.SafeMessage(err))
+	}
 }
 
 // exportWeatherDay is one stored reading as a backup carries it.
@@ -2979,6 +3084,8 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 			IsRecurring:          sess.IsRecurring,
 			RecurrenceType:       sess.RecurrenceType,
 			RecurrenceInterval:   sess.RecurrenceInterval,
+			RecurrenceDayOfWeek:  sess.RecurrenceDayOfWeek,
+			RecurrenceEndDate:    sess.RecurrenceEndDate,
 			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
 			CreatedBy:            userID,
 		})
@@ -3014,7 +3121,10 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 
 		// Apply recap if present.
 		if sess.Recap != nil || sess.RecapHTML != nil {
-			_ = a.svc.UpdateSessionRecap(ctx, newSession.ID, sess.Recap, sess.RecapHTML)
+			if err := a.svc.UpdateSessionRecap(ctx, newSession.ID, sess.Recap, sess.RecapHTML); err != nil {
+				slog.Warn("import: restore recap failed", slog.String("session", sess.Name), slog.Any("error", err))
+				report.Fail("sessions", "recap", sess.Name, apperror.SafeMessage(err))
+			}
 		}
 
 		// Link entities (LinkEntity requires campaignID for IDOR checks).

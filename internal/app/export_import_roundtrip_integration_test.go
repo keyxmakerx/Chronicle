@@ -49,6 +49,7 @@ type roundTripHarness struct {
 	drawings  maps.DrawingService
 	hexes     maps.HexService
 	switches  *entities.FieldSwitchService
+	exports   *campaigns.ExportImportService
 	handler   *campaigns.ExportHandler
 }
 
@@ -120,7 +121,7 @@ func newRoundTripHarness(t *testing.T) *roundTripHarness {
 	return &roundTripHarness{
 		t: t, db: db, campaigns: campaignSvc, entities: entitySvc, places: placeSvc, addons: addonSvc,
 		media: mediaSvc, maps: mapSvc, drawings: drawingSvc, hexes: hexSvc, switches: switchSvc,
-		handler: campaigns.NewExportHandler(exportSvc),
+		exports: exportSvc, handler: campaigns.NewExportHandler(exportSvc),
 	}
 }
 

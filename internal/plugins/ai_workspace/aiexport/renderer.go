@@ -856,7 +856,13 @@ func renderSession(
 	}
 
 	if s.RecapHTML != nil {
-		recap, err := htmlToMarkdown(opts.served(s.RecapHTML))
+		// As for a page's text: the director's modes keep GM-only passages
+		// marked, so a recap the AI sends back does not show them to players.
+		toMarkdown := RecapMarkdown
+		if opts.Privacy == PrivacyModeSafe {
+			toMarkdown = htmlToMarkdown
+		}
+		recap, err := toMarkdown(opts.served(s.RecapHTML))
 		recap = bodyOrSkip("session recap", s.Name, recap, err)
 		if recap != "" {
 			b.WriteString("### Recap\n\n")

@@ -55,6 +55,7 @@ type APIHandler struct {
 	campaignSystemLister CampaignSystemLister
 	tagGrantLister       TagGrantLister
 	shopRoomReader       ShopRoomReader
+	shopStreetReader     ShopStreetReader
 	shopRoomAddon        string
 	shopBuyer            ShopBuyAPIService
 	levelUpHold          LevelUpHoldAPIService

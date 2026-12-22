@@ -555,10 +555,9 @@ func (h *Handler) DeleteMarkerAPI(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
-// GetMapMetaAPI returns the public-capable JSON the embeddable map widget needs
-// (image id + dimensions + visibility-filtered markers) so map-widget /
-// entity-map blocks render on public campaigns without the /api/v1 (Foundry /
-// API-key) path. Role/visibility filtering matches ListMarkersAPI and is
+// GetMapMetaAPI returns the JSON the map widget and the map viewer need (image
+// id, dimensions and visibility-filtered markers), on public campaigns too,
+// without the /api/v1 (Foundry, API key) path. Role/visibility filtering matches ListMarkersAPI and is
 // empty-userID safe (anonymous public visitors).
 // GET /campaigns/:id/maps/:mid/meta
 func (h *Handler) GetMapMetaAPI(c *echo.Context) error {
@@ -639,18 +638,6 @@ func (h *Handler) ListMarkersAPI(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, markers)
-}
-
-// MarkerIconsAPI returns Chronicle's canonical map-marker icon vocabulary.
-// Static catalog (no per-campaign state) but campaign-scoped + Player-gated to
-// match the rest of the maps API surface. The Foundry module gets the same list
-// from the sync API's GET /maps/look.
-func (h *Handler) MarkerIconsAPI(c *echo.Context) error {
-	return c.JSON(http.StatusOK, map[string]any{
-		"default": DefaultMarkerIcon,
-		"icons":   MarkerIconCatalog(),
-		"groups":  MarkerIconGroups(),
-	})
 }
 
 // SetCampaignFrameAPI stores the campaign-wide map frame, chosen on the

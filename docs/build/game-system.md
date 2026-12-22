@@ -79,10 +79,11 @@ Validation lives in `internal/systems/manifest.go` (`ValidateManifest`).
   `map[...]`.
 - A data file whose category isn't in the manifest is loaded but never shown.
 - `docs/repo-templates/chronicle-systems/schema/` has JSON Schemas for both files
-  (`manifest.schema.json`, `reference-item.schema.json`). They help an editor spot
-  typos, but the manifest schema lags behind: it refuses keys Chronicle accepts,
-  such as `on_sight`, `host_mounted`, `section`, `formula` and `creator_numbers`.
-  What `/admin/systems` says after install is the answer that counts.
+  (`manifest.schema.json`, `reference-item.schema.json`), so an editor can spot
+  typos. Chronicle's own checks are stricter in places: what `/admin/systems`
+  says after install is the answer that counts.
+- Working on Chronicle itself: a manifest key the loader learns goes in the
+  schema too (`TestManifestSchemaNamesEveryKey`).
 - Widgets can read any data file raw at
   `GET /campaigns/:id/systems/<id>/data/<file>.json`.
 

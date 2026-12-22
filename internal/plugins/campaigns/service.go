@@ -78,6 +78,9 @@ type CampaignService interface {
 	SetMemberAccess(ctx context.Context, campaignID, userID, access string) error
 	UpdateMemberCharacter(ctx context.Context, campaignID, userID string, characterEntityID *string) error
 	ListMembers(ctx context.Context, campaignID string) ([]CampaignMember, error)
+	// FirstMembers is the first few members of each campaign the viewer
+	// belongs to, by campaign, with a name and a picture only.
+	FirstMembers(ctx context.Context, viewerID string, campaignIDs []string, limit int) (map[string][]CampaignMember, error)
 
 	// Ownership transfer
 	InitiateTransfer(ctx context.Context, campaignID, ownerID, targetEmail string) (*OwnershipTransfer, error)
@@ -1347,6 +1350,23 @@ func (s *campaignService) UpdateMemberCharacter(ctx context.Context, campaignID,
 // ListMembers returns all members of a campaign.
 func (s *campaignService) ListMembers(ctx context.Context, campaignID string) ([]CampaignMember, error) {
 	return s.repo.ListMembers(ctx, campaignID)
+}
+
+// FirstMembers lists the first few members of each campaign the viewer belongs
+// to, in ListMembers' order. Campaigns they do not belong to are left out.
+func (s *campaignService) FirstMembers(ctx context.Context, viewerID string, campaignIDs []string, limit int) (map[string][]CampaignMember, error) {
+	if len(campaignIDs) == 0 {
+		return map[string][]CampaignMember{}, nil
+	}
+	list, err := s.repo.ListFirstMembers(ctx, viewerID, campaignIDs, limit)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("listing first members: %w", err))
+	}
+	out := make(map[string][]CampaignMember, len(campaignIDs))
+	for _, m := range list {
+		out[m.CampaignID] = append(out[m.CampaignID], m)
+	}
+	return out, nil
 }
 
 // --- Ownership Transfer ---

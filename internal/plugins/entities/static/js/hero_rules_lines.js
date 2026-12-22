@@ -15,7 +15,7 @@
 
   function esc(v) { return window.Chronicle && Chronicle.escapeHtml ? Chronicle.escapeHtml(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   // The campaign's own word for its game master, already HTML-safe.
-  function gm() { return window.Chronicle && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
   function lower(s) { return String(s || '').toLowerCase(); }
 
   var LOCK = 'everyone starts with this';

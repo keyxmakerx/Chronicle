@@ -83,7 +83,7 @@ test('leaving from My campaigns frees the character, tells the owner once and ca
   await box.waitFor();
   const words = await box.innerText();
   for (const line of [
-    'Brannoc stays with the campaign. The DM can give them to someone else.',
+    'Brannoc stays with the campaign. The GM can give them to someone else.',
     'Your posts and shared notes stay, with your name on them.',
     'Your private notes and journal are put away. They come back if you rejoin.',
     'You can come back with an invite or the campaign’s join link.',

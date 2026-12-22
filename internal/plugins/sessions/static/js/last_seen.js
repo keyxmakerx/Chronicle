@@ -31,6 +31,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var MAX_CELL_PX = 35;
 
@@ -114,7 +117,7 @@
     // told that the party was there.
     if (!dm) return 'From the game night';
     if (it.source === 'manual') {
-      return dm && it.addedBy && it.addedBy === userId ? 'Added by you' : 'Added by the DM';
+      return dm && it.addedBy && it.addedBy === userId ? 'Added by you' : 'Added by the ' + gm();
     }
     if (it.source === 'checkin') return 'From the game night check-in';
     return 'From the game night';
@@ -247,7 +250,7 @@
     return i;
   }
 
-  function dmTag() { return make('span', 'ls-dmtag', 'DM'); }
+  function dmTag() { return make('span', 'ls-dmtag', gm()); }
 
   // Per-block state lives on the block element, so two blocks on a page do not
   // share an open sheet.

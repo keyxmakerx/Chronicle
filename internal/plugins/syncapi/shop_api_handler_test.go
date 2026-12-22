@@ -235,3 +235,47 @@ func TestShopBuyRoutes(t *testing.T) {
 		})
 	}
 }
+
+type stubShopStreetReader struct {
+	gotCamp, gotShop, gotUser string
+	gotRole                   int
+}
+
+func (s *stubShopStreetReader) Street(_ context.Context, campaignID, shopEntityID string, role int, userID string) (any, error) {
+	s.gotCamp, s.gotShop, s.gotRole, s.gotUser = campaignID, shopEntityID, role, userID
+	return map[string]any{"open": true}, nil
+}
+
+// The answer for players goes to every player at the table, so it must be
+// asked for as a plain Player with no user of its own, whoever holds the key.
+func TestGetShopStreet(t *testing.T) {
+	cases := []struct {
+		name, query, wantUser, wantShop string
+		wantRole                        int
+	}{
+		{"the key's own view", "", "owner-1", "", int(campaigns.RoleOwner)},
+		{"one shop", "?shop=shop-1", "owner-1", "shop-1", int(campaigns.RoleOwner)},
+		{"as players see it", "?audience=players", "", "", int(campaigns.RolePlayer)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewAPIHandler(nil, nil, &stubCampaignSvcForDmGrant{role: campaigns.RoleOwner}, nil)
+			r := &stubShopStreetReader{}
+			h.SetShopStreetReader(r)
+			c, rec := newShopRoomContext()
+			c.SetRequest(httptest.NewRequest(http.MethodGet, "/api/v1/campaigns/camp-1/armory/shops/street"+tc.query, nil))
+			if err := h.GetShopStreet(c); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK || r.gotCamp != "camp-1" || r.gotShop != tc.wantShop || r.gotRole != tc.wantRole || r.gotUser != tc.wantUser {
+				t.Errorf("code %d, asked %+v", rec.Code, *r)
+			}
+		})
+	}
+	h := NewAPIHandler(nil, nil, nil, nil)
+	c, _ := newShopRoomContext()
+	var appErr *apperror.AppError
+	if err := h.GetShopStreet(c); !errors.As(err, &appErr) || appErr.Code != http.StatusNotFound {
+		t.Errorf("unwired: want 404, got %v", err)
+	}
+}

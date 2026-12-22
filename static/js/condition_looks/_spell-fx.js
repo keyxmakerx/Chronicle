@@ -35,7 +35,7 @@ export const LOOKS = Object.freeze(['matter', 'light', 'sigil']);
  * `painted-comet` its long comet; frost and shadow are the same in both.
  */
 export const PAINTED_LOOKS = Object.freeze(['painted', 'painted-comet']);
-/** The area looks: `blast` lands on the target for a burst, `spray` leaves the caster's hand for a cone. */
+/** The area looks: `blast` lands on the target for a burst, or goes off round the caster for a ring; `spray` leaves the caster's hand for a cone. */
 export const AREA_LOOKS = Object.freeze(['blast', 'spray']);
 /** The looks that are whole spells of their own, between the caster and one target. */
 export const STRIKE_LOOKS = Object.freeze(['comet', 'lance', ...PAINTED_LOOKS, ...AREA_LOOKS]);
@@ -48,10 +48,10 @@ const DRAWN = ['fire', 'frost', 'shadow'];
 const LOOK_ELEMENTS = Object.freeze({ comet: [...DRAWN, 'lightning'], lance: [...DRAWN, 'lightning'], painted: DRAWN, 'painted-comet': DRAWN, blast: DRAWN, spray: DRAWN });
 /**
  * The shapes each can stand for. A comet or a lance goes from the caster to
- * a target; the painted bolt is only ever thrown; the blast is a burst and
- * the spray a cone.
+ * a target; the painted bolt is only ever thrown; the blast is a burst
+ * or a ring and the spray a cone.
  */
-const LOOK_SHAPES = Object.freeze({ comet: ['bolt', 'beam', 'burst'], lance: ['bolt', 'beam', 'burst'], painted: ['bolt'], 'painted-comet': ['bolt'], blast: ['burst'], spray: ['cone'] });
+const LOOK_SHAPES = Object.freeze({ comet: ['bolt', 'beam', 'burst'], lance: ['bolt', 'beam', 'burst'], painted: ['bolt'], 'painted-comet': ['bolt'], blast: ['burst', 'ring'], spray: ['cone'] });
 /** Looks that, on a shape or element they can't draw, play that shape's own guess rather than matter. */
 const GUESS_INSTEAD = [...PAINTED_LOOKS, ...AREA_LOOKS];
 
@@ -274,13 +274,13 @@ export function pickSpell(base, { abilityNames = [], caster = null, campaign = n
 }
 
 /** The look each shape suggests where that look is drawn in the element. */
-const GUESS = { bolt: 'comet', beam: 'lance', burst: 'blast', cone: 'spray' };
+const GUESS = { bolt: 'comet', beam: 'lance', burst: 'blast', ring: 'blast', cone: 'spray' };
 
 /**
  * The look an ability's shape and element suggest before anyone chooses:
- * a thrown bolt is a comet, a beam a lance, a burst a blast and a cone a
- * spray, where that look is drawn in the element; everything else (a ring,
- * an aura, a lightning burst or cone) is matter.
+ * a thrown bolt is a comet, a beam a lance, a burst or a ring a blast and a
+ * cone a spray, where that look is drawn in the element; everything else (an
+ * aura, a lightning burst, ring or cone) is matter.
  * @param {string} shape
  * @param {string} element
  * @returns {string}
@@ -294,7 +294,7 @@ export function guessLook(shape, element) {
  * Whether a look can be drawn for this shape and element. The comet and the
  * lance need a target to reach and an element they are drawn in, so a pick
  * of `comet` on a ring plays matter instead of nothing. The painted bolt is
- * only thrown, the blast only bursts and the spray only sprays; anywhere else
+ * only thrown, the blast only bursts (on a target or round the caster) and the spray only sprays; anywhere else
  * each plays what that shape would have guessed, so a world set to painted
  * still draws beams as lances.
  */

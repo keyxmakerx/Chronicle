@@ -90,14 +90,6 @@ type UpdateEventVisibilityInput struct {
 	Announced       string
 }
 
-// UpdateCalendarVisibilityInput is the validated input for updating a
-// calendar's per-calendar visibility. Same shape as the event one — the
-// calendar reuses the event visibility model + resolver.
-type UpdateCalendarVisibilityInput struct {
-	Visibility      string
-	VisibilityRules patch.Field[string]
-}
-
 // CalendarEventDate is a lightweight (calendar, date, name) tuple from the
 // batch upcoming read — kept minimal so the cross-calendar query stays cheap.
 type CalendarEventDate struct {
@@ -106,14 +98,6 @@ type CalendarEventDate struct {
 	Month      int
 	Day        int
 	Name       string
-}
-
-// CalendarUpcoming is a calendar's next upcoming event + a short agenda,
-// computed from the batch read relative to that calendar's own current date.
-// Next is nil when the calendar has none upcoming.
-type CalendarUpcoming struct {
-	Next   *CalendarEventDate
-	Agenda []CalendarEventDate
 }
 
 // Calendar mode constants.
@@ -2023,13 +2007,6 @@ type WeatherZone struct {
 	Payload    map[string]any `json:"payload"`
 	CreatedAt  time.Time      `json:"created_at,omitempty"`
 	UpdatedAt  time.Time      `json:"updated_at,omitempty"`
-}
-
-// WeatherZonesState bundles a calendar's active-zone reference with its zone
-// definitions. No route serves it.
-type WeatherZonesState struct {
-	ActiveZone string        `json:"active_zone"`
-	Zones      []WeatherZone `json:"zones"`
 }
 
 // Cycle is a periodic named cycle (zodiac, elemental, seasonal, etc.).

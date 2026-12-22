@@ -35,16 +35,6 @@ func timeSeriesJSON(points []TimeSeriesPoint) string {
 	return string(b)
 }
 
-// topEntriesJSON serializes top entries for charts.
-// Returns "[]" when entries is nil so JSON.parse always gets an array.
-func topEntriesJSON(entries []TopEntry) string {
-	if entries == nil {
-		return "[]"
-	}
-	b, _ := json.Marshal(entries)
-	return string(b)
-}
-
 // AdminAPIDashboardTempl renders the full admin API monitoring dashboard.
 templ AdminAPIDashboardTempl(data AdminDashboardData) {
 	@layouts.App("API & access - Admin") {

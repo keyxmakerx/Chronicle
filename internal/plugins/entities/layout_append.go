@@ -66,10 +66,21 @@ func (s *entityService) AppendBlockToCategoryLayout(ctx context.Context, campaig
 	return true, nil
 }
 
+// LayoutToAddTo is the layout to put a block into. A category with none saved
+// gets the arrangement its pages show: saved with the new block alone, it would
+// take everything else off them.
+func LayoutToAddTo(l EntityTypeLayout) EntityTypeLayout {
+	if len(l.Rows) == 0 {
+		return shownFallbackLayout()
+	}
+	return l
+}
+
 // withBlockAtEnd returns the layout with the block in a new last section, and
 // whether it changed. A container keeps its children in free-form config, so
 // the whole layout is searched, not only its columns.
 func withBlockAtEnd(l EntityTypeLayout, blockType string) (EntityTypeLayout, bool) {
+	l = LayoutToAddTo(l)
 	if raw, err := json.Marshal(l); err == nil && strings.Contains(string(raw), `"type":"`+blockType+`"`) {
 		return l, false
 	}

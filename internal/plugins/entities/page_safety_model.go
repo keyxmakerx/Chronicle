@@ -10,7 +10,7 @@ import (
 const (
 	// VersionCreated is the state a page was created with.
 	VersionCreated = "created"
-	// VersionEdit is a save from the editor, the edit form or a sync client.
+	// VersionEdit is a save from the page or from a sync client.
 	// Saves by the same person close together share one row (see
 	// versionCoalesceWindow), so typing with autosave doesn't flood history.
 	VersionEdit = "edit"

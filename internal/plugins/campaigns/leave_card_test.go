@@ -19,7 +19,7 @@ func TestCampaignListMenus(t *testing.T) {
 		Characters: map[string][]string{"c-play": {"Brannoc"}},
 	}
 	var sb strings.Builder
-	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view).Render(context.Background(), &sb); err != nil {
+	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view, nil).Render(context.Background(), &sb); err != nil {
 		t.Fatalf("render: %v", err)
 	}
 	html := sb.String()
@@ -45,7 +45,7 @@ func TestCampaignListMenus(t *testing.T) {
 
 	for _, want := range []string{
 		"Leave Therin?",
-		"Brannoc stays with the campaign. The DM can give them to someone else.",
+		"Brannoc stays with the campaign. The GM can give them to someone else.",
 		"Your posts and shared notes stay, with your name on them.",
 		"Your private notes and journal are put away. They come back if you rejoin.",
 		"You can come back with an invite or the campaign&#39;s join link.",
@@ -64,7 +64,7 @@ func TestCampaignListMenus(t *testing.T) {
 	}
 	view.Characters = nil
 	sb.Reset()
-	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view).Render(context.Background(), &sb); err != nil {
+	if err := CampaignListContent(list, 2, DefaultListOptions(), "tok", view, nil).Render(context.Background(), &sb); err != nil {
 		t.Fatalf("render: %v", err)
 	}
 	if strings.Contains(sb.String(), "stays with the campaign") {

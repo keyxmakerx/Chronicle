@@ -52,6 +52,9 @@ type CampaignRepository interface {
 	RemoveMember(ctx context.Context, campaignID, userID string) error
 	FindMember(ctx context.Context, campaignID, userID string) (*CampaignMember, error)
 	ListMembers(ctx context.Context, campaignID string) ([]CampaignMember, error)
+	// ListFirstMembers returns up to limit members of each of the given
+	// campaigns that the viewer belongs to, in ListMembers' order.
+	ListFirstMembers(ctx context.Context, viewerID string, campaignIDs []string, limit int) ([]CampaignMember, error)
 	UpdateMemberRole(ctx context.Context, campaignID, userID string, role Role) error
 	UpdateMemberCharacter(ctx context.Context, campaignID, userID string, characterEntityID *string) error
 	FindOwnerMember(ctx context.Context, campaignID string) (*CampaignMember, error)
@@ -710,6 +713,47 @@ const memberCharacterID = `COALESCE(
 	    AND (lt.preset_category IS NULL OR lt.preset_category <> 'adventures')
 	    AND (le.owner_user_id IS NULL OR le.owner_user_id = cm.user_id)))`
 
+// ListFirstMembers returns up to limit members of each campaign the viewer
+// belongs to, in ListMembers' order, in one query for the whole list. It reads
+// no address and no character: other members may see neither.
+func (r *campaignRepository) ListFirstMembers(ctx context.Context, viewerID string, campaignIDs []string, limit int) ([]CampaignMember, error) {
+	if len(campaignIDs) == 0 {
+		return nil, nil
+	}
+	args := []any{viewerID}
+	for _, id := range campaignIDs {
+		args = append(args, id)
+	}
+	args = append(args, limit)
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT campaign_id, user_id, display_name, avatar_path FROM (
+			SELECT cm.campaign_id, cm.user_id, u.display_name, u.avatar_path,
+			       ROW_NUMBER() OVER (
+			           PARTITION BY cm.campaign_id
+			           ORDER BY FIELD(cm.role, 'owner', 'scribe', 'player'), u.display_name, u.id
+			       ) AS place
+			FROM campaign_members cm
+			INNER JOIN campaign_members me ON me.campaign_id = cm.campaign_id AND me.user_id = ?
+			INNER JOIN users u ON u.id = cm.user_id
+			WHERE cm.campaign_id IN (?`+strings.Repeat(",?", len(campaignIDs)-1)+`)
+		) ranked
+		WHERE place <= ?
+		ORDER BY campaign_id, place`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing first members: %w", err)
+	}
+	defer rows.Close()
+	var out []CampaignMember
+	for rows.Next() {
+		var m CampaignMember
+		if err := rows.Scan(&m.CampaignID, &m.UserID, &m.DisplayName, &m.AvatarPath); err != nil {
+			return nil, fmt.Errorf("scanning first member: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // ListMembers returns all members of a campaign with their display info and
 // the character each one plays (see memberCharacterID). The character is the
 // owner's view; RedactMemberCharacters trims it for anyone else.
@@ -1267,7 +1311,7 @@ func (r *groupRepository) RemoveGroupMember(ctx context.Context, groupID int, us
 // ListGroupMembers returns all members of a group with display info from users table.
 func (r *groupRepository) ListGroupMembers(ctx context.Context, groupID int) ([]GroupMemberInfo, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT cgm.user_id, u.display_name, u.email, cm.role, u.avatar_path
+		`SELECT cgm.user_id, u.display_name, IF(u.guest_campaign_id IS NULL, u.email, ''), cm.role, u.avatar_path
 		 FROM campaign_group_members cgm
 		 JOIN users u ON u.id = cgm.user_id
 		 JOIN campaign_groups cg ON cg.id = cgm.group_id
@@ -1284,9 +1328,11 @@ func (r *groupRepository) ListGroupMembers(ctx context.Context, groupID int) ([]
 	var members []GroupMemberInfo
 	for rows.Next() {
 		var m GroupMemberInfo
-		if err := rows.Scan(&m.UserID, &m.DisplayName, &m.Email, &m.Role, &m.AvatarPath); err != nil {
+		var roleStr string
+		if err := rows.Scan(&m.UserID, &m.DisplayName, &m.Email, &roleStr, &m.AvatarPath); err != nil {
 			return nil, fmt.Errorf("scanning group member: %w", err)
 		}
+		m.Role = RoleFromString(roleStr)
 		members = append(members, m)
 	}
 	return members, rows.Err()

@@ -35,7 +35,7 @@ func (h *ShopStreetHandler) Street(c *echo.Context) error {
 		return listError(err)
 	}
 	if shop := c.QueryParam("shop"); shop != "" {
-		v = v.only(shop)
+		v = v.Only(shop)
 	}
 	return c.JSON(http.StatusOK, v)
 }

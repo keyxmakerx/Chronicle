@@ -1,13 +1,12 @@
 # map_widget.js
 
-A compact, read-only Leaflet map for dashboards, category pages and entity pages.
+A compact, read-only Leaflet map: the "Full map" block on homes and dashboards.
 It shows the picture with its pins, and drawings and tokens when asked. Editing
 stays on the map page. Each instance fetches its own data.
 
 ## Mount
-`data-widget="map-widget"`, from `internal/plugins/maps/blocks.templ`,
-`internal/plugins/campaigns/dashboard_blocks.templ` and
-`internal/plugins/entities/category_blocks.templ`. Loaded on sight after
+`data-widget="map-widget"`, from `dashMapFull` in
+`internal/plugins/campaigns/dashboard_blocks.templ`. Loaded on sight after
 `map_annotations.js`, `map_shapes.js` and `map_roads.js`, which draw their own
 drawing types (the `Widgets` registration in `internal/app/routes.go`, ADR-063).
 

@@ -138,19 +138,6 @@ func (r *EntityShowRendererRegistry) RegisterByPresetCategoryFor(system, categor
 	r.presetRenderers[system][category] = renderer
 }
 
-// LookupByPresetCategory reports whether any system binds a renderer to a
-// preset_category, for callers that are not drawing one campaign's page.
-func (r *EntityShowRendererRegistry) LookupByPresetCategory(category string) (EntityShowRenderer, bool) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	for _, byCat := range r.presetRenderers {
-		if rend, ok := byCat[category]; ok {
-			return rend, true
-		}
-	}
-	return nil, false
-}
-
 // PresetSystems lists the systems that bind a renderer to a preset_category;
 // "" stands for a binding made for any system.
 func (r *EntityShowRendererRegistry) PresetSystems(category string) []string {

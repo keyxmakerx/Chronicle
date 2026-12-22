@@ -165,17 +165,6 @@ func TestNPCGallery_CustomVisibilityLeak(t *testing.T) {
 			if total != tc.wantCount {
 				t.Errorf("ListNPCs total = %d, want %d for %s", total, tc.wantCount, tc.name)
 			}
-
-			count, err := npcSvc.CountNPCs(ctx, fx.campaignID, tc.role, tc.userID)
-			if err != nil {
-				t.Fatalf("CountNPCs: %v", err)
-			}
-			if count != tc.wantCount {
-				t.Errorf("CountNPCs = %d, want %d for %s (list/count must never disagree)", count, tc.wantCount, tc.name)
-			}
-			if count != total {
-				t.Errorf("CountNPCs (%d) disagrees with ListNPCs total (%d) for %s", count, total, tc.name)
-			}
 		})
 	}
 }
@@ -344,9 +333,8 @@ func TestNPCGallery_PlayableHeroLeavesForTheParty(t *testing.T) {
 			if !got[npcID] || got[heroID] != tc.wantHero {
 				t.Fatalf("listed %v, want Old Hob and Brannoc=%v", got, tc.wantHero)
 			}
-			count, err := npcSvc.CountNPCs(ctx, fx.campaignID, permissions.RolePlayer, "player-1")
-			if err != nil || count != total {
-				t.Fatalf("CountNPCs = %d, %v; want %d (the list's total)", count, err, total)
+			if total != len(cards) {
+				t.Fatalf("total = %d, want the %d listed", total, len(cards))
 			}
 		})
 	}

@@ -52,10 +52,10 @@ type StreetView struct {
 	Looks map[string]json.RawMessage `json:"looks"`
 }
 
-// only keeps one listed shop, the dealers who stand beside it and its town's
-// look, for the shop's own page. A shop the viewer can't see was never listed,
+// Only keeps one listed shop, the dealers who stand beside it and its town's
+// look, for the shop's own page and its window in Foundry. A shop the viewer can't see was never listed,
 // so it leaves an empty view.
-func (v *StreetView) only(shopID string) *StreetView {
+func (v *StreetView) Only(shopID string) *StreetView {
 	out := &StreetView{Open: v.Open, Shops: []StreetFront{}, Looks: map[string]json.RawMessage{}}
 	var beside []StreetFront
 	for _, sh := range v.Shops {

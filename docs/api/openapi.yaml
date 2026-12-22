@@ -523,6 +523,56 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /campaigns/{campaignId}/armory/shops/street:
+    get:
+      tags: [Entities]
+      summary: Get the campaign's shops as storefronts
+      operationId: getShopStreet
+      description: >-
+        Requires the armory addon. Every shop page the viewer can see with its
+        storefront, and the look of each town's street. Answers for the key's
+        own viewer, or as any player sees it with audience=players.
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: audience
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [players]
+        - name: shop
+          in: query
+          required: false
+          description: Keep only this shop and the dealers standing beside it
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The street
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  open:
+                    type: boolean
+                  truncated:
+                    type: boolean
+                  shops:
+                    type: array
+                    items:
+                      type: object
+                  looks:
+                    type: object
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /campaigns/{campaignId}/armory/shops/{entityId}/buyers:
     get:
       tags: [Entities]

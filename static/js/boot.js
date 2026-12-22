@@ -1486,6 +1486,23 @@
   };
 
   /**
+   * A category's icon for in front of a page's name in a list. The site's CSS
+   * hides it unless the campaign shows icons beside names, so by default every
+   * name starts its row. Icon and colour are checked because both land in
+   * markup; a bad icon draws nothing.
+   *
+   * @param {string} icon - A Font Awesome name such as "fa-gem".
+   * @param {string} [colour] - The category's #rrggbb.
+   * @returns {string} HTML, or "".
+   */
+  Chronicle.kindIcon = function (icon, colour) {
+    if (!/^fa-[a-z0-9-]{1,40}$/.test(icon || '')) return '';
+    return '<i class="fa-solid ' + icon + ' kind-ic"' +
+      (/^#[0-9a-fA-F]{6}$/.test(colour || '') ? ' style="--kind-colour:' + colour.toLowerCase() + '"' : '') +
+      ' aria-hidden="true"></i>';
+  };
+
+  /**
    * Read the CSRF token from the CSRF cookie.
    * Checks __Host-chronicle_csrf first (HTTPS), then chronicle_csrf (HTTP dev).
    *

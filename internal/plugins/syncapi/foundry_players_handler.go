@@ -15,6 +15,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // SetFoundryPlayers wires the players store. Without it the report endpoint
@@ -85,7 +86,7 @@ func (h *SyncHistoryHandler) playersView(ctx context.Context, cc *campaigns.Camp
 			name = m.Email
 		}
 		refs = append(refs, MemberRef{UserID: m.UserID, Name: name,
-			Role: campaigns.MemberAccessLabel(cc.Campaign, m), Owner: m.Role == campaigns.RoleOwner})
+			Role: campaigns.MemberAccessLabel(cc.Campaign, m, layouts.GMTerm(ctx)), Owner: m.Role == campaigns.RoleOwner})
 	}
 	worldOpen := h.worldOpen == nil || h.worldOpen(cc.Campaign.ID)
 	v.Rows = buildPlayerRows(players, refs, v.Now, worldOpen)

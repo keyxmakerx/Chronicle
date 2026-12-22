@@ -363,22 +363,3 @@ func PlanProblems(ctx context.Context, db *sql.DB) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
-
-// PlanTables lists the tables a save point holds and the campaign tables it
-// leaves as they are because people wrote them for themselves (keptAsIs).
-func PlanTables(ctx context.Context, db *sql.DB) (saved, kept []string, err error) {
-	info, err := readSchema(ctx, db)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, t := range buildPlan(info).Tables {
-		if t.Kept {
-			kept = append(kept, t.Name)
-		} else {
-			saved = append(saved, t.Name)
-		}
-	}
-	sort.Strings(saved)
-	sort.Strings(kept)
-	return saved, kept, nil
-}

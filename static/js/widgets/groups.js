@@ -73,26 +73,23 @@ Chronicle.register('groups', {
 
       // Create group form.
       html += '<div class="card p-4 mb-4">';
-      html += '<h2 class="text-sm font-semibold text-fg mb-3">Create Group</h2>';
-      html += '<div class="flex items-end gap-3">';
+      html += '<h2 class="text-sm font-semibold text-fg mb-3">New group</h2>';
+      html += '<div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end">';
       html += '<div class="flex-1">';
-      html += '<label class="block text-xs font-medium text-fg-body mb-1">Name</label>';
-      html += '<input type="text" id="grp-new-name" class="input w-full" placeholder="e.g. Party A" maxlength="100"/>';
+      html += '<label for="grp-new-name" class="block text-xs font-medium text-fg-body mb-1">Name</label>';
+      html += '<input type="text" id="grp-new-name" class="input w-full" placeholder="The night watch" maxlength="100"/>';
       html += '</div>';
       html += '<div class="flex-1">';
-      html += '<label class="block text-xs font-medium text-fg-body mb-1">Description <span class="text-fg-muted">(optional)</span></label>';
-      html += '<input type="text" id="grp-new-desc" class="input w-full" placeholder="Description" maxlength="500"/>';
+      html += '<label for="grp-new-desc" class="block text-xs font-medium text-fg-body mb-1">Description <span class="text-fg-muted">(optional)</span></label>';
+      html += '<input type="text" id="grp-new-desc" class="input w-full" maxlength="500"/>';
       html += '</div>';
-      html += '<button type="button" class="btn-primary text-sm" data-action="create">Create</button>';
+      html += '<button type="button" class="btn-primary text-sm" data-action="create">Create group</button>';
       html += '</div>';
       html += '</div>';
 
       // Groups list.
       if (state.groups.length === 0) {
-        html += '<div class="card p-8 text-center">';
-        html += '<div class="text-fg-muted text-sm">No groups yet. Create one above to get started.</div>';
-        html += '<p class="text-xs text-fg-secondary mt-2">Groups let you grant entity access to multiple users at once.</p>';
-        html += '</div>';
+        html += '<p class="text-sm text-fg-muted">No groups yet.</p>';
       } else {
         for (var i = 0; i < state.groups.length; i++) {
           html += renderGroup(state.groups[i]);
@@ -120,18 +117,17 @@ Chronicle.register('groups', {
         html += '<button class="text-xs text-fg-muted hover:text-fg" data-action="cancel-edit">Cancel</button>';
         html += '</div>';
       } else {
-        html += '<div class="flex items-center gap-2 cursor-pointer flex-1" data-action="toggle" data-gid="' + group.id + '">';
-        html += '<i class="fa-solid fa-chevron-' + (isExpanded ? 'down' : 'right') + ' text-xs text-fg-muted w-3"></i>';
-        html += '<i class="fa-solid fa-users text-fg-secondary text-sm"></i>';
+        html += '<button type="button" class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0 flex-1 text-left" aria-expanded="' + isExpanded + '" data-action="toggle" data-gid="' + group.id + '">';
+        html += '<i class="fa-solid fa-chevron-' + (isExpanded ? 'down' : 'right') + ' text-xs text-fg-muted w-3" aria-hidden="true"></i>';
         html += '<span class="font-medium text-fg text-sm">' + Chronicle.escapeHtml(group.name) + '</span>';
+        html += '<span class="text-xs text-fg-muted">' + memberCount + (memberCount === 1 ? ' member' : ' members') + '</span>';
         if (group.description) {
-          html += '<span class="text-fg-secondary text-xs ml-2">— ' + Chronicle.escapeHtml(group.description) + '</span>';
+          html += '<span class="text-fg-secondary text-xs">' + Chronicle.escapeHtml(group.description) + '</span>';
         }
-        html += '<span class="text-xs text-fg-muted ml-2">(' + memberCount + ' member' + (memberCount !== 1 ? 's' : '') + ')</span>';
-        html += '</div>';
-        html += '<div class="flex items-center gap-2">';
-        html += '<button class="text-xs text-fg-secondary hover:text-fg" data-action="edit" data-gid="' + group.id + '" title="Rename"><i class="fa-solid fa-pen text-xs"></i></button>';
-        html += '<button class="text-xs text-red-600 dark:text-red-400 hover:text-red-500" data-action="delete" data-gid="' + group.id + '" data-gname="' + Chronicle.escapeAttr(group.name) + '" title="Delete"><i class="fa-solid fa-trash text-xs"></i></button>';
+        html += '</button>';
+        html += '<div class="flex items-center gap-3 shrink-0">';
+        html += '<button type="button" class="text-xs text-fg-muted hover:text-fg" data-action="edit" data-gid="' + group.id + '" title="Rename" aria-label="Rename ' + Chronicle.escapeAttr(group.name) + '"><i class="fa-solid fa-pen text-xs"></i></button>';
+        html += '<button type="button" class="text-xs text-fg-muted hover:text-fg" data-action="delete" data-gid="' + group.id + '" data-gname="' + Chronicle.escapeAttr(group.name) + '" title="Delete" aria-label="Delete ' + Chronicle.escapeAttr(group.name) + '"><i class="fa-solid fa-trash text-xs"></i></button>';
         html += '</div>';
       }
       html += '</div>';
@@ -144,11 +140,11 @@ Chronicle.register('groups', {
         var availableMembers = getAvailableMembers(group);
         if (availableMembers.length > 0) {
           html += '<div class="flex items-center gap-2 mb-3">';
-          html += '<select class="input text-sm flex-1" data-member-select>';
+          html += '<select class="input text-sm flex-1 min-w-0" data-member-select aria-label="Add a member">';
           html += '<option value="">Add a member…</option>';
           for (var j = 0; j < availableMembers.length; j++) {
             var am = availableMembers[j];
-            html += '<option value="' + Chronicle.escapeAttr(am.user_id) + '">' + Chronicle.escapeHtml(am.display_name) + ' (' + Chronicle.escapeHtml(am.email) + ') — ' + Chronicle.escapeHtml(am.role) + '</option>';
+            html += '<option value="' + Chronicle.escapeAttr(am.user_id) + '">' + Chronicle.escapeHtml(am.display_name) + (am.email ? ' (' + Chronicle.escapeHtml(am.email) + ')' : '') + ', ' + Chronicle.escapeHtml(am.role) + '</option>';
           }
           html += '</select>';
           html += '<button class="btn-primary text-xs" data-action="add-member" data-gid="' + group.id + '">Add</button>';
@@ -164,9 +160,9 @@ Chronicle.register('groups', {
             html += '<div>';
             html += '<span class="text-sm text-fg">' + Chronicle.escapeHtml(gm.display_name) + '</span>';
             html += '<span class="text-xs text-fg-secondary ml-2">' + Chronicle.escapeHtml(gm.email) + '</span>';
-            html += '<span class="ml-2 text-xs px-1.5 py-0.5 rounded-full bg-surface-alt text-fg-muted">' + Chronicle.escapeHtml(gm.role) + '</span>';
+            html += '<span class="ml-2 text-xs text-fg-muted">' + Chronicle.escapeHtml(roleName(gm)) + '</span>';
             html += '</div>';
-            html += '<button class="text-xs text-red-600 dark:text-red-400 hover:text-red-500" data-action="remove-member" data-gid="' + group.id + '" data-uid="' + Chronicle.escapeAttr(gm.user_id) + '" title="Remove from group"><i class="fa-solid fa-xmark"></i></button>';
+            html += '<button type="button" class="text-xs text-fg-muted hover:text-fg" data-action="remove-member" data-gid="' + group.id + '" data-uid="' + Chronicle.escapeAttr(gm.user_id) + '" title="Remove from the group" aria-label="Remove ' + Chronicle.escapeAttr(gm.display_name) + ' from the group"><i class="fa-solid fa-xmark"></i></button>';
             html += '</div>';
           }
           html += '</div>';
@@ -179,6 +175,13 @@ Chronicle.register('groups', {
 
       html += '</div>';
       return html;
+    }
+
+    // A group's members carry their role as a number; its name comes with the
+    // campaign's member list.
+    function roleName(member) {
+      var hit = state.members.filter(function (m) { return m.user_id === member.user_id; })[0];
+      return hit ? hit.role : '';
     }
 
     function getAvailableMembers(group) {
@@ -319,7 +322,7 @@ Chronicle.register('groups', {
     function deleteGroup(gid, gname, anchor) {
       Chronicle.askHere(anchor, {
         ask: 'Delete group “' + (gname || 'this group') + '”?',
-        detail: 'Any entity permission grants for this group will also be removed.',
+        detail: 'Pages shared with this group will no longer be shared with its members. The members stay in the campaign.',
         yes: 'Delete the group',
         onYes: function () {
           Chronicle.apiFetch(endpoint + '/' + gid, { method: 'DELETE' }).then(readJSON)

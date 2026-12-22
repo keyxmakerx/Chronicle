@@ -1,18 +1,12 @@
-// permissions_inline_component_test.go pins the invariants that keep the
-// legacy DM-only checkbox from creeping back into the create/edit forms and
-// guard against a silent flip-to-public data-disclosure regression:
+// page_private_test.go pins who may set a new page private and
+// that saving a page never makes it public by accident:
 //
-//   1. EntityCreateFormComponent must not render a `<input ... id="is_private" ...>`
-//      checkbox. Permissions are set with the page's visibility chip instead.
+//   1. EntityCreateFormComponent renders no `<input ... id="is_private" ...>`
+//      checkbox; a sentence says who sees the page.
 //
-//   2. EntityEditFormComponent must not render a hidden
-//      `<input type="hidden" name="is_private" ...>` — the form no longer
-//      carries is_private at all, since UpdateEntityInput.IsPrivate is
-//      nil-preserving.
-//
-//   3. The polymorphic Update service preserves the entity's current
-//      IsPrivate when input.IsPrivate is nil, so the form/metadata handlers
-//      can drop is_private without flipping every entity to public on save.
+//   2. The Update service keeps the page's current IsPrivate when
+//      input.IsPrivate is nil, so a save that says nothing about it changes
+//      nothing.
 
 package entities
 
@@ -57,35 +51,6 @@ func TestEntityCreateFormComponent_NoIsPrivateCheckbox(t *testing.T) {
 				t.Errorf("create form should say who sees the page in a sentence, not mount the corner chip")
 			}
 		})
-	}
-}
-
-// TestEntityEditFormComponent_NoHiddenIsPrivate pins that the edit form
-// ships no hidden `is_private` input. The service layer preserves
-// IsPrivate when the field is absent (UpdateEntityInput.IsPrivate is *bool),
-// so re-adding the hidden input would silently round-trip stale state.
-func TestEntityEditFormComponent_NoHiddenIsPrivate(t *testing.T) {
-	cc := &campaigns.CampaignContext{
-		Campaign:   &campaigns.Campaign{ID: "camp-1", Name: "Test"},
-		MemberRole: campaigns.RoleOwner,
-	}
-	priv := true
-	entity := &Entity{ID: "ent-1", CampaignID: "camp-1", Name: "Gandalf", IsPrivate: priv}
-	entityType := &EntityType{ID: 1, Name: "Character"}
-
-	component := EntityEditFormComponent(cc, entity, entityType, nil, "csrf", "")
-
-	var buf bytes.Buffer
-	if err := component.Render(context.Background(), &buf); err != nil {
-		t.Fatalf("render failed: %v", err)
-	}
-	html := buf.String()
-
-	if strings.Contains(html, `name="is_private"`) {
-		t.Errorf("edit form re-introduced a `name=\"is_private\"` input; the form no longer carries this field — see UpdateEntityRequest in model.go")
-	}
-	if !strings.Contains(html, `data-widget="permissions"`) {
-		t.Errorf("edit form is missing the permissions widget mount")
 	}
 }
 

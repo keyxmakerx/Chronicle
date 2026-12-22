@@ -52,14 +52,11 @@ templ timelinePreviewFragment(campaignID string, timelines []Timeline) {
 				class="flex items-center gap-3 px-4 py-3 hover:bg-surface-alt transition-colors"
 				data-dm-only?={ t.IsDMOnly() }
 			>
-				<div
-					class="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
-					style={ fmt.Sprintf("background-color: %s20; color: %s", t.Color, t.Color) }
-				>
-					<i class={ "fa-solid " + t.Icon + " text-sm" }></i>
-				</div>
 				<div class="min-w-0 flex-1">
-					<div class="text-sm font-medium text-fg truncate">{ t.Name }</div>
+					<div class="text-sm font-medium text-fg truncate">
+						@timelineIcon(t)
+						{ t.Name }
+					</div>
 					<div class="text-xs text-fg-muted">
 						if t.HasCalendar() {
 							{ t.CalendarName }
@@ -107,6 +104,14 @@ templ timelineListContent(cc *campaigns.CampaignContext, data TimelineListData) 
 	}
 }
 
+// timelineIcon is a timeline's own icon in front of its name in a list, drawn
+// only in a campaign that shows icons beside names.
+templ timelineIcon(t Timeline) {
+	if t.Icon != "" {
+		<i class={ "fa-solid " + t.Icon, "kind-ic" } { layouts.KindIconAttrs(ctx, t.Color)... } aria-hidden="true"></i>
+	}
+}
+
 // timelineCard renders a single timeline card in the list grid.
 templ timelineCard(campaignID string, t Timeline) {
 	<a
@@ -115,14 +120,11 @@ templ timelineCard(campaignID string, t Timeline) {
 		data-dm-only?={ t.IsDMOnly() }
 	>
 		<div class="flex items-center gap-3 mb-2">
-			<div
-				class="w-8 h-8 rounded-md flex items-center justify-center"
-				style={ fmt.Sprintf("background-color: %s20; color: %s", t.Color, t.Color) }
-			>
-				<i class={ "fa-solid " + t.Icon }></i>
-			</div>
 			<div class="min-w-0 flex-1">
-				<h3 class="text-sm font-semibold text-fg truncate">{ t.Name }</h3>
+				<h3 class="text-sm font-semibold text-fg truncate">
+					@timelineIcon(t)
+					{ t.Name }
+				</h3>
 				<p class="text-xs text-fg-muted">
 					if t.HasCalendar() {
 						{ t.CalendarName }
@@ -248,14 +250,13 @@ templ timelineShowContent(cc *campaigns.CampaignContext, data TimelineViewData) 
 					>
 						<i class="fa-solid fa-arrow-left"></i>
 					</a>
-					<div
-						class="w-10 h-10 rounded-lg flex items-center justify-center"
-						style={ fmt.Sprintf("background-color: %s20; color: %s", data.Timeline.Color, data.Timeline.Color) }
-					>
-						<i class={ "fa-solid " + data.Timeline.Icon + " text-lg" }></i>
-					</div>
 					<div>
-						<h1 class="text-xl font-bold text-fg">{ data.Timeline.Name }</h1>
+						<h1 class="text-xl font-bold text-fg">
+							if data.Timeline.Icon != "" {
+								<i class={ "fa-solid " + data.Timeline.Icon, "mr-1.5 text-base" } aria-hidden="true"></i>
+							}
+							{ data.Timeline.Name }
+						</h1>
 						<p class="text-sm text-fg-muted">
 							if data.Timeline.HasCalendar() {
 								<i class="fa-solid fa-calendar-days mr-1"></i>{ data.Timeline.CalendarName }

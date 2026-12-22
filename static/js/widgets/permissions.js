@@ -5,16 +5,11 @@
  * visibility-mode selector (Everyone / DM Only / Custom) and, in Custom
  * mode, per-role / per-user / per-group grant rows.
  *
- * Mount modes:
- *   1. `data-endpoint` present (entity show/edit): loads/saves via
- *      GET/PUT /permissions. On the page itself, `data-layout="corner"`
- *      reuses the server-rendered control as the trigger and unfolds the
- *      editor from it. It closes only on purpose (its close button, Escape
- *      or the control); while a change is unsaved it asks first, in the
- *      shared slip (static/js/theme.js).
- *   2. `data-mode="draft"` + `data-draft-target`, for a form whose page does
- *      not exist yet: writes is_private into the target hidden input, with
- *      Custom mode disabled. No page mounts this mode.
+ * Loads and saves via GET/PUT `data-endpoint`. On the page itself,
+ * `data-layout="corner"` reuses the server-rendered control as the trigger
+ * and unfolds the editor from it. It closes only on purpose (its close
+ * button, Escape or the control); while a change is unsaved it asks first,
+ * in the shared slip (static/js/theme.js).
  *
  * Auto-mounted by boot.js on data-widget="permissions".
  */
@@ -46,13 +41,6 @@ Chronicle.register('permissions', {
       abortController: null
     };
     var editable = config.editable === true;
-    var draftMode = config.mode === 'draft';
-    var draftTarget = config.draftTarget || null;
-    // Inline layout: opt-in via data-layout="inline". Renders the editor
-    // as a compact summary row that expands in place (animated) instead
-    // of the right-edge slide-in card. Pure presentation — reuses
-    // renderBody/load/save/grant UI verbatim.
-    var inline = config.layout === 'inline';
     // Corner layout: the page's top-right visibility control. The trigger
     // is the server-rendered chip already inside the mount, and the editor
     // unfolds from it as a popover rather than sliding in from the screen
@@ -86,15 +74,6 @@ Chronicle.register('permissions', {
       } else if (mode === 'custom') {
         state.visibility = 'custom';
         state.isPrivate = false;
-      }
-      syncDraftTarget();
-    }
-
-    function syncDraftTarget() {
-      if (!draftMode || !draftTarget) return;
-      var target = document.querySelector(draftTarget);
-      if (target) {
-        target.value = state.isPrivate ? 'true' : 'false';
       }
     }
 
@@ -141,12 +120,8 @@ Chronicle.register('permissions', {
       trigger.innerHTML = '';
       // ADR-057: a load that hasn't resolved yet is just as unknown as one
       // that failed — getMode() would otherwise run against untouched init
-      // defaults and paint "Everyone" until the response lands. Draft mode
-      // is excluded: it has no endpoint and owns its mode locally from
-      // init, so checking `!draftMode` here (rather than state.loading)
-      // keeps it visible even on the very first renderTrigger() call, which
-      // runs before load().
-      var modeUnknown = state.loadFailed || (state.loading && !draftMode);
+      // defaults and paint "Everyone" until the response lands.
+      var modeUnknown = state.loadFailed || state.loading;
       if (modeUnknown) {
         var unknownIcon = document.createElement('i');
         unknownIcon.className = 'fa-solid fa-circle-question text-xs';
@@ -154,13 +129,6 @@ Chronicle.register('permissions', {
         var unknownLabel = document.createElement('span');
         unknownLabel.textContent = 'Permissions';
         trigger.appendChild(unknownLabel);
-        // Inline mode's expand affordance must survive this branch too —
-        // the panel still opens on click even though the mode is unknown.
-        if (inline) {
-          var unknownChevron = document.createElement('i');
-          unknownChevron.className = 'fa-solid fa-chevron-down text-xs perm-trigger-chevron';
-          trigger.appendChild(unknownChevron);
-        }
         return;
       }
       var mode = getMode();
@@ -183,12 +151,6 @@ Chronicle.register('permissions', {
         widened.setAttribute('data-tag-widened', 'true');
         widened.setAttribute('title', 'Also visible via tag grants');
         trigger.appendChild(widened);
-      }
-      // Inline mode: a chevron affordance that rotates when expanded.
-      if (inline) {
-        var chevron = document.createElement('i');
-        chevron.className = 'fa-solid fa-chevron-down text-xs perm-trigger-chevron';
-        trigger.appendChild(chevron);
       }
     }
 
@@ -219,9 +181,7 @@ Chronicle.register('permissions', {
       }
       if (tip) tip.setAttribute('data-perm-mode', mode);
       // The label by the page name follows the page's own control.
-      if (!draftMode) {
-        document.querySelectorAll('[data-dm-only-label]').forEach(function (n) { n.hidden = mode !== 'dm_only'; });
-      }
+      document.querySelectorAll('[data-dm-only-label]').forEach(function (n) { n.hidden = mode !== 'dm_only'; });
     }
 
     function cornerTip(mode) {
@@ -343,22 +303,19 @@ Chronicle.register('permissions', {
       ];
 
       modes.forEach(function (m) {
-        var disabled = draftMode && m.value === 'custom';
         var optionEl = document.createElement('label');
-        optionEl.className = 'perm-mode-option' + (mode === m.value ? ' perm-mode-active' : '') + (disabled ? ' perm-mode-disabled' : '');
+        optionEl.className = 'perm-mode-option' + (mode === m.value ? ' perm-mode-active' : '');
 
         var radio = document.createElement('input');
         radio.type = 'radio';
-        radio.name = 'perm-mode-' + (config.endpoint || 'draft');
+        radio.name = 'perm-mode-' + config.endpoint;
         radio.value = m.value;
         radio.checked = mode === m.value;
-        radio.disabled = disabled;
         radio.addEventListener('change', function () {
-          if (disabled) return;
           setMode(m.value);
           renderBody();
           renderTrigger();
-          if (!draftMode) save();
+          save();
         });
 
         var iconEl = document.createElement('span');
@@ -373,9 +330,6 @@ Chronicle.register('permissions', {
         var descEl = document.createElement('div');
         descEl.className = 'perm-mode-desc';
         descEl.textContent = m.desc;
-        if (disabled) {
-          descEl.textContent += ' (Configure after creating the page.)';
-        }
         textWrap.appendChild(labelEl);
         textWrap.appendChild(descEl);
 
@@ -388,7 +342,7 @@ Chronicle.register('permissions', {
       bodyEl.appendChild(modeList);
 
       // Custom grants panel.
-      if (mode === 'custom' && !draftMode) {
+      if (mode === 'custom') {
         var roleHeader = document.createElement('div');
         roleHeader.className = 'perm-section-header';
         roleHeader.textContent = 'Role Permissions';
@@ -471,14 +425,6 @@ Chronicle.register('permissions', {
           warning.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>No grants set — only the campaign owner can see this page.</span>';
           bodyEl.appendChild(warning);
         }
-      } else if (mode === 'custom' && draftMode) {
-        var draftNote = document.createElement('div');
-        draftNote.className = 'perm-draft-note';
-        draftNote.textContent = 'Custom permissions are configured after the page is created. The page will be created as ' + Chronicle.gmTerm() + ' Only and you can choose grants from its profile.';
-        bodyEl.appendChild(draftNote);
-        // Map custom-in-draft to dm_only so created entities don't go public.
-        state.isPrivate = true;
-        syncDraftTarget();
       }
     }
 
@@ -592,18 +538,6 @@ Chronicle.register('permissions', {
     }
 
     function load() {
-      if (draftMode) {
-        // No endpoint to load from in draft mode; widget operates on
-        // local state seeded with defaults (Everyone / is_private=false).
-        state.loading = false;
-        // A refused save comes back with the choice that was made.
-        if (String(config.draftPrivate) === 'true') setMode('dm_only');
-        syncDraftTarget();
-        renderTrigger();
-        renderBody();
-        return;
-      }
-
       if (!config.endpoint) {
         state.loading = false;
         renderBody();
@@ -671,15 +605,6 @@ Chronicle.register('permissions', {
         document.addEventListener('keydown', onEscape);
         return;
       }
-      // Inline layout: expand the in-flow panel via the grid-rows animation;
-      // no backdrop, no body-scroll lock, no global Escape (it's part of the
-      // form, not a modal).
-      if (inline) {
-        void card.offsetWidth;
-        card.classList.add('perm-open');
-        el.classList.add('perm-inline-open');
-        return;
-      }
       // Trigger reflow before adding the open class so the transform
       // transition actually fires (otherwise the browser collapses the
       // initial translateX(100%) → translateX(0) into the same frame).
@@ -700,11 +625,6 @@ Chronicle.register('permissions', {
         trigger.setAttribute('aria-expanded', 'false');
         document.removeEventListener('keydown', onEscape);
         hideUnsaved();
-        return;
-      }
-      if (inline) {
-        card.classList.remove('perm-open');
-        el.classList.remove('perm-inline-open');
         return;
       }
       backdrop.classList.remove('perm-open');
@@ -808,8 +728,7 @@ Chronicle.register('permissions', {
     trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'perm-trigger';
-    // Inline mode is a disclosure (expands in place), not a modal dialog.
-    trigger.setAttribute('aria-haspopup', inline ? 'true' : 'dialog');
+    trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', function () {
       if (state.open) {
@@ -819,45 +738,6 @@ Chronicle.register('permissions', {
       }
       trigger.setAttribute('aria-expanded', state.open ? 'true' : 'false');
     });
-
-    if (inline) {
-      // Inline layout: a summary trigger over a collapsible in-flow panel.
-      // No backdrop, no body-attached fixed card — everything lives inside
-      // the mount so it animates open within the form flow.
-      el.classList.add('perm-inline');
-      el.appendChild(trigger);
-
-      card = document.createElement('div');
-      card.className = 'perm-inline-panel';
-      card.setAttribute('role', 'region');
-      card.setAttribute('aria-label', 'Page permissions');
-
-      var inner = document.createElement('div');
-      inner.className = 'perm-inline-inner';
-
-      bodyEl = document.createElement('div');
-      bodyEl.className = 'perm-card-body';
-      inner.appendChild(bodyEl);
-
-      var inlineFooter = document.createElement('div');
-      inlineFooter.className = 'perm-card-footer';
-      statusEl = document.createElement('span');
-      inlineFooter.appendChild(statusEl);
-      inner.appendChild(inlineFooter);
-
-      card.appendChild(inner);
-      el.appendChild(card);
-
-      backdrop = null;
-      el._permState = state;
-      el._permCard = card;
-      el._permBackdrop = null;
-      el._permOnEscape = null;
-
-      renderTrigger();
-      load();
-      return;
-    }
 
     el.appendChild(trigger);
 

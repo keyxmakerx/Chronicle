@@ -32,6 +32,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   var TUNE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
   var CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ARROW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
@@ -45,6 +48,8 @@
   var NO_TOWN = '';
   var LONG_PRESS_MS = 500;
 
+  // A picture of the street; a host serving them elsewhere sets ShopFrontPainted.base.
+  function art(n) { var P = window.ShopFrontPainted; return (P ? P.base : '/static/img/shop/front/') + n + '.webp'; }
   function esc(s) { return Chronicle.escapeHtml(String(s == null ? '' : s)); }
   function calm() { var m = document.documentElement.getAttribute('data-motion'); return m === 'calm' || m === 'off' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function motionOff() { return document.documentElement.getAttribute('data-motion') === 'off'; }
@@ -66,6 +71,8 @@
      own code; null when there is no calendar or that code is not loaded. The
      shop room reads it the same way (cmLiveTime in shop_room_counter.js). */
   function calendarSky(cid) {
+    // A host with its own calendar (the Foundry module) answers through skySource, with { like, hour, day } or null.
+    var own = window.ChronicleShopStreet.skySource; if (typeof own === 'function') return Promise.resolve(own(cid)).catch(function () { return null; });
     var K = window.SkyPane && window.SkyPane.Scene, W = window.SkyWorld, L = window.SkyLooks; if (!K || !W) return Promise.resolve(null);
     var base = '/campaigns/' + encodeURIComponent(cid) + '/calendars/';
     return K.getJSON(base + 'list').then(function (l) {
@@ -106,6 +113,7 @@
       var townsEl = el.querySelector('.ss-towns'), row = el.querySelector('.ss-row'),
         empty = el.querySelector('.ss-empty'), foot = el.querySelector('.ss-foot'),
         scrim = el.querySelector('.ss-scrim'), card = el.querySelector('.ss-card'), stage = el.querySelector('.ss-stage');
+      el.querySelector('.ss-road').style.backgroundImage = 'url(' + art('road') + ')';
       var P = window.ShopFrontPainted || null, Live = window.ShopRoomLive || null, live = null, sky = null, skyAsked = false, outside = null, fitT = 0;
 
       function load() {
@@ -137,7 +145,7 @@
         var shops = town ? town.shops : [];
         empty.hidden = shops.length > 0;
         if (!shops.length) {
-          empty.innerHTML = '<b>No shops yet</b>' + (canDress ? 'Make a page of the Shop kind and it appears here.' : 'Your GM hasn’t opened any shops to you.');
+          empty.innerHTML = '<b>No shops yet</b>' + (canDress ? 'Make a page of the Shop kind and it appears here.' : 'Your ' + gm() + ' hasn’t opened any shops to you.');
         }
         row.innerHTML = inOrder(shops).map(function (s, i) {
           var front = s.front || {};
@@ -151,7 +159,7 @@
             '<span class="ss-pill ' + (v.open ? 'open' : 'shut') + '">' + (v.open ? 'Open' : 'Closed') + '</span></div></div>';
         }).join('');
         light(); fit();
-        var msg = v.open ? '' : 'Shops are closed for now. You can still ask the GM to buy something.';
+        var msg = v.open ? '' : 'Shops are closed for now. You can still ask the ' + gm() + ' to buy something.';
         if (v.truncated) msg += (msg ? ' ' : '') + 'Only the first shops are shown here; the rest are in the list below.';
         foot.textContent = msg;
         foot.hidden = !msg;
@@ -166,7 +174,7 @@
         shops.forEach(add); return out;
       }
       function dealerLot(s, i) {
-        var d = s.front.dealer, F = DEALERS[d.figure] || DEALERS.pedlar, img = '/static/img/shop/front/d_' + (DEALERS[d.figure] ? d.figure : 'pedlar') + '.webp';
+        var d = s.front.dealer, F = DEALERS[d.figure] || DEALERS.pedlar, img = art('d_' + (DEALERS[d.figure] ? d.figure : 'pedlar'));
         return '<div class="ss-lot ss-dealer" role="listitem" style="--i:' + i + '" data-id="' + esc(s.id) + '">' +
           '<a class="ss-front" href="' + esc(s.url) + '" data-front="' + esc(s.id) + '" aria-label="' + esc(s.name) + '"><img src="' + img + '" alt="" data-tall="' + F.h + '"></a>' +
           (canDress ? '<button type="button" class="ss-gm" data-dress="' + esc(s.id) + '" aria-label="Change the dealer ' + esc(s.name) + '" aria-haspopup="dialog">' + TUNE + '</button>' : '') +
@@ -461,7 +469,7 @@
         var m = d.f.dealer, near = st.view.shops.filter(function (s) { return s.id !== d.shop.id && !(s.front && s.front.dealer) && (s.townId || '') === (d.shop.townId || ''); });
         if (m.by && !near.some(function (s) { return s.id === m.by; })) near = near.concat({ id: m.by, name: 'The shop chosen before' });
         return section('Who they are', '<div class="ss-tiles ss-men" role="group" aria-label="Who they are">' + Object.keys(DEALERS).map(function (k) {
-            return '<button type="button" data-man="' + k + '" aria-pressed="' + (k === m.figure) + '"><i style="background-image:url(/static/img/shop/front/d_' + k + '.webp)"></i><span>' + DEALERS[k].name + '</span></button>'; }).join('') + '</div>') +
+            return '<button type="button" data-man="' + k + '" aria-pressed="' + (k === m.figure) + '"><i style="background-image:url(' + art('d_' + k) + ')"></i><span>' + DEALERS[k].name + '</span></button>'; }).join('') + '</div>') +
           section('Where and when', field('Stands beside', '<select data-by>' + [{ id: '', name: 'Nobody, on their own' }].concat(near).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === (m.by || '') ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>') +
             field('Here', '<div class="ss-seg" role="group">' + Object.keys(WHEN).map(function (k) { return '<button type="button" data-when="' + k + '" aria-pressed="' + (k === m.when) + '">' + WHEN[k] + '</button>'; }).join('') + '</div>') +
             '<p class="ss-note">' + ({ night: 'They come while it is night on this street.', some: 'They come on about one day in three of your calendar. Without a calendar they come at night.', away: 'Players don’t see them on the street until you change this.' }[m.when] || 'They are always here.') + '</p>') +
@@ -487,7 +495,7 @@
         var d = st.dressing, prev = JSON.parse(JSON.stringify(d.f));
         prev.name = d.shop.name;
         var box = card.querySelector('.ss-prev .front');
-        if (d.f.dealer) { d.hits = null; box.innerHTML = '<img class="ss-man" alt="" src="/static/img/shop/front/d_' + d.f.dealer.figure + '.webp">'; return; }
+        if (d.f.dealer) { d.hits = null; box.innerHTML = '<img class="ss-man" alt="" src="' + art('d_' + d.f.dealer.figure) + '">'; return; }
         if (box.querySelector('.ss-man')) box.innerHTML = '';
         if (d.f.building) {
           if (!box.querySelector('.ss-pic')) box.innerHTML = '<canvas class="ss-pic" role="img"></canvas>';
@@ -751,5 +759,5 @@
   });
 
   // Exposed for the unit tests.
-  window.ChronicleShopStreet = { groupByTown: groupByTown, dealers: DEALERS, when: WHEN, dealerHere: dealerHere };
+  window.ChronicleShopStreet = { skySource: null, groupByTown: groupByTown, dealers: DEALERS, when: WHEN, dealerHere: dealerHere };
 })();

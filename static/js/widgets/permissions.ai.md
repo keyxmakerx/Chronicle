@@ -9,16 +9,15 @@ Owner sees when a tag has widened a page.
 `data-widget="permissions"`, loaded on sight. Its routes answer only the Owner and
 members with DM access.
 
-| Where | Attributes | What happens |
-|---|---|---|
-| The page's corner (`effectiveVisibilityBadge`, `visibility_glance.templ`) | `data-layout="corner"`, `data-endpoint`, `data-editable` | The server-drawn chip is the trigger, and the editor unfolds from it |
-| The edit form (`form.templ`) | `data-layout="inline"`, `data-endpoint`, `data-editable` (`false` for a Scribe) | The panel opens in place |
+One place mounts it: the page's corner (`effectiveVisibilityBadge`,
+`visibility_glance.templ`), with `data-layout="corner"`, `data-endpoint` and
+`data-editable`. The server-drawn chip is the trigger, and the editor unfolds from it.
+The New page form doesn't mount it: it says who sees a new page in one sentence.
 
-- With neither layout it is a card sliding in from the right edge.
+- Without `data-layout` it is a card sliding in from the right edge.
 - `data-editable` must be `"true"` to save.
 - `data-category-dm-only="true"` makes the corner chip read GM only whatever the
   page's own choice, because its category already hides it.
-- Nothing mounts the draft mode (`data-mode="draft"`) the script still holds.
 
 ## Data
 

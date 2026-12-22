@@ -496,7 +496,7 @@ type WidgetBlockInfo struct {
 }
 
 // GetWidgetBlockInfos returns metadata for all enabled extension widgets
-// in a campaign, suitable for populating the template editor's block palette.
+// in a campaign, for the Customizer's block palette.
 func (h *Handler) GetWidgetBlockInfos(ctx context.Context, campaignID string) []WidgetBlockInfo {
 	exts, err := h.svc.ListForCampaign(ctx, campaignID)
 	if err != nil {

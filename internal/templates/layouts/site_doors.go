@@ -3,6 +3,8 @@ package layouts
 import (
 	"context"
 	"fmt"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Door names the three ways in on the sign-in page. They are also the values
@@ -44,4 +46,14 @@ func siteDoorsMode(ctx context.Context) string {
 		return "plain"
 	}
 	return "scenes"
+}
+
+// UpperFirst starts a sentence with a capital: service messages are written
+// lower case, and SiteDoorsNote shows one on its own.
+func UpperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }

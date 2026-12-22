@@ -73,9 +73,6 @@ type TransactionService interface {
 	// ListShopTransactions returns transactions for a specific shop, scoped to
 	// the caller's campaign so a foreign shop id leaks nothing.
 	ListShopTransactions(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
-
-	// ListBuyerTransactions returns transactions for a specific buyer.
-	ListBuyerTransactions(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
 }
 
 // transactionService implements TransactionService.
@@ -236,11 +233,6 @@ func (s *transactionService) ListTransactions(ctx context.Context, campaignID st
 // campaignID.
 func (s *transactionService) ListShopTransactions(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
 	return s.repo.ListByShop(ctx, campaignID, shopEntityID, opts)
-}
-
-// ListBuyerTransactions returns transactions for a specific buyer.
-func (s *transactionService) ListBuyerTransactions(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
-	return s.repo.ListByBuyer(ctx, buyerEntityID, opts)
 }
 
 // stockAttempts bounds how often a purchase re-reads a listing that another

@@ -85,6 +85,8 @@ type RollTableNamer interface {
 // because session counts are modest (10-50 per campaign).
 type SessionLister interface {
 	ListSessions(ctx context.Context, campaignID string) ([]sessions.Session, error)
+	// GetSession is one night with its recap, which the list leaves out.
+	GetSession(ctx context.Context, id string) (*sessions.Session, error)
 	ListAttendees(ctx context.Context, sessionID string) ([]sessions.Attendee, error)
 	ListSessionEntities(ctx context.Context, sessionID string) ([]sessions.SessionEntity, error)
 }

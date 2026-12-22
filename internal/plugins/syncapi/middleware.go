@@ -400,6 +400,7 @@ func RequireCampaignMatch(campaignSvc campaigns.CampaignService) echo.Middleware
 				}
 			}
 
+			campaigns.UseGMTerm(c.Request(), campaignID)
 			return next(c)
 		}
 	}

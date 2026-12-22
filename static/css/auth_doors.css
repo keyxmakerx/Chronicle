@@ -106,7 +106,7 @@
   color: var(--color-text-body, #374151);
   box-shadow: var(--elev-dragged, 0 16px 36px -8px rgb(0 0 0 / .22)), 0 0 0 var(--shape-edge, 1px) rgb(255 255 255 / .06);
 }
-.dark .doors-panel { background: var(--color-card-bg, #1f2937); }
+.dark .doors-panel { background: var(--color-card-bg, #1f2937); color-scheme: dark; }
 @media (max-width: 480px) { .doors-panel { padding: 22px 18px 20px; } }
 
 /* Tabs: small capitals over a hairline, the open one underlined in the
@@ -136,6 +136,7 @@
 
 /* The open door's heading, set into the panel. */
 .doors-head { text-align: center; margin-bottom: 20px; }
+.doors-head:last-child { margin-bottom: 0; }
 .doors-head h1 { font-size: 1.5rem; font-weight: 700; color: var(--color-text-primary, #111827); }
 .doors-head p { margin-top: 6px; font-size: 14px; color: var(--color-text-secondary, #6b7280); }
 

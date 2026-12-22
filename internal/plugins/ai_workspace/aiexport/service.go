@@ -357,7 +357,12 @@ func (s *Service) renderCategory(
 		}
 		attendees := map[string][]sessions.Attendee{}
 		linked := map[string][]sessions.SessionEntity{}
-		for _, s2 := range list {
+		for i, s2 := range list {
+			night, err := s.Sessions.GetSession(ctx, s2.ID)
+			if err != nil {
+				return "", fmt.Errorf("session %q recap: %w", s2.Name, err)
+			}
+			list[i].Recap, list[i].RecapHTML = night.Recap, night.RecapHTML
 			a, err := s.Sessions.ListAttendees(ctx, s2.ID)
 			if err != nil {
 				return "", fmt.Errorf("session %q attendees: %w", s2.Name, err)

@@ -44,10 +44,9 @@ Each has an `.ai.md`: purpose, files, routes, rules, footguns.
   `sidebar_tag_filter`, `sidebar_tree`, `token_maker`.
 - **Widget scripts** (`static/js/widgets/<name>.ai.md`): `craft_bench`,
   `craft_paint`, `craft_rules`, `dynamic_surface`, `entity_posts`,
-  `entity_tooltip`, `entity_type_config`, `entity_type_editor`, `groups`,
-  `header_motion`, `header_sky`, `image_upload`, `layout_editor`, `permissions`,
-  `put_on_page`, `relation_graph`, `shop_inventory`, `shop_stock_fill`,
-  `template_editor`, `topbar_tools`.
+  `entity_tooltip`, `entity_type_editor`, `groups`, `header_motion`,
+  `header_sky`, `image_upload`, `permissions`, `put_on_page`, `relation_graph`,
+  `shop_inventory`, `shop_stock_fill`, `topbar_tools`.
 - **A plugin's own scripts** (`internal/plugins/<slug>/static/js/<name>.ai.md`):
   maps `map_widget`; quests `quest_board`; timeline `timeline_river`,
   `timeline_viz`, `timeline_widget`. Other plugins cover their scripts in the

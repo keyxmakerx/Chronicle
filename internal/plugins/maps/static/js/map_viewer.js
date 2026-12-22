@@ -698,7 +698,7 @@
 		if (canDmOnly) {
 			vis = el('select', 'mp-input');
 			vis.appendChild(new Option('Everyone', 'everyone'));
-			vis.appendChild(new Option('Only owners and co-DMs', 'dm_only'));
+			vis.appendChild(new Option('Only owners and co-' + (Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM') + 's', 'dm_only'));
 			vis.value = origVis;
 			card.appendChild(field('Who can see it', vis));
 		}

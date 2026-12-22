@@ -58,6 +58,10 @@ func whenText(at, now time.Time) string {
 // someoneAtTheTable stands in for a rumour whose speaker was left blank.
 const someoneAtTheTable = "Someone at the table"
 
+// beliefByDM is how the wire says the game master marked the rumour; the page
+// and rumours.js show it in the campaign's own word.
+const beliefByDM = "the DM"
+
 // viewOf shapes one stored rumour for one viewer. Truth is attached only for
 // the Director, whatever the repository handed over, so a repository that
 // ever returned it for someone else still could not leak it.
@@ -81,7 +85,7 @@ func (s *service) viewOf(x Rumour, v Viewer) RumourView {
 	if x.Belief != BeliefNone {
 		switch {
 		case x.BeliefByDM:
-			out.BeliefBy = "the DM"
+			out.BeliefBy = beliefByDM
 		case x.BeliefName != "":
 			out.BeliefBy = x.BeliefName
 		default:

@@ -87,7 +87,7 @@ type SystemManifest struct {
 	TooltipTemplate string `json:"tooltip_template,omitempty"`
 
 	// Widgets declares JS widgets provided by this system that can be added
-	// to entity page layouts via the template editor. Each widget is a
+	// to entity page layouts in the Customizer. Each widget is a
 	// self-contained JS file that registers via Chronicle.register().
 	Widgets []WidgetDef `json:"widgets,omitempty"`
 
@@ -250,19 +250,19 @@ type RendererDef struct {
 
 // WidgetDef describes a JS widget provided by a game system module.
 // Widgets are self-contained scripts that register via Chronicle.register()
-// and can be placed on entity pages through the template editor palette.
+// and can be placed on entity pages from the Customizer's palette.
 type WidgetDef struct {
 	// Slug is the widget registration name (e.g., "dnd5e-stat-block").
 	// Must be unique and match the name passed to Chronicle.register().
 	Slug string `json:"slug"`
 
-	// Name is the display name shown in the template editor palette.
+	// Name is the display name shown in the Customizer's palette.
 	Name string `json:"name"`
 
 	// Icon is the Font Awesome icon class (e.g., "fa-shield-halved").
 	Icon string `json:"icon"`
 
-	// Description is tooltip text shown in the template editor palette.
+	// Description is tooltip text shown in the Customizer's palette.
 	Description string `json:"description"`
 
 	// ScriptFile is the relative path to the JS file within the system

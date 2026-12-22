@@ -564,12 +564,12 @@ func (h *Handler) ResetPasswordForm(c *echo.Context) error {
 		return c.Redirect(http.StatusSeeOther, "/forgot-password")
 	}
 
-	// Validate the token to show an error early if it's invalid/expired.
+	// A link that no longer works leads to asking for a new one, so the page is
+	// given no token: its form could only fail.
 	email, err := h.service.ValidateResetToken(c.Request().Context(), token)
 	if err != nil {
-		csrfToken := middleware.GetCSRFToken(c)
-		errMsg := apperror.UserMessage(err, "invalid or expired reset link")
-		return middleware.Render(c, http.StatusOK, ResetPasswordPage(csrfToken, token, email, errMsg))
+		errMsg := apperror.UserMessage(err, "this reset link doesn't work any more")
+		return middleware.Render(c, http.StatusOK, ResetPasswordPage(middleware.GetCSRFToken(c), "", "", errMsg))
 	}
 
 	csrfToken := middleware.GetCSRFToken(c)
@@ -607,6 +607,9 @@ func (h *Handler) ResetPassword(c *echo.Context) error {
 	if err := h.service.ResetPassword(c.Request().Context(), token, password); err != nil {
 		csrfToken := middleware.GetCSRFToken(c)
 		errMsg := apperror.UserMessage(err, "failed to reset password")
+		if _, dead := h.service.ValidateResetToken(c.Request().Context(), token); dead != nil {
+			token = ""
+		}
 		return middleware.Render(c, http.StatusOK, ResetPasswordPage(csrfToken, token, "", errMsg))
 	}
 
@@ -777,15 +780,13 @@ func (h *Handler) ConfirmEmailChange(c *echo.Context) error {
 	}
 
 	if err := h.service.ConfirmEmailChange(c.Request().Context(), token); err != nil {
-		// Render a simple error page for invalid/expired tokens.
-		csrfToken := middleware.GetCSRFToken(c)
-		errMsg := apperror.UserMessage(err, "invalid or expired verification link")
-		return middleware.Render(c, http.StatusOK, EmailVerifyResultPage(false, errMsg, csrfToken))
+		errMsg := apperror.UserMessage(err, "this link doesn't work any more")
+		return middleware.Render(c, http.StatusOK, EmailVerifyResultPage(false, errMsg))
 	}
 
 	h.logSecurityEvent(c.Request().Context(), "email.change_confirmed", "", "", c.RealIP(), c.Request().UserAgent(), nil)
 
-	return middleware.Render(c, http.StatusOK, EmailVerifyResultPage(true, "", ""))
+	return middleware.Render(c, http.StatusOK, EmailVerifyResultPage(true, ""))
 }
 
 // logSecurityEvent fires a security event if a logger is wired. Fire-and-forget

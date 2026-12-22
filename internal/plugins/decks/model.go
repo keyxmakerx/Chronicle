@@ -235,6 +235,7 @@ type CreateDeckInput struct {
 	Name           string         `json:"name"`
 	Kind           string         `json:"kind"`
 	HolderEntityID string         `json:"holderEntityId"`
+	Description    string         `json:"description"`
 	Settings       *SettingsInput `json:"settings"`
 	Look           *LookInput     `json:"look"`
 }
