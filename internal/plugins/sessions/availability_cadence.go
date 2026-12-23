@@ -16,9 +16,8 @@ import (
 
 // Week cadence values, stored in member_availability.week_parity.
 //
-// CadenceEveryWeek is 0 so that the column's DEFAULT 0 makes every row written
-// before this feature existed mean exactly what it meant then — every week.
-// That is the whole reason 0 is not one of the two tracks.
+// CadenceEveryWeek is 0, the column's default, so a row written without a
+// cadence means every week. That is why 0 is not one of the two tracks.
 const (
 	CadenceEveryWeek = 0
 	CadenceWeekA     = 1

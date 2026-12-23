@@ -15,7 +15,7 @@ import (
 // TestLoginPage_SuccessBannerUsesSharedAlertClass pins that the success
 // banner is styled with .alert-success (plus the bottom margin it needs
 // alongside the shared class, since alert-success itself carries none) and
-// no longer with hand-written green Tailwind utilities.
+// not with hand-written green Tailwind utilities.
 func TestLoginPage_SuccessBannerUsesSharedAlertClass(t *testing.T) {
 	component := LoginPage("csrf", "", "", "Password updated", "", LoginOptions{}, nil)
 

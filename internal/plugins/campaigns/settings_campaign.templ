@@ -56,7 +56,9 @@ templ CampaignTabPage(cc *CampaignContext, t CampaignTab) {
 					</div>
 					<aside class="sb-aside" aria-labelledby="sb-card-l">
 						<h2 class="sb-h" id="sb-card-l">On My campaigns</h2>
-						@campaignCardPreview(t.Card)
+						<div class="sb-pcard" aria-label="Your campaign's card">
+							@campaignCardFace(t.Card, true)
+						</div>
 						<p class="sb-dim">This is the card people see. It changes as you type.</p>
 						<ul class="set-list sb-preview">
 							@deskRow(t.Preview)
@@ -173,44 +175,4 @@ templ choiceGlyph(kind string, i int) {
 		default:
 			<svg class="sb-g" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8c2-3.3 4.2-5 6.5-5s4.5 1.7 6.5 5c-2 3.3-4.2 5-6.5 5S3.5 11.3 1.5 8z"></path><circle cx="8" cy="8" r="2"></circle></svg>
 	}
-}
-
-// campaignCardPreview is the campaign's card as people see it on My
-// campaigns: its cover, emblem, name, description, a few faces and whether it
-// is private. The name and description follow the fields as they are typed.
-templ campaignCardPreview(c CampaignTabCard) {
-	<div class="sb-pcard" aria-label="Your campaign's card">
-		if c.Cover != "" {
-			<img class="sb-pcard-cover" src={ layouts.MediaURL(ctx, c.Cover) } alt="" loading="lazy"/>
-		} else {
-			@layouts.ManageDrawnCover("sb-pcard-cover")
-		}
-		<div class="sb-pcard-in">
-			if c.Emblem != "" {
-				<img class="stg-emblem" src={ layouts.MediaURL(ctx, c.Emblem) } alt=""/>
-			} else {
-				<span class="stg-emblem stg-face" aria-hidden="true">{ cardInitial(c.Name) }</span>
-			}
-			<p class="sb-pname stg-face" data-sb-bind="name">{ c.Name }</p>
-			<p class="sb-pdesc" data-sb-bind="description">{ c.Description }</p>
-			<div class="sb-prow">
-				<span class="sb-avrow">
-					for _, f := range c.Faces {
-						if f.Avatar != "" {
-							<img class="sb-av sb-av-sm" src={ layouts.MediaThumbURL(ctx, f.Avatar, "300") } alt="" loading="lazy"/>
-						} else {
-							<span class={ "sb-av", "sb-av-sm", "sb-h" + itoa(f.Hue) } aria-hidden="true">{ f.Initial() }</span>
-						}
-					}
-				</span>
-				<span class="stg-pill" data-settings-access>
-					if c.Public {
-						Public
-					} else {
-						Private
-					}
-				</span>
-			</div>
-		</div>
-	</div>
 }

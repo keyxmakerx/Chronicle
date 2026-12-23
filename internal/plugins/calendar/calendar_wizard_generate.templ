@@ -38,7 +38,7 @@ import (
 
 // wizardGenRecipeInfo is one of the calendar generator's built-in recipes,
 // mirrored here (id/name/description/culture copied verbatim from
-// generators.js's own CAL_RECIPES builtIns) so the recipe chips and their
+// chronicle_gen.js's own built-in calendar recipes) so the recipe chips and their
 // blurbs render immediately on GET, before the engine has even loaded —
 // only the live result waits on that.
 type wizardGenRecipeInfo struct {
@@ -56,7 +56,7 @@ var wizardGenRecipes = []wizardGenRecipeInfo{
 	{ID: "calendar.wild", Name: "Strange", Description: "Uneven months and an unusual week, for a world that is not ours.", Culture: "fey"},
 }
 
-// wizardGenCultureInfo is one naming culture (generators.js's THEMES).
+// wizardGenCultureInfo is one naming culture (chronicle_gen.js's THEMES).
 type wizardGenCultureInfo struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`

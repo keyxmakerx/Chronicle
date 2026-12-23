@@ -11,9 +11,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// Service is the Workshop's recipe store. Every method is for Directors:
-// players meet a recipe only through the widgets it places, which keep their
-// own audience rules.
+// Service is the Workshop's recipe store and rule engine. Its methods are for
+// Directors except the ones that say otherwise (a person's own asks, a roll
+// that waits on them, undoing their own move): players meet a recipe only
+// through the widgets it places, which keep their own audience rules.
 type Service interface {
 	Catalog(v Viewer) (Catalog, error)
 	List(ctx context.Context, campaignID string, v Viewer) ([]RecipeSummary, error)
@@ -51,8 +52,9 @@ type Service interface {
 	// owner makes for one change stop together after the same 50 runs.
 	ShareBudget(ctx context.Context) context.Context
 
-	// Fire starts the saved rules an event meets (run.go). Owners call it
-	// once they know the change was a Director's.
+	// Fire starts the saved rules an event meets (run.go). The rules are the
+	// Director's own, so an owner calls it with a Director's standing and the
+	// id of whoever made the move, a player included.
 	Fire(ctx context.Context, campaignID string, v Viewer, f Fired) error
 	// Drawer is what the Homebrew drawer shows about rules.
 	Drawer(ctx context.Context, campaignID string, v Viewer) (*Drawer, error)
@@ -97,8 +99,9 @@ type Service interface {
 	// (a test's characteristics and difficulties); Directors only.
 	ActionKit(ctx context.Context, campaignID, name string, v Viewer) (any, error)
 
-	// Undo takes a done run's steps back, once (undo.go): for a Director, or
-	// the person whose move set it off when every step's owner allows it.
+	// Undo takes a done or failed run's steps back, once (undo.go): for a
+	// Director, or, on a done run, the person whose move set it off when every
+	// step's owner allows it.
 	// SheetChanges lists a hero's undoable changes from the last twelve
 	// hours, for a Director and the hero's player.
 	Undo(ctx context.Context, campaignID, id string, v Viewer) (*UndoOutcome, error)

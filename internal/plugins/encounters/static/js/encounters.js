@@ -23,6 +23,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // The server's limits, mirrored so the builder can stop short of a refusal.
   var LIM = { name: 120, heroes: 12, rows: 30, count: 40, perPage: 50, stages: 8, forms: 10, arrive: 30, note: 200, formName: 80, versions: 6, versionAdds: 10, versionName: 80, shows: 30, showLabel: 120, showText: 500 };
   // What a scene row shows, as the builder names it.
@@ -934,7 +937,7 @@
     var foot = h('div', 'enc-d-foot');
     append(foot, [
       h('span', 'enc-status' + (S.statusErr ? ' err' : ''), S.status, { role: 'status', 'aria-live': 'polite' }),
-      h('span', 'enc-hint', scene ? 'Run it from the DM Screen’s Fight card.' : 'Foundry finds it in its Encounters tab.'),
+      h('span', 'enc-hint', scene ? 'Run it from the ' + gm() + ' Screen’s Fight card.' : 'Foundry finds it in its Encounters tab.'),
       edit ? deleteButton(S) : null
     ]);
     append(aside, [top, body, foot]);
@@ -1280,7 +1283,7 @@
     if (d.stages.length) label.appendChild(h('b', '', String(d.stages.length)));
     sec.appendChild(label);
     if (!d.stages.length) {
-      sec.appendChild(h('p', 'enc-muted', 'Stages say when things change mid-fight: a creature taking another form, or the later rows arriving. You start each one from the DM Screen in Foundry.'));
+      sec.appendChild(h('p', 'enc-muted', 'Stages say when things change mid-fight: a creature taking another form, or the later rows arriving. You start each one from the ' + gm() + ' Screen in Foundry.'));
     }
     d.stages.forEach(function (st, i) { sec.appendChild(stageCard(S, st, i)); });
     if (edit) {
@@ -1464,7 +1467,7 @@
     var text = h('span');
     append(text, [h('b', '', 'Ready for game night'),
       h('span', 'enc-muted', S.draft.kind === 'scene'
-        ? 'Ready scenes are listed on the DM Screen to start.'
+        ? 'Ready scenes are listed on the ' + gm() + ' Screen to start.'
         : 'Ready fights are the ones Foundry lists first. Untick it after the fight.')]);
     append(lab, [cb, text]);
     return lab;
@@ -1497,7 +1500,7 @@
     var label = h('p', 'enc-lab', 'Things to show');
     label.appendChild(h('b', '', String(d.shows.length)));
     sec.appendChild(label);
-    if (!d.shows.length) sec.appendChild(h('p', 'enc-muted', 'Add a page, an NPC to reveal or a note. On the night, each one gets a Show button on the DM Screen.'));
+    if (!d.shows.length) sec.appendChild(h('p', 'enc-muted', 'Add a page, an NPC to reveal or a note. On the night, each one gets a Show button on the ' + gm() + ' Screen.'));
     var list = h('ol', 'enc-shows');
     d.shows.forEach(function (sh, i) {
       var k = sh.id, li = h('li', 'enc-show');

@@ -3,8 +3,8 @@
 // Director knows is true and what the party has decided to believe.
 //
 // The server decides what each viewer may be told (Service.View) and renders
-// the newest rumours at rest, plus every rumour this viewer may see as one
-// JSON script; static/js/rumours.js draws the rest from it with textContent,
+// the newest rumours at rest, plus every rumour this viewer may see as JSON in
+// data-json; static/js/rumours.js draws the rest from it with textContent,
 // so a rumour never reaches innerHTML. The Director's truth is in neither the
 // markup nor the JSON of anyone else's block, and the Director-only controls
 // are not rendered for anyone else at all. Every control the server renders
@@ -144,14 +144,14 @@ templ rumourRow(r RumourView, v *View) {
 							<button type="button" class="rm-word" data-truth data-v={ truthValue(r.Truth) } aria-haspopup="menu" aria-label={ truthLabel(r.Truth) } onclick={ call("truthMenu") }>{ truthWord(r.Truth) }</button>
 						</span>
 						<span class="rm-pj" aria-hidden="true">≠</span>
-						<button type="button" class="rm-word rm-pb" data-pbel aria-haspopup="menu" aria-label={ partyLabel(r) } onclick={ call("pbelMenu") }>{ pairText(r.Truth, r.Belief) }</button>
-						<span class="rm-pt" role="tooltip">{ pairTip(r) }</span>
+						<button type="button" class="rm-word rm-pb" data-pbel aria-haspopup="menu" aria-label={ partyLabel(r, layouts.GMTerm(ctx)) } onclick={ call("pbelMenu") }>{ pairText(r.Truth, r.Belief) }</button>
+						<span class="rm-pt" role="tooltip">{ pairTip(r, layouts.GMTerm(ctx)) }</span>
 					</span>
-					<span class="rm-word static" data-bel-static data-player-only hidden?={ r.Belief == "" } title={ beliefTitle(r) }>Party thinks: <b>{ beliefWord(r.Belief) }</b></span>
+					<span class="rm-word static" data-bel-static data-player-only hidden?={ r.Belief == "" } title={ beliefTitle(r, layouts.GMTerm(ctx)) }>Party thinks: <b>{ beliefWord(r.Belief) }</b></span>
 				} else if v.CanMark {
-					<button type="button" class="rm-word" data-belief aria-haspopup="menu" title={ beliefTitle(r) } onclick={ call("beliefMenu") }>Party thinks: <b>{ beliefWord(r.Belief) }</b></button>
+					<button type="button" class="rm-word" data-belief aria-haspopup="menu" title={ beliefTitle(r, layouts.GMTerm(ctx)) } onclick={ call("beliefMenu") }>Party thinks: <b>{ beliefWord(r.Belief) }</b></button>
 				} else {
-					<span class="rm-word static" data-bel-static hidden?={ r.Belief == "" } title={ beliefTitle(r) }>Party thinks: <b>{ beliefWord(r.Belief) }</b></span>
+					<span class="rm-word static" data-bel-static hidden?={ r.Belief == "" } title={ beliefTitle(r, layouts.GMTerm(ctx)) }>Party thinks: <b>{ beliefWord(r.Belief) }</b></span>
 				}
 			</div>
 		</div>
@@ -175,7 +175,7 @@ templ rumourAddForm(entityID string, v *View) {
 					<span class="rm-grp">Add a rumour</span>
 					<button type="button" class="rm-ibtn" data-close aria-label="Close" onclick={ call("addClose") }><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
 				</div>
-				<p class="rm-note">{ addNote(v) }</p>
+				<p class="rm-note">{ addNote(v, layouts.GMTerm(ctx)) }</p>
 				<div>
 					<label class="rm-lbl" for={ "rm-q-" + entityID }>What was said</label>
 					<textarea id={ "rm-q-" + entityID } data-a="quote" rows="2" maxlength="280" placeholder="She sank her own ship for the insurance." oninput={ call("addInput") }></textarea>

@@ -1729,7 +1729,7 @@ Chronicle.register('attributes', {
 
       // Only the changed keys go, as a patch: a whole map built from the form
       // would erase every value the form does not show. An emptied field is
-      // stored as an empty string, as the whole-map save did.
+      // stored as an empty string.
       var patch = changedFields('');
       if (!Object.keys(patch).length) {
         state.isSaving = false;

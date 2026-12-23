@@ -405,10 +405,6 @@ func (s *service) present(ctx context.Context, campaignID string, rows []Row, v 
 	return out, nil
 }
 
-// readStages drops what a stage points at that is gone, the way an unlinked
-// row keeps its name: a form change needs a row with a page, an arrival needs
-// a row, and a Stamina trigger on a missing row falls back to manual. A stage
-// emptied this way is kept so the DM sees it and decides.
 // CarryStages keeps an encounter's stages across a save that replaces its
 // rows: references to rows that are gone are dropped, and a stage left with
 // nothing to do is dropped too, since a save would refuse it.
@@ -422,6 +418,10 @@ func CarryStages(in []Stage, rows []Creature) []Stage {
 	return out
 }
 
+// readStages drops what a stage points at that is gone, the way an unlinked
+// row keeps its name: a form change needs a row with a page, an arrival needs
+// a row, and a Stamina trigger on a missing row falls back to manual. A stage
+// emptied this way is kept so the DM sees it and decides.
 func readStages(in []Stage, rows []Creature) []Stage {
 	byID := make(map[string]Creature, len(rows))
 	for _, r := range rows {

@@ -12,16 +12,6 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-// sanitizeImage re-encodes an uploaded image to strip ALL metadata (EXIF, IPTC,
-// XMP, ICC profiles) and destroy any polyglot payloads (files that are both a
-// valid image and executable JS/PHP/etc). The decode-then-encode pipeline through
-// Go's standard image package produces a clean file containing only pixel data.
-//
-// This acts as Content Disarm & Reconstruction (CDR) -- a modern best-practice
-// for protecting against malicious file uploads.
-//
-// Returns the sanitized bytes and the effective MIME type (WebP is re-encoded
-// as JPEG since Go lacks a WebP encoder in the standard library).
 // maxImagePixels caps width times height. A decoded picture costs four bytes
 // a pixel however small its file is, so the two side limits alone would let
 // one upload ask for hundreds of megabytes.
@@ -51,6 +41,16 @@ func checkImageSize(cfg image.Config) error {
 	return nil
 }
 
+// sanitizeImage re-encodes an uploaded image to strip ALL metadata (EXIF, IPTC,
+// XMP, ICC profiles) and destroy any polyglot payloads (files that are both a
+// valid image and executable JS/PHP/etc). The decode-then-encode pipeline through
+// Go's standard image package produces a clean file containing only pixel data.
+//
+// This acts as Content Disarm & Reconstruction (CDR) -- a modern best-practice
+// for protecting against malicious file uploads.
+//
+// Returns the sanitized bytes and the effective MIME type (WebP is re-encoded
+// as JPEG since Go lacks a WebP encoder in the standard library).
 func sanitizeImage(data []byte, mimeType string) ([]byte, string, error) {
 	// Check dimensions BEFORE full decode to prevent decompression bombs.
 	// DecodeConfig reads only the image header, using minimal memory.

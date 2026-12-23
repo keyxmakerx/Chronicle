@@ -1,7 +1,6 @@
-// Package extensions manages user-installable content extensions.
-// Extensions are declarative content packs (no code execution) that provide
-// calendar presets, entity type templates, entity packs, tag collections,
-// marker icon packs, themes, and reference data. Site admins install
+// Package extensions manages user-installable content extensions: packs that
+// can add entity types, entity packs, tags and browser widgets to a campaign,
+// and carry WASM plugins that run in a sandbox. Site admins install
 // extensions; campaign owners enable them per-campaign.
 package extensions
 
@@ -40,8 +39,8 @@ type CampaignExtension struct {
 	ExtStatus   string `json:"ext_status,omitempty"`
 }
 
-// Provenance tracks which extension created which database record.
-// Enables clean uninstall and "provided by extension X" attribution.
+// Provenance tracks which extension created which database record, so
+// enabling an extension again does not create its content twice.
 type Provenance struct {
 	ID          int64     `json:"id"`
 	CampaignID  string    `json:"campaign_id"`
@@ -53,12 +52,12 @@ type Provenance struct {
 }
 
 // ExtensionData holds extension-specific key-value data that doesn't fit
-// existing tables (e.g., relation type suggestions, marker icon metadata).
+// existing tables (widget and theme metadata, a WASM plugin's stored values).
 type ExtensionData struct {
 	ID          int64           `json:"id"`
 	CampaignID  string          `json:"campaign_id"`
 	ExtensionID string          `json:"extension_id"`
-	Namespace   string          `json:"namespace"`  // e.g., "relation_types", "marker_icons".
+	Namespace   string          `json:"namespace"`  // e.g., "widgets", "marker_icons".
 	DataKey     string          `json:"data_key"`
 	DataValue   json.RawMessage `json:"data_value"`
 }

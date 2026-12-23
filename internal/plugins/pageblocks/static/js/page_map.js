@@ -19,6 +19,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // The grid is fixed: every map is 40 by 26 cells, drawn 10 units a cell.
   var GW = 40, GH = 26, U = 10, VW = GW * U, VH = GH * U;
   // The eight named colours, in the order of the --map-c-0..7 tokens.
@@ -634,9 +637,7 @@
     return ' data-pin-text=""';
   }
 
-  // TODO(#1447): each style kit gives the marker its own shape (Sharp a
-  // square, Ornate a diamond, Flowing a pebble); until the kits land every
-  // kit draws the disc.
+  // Every style kit draws the marker as the same disc.
   function pinSVG(t, p, nums) {
     var S = t.S, x = p.x * U, y = p.y * U, r = 9, ink = inkFor(p.color);
     var cls = 'pm-pin' + tintCls(p) + (p.dm ? ' dm' : '') + (t.editing && t.sel === p.id ? ' selp' : '') + (S.hot === p.id ? ' hot' : '') + (ink ? ' ink-' + ink : '');
@@ -645,7 +646,7 @@
       : '<text class="pm-glyph" x="' + x + '" y="' + y + '">' + ICON_GLYPH[p.icon] + '</text>';
     return '<g class="' + cls + '" data-pin="' + esc(p.id) + '"' + tintSty(p, '--pc') + (p.dm ? ' data-dm-only=""' : '') +
       (t.editing ? '' : cardAttrs(S, p)) +
-      ' tabindex="0" role="button" aria-label="' + esc((p.name || 'Marker') + (p.dm ? ', DM only' : '')) + '">' +
+      ' tabindex="0" role="button" aria-label="' + esc((p.name || 'Marker') + (p.dm ? ', ' + gm() + ' only' : '')) + '">' +
       '<circle class="pm-hit" cx="' + x + '" cy="' + y + '" r="16"/><circle class="pm-halo" cx="' + x + '" cy="' + y + '" r="' + (r + 4) + '"/>' +
       '<circle class="pm-disc" cx="' + x + '" cy="' + y + '" r="' + r + '"/>' + inner + '</g>';
   }
@@ -675,7 +676,7 @@
     var html = visiblePins(S.doc.pins, S.canEdit).map(function (p) {
       var mk = p.style === 'number' ? '<span>' + (nums[p.id] || '') + '</span>' : '<i class="fa-solid fa-' + p.icon + '" aria-hidden="true"></i>';
       var ink = inkFor(p.color);
-      var kind = p.dm ? '<span class="pm-lk cb-dm">DM only</span>' : '<span class="pm-lk">' + (p.entityId ? 'page' : 'note') + '</span>';
+      var kind = p.dm ? '<span class="pm-lk cb-dm">' + gm() + ' only</span>' : '<span class="pm-lk">' + (p.entityId ? 'page' : 'note') + '</span>';
       return '<li class="' + (p.dm ? 'dm' : '') + tintCls(p) + (ink ? ' ink-' + ink : '') + '"' + tintSty(p, '--pc') + (p.dm ? ' data-dm-only=""' : '') + '>' +
         '<button type="button" data-lg="' + esc(p.id) + '"' + cardAttrs(S, p) + '><span class="pm-mk">' + mk + '</span><span class="pm-lname">' + esc(p.name || 'Marker') + '</span>' + kind + '</button></li>';
     }).join('');
@@ -739,7 +740,7 @@
       var p = o, nm = t.key + '-st', sn = t.key + '-sh', show = showOf(S, p);
       slot.innerHTML = '<div class="pm-drape" data-for="' + esc(p.id) + '"><div class="pm-sgrid">' +
         '<div class="pm-scol"><label class="pm-fld">Marker name<input data-f="name" maxlength="' + LIM.name + '" value="' + esc(p.name) + '"></label>' +
-        swatches(p) + '<label class="pm-chk"><input type="checkbox" data-f="dm"' + (p.dm ? ' checked' : '') + '>Only the DM team sees it</label></div>' +
+        swatches(p) + '<label class="pm-chk"><input type="checkbox" data-f="dm"' + (p.dm ? ' checked' : '') + '>Only the ' + gm() + ' team sees it</label></div>' +
         '<div class="pm-scol"><div class="pm-fld">Looks like<div class="pm-radios">' +
         '<label><input type="radio" name="' + nm + '" data-f="style" value="number"' + (p.style === 'number' ? ' checked' : '') + '>Number</label>' +
         '<label><input type="radio" name="' + nm + '" data-f="style" value="icon"' + (p.style === 'icon' ? ' checked' : '') + '>Icon</label></div></div>' +
@@ -844,7 +845,7 @@
   function noteCard(S, trigger) {
     var p = pinOf(S, trigger);
     if (!p) return null;
-    return { kind: (p.dm ? 'DM only · ' : '') + 'Note', title: p.name || 'Marker', text: p.text || 'No words yet.' };
+    return { kind: (p.dm ? gm() + ' only · ' : '') + 'Note', title: p.name || 'Marker', text: p.text || 'No words yet.' };
   }
 
   // ---------- Events ----------
@@ -982,7 +983,7 @@
       var cerr = t.el.querySelector('.pm-cerr');
       if (amberish(v)) {
         // Said in words; the colour stays what it was.
-        if (cerr) cerr.textContent = 'That is too close to amber, which marks what only the DM sees. Pick another.';
+        if (cerr) cerr.textContent = 'That is too close to amber, which marks what only the ' + gm() + ' sees. Pick another.';
         return;
       }
       if (cerr) cerr.textContent = '';

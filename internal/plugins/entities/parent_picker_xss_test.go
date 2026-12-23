@@ -1,8 +1,8 @@
-// parent_selector_xss_test.go pins that a parent entity's free-text Name is
-// escaped before it flows into the parentSelector Alpine `x-data` expression
+// parent_picker_xss_test.go pins that a parent entity's free-text Name is
+// escaped before it flows into the parentPicker Alpine `x-data` expression
 // (`selectedName: '%s'`) — unescaped, a member could rename an entity to
 // `');<payload>//`, set it as another entity's parent, and plant stored JS
-// that executes in the edit form of every member who opens the child. The
+// that executes for every member who opens a form with it chosen. The
 // fix routes the name through the entities plugin's jsEsc helper at the
 // sink.
 //
@@ -24,14 +24,14 @@ import (
 	"testing"
 )
 
-// TestParentSelector_EscapesHostileParentName pins that a hostile parent name
+// TestParentPicker_EscapesHostileParentName pins that a hostile parent name
 // cannot break out of the selectedName JS string literal.
-func TestParentSelector_EscapesHostileParentName(t *testing.T) {
+func TestParentPicker_EscapesHostileParentName(t *testing.T) {
 	const payload = `');alert(1)//`
 	parent := &Entity{ID: "11111111-1111-1111-1111-111111111111", Name: payload}
 
 	var buf bytes.Buffer
-	if err := parentSelector("camp-1", parent).Render(context.Background(), &buf); err != nil {
+	if err := parentPicker("camp-1", parent, "Parent page", "", "", "").Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
 	html := buf.String()
@@ -40,7 +40,7 @@ func TestParentSelector_EscapesHostileParentName(t *testing.T) {
 	// the injected payload — must NOT appear. (`query: ''` etc. render as
 	// &#39;&#39; too, so the assertion is anchored on the full breakout run.)
 	if strings.Contains(html, "&#39;&#39;);alert(1)") {
-		t.Errorf("parentSelector let a hostile parent name break out of the selectedName literal; jsEsc missing at the sink\nrendered: %s", html)
+		t.Errorf("parentPicker let a hostile parent name break out of the selectedName literal; jsEsc missing at the sink\nrendered: %s", html)
 	}
 	// The escaped form — a backslash before the injected quote entity — MUST
 	// appear, proving the value routed through jsEsc.
@@ -49,14 +49,14 @@ func TestParentSelector_EscapesHostileParentName(t *testing.T) {
 	}
 }
 
-// TestParentSelector_LegitNameWithApostropheUnchanged pins that an ordinary
+// TestParentPicker_LegitNameWithApostropheUnchanged pins that an ordinary
 // name containing an apostrophe (e.g. "Bob's Tavern") still renders — escaped,
 // not mangled or dropped — so the fix does not regress legitimate values.
-func TestParentSelector_LegitNameWithApostropheUnchanged(t *testing.T) {
+func TestParentPicker_LegitNameWithApostropheUnchanged(t *testing.T) {
 	parent := &Entity{ID: "22222222-2222-2222-2222-222222222222", Name: "Bob's Tavern"}
 
 	var buf bytes.Buffer
-	if err := parentSelector("camp-1", parent).Render(context.Background(), &buf); err != nil {
+	if err := parentPicker("camp-1", parent, "Parent page", "", "", "").Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
 	html := buf.String()
@@ -67,11 +67,11 @@ func TestParentSelector_LegitNameWithApostropheUnchanged(t *testing.T) {
 	}
 }
 
-// TestParentSelector_NilParentRendersEmpty pins that the no-parent case (the
+// TestParentPicker_NilParentRendersEmpty pins that the no-parent case (the
 // common one) renders an empty selectedName without panicking.
-func TestParentSelector_NilParentRendersEmpty(t *testing.T) {
+func TestParentPicker_NilParentRendersEmpty(t *testing.T) {
 	var buf bytes.Buffer
-	if err := parentSelector("camp-1", nil).Render(context.Background(), &buf); err != nil {
+	if err := parentPicker("camp-1", nil, "Parent page", "", "", "").Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
 	if !strings.Contains(buf.String(), "selectedName: &#39;&#39;") {

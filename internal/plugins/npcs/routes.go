@@ -1,6 +1,6 @@
 // routes.go registers NPC gallery endpoints on the Echo router.
-// The gallery page is readable by Players; the reveal toggle is the owner's
-// and Co-DMs'.
+// Reads follow campaign view access; the reveal toggle is the owner's and
+// Co-DMs'.
 package npcs
 
 import (
@@ -24,13 +24,12 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	)
 	cg.POST("/npcs/:eid/reveal", h.ToggleReveal, campaigns.RequireCapability((*campaigns.CampaignContext).CanAuthorDmOnly, "only the owner or a Co-DM can reveal or hide characters"))
 
-	// Public-capable routes: gallery view (Player+).
+	// Public-capable routes: a guest of a public campaign may read.
 	pub := e.Group("/campaigns/:id",
 		auth.OptionalAuth(authSvc),
 		campaigns.AllowPublicCampaignAccess(campaignSvc),
 		addons.RequireAddon(addonSvc, "npcs"),
 	)
 	pub.GET("/npcs", h.Index, campaigns.RequireViewAccess())
-	pub.GET("/npcs/count", h.CountAPI, campaigns.RequireViewAccess())
 	pub.GET("/npcs/section", h.SectionFragment, campaigns.RequireViewAccess())
 }

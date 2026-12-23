@@ -4,9 +4,10 @@
 #
 # Diff-scoped FAIL: only checks lines INTRODUCED by the PR vs origin/main.
 # Existing violations in main are grandfathered — this guard only catches
-# NEW additions. Covers all plugin slugs; each slug has a per-slug allowlist
-# to suppress English-word collisions, URL segments, PackageType enum values,
-# addon-slug lookups, and the @layer CSS reservation line.
+# NEW additions. It checks only the slugs listed below. A slug that is a
+# common English word is left out, and a plugin added later is not covered
+# until its token and prefix are added here. Import edges between plugins are
+# caught for every plugin by TestPluginImportGuard (internal/wire).
 #
 # Forbidden tokens are reconstructed via fragment join so this script can
 # scan its own directory tree without matching itself.
@@ -89,9 +90,8 @@ tl_prefix="internal/plugins/tim""eline/"
 # ---------------------------------------------------------------------------
 # Allowlisted files that may legitimately reference any plugin slug
 # (e.g. the plugin registry, CI tools, docs)
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# The four operator-diagnostic test files listed at the end of the array below
+#
+# The four operator_diag_*_test.go files after "cmd/" in the array below
 # are the unit tests for host.embedded / host.widgets / host.plugins /
 # host.deploy-check, whose whole job is to report on plugins: which
 # registered, which mounted an embedded static FS, and what is inside it.
@@ -236,7 +236,7 @@ check_one() {
 
   # Strip whole-line `//` comments before scanning: a full-line comment that
   # quotes a plugin slug is documentation, not a cross-plugin code reference, and
-  # shouldn't trip the guard (RC-15.2 — it flagged doc comments in #530). ONLY
+  # shouldn't trip the guard. ONLY
   # lines that START with `//` (after the diff `+` and indentation) are dropped —
   # the entire line is then a comment, so no code can hide behind the skip.
   # Block comments (`/* */`), block-comment continuations (` * `), inline/trailing
@@ -247,7 +247,7 @@ check_one() {
   code_added=$(echo "${added}" | grep -vE '^\+[[:space:]]*//' || true)
   [[ -z "${code_added}" ]] && return 0
 
-  # Amendment R4-S26-A — const-registry files: drop bare const-assignment
+  # Const-registry files: drop bare const-assignment
   # lines, and ONLY those. The anchored `$` is what keeps this narrow; without
   # it, `X = "calendar"; report.Fail("calendar", …)` would slip through. An
   # inline trailing comment is not permitted either — the declaration must be

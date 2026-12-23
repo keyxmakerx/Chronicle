@@ -1,107 +1,87 @@
 # Troubleshooting
 
-Non-obvious problems and their fixes.
+Problems whose cause is not where they show.
 
 ## Templ Files Not Updating
 
-**Symptom:** A `.templ` change does not show in the browser.
+**Symptom:** a `.templ` change does not show in the browser.
 
-**Cause:** `_templ.go` files are generated and are stale.
+**Cause:** the generated `_templ.go` files are old. They are not in git.
 
-**Fix:** `make templ`, or run `make dev` (air watches `.templ`).
+**Fix:** `make templ`, or run `make dev`, which watches `.templ` files.
 
 ---
 
 ## HTMX Requests Returning Full Page
 
-**Symptom:** Clicking an HTMX element replaces the whole page instead of just
-the target element.
+**Symptom:** clicking something puts a whole page inside the page.
 
-**Cause:** The handler does not check `middleware.IsHTMX(c)` before rendering.
+**Cause:** the handler does not check `middleware.IsHTMX(c)` before rendering.
 
-**Fix:** Branch on it and render the fragment; pattern in `.ai/conventions.md`.
+**Fix:** check it and render the fragment. Pattern in `.ai/conventions.md`.
 
 ---
 
 ## MariaDB "parseTime" Error
 
-**Symptom:** `sql: Scan error on column 'created_at', converting driver.Value
-type []uint8 ("2026-01-15 10:30:00") to a time.Time`
+**Symptom:** `Scan error on column 'created_at' … driver.Value type []uint8 … to a time.Time`
 
-**Cause:** The DSN lacks `parseTime=true`. Chronicle adds it when it builds the
-DSN from `DB_HOST`/`DB_USER`/etc; a `DATABASE_URL` is used as-is.
+**Cause:** `DATABASE_URL` is used as it is and lacks `parseTime=true`. Chronicle
+adds that only when it builds the address from `DB_HOST` and the others.
 
-**Fix:** Add it to `DATABASE_URL`:
-```
-user:pass@tcp(localhost:3306)/chronicle?parseTime=true
-```
+**Fix:** `user:pass@tcp(localhost:3306)/chronicle?parseTime=true`
 
 ---
 
 ## Migration "dirty database" Error
 
-**Symptom:** `make migrate-up` fails with "dirty database version N".
+**Symptom:** `make migrate-up` or the server's start says version N is dirty.
 
-**Cause:** A migration partially applied.
+**Cause:** a migration stopped halfway.
 
-**Fix:**
-1. Find the dirty version: `SELECT * FROM schema_migrations;`
-2. Repair the schema by hand to match what that migration intended. Do not edit
-   an applied migration file; a correction is a new idempotent migration.
-3. `migrate -path db/migrations -database "$DATABASE_URL" force N`
-4. `make migrate-up`
+**On a live server:** restore the backup made before the update
+(`docs/deployment.md` §7, Scenario A).
 
----
-
-## UUID Ordering in MariaDB
-
-**Symptom:** Slow inserts or poor index use with CHAR(36) UUID primary keys.
-
-**Cause:** Random v4 UUIDs fragment B-tree indexes.
-
-**Fix:** Time-ordered v7 (`uuid.Must(uuid.NewV7())`) has better locality.
+**On a development database:**
+1. Repair the tables by hand to what migration N intended. Never edit a migration that has been applied; a correction is a new idempotent one.
+2. `migrate -path db/migrations -database "$DATABASE_URL" force N`
+3. `make migrate-up`
 
 ---
 
 ## Redis Connection Refused in Dev
 
-**Symptom:** App fails to start with "redis: connection refused".
+**Symptom:** the server stops with "failed to connect to Redis".
 
-**Cause:** Redis is not running.
-
-**Fix:** `make docker-up` (MariaDB + Redis).
+**Fix:** `make docker-up` starts MariaDB and Redis.
 
 ---
 
-## "There is no database here" (there usually is)
+## Integration tests all skip
 
-**Symptom:** `make docker-up` fails because there is no Docker daemon, and
-integration tests silently SKIP.
+**Symptom:** `make test` is green, but nothing that needs a database ran.
 
-**Cause:** MariaDB runs fine without Docker via `mariadbd`. Two things make it
-look broken:
+**Cause:** those tests skip, not fail, when no database answers. A green run
+without a database proves nothing about them. `make test-int` fails when none ran.
 
-- `mariadbd` refuses to start as root without `--user=root`; the error ("how to
-  run mysqld as root") reads like a permissions wall.
-- A Unix socket path over about 107 characters fails with a truncated path, so
-  a socket in a long scratch directory looks like the server never started.
+**Fix:** `make test-int-local` starts a throwaway MariaDB on port 13306 and runs
+them. It needs the `mariadbd` program on the machine; install MariaDB if it says
+so. With Docker, run `make docker-up` and then `make test-int` with
+`CHRONICLE_TEST_DB_DSN='root:<MYSQL_ROOT_PASSWORD>@tcp(127.0.0.1:3306)/'`. It has
+to be root: each test creates its own database.
 
-**Fix:** `make test-db-up` (or `tools/start-test-db.sh`) starts a disposable
-server on port 13306, then `make test-int-local`. Integration tests SKIP, not
-fail, when no server answers: a green run without a database proves nothing
-about them.
+Starting `mariadbd` by hand has two traps the script avoids: as root it needs
+`--user=root`, and a socket path over about 107 characters fails with an error
+that does not mention length.
 
 ---
 
 ## A plugin's CSS or JS "isn't in the container"
 
-**Symptom:** `grep` or `ls` under `/app/static` finds no trace of a plugin's
-front-end asset, which looks like missing code.
+**Symptom:** `grep` or `ls` under `/app/static` finds no trace of a plugin's file.
 
-**Cause:** Front-end files are served from the on-disk static root
-(`/app/static`) or, for some plugins, `//go:embed`ded into the binary, where no
-shell command sees them.
+**Cause:** most plugins' files are compiled into the program (`embed.go`) and
+served at `/static/plugins/<slug>/`. No shell command sees them.
 
-**Fix:** An empty grep of `/app/static` is expected for embedded assets. Check
-the plugin's `embed.go` or run the `host.embedded` admin diagnostic
-(`docs/operator-diagnostics.md`).
+**Fix:** an empty grep is expected. Look at the plugin's `embed.go`, or run the
+`host.embedded` check (`docs/operator-diagnostics.md`).

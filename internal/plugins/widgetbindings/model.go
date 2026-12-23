@@ -10,8 +10,8 @@
 // The binding table is polymorphic and FK-free on both host_id and
 // instance_id (ADR-038), so it can live in a plugin without tripping the
 // core-before-plugin migration-ordering rule. Referential integrity is
-// therefore the app layer's job, enforced by per-plugin delete hooks, an
-// always-on render-time orphan guard, and a periodic campaign integrity sweep.
+// therefore the app layer's job, enforced by delete hooks in the maps and
+// timeline plugins and an always-on render-time orphan guard.
 package widgetbindings
 
 import "time"
@@ -25,9 +25,9 @@ const (
 	HostTypeDashboard  = "dashboard"   // a campaign dashboard surface (host_id e.g. "<campaignID>:player")
 )
 
-// validHostTypes is the app-code guard for the host_type namespace (P1 stores
-// only `entity` in practice, but all three are representable from day one so
-// entity-type + dashboard hosting are later activations, not schema changes).
+// validHostTypes is the app-code guard for the host_type namespace. Only
+// `entity` hosts are bound from a screen; the other two are representable so
+// that using them needs no schema change.
 var validHostTypes = map[string]bool{
 	HostTypeEntity:     true,
 	HostTypeEntityType: true,
@@ -38,12 +38,11 @@ var validHostTypes = map[string]bool{
 func IsValidHostType(ht string) bool { return validHostTypes[ht] }
 
 // Resolution source layers — which rung of the precedence chain won. Returned
-// alongside the instance id so the cascade is inspectable, not a black box
-// (precedent refinement #2).
+// alongside the instance id so the cascade is inspectable, not a black box.
 const (
 	SourceOwn        = "own"         // the host's own binding
 	SourceEntityType = "entity_type" // inherited from the entity's type template
-	SourceDefault    = "default"     // the widget type's default (today's behavior)
+	SourceDefault    = "default"     // the widget type's default
 	SourceNone       = "none"        // nothing resolved (no binding, no default)
 )
 

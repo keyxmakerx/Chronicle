@@ -93,10 +93,8 @@ type CampaignOwnerLookup interface {
 	GetCampaignOwnerEmail(ctx context.Context, campaignID string) (email, displayName string, err error)
 }
 
-// Service is the foundry_vtt plugin's business-logic surface.
-// Kept narrow — this plugin has fewer responsibilities than
-// foundry_modules because catalog/upload/poller all live in the
-// generic packages plugin now.
+// Service is the foundry_vtt plugin's business-logic surface. The
+// catalog, downloads and the poller live in the generic packages plugin.
 type Service interface {
 	// --- per-campaign URL minting ---
 
@@ -219,7 +217,7 @@ type service struct {
 	pkgs     PackageReader
 	// registry centralizes the "one foundry-module per Chronicle"
 	// assumption; new call sites should use s.registry.FoundryPackage
-	// directly rather than the legacy FindFoundryPackage wrapper.
+	// directly rather than the FindFoundryPackage wrapper.
 	registry *PackageRegistry
 	baseURL  string // public Chronicle origin, trimmed of trailing slash
 
@@ -670,9 +668,7 @@ func (s *service) OwnerTabData(ctx context.Context, campaignID string) (OwnerTab
 	}
 
 	// Detect descriptor presence on the currently-served version.
-	// Soft check — used only for the "descriptor: present|defaults"
-	// transparency cue in the templ. Errors silently fall through
-	// to DescriptorPresent=false.
+	// Soft check: errors fall through to DescriptorPresent=false.
 	if out.CurrentVersion != "" {
 		installDir := s.pkgs.InstallDirForVersion(packages.PackageTypeFoundryModule, pkg.Slug, out.CurrentVersion)
 		if installDir != "" {

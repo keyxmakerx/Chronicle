@@ -62,8 +62,7 @@ type AuditLogger interface {
 	LogEvent(ctx context.Context, campaignID, userID, action string, details map[string]any) error
 }
 
-// PluginHubAddon is a minimal addon representation for the plugin hub page
-// and the top-level Extensions hub.
+// PluginHubAddon is one app as Game & features (/extensions) shows it.
 //
 // HasDashboard is set by addonListerAdapter for apps with a dedicated
 // dashboard page (extensions_hub.go); those cards gain an "Open
@@ -89,7 +88,7 @@ type PluginHubAddon struct {
 	NeedsSetup bool
 }
 
-// AddonLister lists addons for the plugin hub page. Avoids importing the addons
+// AddonLister lists addons for Game & features. Avoids importing the addons
 // package directly.
 type AddonLister interface {
 	ListForPluginHub(ctx context.Context, campaignID string) ([]PluginHubAddon, error)
@@ -114,22 +113,17 @@ type MediaUploader interface {
 	DeletePicture(ctx context.Context, campaignID, filename string) (bool, error)
 }
 
-// SMTPChecker reports whether SMTP email delivery is configured.
-// Used to show warnings on the settings page when email is unavailable.
+// SMTPChecker reports whether SMTP email delivery is configured. The People
+// page uses it to offer an invite's link to copy when it can't be emailed.
 type SMTPChecker interface {
 	IsConfigured(ctx context.Context) bool
 }
 
-// SystemLister lists available game systems for the settings page dropdown.
+// SystemLister lists available game systems for the Game & features picker.
 // Avoids importing the systems package directly (prevents import cycle).
 type SystemLister interface {
 	ListSystems() []SystemOption
 }
-
-// AI Export's renderer + handler + modal live in
-// internal/plugins/ai_workspace, which registers its settings tab via
-// campaigns.RegisterSettingsTab and mounts its own /ai-export/generate
-// route.
 
 // Handler handles HTTP requests for campaign operations. Handlers are thin:
 // bind request, call service, render response. No business logic lives here.
@@ -237,7 +231,7 @@ func (h *Handler) SetAuditLogger(logger AuditLogger) {
 	h.auditLogger = logger
 }
 
-// SetAddonLister sets the addon lister for the plugin hub page.
+// SetAddonLister sets the addon lister for Game & features.
 func (h *Handler) SetAddonLister(lister AddonLister) {
 	h.addonLister = lister
 }
@@ -268,8 +262,8 @@ func (h *Handler) SetMediaUploader(uploader MediaUploader) {
 	h.mediaUploader = uploader
 }
 
-// SetBaseURL sets the public-facing base URL for generating integration URLs
-// (e.g. Foundry VTT module install URL).
+// SetBaseURL sets the public-facing base URL that invite and join links, the
+// sample email and the Connections tab's server address are built on.
 func (h *Handler) SetBaseURL(url string) {
 	h.baseURL = url
 }
@@ -290,10 +284,6 @@ func (h *Handler) SetSystemLister(lister SystemLister) {
 func (h *Handler) SetPiecePlaceable(fn func(block string) bool) {
 	h.piecePlaceable = fn
 }
-
-// AI-export state (SetAIExportService, GenerateAIExport) lives in
-// internal/plugins/ai_workspace, which owns the renderer, handler,
-// route, and settings tab.
 
 // logAudit fires a fire-and-forget audit entry. Errors are logged but
 // never block the primary operation.
@@ -331,11 +321,26 @@ func (h *Handler) Index(c *echo.Context) error {
 
 	csrfToken := middleware.GetCSRFToken(c)
 	leave := h.leaveView(c.Request().Context(), userID, campaigns)
+	members := h.cardMembers(c.Request().Context(), userID, campaigns)
 
 	if middleware.IsHTMX(c) {
-		return middleware.Render(c, http.StatusOK, CampaignListContent(campaigns, total, opts, csrfToken, leave))
+		return middleware.Render(c, http.StatusOK, CampaignListContent(campaigns, total, opts, csrfToken, leave, members))
 	}
-	return middleware.Render(c, http.StatusOK, CampaignIndexPage(campaigns, total, opts, csrfToken, leave))
+	return middleware.Render(c, http.StatusOK, CampaignIndexPage(campaigns, total, opts, csrfToken, leave, members))
+}
+
+// cardMembers is the first few members of each listed campaign, for the faces
+// on its card. A failed lookup leaves the faces off, never fails the page.
+func (h *Handler) cardMembers(ctx context.Context, userID string, list []Campaign) map[string][]CampaignMember {
+	ids := make([]string, len(list))
+	for i := range list {
+		ids[i] = list[i].ID
+	}
+	members, err := h.service.FirstMembers(ctx, userID, ids, campaignCardFaces)
+	if err != nil {
+		slog.Warn("campaign list: members unavailable", slog.Any("error", err))
+	}
+	return members
 }
 
 // leaveView works out each card's menu: Hand over for campaigns the person
@@ -773,54 +778,27 @@ func (h *Handler) UpdateHandoverSettingAPI(c *echo.Context) error {
 
 // --- Settings ---
 
-// Settings renders the campaign settings page (GET /campaigns/:id/settings).
-// Supports ?tab= query param to open a specific tab (general, people, integrations, activity).
+// Settings renders the Campaign tab (GET /campaigns/:id/settings). An address
+// with an older ?tab= value redirects to the page that holds that part.
 func (h *Handler) Settings(c *echo.Context) error {
 	cc, err := deskOwner(c)
 	if err != nil {
 		return err
 	}
-	// The old Details and data tabs keep their links working on the tab
-	// that holds them now.
 	if to := settingsTabRedirect(cc.Campaign.ID, c.QueryParam("tab"), h.extraSettingsTabIDs(cc)); to != "" {
 		return c.Redirect(http.StatusFound, to)
 	}
 	return middleware.Render(c, http.StatusOK, CampaignTabPage(cc, campaignTabOf(cc.Campaign, h.deskInputs(c, cc))))
 }
 
-// PluginHub redirects the legacy plugin hub page (GET /campaigns/:id/plugins)
-// to the top-level Extensions hub, which now owns the per-campaign feature
-// catalog. Sub-fragment route (`/plugins/fragment`) stays for any HTMX
-// consumers still pointed at it.
+// PluginHub sends the older GET /campaigns/:id/plugins address to Game &
+// features (/extensions), which is owner-only.
 func (h *Handler) PluginHub(c *echo.Context) error {
 	cc := GetCampaignContext(c)
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
 	return c.Redirect(http.StatusSeeOther, "/campaigns/"+cc.Campaign.ID+"/extensions")
-}
-
-// PluginHubFragment returns the plugin hub list content as an HTMX fragment.
-// Used for in-place refresh after toggling features.
-// GET /campaigns/:id/plugins/fragment
-func (h *Handler) PluginHubFragment(c *echo.Context) error {
-	cc := GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	var addons []PluginHubAddon
-	if h.addonLister != nil {
-		var err error
-		addons, err = h.addonLister.ListForPluginHub(c.Request().Context(), cc.Campaign.ID)
-		if err != nil {
-			slog.Warn("plugin hub fragment: list addons failed", slog.Any("error", err))
-		}
-	}
-
-	isOwner := cc.MemberRole >= RoleOwner
-	csrfToken := middleware.GetCSRFToken(c)
-	return middleware.Render(c, http.StatusOK, PluginHubListContent(cc, addons, isOwner, csrfToken))
 }
 
 // --- Customization Hub ---
@@ -998,7 +976,7 @@ func (h *Handler) ResetDashboardLayout(c *echo.Context) error {
 		return err
 	}
 
-	// For "default" reset with no role param, clear the entire column.
+	// Resetting the Default home clears every home.
 	if roleName == "default" {
 		if err := h.service.ResetDashboardLayout(c.Request().Context(), cc.Campaign.ID); err != nil {
 			return err
@@ -1024,8 +1002,8 @@ func (h *Handler) ResetDashboardLayout(c *echo.Context) error {
 
 // --- Owner Dashboard ---
 
-// OwnerDashboard renders the owner's desk (GET /campaigns/:id/dashboard):
-// plain sentences in groups, with live numbers. The route is owner-only; the
+// OwnerDashboard renders the owner's desk (GET /campaigns/:id/dashboard): a
+// board of tiles with live numbers. The route is owner-only; the
 // check here is the same belt and braces the other owner pages carry, since
 // every number on the desk is the owner's alone.
 func (h *Handler) OwnerDashboard(c *echo.Context) error {
@@ -1131,8 +1109,8 @@ func (h *Handler) ResetOwnerDashboardLayout(c *echo.Context) error {
 
 // --- Members ---
 
-// Members returns the member list as JSON for API consumers (Alpine.js pickers)
-// or redirects HTML requests to the settings People tab.
+// Members answers a JSON request with the member list (for pickers and other
+// widgets) and anything else with the owner's People page.
 func (h *Handler) Members(c *echo.Context) error {
 	cc := GetCampaignContext(c)
 	if cc == nil {
@@ -1889,11 +1867,6 @@ func (h *Handler) GroupsPage(c *echo.Context) error {
 		return apperror.NewMissingContext()
 	}
 
-	groups, err := h.groupSvc.ListGroups(c.Request().Context(), cc.Campaign.ID)
-	if err != nil {
-		return err
-	}
-
 	members, err := h.service.ListMembers(c.Request().Context(), cc.Campaign.ID)
 	if err != nil {
 		return err
@@ -1901,7 +1874,7 @@ func (h *Handler) GroupsPage(c *echo.Context) error {
 
 	csrfToken := middleware.GetCSRFToken(c)
 
-	return middleware.Render(c, http.StatusOK, GroupsManagePage(cc, groups, members, csrfToken))
+	return middleware.Render(c, http.StatusOK, GroupsManagePage(cc, members, csrfToken))
 }
 
 // resolveAvatarPath turns a stored avatar media id into a link for JSON

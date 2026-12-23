@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// search_text is matched for every reader, so a save indexes neither GM-only
+// TestUpdateFields_SearchTextLeavesRestrictedValuesOut: search_text is matched
+// for every reader, so a save indexes neither GM-only
 // nor owner-only field values, and nothing at all when the category can't
 // be read.
 func TestUpdateFields_SearchTextLeavesRestrictedValuesOut(t *testing.T) {

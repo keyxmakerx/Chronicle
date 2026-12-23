@@ -11,6 +11,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,6 +41,7 @@ const (
 	keyEnabledAddons       ctxKey = "layout_enabled_addons"
 	keyEnabledSystem       ctxKey = "layout_enabled_system"
 	keyGMTerm              ctxKey = "layout_gm_term"
+	keyGMTermLookup        ctxKey = "layout_gm_term_lookup"
 	keyViewingAsPlayer     ctxKey = "layout_viewing_as_player"
 	keyPreviewAs           ctxKey = "layout_preview_as"
 	keyIsOwner             ctxKey = "layout_is_owner"
@@ -446,7 +448,7 @@ func SetHomeBlocksOff(ctx context.Context, off map[string]string) context.Contex
 
 // HomeBlockOff reports whether blockType's feature is off, and the feature's
 // name. Unset means nothing is off: a template rendered without the request
-// middleware keeps drawing every block, as it did before this existed.
+// middleware draws every block.
 func HomeBlockOff(ctx context.Context, blockType string) (string, bool) {
 	off, _ := ctx.Value(ctxKeyHomeBlocksOff{}).(map[string]string)
 	feature, ok := off[blockType]
@@ -483,12 +485,23 @@ func SetGMTerm(ctx context.Context, term string) context.Context {
 	return context.WithValue(ctx, keyGMTerm, term)
 }
 
+// SetGMTermLookup lets GMTerm find the word itself, once and only when asked,
+// so a handler or a service can name the game master outside a page render.
+func SetGMTermLookup(ctx context.Context, find func() string) context.Context {
+	return context.WithValue(ctx, keyGMTermLookup, sync.OnceValue(find))
+}
+
 // GMTerm is what this campaign calls its game master ("Director" in Draw
 // Steel), so every page names the role in its game's word. It is a
 // capitalised noun that takes a plain "s" for plurals.
 func GMTerm(ctx context.Context) string {
 	if t, _ := ctx.Value(keyGMTerm).(string); t != "" {
 		return t
+	}
+	if find, _ := ctx.Value(keyGMTermLookup).(func() string); find != nil {
+		if t := find(); t != "" {
+			return t
+		}
 	}
 	return DefaultGMTerm
 }
@@ -903,7 +916,7 @@ func GetFontFamily(ctx context.Context) string {
 	return family
 }
 
-// fontFamilyCSS maps font family setting values to CSS font-family declarations.
+// fontFamilyCSSMap maps font family setting values to CSS font-family declarations.
 var fontFamilyCSSMap = map[string]string{
 	"serif":        "Georgia, 'Times New Roman', serif",
 	"sans-serif":   "'Inter', system-ui, sans-serif",

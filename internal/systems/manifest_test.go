@@ -229,10 +229,6 @@ func TestValidateManifest(t *testing.T) {
 	}
 }
 
-// TestValidateManifest_PresetFieldCap pins the per-preset field cap
-// (maxFieldsPerPreset). A data-rich preset at the cap must validate; one field
-// over must be rejected. This guards the boundary that previously rejected a
-// 58-field Draw Steel hero preset back when the cap was 50.
 func TestValidateManifest_CategoryCap(t *testing.T) {
 	mk := func(n int) SystemManifest {
 		cats := make([]CategoryDef, n)
@@ -261,6 +257,9 @@ func TestValidateManifest_CategoryCap(t *testing.T) {
 	}
 }
 
+// TestValidateManifest_PresetFieldCap pins the per-preset field cap
+// (maxFieldsPerPreset). A data-rich preset at the cap must validate; one field
+// over must be rejected.
 func TestValidateManifest_PresetFieldCap(t *testing.T) {
 	mkPreset := func(n int) EntityPresetDef {
 		fields := make([]FieldDef, n)

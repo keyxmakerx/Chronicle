@@ -1,12 +1,14 @@
-// Package npcs provides a gallery/hub view for revealed NPCs in a campaign.
-// NPCs are character-type entities that the DM has made visible to players
-// ("revealed"). This plugin is a view layer on top of the entities system —
-// it does not own any database tables.
+// Package npcs lists a campaign's NPCs: unclaimed pages of the entity types
+// the owner listed as NPCs, narrowed to what the viewer may see. This plugin
+// is a view layer on top of the entities system and owns no database tables.
 package npcs
 
 import (
+	"context"
 	"strconv"
 	"strings"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // NPCListOptions controls filtering and pagination for the NPC gallery.
@@ -14,7 +16,7 @@ type NPCListOptions struct {
 	Page    int    // 1-indexed page number.
 	PerPage int    // Items per page (default 24).
 	Sort    string // "name" (default), "updated", "created".
-	Search  string // Optional name search (prefix match).
+	Search  string // Optional name search (matches anywhere in the name).
 	Tag     string // Optional tag slug filter.
 
 	// IncludeDmOnlyTags lets GM-only tags decorate cards. Off by default so a
@@ -65,6 +67,39 @@ type NPCCard struct {
 	Fields    map[string]any `json:"fields_data"`
 	IsPrivate bool           `json:"is_private"`
 	Tags      []NPCTagInfo  `json:"tags,omitempty"`
+
+	// TypeID, Playable and OverridesRaw (the page's field_overrides JSON) are
+	// what StandInPicker needs to choose a stand-in for this reader.
+	TypeID       int    `json:"-"`
+	Playable     bool   `json:"-"`
+	OverridesRaw []byte `json:"-"`
+	// StandIn is the picture shown when the page has none of its own.
+	StandIn StandIn `json:"-"`
+}
+
+// StandIn is where a stand-in picture is served: a tag's picture by media id,
+// or a drawn figure's static path. Both are empty when the page gets neither.
+type StandIn struct {
+	MediaPath  string
+	StaticPath string
+}
+
+// HasPortrait reports whether the page has a picture of its own.
+func (c *NPCCard) HasPortrait() bool {
+	return c.ImagePath != nil && *c.ImagePath != ""
+}
+
+// pictureSrc is the card's picture: its own, else its stand-in, else "".
+func (c *NPCCard) pictureSrc(ctx context.Context) string {
+	switch {
+	case c.HasPortrait():
+		return layouts.MediaURL(ctx, *c.ImagePath)
+	case c.StandIn.MediaPath != "":
+		return layouts.MediaURL(ctx, c.StandIn.MediaPath)
+	case c.StandIn.StaticPath != "":
+		return layouts.AssetURL(c.StandIn.StaticPath)
+	}
+	return ""
 }
 
 // NPCTagInfo holds tag display info for NPC cards.

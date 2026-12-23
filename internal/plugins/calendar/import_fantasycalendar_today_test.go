@@ -2,14 +2,10 @@ package calendar
 
 import "testing"
 
-// TestParseFantasyCalendar_PopulatesToday pins the fix for a real bug: the
-// parser used to leave result.Today at its zero value entirely, even though
-// dynamic_data (the export's own "current state" section) always carries a
-// year, a current timespan (month) and a day — so a Fantasy-Calendar import
-// used to force the wizard's owner to confirm a "missing" current date the
-// source file actually specified. Year is the load-bearing assertion (the
-// #741 rule this review's item explicitly asks for); month/day are checked
-// too since the fix populates all three the same way.
+// TestParseFantasyCalendar_PopulatesToday pins that the parser fills
+// result.Today from dynamic_data (the export's own "current state" section),
+// which always carries a year, a current timespan (month) and a day. Without
+// it the wizard asks the owner to confirm a date the file already states.
 func TestParseFantasyCalendar_PopulatesToday(t *testing.T) {
 	raw := []byte(`{
 		"name": "Test Fantasy Calendar",
@@ -44,8 +40,8 @@ func TestParseFantasyCalendar_PopulatesToday(t *testing.T) {
 	}
 }
 
-// TestParseSimpleCalendar_NoCurrentDateLeavesMonthDayNil pins the other half
-// of the #741 audit: a Simple Calendar file that omits "currentDate"
+// TestParseSimpleCalendar_NoCurrentDateLeavesMonthDayNil pins the other half:
+// a Simple Calendar file that omits "currentDate"
 // entirely (a template/definitions-only export) must leave Today.Month/Day
 // nil, never a pointer to a disguised "day 1" — scCalendar.CurrentDate is a
 // pointer specifically so this is detectable.

@@ -134,7 +134,7 @@ const (
 	// for suspicious files (executables, symlinks). Values: "true" (default), "false".
 	KeyPackageScanContent = "packages.scan_content"
 
-	// --- Registration Gate (beta lockdown, B-R4) ---
+	// --- Registration Gate ---
 
 	// KeyRegistrationMode controls who may create an account via POST /register.
 	// Values: "open" (default), "invite", "closed". Enforced in the auth service;
@@ -148,8 +148,9 @@ const (
 
 	// KeySiteTrashRetentionDays is how many days a deleted campaign or a file
 	// clean-up waits in the site Trash before it is removed for good. One of
-	// SiteTrashRetentionChoices; anything else reads as the default. Separate
-	// from KeyTrashRetentionDays, which is for pages inside a campaign.
+	// SiteTrashRetentionChoices. Unset means the default; any other value is an
+	// error, so a bad row can't purge early. Separate from
+	// KeyTrashRetentionDays, which is for pages inside a campaign.
 	KeySiteTrashRetentionDays = "content.site_trash_retention_days"
 
 	// KeyLongTermTrashMonths is how many months removed pages and players'
@@ -160,7 +161,7 @@ const (
 
 	// --- Site look (pages outside a campaign) ---
 	// Stored as plain strings; internal/sitelook defines what each may hold.
-	// An absent key means "never saved", so a fresh site renders as before.
+	// An absent key means "never saved", so a fresh site renders the defaults.
 
 	// KeySiteName is the site name ("" is Chronicle).
 	KeySiteName = "site.name"
@@ -207,7 +208,7 @@ const DefaultLongTermTrashMonths = 6
 // source of truth for the site setting; the auth service compares against its own
 // matching local constants (it must not import this plugin).
 const (
-	RegistrationOpen   = "open"   // Anyone may register (default — zero behavior change).
+	RegistrationOpen   = "open"   // Anyone may register (default).
 	RegistrationInvite = "invite" // Only holders of a valid campaign invite may register.
 	RegistrationClosed = "closed" // No new registrations (except the first-user bootstrap).
 )

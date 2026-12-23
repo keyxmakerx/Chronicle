@@ -226,7 +226,7 @@ func TestSyncAPIAddon_BearerAllowedWhenEnabled(t *testing.T) {
 }
 
 // TestSyncAPIAddon_SessionCallerUnaffected pins that session-authed callers
-// (synthetic APIKey, ID == synthKeySessionID — e.g. layout_editor.js reading
+// (synthetic APIKey, ID == synthKeySessionID — e.g. a Customizer script reading
 // /entity-types and /maps) are unaffected by the "Sync API" toggle, since
 // that toggle governs outside access, not Chronicle's own UI. The gate must
 // not even ASK the addons service about a session caller, asserted below.

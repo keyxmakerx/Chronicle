@@ -75,7 +75,7 @@ func ownViewer(c *echo.Context, cc *campaigns.CampaignContext) permissions.Viewe
 // --- Calendars ---
 
 // ListCalendarsAPI lists a campaign's calendars.
-// GET /campaigns/:id/calendars
+// GET /campaigns/:id/calendars/list
 func (h *Handler) ListCalendarsAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	cals, err := h.svc.ListCalendars(c.Request().Context(), cc.Campaign.ID, viewerFrom(c, cc))
@@ -921,9 +921,8 @@ func (h *Handler) DeleteEraAPI(c *echo.Context) error {
 
 // AnchorPreviewAPI is a READ-ONLY preview of moving the calendar's real-date
 // anchor: it writes nothing, and only reports the day shift + up to three
-// affected sessions so a future UI can show the operator a warning before the
-// real anchor write (a separate, not-yet-built endpoint) is submitted. Owner
-// only, matching every other anchor-adjacent write in this plugin.
+// affected sessions. No endpoint writes the anchor and no page calls this.
+// Owner only, like the rest of the calendar's settings.
 // real_date is an RFC3339 timestamp; only its calendar date is used.
 // POST /campaigns/:id/calendars/:calid/anchor-preview
 func (h *Handler) AnchorPreviewAPI(c *echo.Context) error {

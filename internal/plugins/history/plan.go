@@ -77,19 +77,20 @@ var notSaved = map[string]bool{
 	"media_files": true,
 }
 
-// keptAsIs are saved with everything else but never put back: what people
-// write for themselves. Saving them means the "Before going back" copy still
-// holds them; never putting them back means going back cannot erase them.
+// keptAsIs are neither copied nor put back: what people write for
+// themselves. A save point holds no one's own notes, and going back cannot
+// erase them.
 var keptAsIs = map[string]bool{
 	"notes": true, "note_attachments": true, "note_pictures": true,
 	"entity_notes": true, "armory_hero_notes": true,
 }
 
-// keptColumns are columns that stay as they are now on every row that exists
-// both now and in the save point: who may see the row, and what players
-// wrote on it. Going back returns a page's words, not a secret the Director
-// has since hidden again, and never erases a player's notes. A row deleted
-// since comes back as it was; a row made since goes.
+// keptColumns are columns going back does not simply replace on a row that
+// exists both now and in the save point: who may see the row, and what
+// players wrote on it. mergeRow keeps the stricter audience of the two, so
+// going back never returns a secret the Director has since hidden again, and
+// keeps today's owners, share links and players' notes. A row deleted since
+// comes back as it was; a row made since goes.
 var keptColumns = map[string]bool{
 	"visibility": true, "visibility_rules": true, "visibility_override": true,
 	"prior_visibility": true, "is_private": true, "dm_only": true, "hidden": true,
@@ -162,7 +163,7 @@ type tablePlan struct {
 	Columns []string
 	Where   string
 	Args    int
-	// Kept tables are saved but never put back.
+	// Kept tables are planned but neither copied nor put back.
 	Kept bool
 	// Depth is how many tables away from a campaign_id column the rows are
 	// found: 0 for a table with its own. Children are emptied before parents.
@@ -361,23 +362,4 @@ func PlanProblems(ctx context.Context, db *sql.DB) ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
-}
-
-// PlanTables lists the tables a save point holds and those it holds but never
-// puts back, for the check above and for the page's "What a save point holds".
-func PlanTables(ctx context.Context, db *sql.DB) (saved, kept []string, err error) {
-	info, err := readSchema(ctx, db)
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, t := range buildPlan(info).Tables {
-		if t.Kept {
-			kept = append(kept, t.Name)
-		} else {
-			saved = append(saved, t.Name)
-		}
-	}
-	sort.Strings(saved)
-	sort.Strings(kept)
-	return saved, kept, nil
 }

@@ -214,11 +214,13 @@ func pageID(r ActivityRow) string {
 	return ""
 }
 
-// historyHref opens the page with its History panel. Both escape the id: a conflict's id comes from the module.
+// pageHref links to a page. It escapes the id, because a conflict's id comes
+// from the Foundry module.
 func pageHref(v ActivityView, id string) string {
 	return fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, url.PathEscape(id))
 }
 
+// historyHref is pageHref with the page's History panel open.
 func historyHref(v ActivityView, id string) string {
 	return fmt.Sprintf("/campaigns/%s/entities/%s?history=1", v.CampaignID, url.PathEscape(id))
 }

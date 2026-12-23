@@ -63,7 +63,6 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 	// The conditions' looks on tokens, for the Hero stage's Effects tab.
 	cg.GET("/effect-looks", h.EffectLooksJSON, RequireRole(RolePlayer))
 	cg.GET("/plugins", h.PluginHub, RequireRole(RolePlayer))
-	cg.GET("/plugins/fragment", h.PluginHubFragment, RequireRole(RolePlayer))
 	// /foundry-presence is registered by foundry_vtt.RegisterOwnerRoutes.
 
 	// Owner-only routes.
@@ -117,8 +116,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 	// Sidebar config API (Owner only).
 	cg.GET("/sidebar-config", h.GetSidebarConfig, RequireRole(RoleOwner))
 	cg.PUT("/sidebar-config", h.UpdateSidebarConfig, RequireRole(RoleOwner))
-	// A member's own pinned rows; the service refuses the owner, who pins
-	// for everyone through sidebar-config.
+	// A member's own pinned rows. The owner may pin only the Campaign settings
+	// tools here; the rest they pin for everyone through sidebar-config.
 	cg.PUT("/nav-pins", h.UpdateNavPins, RequireRole(RolePlayer))
 	// A member's own look picks, for the parts the owner let them change. The
 	// owner's routes under /customize stay owner-only; these check the
@@ -131,7 +130,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 	cg.PUT("/dashboard-layout", h.UpdateDashboardLayout, RequireRole(RoleOwner))
 	cg.DELETE("/dashboard-layout", h.ResetDashboardLayout, RequireRole(RoleOwner))
 
-	// Owner dashboard (Owner + Co-DM).
+	// The owner's desk, its Find list and the owner dashboard layout: the
+	// owner only, never a co-DM.
 	cg.GET("/dashboard", h.OwnerDashboard, RequireRole(RoleOwner))
 	cg.GET("/dashboard/needs", h.DeskNeedsCount, RequireRole(RoleOwner))
 	cg.GET("/dashboard/find", h.DeskFind, RequireRole(RoleOwner))

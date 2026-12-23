@@ -28,12 +28,13 @@ type stubNPCSvc struct{}
 func (stubNPCSvc) ListNPCs(context.Context, string, int, string, NPCListOptions) ([]NPCCard, int, error) {
 	return nil, 0, nil
 }
-func (stubNPCSvc) CountNPCs(context.Context, string, int, string) (int, error) { return 0, nil }
 func (stubNPCSvc) ListTags(context.Context, string, int, string, bool) ([]NPCTagInfo, error) {
 	return nil, nil
 }
-func (stubNPCSvc) SetTagLister(TagLister) {}
+func (stubNPCSvc) SetTagLister(TagLister)   {}
 func (stubNPCSvc) SetPartyCheck(PartyCheck) {}
+
+func (stubNPCSvc) SetStandInPicker(StandInPicker) {}
 
 type stubCampaignSvc struct {
 	campaigns.CampaignService
@@ -90,21 +91,11 @@ func serveNPCRoute(t *testing.T, path string, campaign *campaigns.Campaign) *htt
 // TestNPCPubRoutes_AnonymousAdmittedOnPublic pins that the registered npcs pub
 // routes admit an anonymous visitor to a PUBLIC campaign.
 //
-//   - /npcs/count runs its handler and returns 200 (unambiguous: gate passed).
-//   - /npcs (h.Index) is an unconditional deprecation redirect to /characters
-//     (the gallery folded into the Characters page). A 302 to /characters — as
-//     opposed to a 403 or a bounce to /login — proves the gate admitted the
-//     anon visitor and the handler ran. Public character content itself is
-//     served via the entities pub routes.
+// /npcs (h.Index) is an unconditional redirect to /characters, the page that
+// holds the NPC section. A 302 to /characters, as opposed to a 403 or a bounce
+// to /login, proves the gate admitted the anon visitor and the handler ran.
 func TestNPCPubRoutes_AnonymousAdmittedOnPublic(t *testing.T) {
 	pub := &campaigns.Campaign{ID: "camp-1", IsPublic: true}
-
-	t.Run("/npcs/count → 200", func(t *testing.T) {
-		rec := serveNPCRoute(t, "/campaigns/camp-1/npcs/count", pub)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("anon GET /npcs/count on a PUBLIC campaign = %d, want 200 (route must use RequireViewAccess, not RequireRole)", rec.Code)
-		}
-	})
 
 	t.Run("/npcs → 302 to /characters (gate passed, not /login)", func(t *testing.T) {
 		rec := serveNPCRoute(t, "/campaigns/camp-1/npcs", pub)
@@ -119,10 +110,10 @@ func TestNPCPubRoutes_AnonymousAdmittedOnPublic(t *testing.T) {
 
 // TestNPCPubRoutes_AnonymousRedirectedOnPrivate confirms the gate still protects
 // PRIVATE campaigns: an anonymous visitor is redirected to /login (302), never
-// admitted. Proves the fix widened access exactly to public campaigns, no more.
+// admitted.
 func TestNPCPubRoutes_AnonymousRedirectedOnPrivate(t *testing.T) {
 	priv := &campaigns.Campaign{ID: "camp-1", IsPublic: false}
-	rec := serveNPCRoute(t, "/campaigns/camp-1/npcs/count", priv)
+	rec := serveNPCRoute(t, "/campaigns/camp-1/npcs", priv)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("anon GET on a PRIVATE campaign = %d, want 302 redirect", rec.Code)
 	}

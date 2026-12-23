@@ -354,8 +354,8 @@ func TestListReadIssuesOneHeroQuery(t *testing.T) {
 	}
 }
 
-// DropFollowedFields never changes the patch it is given and leaves a write
-// through when the hero cannot be read as a match.
+// TestDropFollowedFields pins that DropFollowedFields never changes the patch
+// it is given and leaves a write through when the hero cannot be read as a match.
 func TestDropFollowedFields(t *testing.T) {
 	ctx := context.Background()
 	stub := newFollowStub()

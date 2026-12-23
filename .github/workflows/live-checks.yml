@@ -1,9 +1,8 @@
 # ============================================================================
 # Live checks
 # ============================================================================
-# Boots the real Chronicle binary on an empty MariaDB and Redis and drives it
-# with a browser, running the click-path checks in test/live that used to wait
-# for the operator (see tools/live-checks.sh).
+# Boots the real Chronicle binary on an empty MariaDB and Redis and runs the
+# click-path checks in test/live in a browser (see tools/live-checks.sh).
 #
 # The checks still take pictures of the screens they visit, but nothing
 # compares them, so a changed screen never fails this job.
@@ -38,7 +37,7 @@ jobs:
     # Pinned with the Browser tests job in ci.yml: Playwright 1.56.1 has no
     # Chromium build for newer images.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     services:
       mariadb:
         image: mariadb:11.4

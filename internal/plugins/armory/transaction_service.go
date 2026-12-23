@@ -1,5 +1,6 @@
 // transaction_service.go contains business logic for shop transactions.
-// Handles purchase validation, stock management, and currency deduction.
+// It records transactions and reserves and releases shop stock. Coins are
+// taken by the stash service (shop_buy_service.go).
 package armory
 
 import (
@@ -45,9 +46,8 @@ type RelationInfo struct {
 	DmOnly bool
 }
 
-// EntityFieldUpdater updates entity fields. The legacy purchase route does not
-// charge coins; shop buys take them through the stash service instead.
-// Implemented by entities.EntityService.
+// EntityFieldUpdater reads and updates an entity's fields, where a character's
+// money lives. Implemented in internal/app over entities.EntityService.
 type EntityFieldUpdater interface {
 	GetEntityFields(ctx context.Context, entityID string) (map[string]any, error)
 	UpdateEntityFields(ctx context.Context, entityID string, fields map[string]any) error
@@ -71,11 +71,8 @@ type TransactionService interface {
 	ListTransactions(ctx context.Context, campaignID string, opts TransactionListOptions) ([]Transaction, int, error)
 
 	// ListShopTransactions returns transactions for a specific shop, scoped to
-	// the caller's campaign so a foreign shop id leaks nothing (SEC-IDOR-3).
+	// the caller's campaign so a foreign shop id leaks nothing.
 	ListShopTransactions(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
-
-	// ListBuyerTransactions returns transactions for a specific buyer.
-	ListBuyerTransactions(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
 }
 
 // transactionService implements TransactionService.
@@ -233,14 +230,9 @@ func (s *transactionService) ListTransactions(ctx context.Context, campaignID st
 }
 
 // ListShopTransactions returns transactions for a specific shop, scoped to
-// campaignID (SEC-IDOR-3).
+// campaignID.
 func (s *transactionService) ListShopTransactions(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
 	return s.repo.ListByShop(ctx, campaignID, shopEntityID, opts)
-}
-
-// ListBuyerTransactions returns transactions for a specific buyer.
-func (s *transactionService) ListBuyerTransactions(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
-	return s.repo.ListByBuyer(ctx, buyerEntityID, opts)
 }
 
 // stockAttempts bounds how often a purchase re-reads a listing that another
@@ -252,7 +244,7 @@ const stockAttempts = 5
 // is unchanged since it was read, so two buyers can't both take the last
 // unit. Returns the stock left, or -1 when the listing is unlimited.
 // requireSells additionally refuses a relation that is not a shop's "sells"
-// listing; the legacy purchase path predates that check and leaves it off.
+// listing.
 func (s *transactionService) reserveStock(ctx context.Context, campaignID string, input *CreateTransactionInput, requireSells bool) (int, error) {
 	for attempt := 0; attempt < stockAttempts; attempt++ {
 		rel, err := s.relationFinder.GetByID(ctx, input.RelationID)

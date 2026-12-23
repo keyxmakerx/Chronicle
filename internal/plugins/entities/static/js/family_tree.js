@@ -42,6 +42,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // A duration token in ms, read when the move starts so the owner's Motion
   // speed retimes it.
   function tokMs(name, fallback) {
@@ -565,7 +568,7 @@
         pic.appendChild(mk('i', null, initialsOf(p.name)));
       }
       pw.appendChild(pic);
-      if (p.hidden && dm()) pw.appendChild(mk('span', 'fm-dmtag cb-dm', 'DM'));
+      if (p.hidden && dm()) pw.appendChild(mk('span', 'fm-dmtag cb-dm', gm()));
       pw.appendChild(mk('span', 'fm-halo'));
       return pw;
     }
@@ -799,7 +802,7 @@
       if (!p.read) dkc.appendChild(mk('p', 'fm-note', 'Their own family is on their page.'));
       if (p.hidden && dmv) {
         var n = mk('div', 'fm-dmnote'); n.setAttribute('data-dm-only', '');
-        n.appendChild(mk('span', 'fm-dmtag cb-dm', 'DM'));
+        n.appendChild(mk('span', 'fm-dmtag cb-dm', gm()));
         n.appendChild(mk('span', null, 'Hidden from players. They see no card and no gap.'));
         dkc.appendChild(n);
       }
@@ -1074,7 +1077,7 @@
         shown.forEach(function (c) {
           var b = mk('button'); b.type = 'button'; b.setAttribute('data-pid', c.id);
           b.appendChild(mk('span', 'fm-pl-n', c.name));
-          if (c.dm) b.appendChild(mk('span', 'fm-dmtag cb-dm', 'DM'));
+          if (c.dm) b.appendChild(mk('span', 'fm-dmtag cb-dm', gm()));
           b.appendChild(mk('small', null, c.sub));
           b.addEventListener('click', function () { commit(c); });
           list.appendChild(b);

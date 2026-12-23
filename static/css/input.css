@@ -3464,7 +3464,7 @@ html[data-motion="off"] [data-whole] { transition: none; }
   }
 }
 
-/* === V2 Wave 1 PR 5 additions: popover + modal patterns === */
+/* === Popover and modal patterns === */
 @layer components {
   .popover-scale-in {
     animation: cal-v2-popover-in var(--motion-fast, 150ms) ease-out both;
@@ -4786,8 +4786,8 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
    colour, the open note is a quiet page, details dock beside the note, and
    the campaign accent is the one colour. The short names below (--ink,
    --paper, --hair...) are this file's aliases for the theme tokens, so light
-   and dark both come from the theme. Corners come from --jnl-r-* so a style
-   kit can retune them in one place (TODO(#1447)).
+   and dark both come from the theme. Corners come from --jnl-r-*, fixed
+   values that a style kit does not change.
 
    Motion follows the house rules: panels come out of what was touched,
    only transform/opacity are animated, a box that holds text never
@@ -6510,18 +6510,21 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-more { position: absolute; left: 50%; bottom: -.25rem; transform: translateX(-50%); font-size: .72rem; color: var(--dms-ink-muted); pointer-events: none; white-space: nowrap; }
   .dms-hero { border-radius: .4rem; transition: background-color var(--dur-standard); }
   .dms-hero.dms-open { background: rgba(127,127,127,.09); }
-  .dms-hrow { width: 100%; display: grid; grid-template-columns: minmax(4.5em, auto) 1fr auto 1em; align-items: center; gap: .5rem; padding: .3rem .4rem; border-radius: .4rem; text-align: left; color: var(--dms-ink); }
+  /* The row wraps, so in the narrow column a level-up label takes its own line
+     instead of squeezing the Stamina bar to nothing. */
+  .dms-hrow { position: relative; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .3rem 1.6rem .3rem .4rem; border-radius: .4rem; text-align: left; color: var(--dms-ink); }
   .dms-hrow:hover { background: rgba(127,127,127,.08); }
   .dms-hrow:focus-visible { outline: 2px solid var(--dms-acc); }
-  .dms-hero-name { font-weight: 700; font-size: .9rem; }
+  .dms-hero-name { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; font-weight: 700; font-size: .9rem; }
   .dms-who { display: flex; justify-content: space-between; gap: .5rem; font-size: .78rem; color: var(--dms-ink-muted); }
   .dms-cdot { font-style: normal; font-size: .65rem; min-width: 1.3em; margin-left: .25rem; padding: 0 .2rem; text-align: center; border-radius: 999px; border: 1px solid var(--dms-warn); color: var(--dms-warn); }
   .dms-hconds { display: flex; flex-wrap: wrap; gap: .25rem; }
   .dms-hconds span { font-size: .72rem; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--dms-warn); color: var(--dms-warn); }
-  .dms-mini { display: flex; align-items: center; gap: .4rem; font-size: .75rem; }
-  .dms-chips { display: flex; gap: .25rem; }
+  .dms-mini { flex: 1 1 7em; display: flex; align-items: center; gap: .4rem; font-size: .75rem; }
+  .dms-mini .dms-bar { min-width: 2.5rem; }
+  .dms-chips { display: flex; flex-wrap: wrap; gap: .25rem; min-width: 0; }
   .dms-chip { font-size: .72rem; padding: 0 .45rem; border-radius: 999px; border: 1px solid var(--dms-hinge); white-space: nowrap; }
-  .dms-chev { font-size: .75rem; color: var(--dms-ink-muted); transition: transform var(--dur-large) cubic-bezier(.2,.8,.2,1); }
+  .dms-chev { position: absolute; top: .5rem; right: .5rem; font-size: .75rem; color: var(--dms-ink-muted); transition: transform var(--dur-large) cubic-bezier(.2,.8,.2,1); }
   .dms-hero.dms-open .dms-chev { transform: rotate(180deg); }
   .dms-hmore { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-large) cubic-bezier(.2,.8,.2,1); }
   .dms-hero.dms-open .dms-hmore { grid-template-rows: 1fr; }
@@ -8494,7 +8497,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .perm-mode-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1.5px solid var(--color-border, #e5e7eb); background: var(--color-card-bg, #fff); cursor: pointer; transition: border-color var(--dur-micro), background var(--dur-micro), box-shadow var(--dur-micro); }
 .perm-mode-option:hover { background: var(--color-bg-tertiary, #f9fafb); }
 .perm-mode-option.perm-mode-active { border-color: var(--color-accent, #6366f1); background: color-mix(in srgb, var(--color-accent, #6366f1) 12%, transparent); box-shadow: 0 1px 3px rgba(99, 102, 241, 0.12); }
-.perm-mode-option.perm-mode-disabled { opacity: 0.6; cursor: not-allowed; }
 .perm-mode-option input[type=radio] { margin-top: 2px; accent-color: var(--color-accent, #6366f1); }
 .perm-mode-icon { width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--color-bg-tertiary, #f3f4f6); color: var(--color-text-muted, #6b7280); margin-top: 1px; }
 .perm-mode-option.perm-mode-active .perm-mode-icon { background: var(--color-accent, #6366f1); color: white; }
@@ -8519,7 +8521,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .dark .perm-warning { background: #451a03; border-color: #92400e; color: #fbbf24; }
 .perm-loading { padding: 24px; text-align: center; color: var(--color-text-muted, #9ca3af); font-size: 13px; }
 .perm-readonly-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; font-size: 13px; background: var(--color-bg-tertiary, #f3f4f6); color: var(--color-text-body, #374151); }
-.perm-draft-note { font-size: 11px; color: var(--color-text-muted, #6b7280); margin-top: 10px; padding: 8px 10px; background: var(--color-bg-tertiary, #f9fafb); border-radius: 6px; border-left: 3px solid var(--color-accent, #6366f1); line-height: 1.4; }
 /* Tag-derived grants note: amber to distinguish a widening exposed */
 /* by a tag from the page-level permission controls. */
 .perm-tag-note { font-size: 12px; color: var(--color-text-body, #374151); margin-bottom: 12px; padding: 8px 10px; background: var(--color-bg-tertiary, #f9fafb); border-radius: 6px; border-left: 3px solid #f59e0b; line-height: 1.5; }
@@ -8527,20 +8528,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .perm-tag-note .perm-tag-chip { color: var(--color-text-muted, #6b7280); }
 .perm-trigger-widened { width: 6px; height: 6px; border-radius: 9999px; background: #f59e0b; margin-left: 4px; }
 @media (max-width: 480px) { .perm-card { width: 100%; box-shadow: none; } }
-/* Inline layout: a summary trigger above a collapsible panel in the */
-/* form flow. The panel animates open/closed via the */
-/* grid-template-rows 0fr↔1fr trick — pure CSS height animation, no JS */
-/* measurement, reduced-motion safe. */
-.perm-inline .perm-trigger { width: 100%; justify-content: flex-start; }
-.perm-inline .perm-trigger .perm-trigger-chevron { margin-left: auto; transition: transform var(--dur-standard) ease-out; }
-.perm-inline.perm-inline-open .perm-trigger .perm-trigger-chevron { transform: rotate(180deg); }
-.perm-inline-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-large) ease-out; border: 1px solid var(--color-border, #e5e7eb); border-top: none; border-radius: 0 0 8px 8px; }
-.perm-inline-panel.perm-open { grid-template-rows: 1fr; }
-.perm-inline-inner { overflow: hidden; min-height: 0; }
-.perm-inline .perm-card-body { padding: 16px; }
-.perm-inline .perm-card-footer { border-top: 1px solid var(--color-border, #e5e7eb); }
-.perm-inline-open .perm-trigger { border-radius: 8px 8px 0 0; }
-@media (prefers-reduced-motion: reduce) { .perm-inline-panel, .perm-inline .perm-trigger-chevron { transition: none; } }
 /* Corner layout: a popover anchored under the page's top-right */
 /* control, growing from that corner. Only transform and opacity */
 /* animate; visibility flips after the close transition ends. */
@@ -8799,8 +8786,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .rel-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; transition: background var(--dur-micro); }
 .rel-item:hover { background: var(--color-bg-tertiary, #f3f4f6); }
 .rel-item + .rel-item { border-top: 1px solid var(--color-bg-tertiary, #f3f4f6); }
-.rel-icon { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.rel-icon i { font-size: 12px; color: white; }
 .rel-name { flex: 1; min-width: 0; }
 .rel-name a { font-size: 14px; font-weight: 500; color: var(--color-text-primary, #111827); text-decoration: none; }
 .rel-name a:hover { color: var(--color-accent-link, var(--color-accent, #6366f1)); }
@@ -8817,8 +8802,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .rel-result { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--color-text-body, #374151); }
 .rel-result:hover { background: var(--color-bg-tertiary, #f3f4f6); }
 .rel-result.selected { background: rgb(var(--color-accent-rgb, 99 102 241) / 0.1); border: 1px solid rgb(var(--color-accent-rgb, 99 102 241) / 0.4); }
-.rel-result-icon { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.rel-result-icon i { font-size: 10px; color: white; }
 .rel-type-select { width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid var(--color-border, #e5e7eb); border-radius: 6px; outline: none; background: var(--color-card-bg, transparent); color: inherit; margin-top: 8px; }
 .rel-type-select:focus { border-color: var(--color-accent, #6366f1); box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb, 99 102 241) / 0.15); }
 .rel-custom-row { display: flex; gap: 6px; margin-top: 6px; }
@@ -8835,21 +8818,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .rel-dm-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--color-warn, #d97706); background: var(--color-warn-bg, #fef3c7); padding: 1px 6px; border-radius: 4px; margin-left: 4px; }
 .rel-dm-toggle { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--color-text-secondary, #6b7280); cursor: pointer; }
 .rel-dm-toggle input { cursor: pointer; }
-
-/* ---- template_editor.js ---- */
-@keyframes te-pulse { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.4; } }
-/* Container blocks should not shrink their sub-block zones on drag. */
-.te-container-block .te-subzone { min-height: 36px; }
-/* Subtle background tint for container zones so they stand out from the column bg. */
-.te-container-block .te-subzone { background: var(--color-bg-tertiary, rgba(249,250,251,0.5)); }
-.dark .te-container-block .te-subzone { background: var(--color-bg-tertiary, rgba(55,65,81,0.3)); }
-/* The two utility-class selectors below use [class~=...] (same specificity)
-   because a plain .border-accent / .p-2 here would make Tailwind clone the
-   rule into every @apply of that utility. */
-/* Hide the empty-state hint when a drop indicator is showing. */
-.te-subzone[class~="border-accent"] .te-subzone-hint { display: none; }
-/* Prevent container block drag handle from interfering with child interactions. */
-.te-container-block > [class~="p-2"] { cursor: default; }
 
 /* Manage pages split on a big monitor: the main list (.manage-split-main)
    takes the left and every other panel stacks in a side column. Below that

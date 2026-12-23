@@ -1,25 +1,25 @@
 // customize_frame.spec.mjs: two Customize walks that share one owner, so each
 // pays for its own steps and not for new accounts.
 //
-// The rebuilt Customize: frame, draft that survives a reload, Save, Discard with
+// Customize: the frame, draft that survives a reload, Save, Discard with
 // Undo, two tabs, Find, the old address and the phone width. Stands in for the
 // operator check in #1366, steps 1-8. Step 8 checks the rail and save bar at a
 // phone viewport; a real thumb swipe on a real phone is left for a person.
 //
-// Who may change the sheet and DM Screen look: the owner's "Who can change"
-// rows, a player's and a co-DM's "Your look", and narrowing access. Stands in
-// for the operator check in #1683, steps 1, 3 and 4 with the DM Screen. Left
+// Who may change the sheet and GM Screen look: the owner's "Who can change"
+// rows, a player's and a co-GM's "Your look", and narrowing access. Stands in
+// for the operator check in #1683, steps 1, 3 and 4 with the GM Screen. Left
 // for a person: the Character sheet choice in steps 2 and 4, because "Your
 // look" only offers a sheet when the campaign's game system draws one, and a
 // scratch server has no game-system package installed (turning one on answers
 // 400). The same switch drives both parts, so narrowing is proven here on the
-// DM Screen. The screen lists Character sheet, Pages, Hover cards and DM
-// Screen, not the two rows the issue names. A co-DM is the owner or a member
-// given DM access; a plain scribe is not offered the DM Screen look, and the
+// GM Screen. The screen lists Character sheet, Pages, Hover cards and GM
+// Screen, not the two rows the issue names. A co-GM is the owner or a member
+// given GM access; a plain scribe is not offered the GM Screen look, and the
 // screen says so.
 //
 // The order matters: the phone walk drafts a rename and throws it away before
-// the frame walk keeps one, the co-DM walk comes first in its campaign so the
+// the frame walk keeps one, the co-GM walk comes first in its campaign so the
 // members list holds only that one member, and the Saved-note walk uses a
 // category the frame walk leaves alone.
 //
@@ -56,7 +56,7 @@ async function categoryHref(page, cid, name) {
 
 const dmsKit = (who, cid) => who.go(`/campaigns/${cid}`).then(() => who.page.evaluate(() => document.documentElement.getAttribute('data-dms-kit')));
 
-// The members page carries each member's id on their role form; DM access is
+// The members page carries each member's id on their role form; GM access is
 // granted by id.
 async function memberId(owner, cid, name) {
   await owner.go(`/campaigns/${cid}/members`);
@@ -72,7 +72,7 @@ async function openPeople(owner, cid) {
 
 async function setAccess(owner, cid, label) {
   await openPeople(owner, cid);
-  await owner.page.locator('.pp-row').filter({ hasText: 'DM Screen' }).click();
+  await owner.page.locator('.pp-row').filter({ hasText: 'GM Screen' }).click();
   await owner.page.locator('label.opt', { hasText: label }).filter({ has: owner.page.locator('input[name="ac-dmscreen"]') }).click();
   await owner.page.waitForTimeout(1500);
   await owner.page.locator('[data-czs-save]').click();
@@ -243,18 +243,18 @@ test('the Saved note stays long enough to read', async () => {
   assert.ok(await page.locator('[data-czs-toasts]').getByText(/^Saved/).isVisible(), 'the note is still there a second later');
 });
 
-// First in this campaign: the members page then lists only the co-DM, so the id
-// read from it is theirs, and the access is back to Me and co-DMs at the end.
-test('a co-DM picks a DM Screen look; narrowing access takes it away and widening brings it back', async () => {
+// First in this campaign: the members page then lists only the co-GM, so the id
+// read from it is theirs, and the access is back to Me and co-GMs at the end.
+test('a co-GM picks a GM Screen look; narrowing access takes it away and widening brings it back', async () => {
   const { owner, codm } = await accounts();
   const cid = await whoCampaign();
   await owner.page.setViewportSize(WIDE);
   await addMember(owner, cid, codm, 'scribe');
   const id = await memberId(owner, cid, 'Ines Cole');
   const grant = await owner.api(`/campaigns/${cid}/dm-grants`, { method: 'PUT', body: { user_ids: [id] } });
-  assert.ok(grant.ok, 'could not give DM access');
+  assert.ok(grant.ok, 'could not give GM access');
 
-  // 3. Both the link and the choice are there; a pick changes the DM Screen only.
+  // 3. Both the link and the choice are there; a pick changes the GM Screen only.
   await codm.go(`/campaigns/${cid}`);
   await codm.page.getByRole('link', { name: 'Your look' }).click();
   await codm.page.locator('[data-look-part="dmscreen"]').waitFor();
@@ -266,27 +266,27 @@ test('a co-DM picks a DM Screen look; narrowing access takes it away and widenin
   await pick.click();
   // The pick reloads the page, so the button can be missing for a moment.
   await codm.page.waitForFunction(() => document.querySelector('[data-look-part="dmscreen"] button[data-value="ornate"]')?.getAttribute('aria-pressed') === 'true');
-  assert.equal(await dmsKit(codm, cid), 'ornate', 'the DM Screen does not wear the picked look');
+  assert.equal(await dmsKit(codm, cid), 'ornate', 'the GM Screen does not wear the picked look');
   assert.notEqual(before, 'ornate');
-  assert.equal(await codm.page.evaluate(() => document.documentElement.getAttribute('data-cz-kit')), pageKit, 'the pages around the DM Screen changed');
-  assert.notEqual(await dmsKit(owner, cid), 'ornate', 'the owner is wearing the co-DM\'s pick');
-  await picture(codm.page, 'customize-your-look-codm', { check: '#1683', about: 'Your look for a co-DM: the DM Screen choice', mask: ['.nav-foot'] });
+  assert.equal(await codm.page.evaluate(() => document.documentElement.getAttribute('data-cz-kit')), pageKit, 'the pages around the GM Screen changed');
+  assert.notEqual(await dmsKit(owner, cid), 'ornate', 'the owner is wearing the co-GM\'s pick');
+  await picture(codm.page, 'customize-your-look-codm', { check: '#1683', about: 'Your look for a co-GM: the GM Screen choice', mask: ['.nav-foot'] });
   await codm.go(`/campaigns/${cid}/my-look`);
 
   // 4. Only me: the choice and the link go, and the pick stops applying.
   await setAccess(owner, cid, 'Only me');
   await codm.go(`/campaigns/${cid}/my-look`);
-  assert.equal(await codm.page.locator('[data-look-part="dmscreen"]').count(), 0, 'the co-DM can still pick after Only me');
+  assert.equal(await codm.page.locator('[data-look-part="dmscreen"]').count(), 0, 'the co-GM can still pick after Only me');
   assert.equal(await codm.page.getByRole('link', { name: 'Your look' }).count(), 0, 'Your look is still linked');
   assert.notEqual(await dmsKit(codm, cid), 'ornate', 'the pick still applies after Only me');
 
-  // Back to Me and co-DMs: the earlier pick returns.
-  await setAccess(owner, cid, 'Me and co-DMs');
+  // Back to Me and co-GMs: the earlier pick returns.
+  await setAccess(owner, cid, 'Me and co-GMs');
   assert.equal(await dmsKit(codm, cid), 'ornate', 'the earlier pick did not come back');
   // Page errors are not asserted here: the People-row error is its own todo above.
 });
 
-test('owner sees who can change; DM Screen never offers Everyone', async () => {
+test('owner sees who can change; GM Screen never offers Everyone', async () => {
   const { owner } = await accounts();
   const cid = await whoCampaign();
   await owner.page.setViewportSize(WIDE);
@@ -296,12 +296,12 @@ test('owner sees who can change; DM Screen never offers Everyone', async () => {
   const text = await rows.allInnerTexts();
   const row = (name) => text.find((t) => t.startsWith(name)) || '';
   assert.match(row('Character sheet'), /Everyone/);
-  assert.match(row('DM Screen'), /Me and co-DMs/);
+  assert.match(row('GM Screen'), /Me and co-GMs/);
   await picture(owner.page, 'customize-who-can-change', { check: '#1683', about: 'Look > People: who can change each part' });
 
-  await owner.page.locator('.pp-row').filter({ hasText: 'DM Screen' }).click();
+  await owner.page.locator('.pp-row').filter({ hasText: 'GM Screen' }).click();
   const labels = await owner.page.locator('input[name="ac-dmscreen"] + span').allInnerTexts();
-  assert.deepEqual(labels, ['Only me', 'Me and co-DMs'], 'the DM Screen offers a wider setting than co-DMs');
+  assert.deepEqual(labels, ['Only me', 'Me and co-GMs'], 'the GM Screen offers a wider setting than co-GMs');
 });
 
 test('opening a row on the People screen raises no page error', async () => {
@@ -314,37 +314,37 @@ test('opening a row on the People screen raises no page error', async () => {
   owner.assertClean();
 });
 
-test('a player is offered no DM Screen look and no link they cannot use', async () => {
+test('a player is offered no GM Screen look and no link they cannot use', async () => {
   const { owner, player } = await accounts();
   const cid = await whoCampaign();
   await addMember(owner, cid, player, 'player');
   await player.go(`/campaigns/${cid}/my-look`);
   const body = await player.page.locator('main').innerText();
-  assert.doesNotMatch(body, /DM Screen/, 'a player is offered the DM Screen look');
+  assert.doesNotMatch(body, /GM Screen/, 'a player is offered the GM Screen look');
   assert.equal(await player.page.locator('[data-look-part="dmscreen"]').count(), 0);
   await player.go(`/campaigns/${cid}`);
   assert.equal(await player.page.getByRole('link', { name: 'Your look' }).count(), 0, 'a player with nothing to pick still sees Your look');
-  // Writing a DM Screen pick anyway is refused.
+  // Writing a GM Screen pick anyway is refused.
   const res = await player.api(`/campaigns/${cid}/my-look/dmscreen`, { method: 'PUT', body: { value: 'ornate' } });
-  assert.ok(res.status >= 400 && res.status < 500, `a player's DM Screen pick answered ${res.status}`);
+  assert.ok(res.status >= 400 && res.status < 500, `a player's GM Screen pick answered ${res.status}`);
 });
 
-test('a plain scribe is not offered the DM Screen look, and the People screen says why', async () => {
+test('a plain scribe is not offered the GM Screen look, and the People screen says why', async () => {
   const { owner, scribe } = await accounts();
   const cid = await whoCampaign();
   await owner.page.setViewportSize(WIDE);
   await addMember(owner, cid, scribe, 'scribe');
   await scribe.go(`/campaigns/${cid}/my-look`);
-  assert.equal(await scribe.page.locator('[data-look-part="dmscreen"]').count(), 0, 'a plain scribe is offered the DM Screen look');
+  assert.equal(await scribe.page.locator('[data-look-part="dmscreen"]').count(), 0, 'a plain scribe is offered the GM Screen look');
 
   await openPeople(owner, cid);
   await owner.page.locator('#pp-rows .pp-row').first().waitFor();
-  assert.match(await owner.page.locator('#pp-rows').locator('xpath=..').innerText(), /A co-DM is a member you gave DM access\. Scribes pick what players pick\./);
-  assert.doesNotMatch(await owner.page.locator('main').innerText(), /co-DM is a scribe/i, 'the screen still says a scribe is a co-DM');
-  // Viewing as a co-DM lists the DM Screen; viewing as a player does not.
+  assert.match(await owner.page.locator('#pp-rows').locator('xpath=..').innerText(), /A co-GM is a member you gave GM access\. Scribes pick what players pick\./);
+  assert.doesNotMatch(await owner.page.locator('main').innerText(), /co-GM is a scribe/i, 'the screen still says a scribe is a co-GM');
+  // Viewing as a co-GM lists the GM Screen; viewing as a player does not.
   await owner.page.locator('[data-viewas="codm"]').click();
-  assert.ok(await owner.page.locator('#pp-rows .pp-row', { hasText: 'DM Screen' }).count(), 'viewing as a co-DM does not list the DM Screen');
+  assert.ok(await owner.page.locator('#pp-rows .pp-row', { hasText: 'GM Screen' }).count(), 'viewing as a co-GM does not list the GM Screen');
   await owner.page.locator('[data-viewas="player"]').click();
-  assert.equal(await owner.page.locator('#pp-rows .pp-row', { hasText: 'DM Screen' }).count(), 0, 'viewing as a player lists the DM Screen');
+  assert.equal(await owner.page.locator('#pp-rows .pp-row', { hasText: 'GM Screen' }).count(), 0, 'viewing as a player lists the GM Screen');
 });
 

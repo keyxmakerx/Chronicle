@@ -549,7 +549,7 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		if answer == nil && s.asks != nil {
 			// One ask, answered in one place: Let them and Not now answer the
 			// ask the drawer shows, which comes back through AnswerAsk. A play
-			// with no ask waiting is answered here, as before.
+			// with no ask waiting is answered here.
 			found, err := s.asks.Answer(ctx, campaignID, d.ID, c.ID, v, verb == verbApprove)
 			if err != nil {
 				return nil, err

@@ -75,8 +75,8 @@ func TestRemoveMember_ClearsDmGrant(t *testing.T) {
 	}
 }
 
-// TestRemoveMember_WithoutGrant_DoesNotRewriteSettings keeps the fix cheap:
-// removing an ordinary member must not churn the settings row.
+// TestRemoveMember_WithoutGrant_DoesNotRewriteSettings: removing an ordinary
+// member must not churn the settings row.
 func TestRemoveMember_WithoutGrant_DoesNotRewriteSettings(t *testing.T) {
 	rewritten := false
 	repo := &mockCampaignRepo{
@@ -289,8 +289,8 @@ func TestUpdateDmGrants_DropsLiveConnectionsForRemovedGrants(t *testing.T) {
 	}
 }
 
-// TestUpdateDmGrants_NoRemovals_DoesNotRevoke keeps the fix scoped: keeping
-// or adding grants must not disconnect anyone.
+// TestUpdateDmGrants_NoRemovals_DoesNotRevoke: keeping or adding grants must
+// not disconnect anyone.
 func TestUpdateDmGrants_NoRemovals_DoesNotRevoke(t *testing.T) {
 	repo := &mockCampaignRepo{
 		findByIDFn: func(context.Context, string) (*Campaign, error) {

@@ -43,8 +43,8 @@ func blank(key string, o []ruleOption) rulePart {
 func words(t string) rulePart { return rulePart{Text: t} }
 
 // ruleGroups are the Rules tab: four groups of sentences, one blank for each
-// of the deck's settings and nothing else. workshop_test.go pins the keys and
-// the option values to the lists in settings.go.
+// of the deck's settings and nothing else. workshop_routes_test.go pins the keys
+// and the option values to the lists in settings.go.
 func ruleGroups() []ruleGroup {
 	return []ruleGroup{
 		{"Drawing", []rule{

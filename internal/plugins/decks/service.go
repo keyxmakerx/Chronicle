@@ -462,8 +462,8 @@ func requireDirector(v Viewer) error {
 	return nil
 }
 
-// directorDeck loads a deck for a Director; anyone else gets a 404 rather
-// than a hint that the deck exists.
+// directorDeck loads a deck for a Director. Anyone else gets a 403 for a deck
+// they can see, and a 404, as if it were missing, for one they cannot.
 func (r *request) directorDeck(id string) (Deck, error) {
 	d, err := r.deck(id)
 	if err != nil {

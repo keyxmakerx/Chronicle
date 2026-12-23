@@ -20,6 +20,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 const (
@@ -51,7 +52,7 @@ func (s *shopBuyService) queueRequest(ctx context.Context, campaignID, shopEntit
 		return nil, apperror.NewInternal(err)
 	}
 	if waiting >= maxPendingPurchasesPerUser {
-		return nil, apperror.NewBadRequest(fmt.Sprintf("You have %d purchase requests waiting for the GM already.", maxPendingPurchasesPerUser))
+		return nil, apperror.NewBadRequest(fmt.Sprintf("You have %d purchase requests waiting for the %s already.", maxPendingPurchasesPerUser, layouts.GMTerm(ctx)))
 	}
 	// Only ids and quantities are copied: a price in the request body is
 	// ignored by the type. The quote is the server's own total, never the client's.

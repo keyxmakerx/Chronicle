@@ -25,19 +25,15 @@ func RegisterCampaignRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.Camp
 		campaigns.RequireCampaignAccess(campaignSvc),
 	)
 
-	// Addon list fragment for Customization Hub Extensions tab (HTMX).
-	cg.GET("/addons/fragment", h.CampaignAddonsFragment, campaigns.RequireRole(campaigns.RoleOwner))
-
 	// Addon list API (JSON, for widgets).
 	cg.GET("/addons", h.CampaignAddonsAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
 	// Toggle addon on/off for campaign.
 	cg.PUT("/addons/:addonID/toggle", h.ToggleCampaignAddon, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Per-extension settings / onboarding pages (see setup_handler.go). These
-	// are NEW leaves under the /extensions/:slug prefix on this (addons) group;
-	// the campaigns plugin owns /extensions and /extensions/fragment —
-	// distinct full paths, so Echo allows both.
+	// Per-extension settings / onboarding pages (see setup_handler.go). The
+	// campaigns plugin owns /extensions and /extensions/fragment; the full
+	// paths differ, so Echo allows both.
 	cg.GET("/extensions/:slug/settings", h.ExtensionSettings, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.POST("/extensions/:slug/settings/apply", h.ApplyExtensionSettings, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.POST("/extensions/:slug/settings/dismiss", h.DismissExtensionSetup, campaigns.RequireRole(campaigns.RoleOwner))

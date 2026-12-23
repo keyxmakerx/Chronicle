@@ -52,10 +52,9 @@ func embeddedOnlySet() []EmbeddedAssetSet {
 }
 
 // deployTestExecutable writes a stand-in for the running binary holding a
-// marker that exists ONLY there. That is the TEMPL case, and it is the one the
-// two-scope search could not see: markup authored in a .templ file is compiled
-// into Go string literals, so it is in neither the static tree nor an embedded
-// filesystem — and the diagnostic used to call that a failed deploy.
+// marker that exists ONLY there. That is the TEMPL case: markup authored in a
+// .templ file is compiled into Go string literals, so it is in neither the
+// static tree nor an embedded filesystem, and that is not a failed deploy.
 //
 // The body is deliberately not valid ELF. The scan is a byte search, so what
 // matters is that a real file on disk is read in chunks; a fake header keeps
@@ -171,8 +170,7 @@ func TestDeployCheckMarkerFoundOnlyInExecutableIsNotMissing(t *testing.T) {
 	if !strings.Contains(out, "found only in the executable scope is not missing") {
 		t.Errorf("the output must state that this exact combination is NOT a missing feature:\n%s", out)
 	}
-	// The false conclusion must be gone: absence from the two old scopes is
-	// no longer allowed to imply a failed deploy.
+	// Absence from the static and embedded scopes must not imply a failed deploy.
 	if strings.Contains(out, "absent from BOTH scopes") {
 		t.Errorf("the two-scope verdict survived, and it is wrong for every Templ marker:\n%s", out)
 	}

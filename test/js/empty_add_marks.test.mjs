@@ -43,7 +43,7 @@ function mount(file, name, config, fetched, first = null) {
     register: (n, w) => { if (n === name) widget = w; },
     apiFetch: (url) => Promise.resolve({ ok: true, json: () => Promise.resolve(fetched(url)) }),
     firstPaint: () => first, drawn() {},
-    notify() {}, escapeHtml: (s) => s,
+    notify() {}, escapeHtml: (s) => s, kindIcon: () => '',
   };
   vm.runInNewContext(load(file), sandbox);
   const el = fakeEl();

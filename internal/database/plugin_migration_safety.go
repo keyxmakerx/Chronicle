@@ -127,11 +127,10 @@ func checkStatementApplicable(cat tableCatalogue, stmt string) error {
 // apply, given the schema as it stands now. Returns nil if the migration may
 // proceed.
 //
-// FAIL-OPEN on a metadata read failure, deliberately: this check is an extra
-// safety net layered over behaviour that already worked, and refusing to run
-// any plugin migration because information_schema hiccuped would be a new
-// outage mode strictly worse than the one being fixed. The failure is logged
-// so it is never silent.
+// FAIL-OPEN on a metadata read failure, deliberately: this check is only an
+// extra safety net, and refusing to run any plugin migration because
+// information_schema could not be read would be a worse outage than the one
+// it guards against. The failure is logged so it is never silent.
 func preflightPluginMigration(ctx context.Context, db *sql.DB, slug string, version int, stmts []string) error {
 	cat, err := loadTableCatalogue(ctx, db)
 	if err != nil {
@@ -219,9 +218,8 @@ func migrationSQLSum(upSQL string) string {
 //
 // Returns 0 — start from the beginning — whenever the answer is not certain:
 // no recorded progress, a recorded hash that does not match the migration text
-// in this binary, or any read failure. Replaying from zero is the pre-existing
-// behaviour, so an uncertain answer degrades to exactly what happened before
-// this mechanism existed and never to something new.
+// in this binary, or any read failure. Skipping a statement that never ran
+// would be worse than replaying one that did.
 func resumeOffset(ctx context.Context, db *sql.DB, slug string, version int, sum string, total int) int {
 	var applied int
 	var storedSum string
@@ -259,8 +257,8 @@ func resumeOffset(ctx context.Context, db *sql.DB, slug string, version int, sum
 
 // recordProgress stores how many statements of a failing migration did apply,
 // so the next boot resumes after them. Best-effort: if this write fails the
-// caller's original migration error is what matters, and the next boot simply
-// replays from the start exactly as it did before this mechanism existed.
+// caller's original migration error is what matters, and the next boot
+// replays from the start.
 func recordProgress(ctx context.Context, db *sql.DB, slug string, version, applied int, sum string) {
 	if applied <= 0 {
 		return

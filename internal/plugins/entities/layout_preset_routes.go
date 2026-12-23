@@ -16,11 +16,11 @@ func RegisterLayoutPresetRoutes(e *echo.Echo, h *LayoutPresetHandler, campaignSv
 		campaigns.RequireCampaignAccess(campaignSvc),
 	)
 
-	// Read: the template editor's Load Preset dropdown.
+	// Read: the Customizer's saved layouts.
 	cg.GET("/layout-presets", h.ListAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.GET("/layout-presets/:pid", h.GetAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Write: manage presets via Customization Hub / template editor.
+	// Write: save, change and delete them.
 	cg.POST("/layout-presets", h.CreateAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.PUT("/layout-presets/:pid", h.UpdateAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.DELETE("/layout-presets/:pid", h.DeleteAPI, campaigns.RequireRole(campaigns.RoleOwner))

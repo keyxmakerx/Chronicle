@@ -155,11 +155,13 @@ type PostInstallHook interface {
 	// AfterInstall runs after extraction + validation but BEFORE the
 	// package row is committed to the DB: a hook failure must leave the
 	// catalog pointing at the old version, never at a directory the
-	// failure path just deleted. pkg.InstalledVersion still holds the
-	// PREVIOUS version at hook time; previousVersion is "" on a
-	// first-ever install (foundry_vtt's auto-pin hook uses that to know
-	// what to preserve). Returning an error fails the install:
-	// InstallVersion removes destDir and never writes the DB row.
+	// failure path just deleted. destDir is the staging folder the files are
+	// checked in; it becomes the version's folder only after every hook
+	// passed. pkg.InstalledVersion still holds the PREVIOUS version at hook
+	// time; previousVersion is "" on a first-ever install (foundry_vtt's
+	// auto-pin hook uses that to know what to preserve). Returning an error
+	// fails the install: the staging folder is removed and the DB row is
+	// never written.
 	AfterInstall(ctx context.Context, pkg *Package, version, previousVersion, destDir string) error
 }
 
@@ -178,10 +180,9 @@ type packageService struct {
 	settings       SettingsReader
 	settingsWriter SettingsWriter
 	mediaDir       string // Root media directory (e.g., ./media).
-	// baseURL is the chronicle host's external URL (BASE_URL config). Used
-	// to rewrite the in-zip Foundry module manifest at install time so
-	// Foundry's on-disk module.json polls chronicle, not the upstream
-	// GitHub repo. Always trimmed of trailing slash.
+	// baseURL is the chronicle host's external URL (BASE_URL config),
+	// trimmed of a trailing slash. Nothing here reads it: the foundry_vtt
+	// plugin rewrites the module's URLs when it serves them.
 	baseURL string
 	// onSystemInstall is called after a system package install with the
 	// just-installed dir, so the app layer can rescan AND force-load that
@@ -240,9 +241,7 @@ type packageService struct {
 }
 
 // NewPackageService creates a new package service with the given dependencies.
-// baseURL is the chronicle host's external URL (BASE_URL config); it is used
-// only to rewrite the manifest/download URLs inside the cached Foundry-module
-// zip so Foundry's installed copy points at chronicle rather than upstream.
+// baseURL is the chronicle host's external URL (BASE_URL config).
 func NewPackageService(repo PackageRepository, github *GitHubClient, mediaDir, baseURL string) PackageService {
 	return &packageService{
 		repo:     repo,
@@ -717,10 +716,9 @@ func (s *packageService) installVersion(ctx context.Context, packageID, version 
 	previousVersion := pkg.InstalledVersion
 
 	// Run any registered PostInstallHook whose PackageType matches —
-	// BEFORE the DB row update. A hook failure removes destDir and aborts
-	// with the catalog untouched, so a failing hook (e.g. foundry_vtt's
-	// module.json rewrite) never leaves the DB pointing at a deleted
-	// install dir. Order is registration order.
+	// BEFORE the DB row update. A hook failure removes the staging folder
+	// and aborts with the catalog and the old install untouched. Order is
+	// registration order.
 	for _, hook := range s.postInstallHooks {
 		if hook.PackageType() != pkg.Type {
 			continue

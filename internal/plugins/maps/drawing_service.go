@@ -123,8 +123,7 @@ type DrawingService interface {
 	CreateDrawing(ctx context.Context, input CreateDrawingInput) (*Drawing, error)
 	GetDrawing(ctx context.Context, id string) (*Drawing, error)
 	// mapID on the write methods is the authorization boundary from the URL
-	// path: the object must belong to that map, mirroring the read-path guard
-	// (audit-R2 Finding 2 — IDOR).
+	// path: the object must belong to that map, as on the read path.
 	//
 	// isDM (owner or co-DM, CampaignContext.CanAuthorDmOnly) is separate from
 	// role: only a DM may create, change or delete a shadow, while role keeps
@@ -183,7 +182,7 @@ type DrawingService interface {
 	// Fog CRUD.
 	CreateFog(ctx context.Context, input CreateFogInput) (*FogRegion, error)
 	// mapID is the authorization boundary from the URL path: the fog region
-	// must belong to that map (SEC-IDOR-4), mirroring DeleteDrawing/Token/Layer.
+	// must belong to that map, as for drawings, tokens and layers.
 	DeleteFog(ctx context.Context, id, mapID string) error
 	ListFog(ctx context.Context, mapID string) ([]FogRegion, error)
 	ResetFog(ctx context.Context, mapID string) error
@@ -464,7 +463,7 @@ func (s *drawingService) UpdateDrawing(ctx context.Context, id, mapID, actorID s
 	if err != nil {
 		return err
 	}
-	// IDOR guard (audit-R2 Finding 2): the object must belong to the map in the
+	// IDOR guard: the object must belong to the map in the
 	// URL path. NotFound (not Forbidden) so existence isn't leaked.
 	if d.MapID != mapID {
 		return apperror.NewNotFound("drawing not found")
@@ -627,7 +626,7 @@ func (s *drawingService) DeleteDrawing(ctx context.Context, id, mapID string, ex
 	if err != nil {
 		return err
 	}
-	if d.MapID != mapID { // IDOR guard (audit-R2 Finding 2)
+	if d.MapID != mapID { // IDOR guard
 		return apperror.NewNotFound("drawing not found")
 	}
 	if err := s.notFoundIfHiddenFrom(ctx, d, isDM); err != nil {
@@ -656,8 +655,8 @@ func (s *drawingService) DeleteDrawing(ctx context.Context, id, mapID string, ex
 	return nil
 }
 
-// ListDrawings returns all drawings for a map, filtered by role and user
-// (S1 — matches ListMarkers).
+// ListDrawings returns the map's drawings this viewer may see, filtered by
+// role and user as ListMarkers does.
 func (s *drawingService) ListDrawings(ctx context.Context, mapID string, role int, userID string) ([]Drawing, error) {
 	drawings, err := s.repo.ListDrawings(ctx, mapID, role, userID)
 	if err == nil && role < permissions.RoleOwner {
@@ -882,10 +881,9 @@ func (s *drawingService) notFoundIfHiddenFrom(ctx context.Context, d *Drawing, i
 	return nil
 }
 
-// ShadowAreas returns the boxes of every shadow on a map. It is on the
-// concrete service (wired into the map service and the event publisher by
-// type assertion) so the rule lives here once and the map service never needs
-// the drawing repository.
+// ShadowAreas returns the boxes of every shadow on a map. The map service and
+// the event publisher read shadows through it, so the rule lives here once and
+// neither needs the drawing repository.
 func (s *drawingService) ShadowAreas(ctx context.Context, mapID string) ([]ShadowArea, error) {
 	shadows, err := s.repo.ListShadows(ctx, mapID)
 	if err != nil {
@@ -1055,7 +1053,7 @@ func (s *drawingService) UpdateToken(ctx context.Context, id, mapID string, isDM
 	if err != nil {
 		return err
 	}
-	if t.MapID != mapID { // IDOR guard (audit-R2 Finding 2)
+	if t.MapID != mapID { // IDOR guard
 		return apperror.NewNotFound("token not found")
 	}
 	if err := s.notFoundIfTokenHiddenFrom(ctx, t, isDM); err != nil {
@@ -1157,12 +1155,9 @@ func touchedTokenColumns(in UpdateTokenInput) []TokenColumn {
 
 // UpdateTokenPosition updates only the position (optimized for drag).
 //
-// When expectedUpdatedAt is provided, the call refetches the token first
-// to enforce optimistic concurrency. Drag pipelines that fire many
-// position updates per second can simply omit it and accept last-writer-
-// wins; deliberate "drop here" actions can include it to detect
-// cross-user collisions. The pre-fetch is skipped on the no-token path
-// to keep the drag fast path on the same code shape as before.
+// ExpectedUpdatedAt is optional: a drag that sends many positions a second
+// omits it and the last write wins; a deliberate drop can send it to detect
+// another person's move.
 func (s *drawingService) UpdateTokenPosition(ctx context.Context, id, mapID string, isDM bool, input UpdateTokenPositionInput) error {
 	// Range-check only what the caller sent; the stored axis is already valid.
 	for _, axis := range []patch.Field[float64]{input.X, input.Y} {
@@ -1170,9 +1165,8 @@ func (s *drawingService) UpdateTokenPosition(ctx context.Context, id, mapID stri
 			return apperror.NewBadRequest("token coordinates must be between 0 and 100")
 		}
 	}
-	// Load once: needed for the IDOR guard (audit-R2 Finding 2) AND the optional
-	// concurrency check (the drag path may omit ExpectedUpdatedAt, but the map
-	// boundary must be enforced on every write).
+	// Always loaded: the map boundary is checked on every write, and the
+	// optional concurrency check reads the same row.
 	t, err := s.repo.GetToken(ctx, id)
 	if err != nil {
 		return err
@@ -1207,7 +1201,7 @@ func (s *drawingService) DeleteToken(ctx context.Context, id, mapID string, expe
 	if err != nil {
 		return err
 	}
-	if t.MapID != mapID { // IDOR guard (audit-R2 Finding 2)
+	if t.MapID != mapID { // IDOR guard
 		return apperror.NewNotFound("token not found")
 	}
 	if err := concurrency.Check(t.UpdatedAt, expectedUpdatedAt, "token"); err != nil {
@@ -1383,7 +1377,7 @@ func (s *drawingService) UpdateLayer(ctx context.Context, id, mapID string, inpu
 	if err != nil {
 		return err
 	}
-	if l.MapID != mapID { // IDOR guard (audit-R2 Finding 2)
+	if l.MapID != mapID { // IDOR guard
 		return apperror.NewNotFound("layer not found")
 	}
 
@@ -1415,7 +1409,7 @@ func (s *drawingService) DeleteLayer(ctx context.Context, id, mapID string, expe
 	if err != nil {
 		return err
 	}
-	if l.MapID != mapID { // IDOR guard (audit-R2 Finding 2)
+	if l.MapID != mapID { // IDOR guard
 		return apperror.NewNotFound("layer not found")
 	}
 	if err := concurrency.Check(l.UpdatedAt, expectedUpdatedAt, "layer"); err != nil {
@@ -1463,9 +1457,8 @@ func (s *drawingService) DeleteFog(ctx context.Context, id, mapID string) error 
 	if err != nil {
 		return err
 	}
-	// IDOR guard (SEC-IDOR-4): the fog region must belong to the map in the URL
-	// path — DeleteDrawing/Token/Layer all enforce this and DeleteFog was the
-	// lone omission. NotFound (not Forbidden) so existence isn't leaked.
+	// IDOR guard: the fog region must belong to the map in the URL path.
+	// NotFound (not Forbidden) so existence isn't leaked.
 	if f.MapID != mapID {
 		return apperror.NewNotFound("fog region not found")
 	}

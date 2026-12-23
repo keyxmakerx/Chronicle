@@ -41,7 +41,7 @@ var h1Re = regexp.MustCompile(`(?m)^# +(.+?)\s*$`)
 // start; trailing whitespace/CR tolerated for CRLF pastes. NOTE: a
 // Markdown horizontal rule is the SAME token — splitPages tells the
 // two apart by looking at what follows (see yamlKeyLineRe), so a
-// `---` divider inside a page body no longer corrupts the split.
+// `---` divider inside a page body doesn't corrupt the split.
 var fmOpenRe = regexp.MustCompile(`(?m)^-{3,}\s*$`)
 
 // yamlKeyLineRe matches a line that plausibly starts a YAML mapping
@@ -57,9 +57,8 @@ var yamlKeyLineRe = regexp.MustCompile(`^\s*[A-Za-z_][\w-]*\s*:`)
 // paste / file list.
 //
 // Status classification (StatusConflict / StatusNewCategory) is NOT
-// done here — the parser is plugin-isolated from the entities
-// service. The handler does conflict + category lookup after
-// parsing.
+// done here: the parser never reads the campaign. The Classifier does
+// conflict + category lookup after parsing.
 func Parse(input string) []ParsedPage {
 	now := time.Now()
 	pages := splitPages(input)
@@ -229,7 +228,7 @@ func splitByH1(input string) []string {
 // page string. Returns a ParsedPage with Status set to StatusNew
 // on success or StatusParseError with ParseError populated.
 //
-// Category/conflict classification happens in the handler — this
+// Category/conflict classification happens in the Classifier: this
 // function is repo-free.
 func parseOnePage(raw string) ParsedPage {
 	p := ParsedPage{Body: strings.TrimSpace(raw)}
@@ -345,11 +344,9 @@ func parseOnePage(raw string) ParsedPage {
 		return p
 	}
 
-	// Empty body is a soft warning, not an error. For Delete rows,
-	// the body is ignored at commit; for Update / Create it would
-	// produce an empty entity body which is a degraded but valid
-	// state. The Delete warning surfaces an AI-prompt-quality issue
-	// (wasted tokens) without blocking the commit.
+	// Empty body is a soft warning, not an error: a create makes a page
+	// with no text and an update keeps the page's text. A delete ignores
+	// its body, so text there is warned about without blocking the commit.
 	if p.FrontMatter.IsEra() {
 		p.Warnings = append(p.Warnings, eraIgnoredWarnings(p.FrontMatter)...)
 	}
@@ -371,8 +368,8 @@ func parseOnePage(raw string) ParsedPage {
 		return p
 	}
 
-	// Status remains "new" at parser-level; handler may upgrade to
-	// StatusConflict or StatusNewCategory once it has campaign
+	// Status remains "new" at parser-level; the Classifier may change it
+	// to StatusConflict or StatusNewCategory once it has campaign
 	// context.
 	p.Status = StatusNew
 	return p
@@ -384,10 +381,7 @@ func parseOnePage(raw string) ParsedPage {
 // detection), or an error if the block is malformed.
 //
 // Error wording is operator-facing — kept human-readable; no raw
-// library prefixes ("yaml:") reach the review screen. Technical
-// detail (the underlying yaml.Unmarshal error) is preserved via the
-// %v formatter for log-side debugging but stripped of its leading
-// library tag.
+// library prefixes ("yaml:") reach the review screen.
 func extractFrontMatter(s string) (body string, fm FrontMatter, rawYAML string, err error) {
 	// Match: opening `---\n`, then yaml content, then `---\n` on its
 	// own line. The opening fence is already known to start at
@@ -502,8 +496,8 @@ func unknownKeysError(unknown []string) string {
 }
 
 // unknownYAMLKeys returns the top-level YAML keys that aren't in
-// the FrontMatter schema. Used to populate the row's Warnings slice.
-// Tolerant of comments + blank lines.
+// the FrontMatter schema; a page block with any is refused
+// (unknownKeysError). Tolerant of comments + blank lines.
 func unknownYAMLKeys(rawYAML string) []string {
 	known := map[string]bool{
 		"name": true, "type": true, "subcategory": true,

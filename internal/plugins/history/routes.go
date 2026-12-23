@@ -9,8 +9,8 @@ import (
 
 // RegisterRoutes mounts Campaign settings › History. Every route needs a
 // signed-in member; the handler then lets in only the Director team and the
-// members they gave the history to, and keeps going back, renaming,
-// deleting and access to the Director team.
+// members they gave the history to, keeps renaming and access to the
+// Director team, and going back and deleting to the owner.
 func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {
 	cg := e.Group("/campaigns/:id/history",
 		auth.RequireAuth(authSvc),

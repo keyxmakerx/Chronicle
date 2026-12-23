@@ -1,13 +1,8 @@
-/* Calendar V5 part A — ported from the two operator-signed mockups (#741):
- * the calendar page mockup (month grid, day/era fold-out cards, event
- * icons/glance/detail, moons) and the owner-editing mockup (edit mode,
- * bulk bar, event kinds, new-kind-in-place). The two mockups' CSS is ~90%
- * identical; this file reconciles them (the editing mockup is the later,
- * more complete iteration, so it wins conflicts) and keeps every class name
- * recognizable against either mockup for future diffs.
+/* The calendar page: the month grid, the day and era fold-out cards, event
+ * icons and details, moons, and the owner's edit mode (bulk bar, event kinds).
  *
  * Everything below is scoped under .cal-v5 (the widget's mount class) as a
- * descendant combinator, because the mockup's own class names are short and
+ * descendant combinator, because this file's class names are short and
  * generic (.btn, .chip, .row, .x, .i, .check, .err, ...) and collide with
  * app.css's own component classes (.btn, .btn-primary, .input, ...) if
  * loaded unscoped — app.css's classes live in `@layer components`, and an
@@ -1148,21 +1143,18 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .gx.tdot{top:-4px;width:7px;height:7px;border-radius:50%;background:var(--gtx)}
 .cal-v5 .gx.sdot{top:-5px;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--gsel)}
 
-/* .gtick: this port's own day-tick strip (calendar_view.js's _mvGraphHTML),
-   standing in for the mockups' ambient canvas graph (#794). Deliberately
-   NOT .gx: .gx is an absolutely-positioned label meant to overlay that
-   future canvas and has no flow height of its own — every child of
-   .gframe being position:absolute collapses .gframe to zero height. .gtick is a normal
-   flow item instead, so .gframe sizes itself from its content. */
+/* .gtick: the moon view's day-tick strip (calendar_view.js's _mvGraphHTML).
+   Deliberately NOT .gx: .gx is an absolutely-positioned label with no flow
+   height of its own, and a .gframe whose every child is position:absolute
+   collapses to zero height. .gtick is a normal flow item, so .gframe sizes
+   itself from its content. */
 /* The month wraps into rows that fill the column, so a whole month is seen at once with no sideways scroll. */
 .cal-v5 .gframe{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));align-items:end;gap:8px 0;min-height:78px;padding:12px 8px;overflow:visible}
 .cal-v5 .gtick{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;color:var(--gtx2);font:500 10px/1 var(--sans);font-variant-numeric:tabular-nums}
 .cal-v5 .gtick .sil{width:18px;height:18px}
 .cal-v5 .gtick.today{color:var(--gtx)}
 .cal-v5 .gtick.today span{font-weight:650}
-/* A moon-night payload's span gets a ring in its type's hue — a minimal,
-   honest stand-in for the mockups' drip/aura effect (#794 builds the real
-   one) rather than nothing at all. */
+/* A day of a moon night gets a ring in the night's own hue. */
 .cal-v5 .gtick[data-night="blood"] .sil{box-shadow:0 0 0 1.5px var(--bldT);border-radius:50%}
 .cal-v5 .gtick[data-night="magic"] .sil{box-shadow:0 0 0 1.5px var(--arcT);border-radius:50%}
 .cal-v5 .gtick[data-night="eclipse"] .sil{box-shadow:0 0 0 1.5px var(--eclT);border-radius:50%}

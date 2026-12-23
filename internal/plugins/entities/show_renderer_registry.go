@@ -138,19 +138,6 @@ func (r *EntityShowRendererRegistry) RegisterByPresetCategoryFor(system, categor
 	r.presetRenderers[system][category] = renderer
 }
 
-// LookupByPresetCategory reports whether any system binds a renderer to a
-// preset_category, for callers that are not drawing one campaign's page.
-func (r *EntityShowRendererRegistry) LookupByPresetCategory(category string) (EntityShowRenderer, bool) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	for _, byCat := range r.presetRenderers {
-		if rend, ok := byCat[category]; ok {
-			return rend, true
-		}
-	}
-	return nil, false
-}
-
 // PresetSystems lists the systems that bind a renderer to a preset_category;
 // "" stands for a binding made for any system.
 func (r *EntityShowRendererRegistry) PresetSystems(category string) []string {
@@ -387,9 +374,9 @@ func seedAttr(seed string) string {
 
 // lookupEntityShowRenderer is the templ-callable helper that
 // EntityShowPage uses to dispatch. Returns the registered renderer
-// applied to the supplied context, or nil if none is registered for the
-// entity type's slug — the templ branches on nil to fall through to
-// block-dispatch.
+// applied to the supplied context, or nil if the page wears a named layout or
+// no renderer is registered for the entity type's slug or preset category —
+// the templ branches on nil to fall through to block-dispatch.
 func lookupEntityShowRenderer(ctx EntityShowRenderContext) templ.Component {
 	if ctx.EntityType == nil || ctx.NamedLayout {
 		return nil

@@ -78,6 +78,9 @@ type CampaignService interface {
 	SetMemberAccess(ctx context.Context, campaignID, userID, access string) error
 	UpdateMemberCharacter(ctx context.Context, campaignID, userID string, characterEntityID *string) error
 	ListMembers(ctx context.Context, campaignID string) ([]CampaignMember, error)
+	// FirstMembers is the first few members of each campaign the viewer
+	// belongs to, by campaign, with a name and a picture only.
+	FirstMembers(ctx context.Context, viewerID string, campaignIDs []string, limit int) (map[string][]CampaignMember, error)
 
 	// Ownership transfer
 	InitiateTransfer(ctx context.Context, campaignID, ownerID, targetEmail string) (*OwnershipTransfer, error)
@@ -153,8 +156,9 @@ type CampaignService interface {
 	// NavPins returns a member's own pinned sidebar rows, in the order pinned.
 	NavPins(ctx context.Context, campaignID, userID string) ([]string, error)
 	// UpdateNavPins replaces the calling member's own pinned sidebar rows and
-	// returns what was stored. Owners are refused (they pin for everyone in
-	// the sidebar editor), and so is any row the member's sidebar does not show.
+	// returns what was stored. The owner may pin only the Campaign settings
+	// tools (the rest they pin for everyone in the sidebar editor), and a row
+	// the member's sidebar does not show is refused.
 	UpdateNavPins(ctx context.Context, cc *CampaignContext, userID string, pins []string) ([]string, error)
 
 	// MemberLookPicks returns the viewer's own look picks that still count
@@ -1178,8 +1182,8 @@ func (s *campaignService) RemoveMember(ctx context.Context, campaignID, userID s
 }
 
 // removeMember ends a membership and everything that hangs off it. removed
-// is false for someone leaving by their own choice (deleting the account),
-// who is not remembered as removed.
+// is false for someone going by their own choice (leaving the campaign or
+// deleting the account), who is not remembered as removed.
 func (s *campaignService) removeMember(ctx context.Context, campaignID, userID string, removed bool) error {
 	member, err := s.repo.FindMember(ctx, campaignID, userID)
 	if err != nil {
@@ -1208,11 +1212,9 @@ func (s *campaignService) removeMember(ctx context.Context, campaignID, userID s
 		return apperror.NewInternal(fmt.Errorf("cancelling pending hand-over: %w", err))
 	}
 
-	// A removed member must not keep their co-DM grant. Left in place, the id
-	// survives in settings.dm_grant_ids indefinitely, and on a PUBLIC campaign
-	// that is a live leak: AllowPublicCampaignAccess admits an authenticated
-	// non-member as RoleNone, the grant still resolves, and VisibilityRole()
-	// hands them RoleOwner over every dm_only object.
+	// A removed member must not keep their co-DM grant: any code that honoured
+	// an id left in settings.dm_grant_ids would hand them the owner's view of
+	// every dm_only object.
 	if err := s.revokeDmGrant(ctx, campaignID, userID, removed); err != nil {
 		return err
 	}
@@ -1245,15 +1247,12 @@ func (s *campaignService) removeMember(ctx context.Context, campaignID, userID s
 
 // revokeDmGrant drops one user from a campaign's dm_grant_ids. It is a no-op
 // when the user holds no grant, so ordinary member removal does not churn the
-// settings row. Only called from RemoveMember, which drops the removed
-// member's live sockets itself (unconditionally, not just for a held grant)
-// once this returns — so this method owns the STORED settings cleanup only.
+// settings row. It changes only the stored settings: dropping the person's
+// live sockets is the caller's job.
 //
-// This closes the STORED half of the leak. The resolve-time half lives in
-// middleware.go, which refuses to honour a grant for a non-member — both are
-// needed. This alone leaves campaigns whose data is already corrupt exposed
-// until someone happens to re-save them; the middleware gate alone leaves wrong
-// data behind for the next code path that reads the list directly.
+// middleware.go also refuses to honour a grant for a non-member, and both are
+// needed: that gate covers a stale id already stored, this keeps one from
+// being left behind for code that reads the list directly.
 func (s *campaignService) revokeDmGrant(ctx context.Context, campaignID, userID string, markRemoved bool) error {
 	campaign, err := s.repo.FindByID(ctx, campaignID)
 	if err != nil {
@@ -1351,6 +1350,23 @@ func (s *campaignService) UpdateMemberCharacter(ctx context.Context, campaignID,
 // ListMembers returns all members of a campaign.
 func (s *campaignService) ListMembers(ctx context.Context, campaignID string) ([]CampaignMember, error) {
 	return s.repo.ListMembers(ctx, campaignID)
+}
+
+// FirstMembers lists the first few members of each campaign the viewer belongs
+// to, in ListMembers' order. Campaigns they do not belong to are left out.
+func (s *campaignService) FirstMembers(ctx context.Context, viewerID string, campaignIDs []string, limit int) (map[string][]CampaignMember, error) {
+	if len(campaignIDs) == 0 {
+		return map[string][]CampaignMember{}, nil
+	}
+	list, err := s.repo.ListFirstMembers(ctx, viewerID, campaignIDs, limit)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("listing first members: %w", err))
+	}
+	out := make(map[string][]CampaignMember, len(campaignIDs))
+	for _, m := range list {
+		out[m.CampaignID] = append(out[m.CampaignID], m)
+	}
+	return out, nil
 }
 
 // --- Ownership Transfer ---
@@ -1574,7 +1590,7 @@ func normalizeNavIcons[T any](items []T, icon func(*T) *string) {
 
 // validateNavLinkURL rejects an owner-supplied navigation link URL that isn't an
 // http(s) absolute or a same-origin relative path — the stored-XSS /
-// open-redirect ingress guard for sidebar/topbar links (audit-R2 Finding 1).
+// open-redirect ingress guard for sidebar/topbar links.
 // The allowlist lives in sanitize.SafeLinkURL so ingress + egress agree.
 func validateNavLinkURL(label, url string) error {
 	if _, ok := sanitize.SafeLinkURL(url); !ok {
@@ -1707,16 +1723,14 @@ func (s *campaignService) CampaignExistsByID(ctx context.Context, campaignID str
 	return c != nil, nil
 }
 
-// UpdateDmGrants sets which users are granted dm_only content visibility.
-// Only campaign Owners may call this. The granted users can see dm_only
-// content but cannot create or toggle dm_only flags.
+// UpdateDmGrants sets which members hold the campaign's DM grant. A grantee
+// reads dm_only content as the owner does and may create and mark it
+// (CanAuthorDmOnly). Only the owner may call this.
 func (s *campaignService) UpdateDmGrants(ctx context.Context, campaignID string, userIDs []string) error {
 	campaign, err := s.repo.FindByID(ctx, campaignID)
 	if err != nil {
 		return err
 	}
-	// Sibling settings mutators (SetFoundryModulePin) all carry this guard; its
-	// absence here made a missing campaign a nil dereference instead of a 404.
 	if campaign == nil {
 		return apperror.NewNotFound("campaign not found")
 	}

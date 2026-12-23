@@ -285,8 +285,8 @@ templ catCalendarUnavailableState() {
 
 // catCalendarPreview renders a calendar upcoming-events card for category
 // dashboards. Same hx-get="/campaigns/:id/calendars/upcoming" fragment
-// campaigns/dashboard_blocks.templ's dashCalendarPreview lazy-loads
-// (calendar-v5, #778) — a category dashboard has no calendar of its own, so
+// campaigns/dashboard_blocks.templ's dashCalendarPreview lazy-loads.
+// A category dashboard has no calendar of its own, so
 // like the campaign dashboard block this shows the campaign's default
 // calendar's upcoming events, viewer-filtered (hidden entity names blanked,
 // dm_only events excluded for a Player) by the calendar plugin's own route.
@@ -346,48 +346,6 @@ templ catTimelinePreview(cc *campaigns.CampaignContext, config map[string]any) {
 			<div class="px-4 py-3 text-sm text-fg-muted">Loading...</div>
 		</div>
 	</div>
-}
-
-// catMapPreview renders an embedded map viewer card for category dashboards.
-// Mounts map-widget JS for interactive Leaflet map.
-templ catMapPreview(cc *campaigns.CampaignContext, config map[string]any) {
-	<div
-		data-widget="map-widget"
-		data-campaign-id={ cc.Campaign.ID }
-		data-map-id={ catMapID(config) }
-	>
-		<div class="flex items-center justify-between mb-3">
-			<h2 class="text-sm font-semibold text-fg-secondary uppercase tracking-wider">
-				<i class="fa-solid fa-map mr-1.5"></i>Map
-			</h2>
-			if catMapID(config) != "" {
-				<a
-					href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/maps/%s", cc.Campaign.ID, catMapID(config))) }
-					class="text-xs text-accent hover:underline"
-				>
-					Open map
-				</a>
-			} else {
-				<a
-					href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/maps", cc.Campaign.ID)) }
-					class="text-xs text-accent hover:underline"
-				>
-					View all maps
-				</a>
-			}
-		</div>
-		<div class="card min-h-[200px] overflow-hidden rounded-lg">
-			<div class="px-4 py-3 text-sm text-fg-muted">Loading map...</div>
-		</div>
-	</div>
-}
-
-// catMapID extracts the map_id from block config (empty string if not set).
-func catMapID(config map[string]any) string {
-	if id, ok := config["map_id"].(string); ok {
-		return id
-	}
-	return ""
 }
 
 // catCalendarLimit extracts the event limit from block config (default 5).

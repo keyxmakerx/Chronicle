@@ -4,6 +4,7 @@ package armory
 
 import (
 	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
@@ -24,7 +25,7 @@ templ MoveHistoryList(lines []MoveLine) {
 templ moveHistoryLine(l MoveLine) {
 	<li class="text-xs text-fg-secondary flex flex-wrap items-baseline gap-x-2">
 		<span class={ moveStatusClass(l.Status) }>{ moveStatusLabel(l.Status) }</span>
-		<span class="text-fg-body">{ MoveSummary(l) }</span>
+		<span class="text-fg-body">{ inGMTerm(MoveSummary(l), layouts.GMTerm(ctx)) }</span>
 		<time class="text-fg-muted" datetime={ l.CreatedAt.Format("2006-01-02T15:04:05Z07:00") } title={ timeutil.FixedDate(l.CreatedAt, timeutil.DateWithTime) } data-date-title>{ moveAgo(l.CreatedAt) }</time>
 		if l.Purchase && l.CanWithdraw {
 			@withdrawControl(l)

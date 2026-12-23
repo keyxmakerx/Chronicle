@@ -18,11 +18,8 @@ type TransactionRepository interface {
 	ListByCampaign(ctx context.Context, campaignID string, opts TransactionListOptions) ([]Transaction, int, error)
 
 	// ListByShop returns transactions for a specific shop entity, scoped to the
-	// given campaign so a shop id from another campaign yields nothing (SEC-IDOR-3).
+	// given campaign so a shop id from another campaign yields nothing.
 	ListByShop(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
-
-	// ListByBuyer returns transactions for a specific buyer entity.
-	ListByBuyer(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error)
 }
 
 // transactionRepository implements TransactionRepository with MariaDB.
@@ -81,22 +78,13 @@ func (r *transactionRepository) ListByCampaign(ctx context.Context, campaignID s
 }
 
 // ListByShop returns transactions for a specific shop, scoped to campaignID.
-// The campaign predicate is the cross-tenant guard (SEC-IDOR-3): a shop entity
+// The campaign predicate is the cross-tenant guard: a shop entity
 // id from another campaign matches no rows because its transactions carry that
 // other campaign_id.
 func (r *transactionRepository) ListByShop(ctx context.Context, campaignID, shopEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
 	opts.ShopEntityID = shopEntityID
 	where := "WHERE t.campaign_id = ? AND t.shop_entity_id = ?"
 	args := []any{campaignID, shopEntityID}
-	where, args = appendTxFilters(where, args, opts)
-	return r.queryTransactions(ctx, where, args, opts)
-}
-
-// ListByBuyer returns transactions for a specific buyer entity.
-func (r *transactionRepository) ListByBuyer(ctx context.Context, buyerEntityID string, opts TransactionListOptions) ([]Transaction, int, error) {
-	opts.BuyerEntityID = buyerEntityID
-	where := "WHERE t.buyer_entity_id = ?"
-	args := []any{buyerEntityID}
 	where, args = appendTxFilters(where, args, opts)
 	return r.queryTransactions(ctx, where, args, opts)
 }

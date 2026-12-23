@@ -50,7 +50,7 @@ type CalendarEventLister interface {
 	ListEventsForCalendar(ctx context.Context, campaignID, calendarID string, role int) ([]CalendarEventRef, error)
 }
 
-// CalendarEraLister fetches calendar eras for the D3 visualization background
+// CalendarEraLister fetches calendar eras for a timeline's background
 // bands. Implemented as an adapter in app/routes.go to avoid importing the
 // calendar package. Takes campaignID for the same cross-campaign scoping as
 // CalendarEventLister.
@@ -67,7 +67,7 @@ type CalendarScope interface {
 	CalendarInCampaign(ctx context.Context, campaignID, calendarID string) (bool, error)
 }
 
-// CalendarEra is a lightweight reference to a calendar era for D3 visualization.
+// CalendarEra is a lightweight reference to a calendar era for a timeline.
 type CalendarEra struct {
 	Name      string `json:"name"`
 	StartYear int    `json:"start_year"`
@@ -124,10 +124,8 @@ type CalendarEventLinkLister interface {
 	// from calendarID — a timeline links events from exactly one calendar,
 	// its own CalendarID), role-filtered (dm_only) exactly like the calendar
 	// plugin's own event reads: an event the given role may not see is
-	// simply ABSENT from the result — never present with its content
-	// blanked — the same behavior the deleted `JOIN calendar_events ce ...
-	// WHERE ce.visibility = 'everyone'` gave a Player (the row disappeared,
-	// it didn't degrade).
+	// simply ABSENT from the result, never present with its content
+	// blanked.
 	EventsByIDs(ctx context.Context, calendarID, campaignID string, eventIDs []string, role int) ([]CalendarEventRef, error)
 }
 
@@ -266,7 +264,7 @@ func (s *timelineService) SetBindingCleaner(c BindingCleaner) { s.bindingCleaner
 func (s *timelineService) SetEntityVisibilityGate(g EntityVisibilityGate) { s.entityGate = g }
 
 // SetCalendarEventLinkLister injects the calendar-event-link resolver (wired
-// at app startup, calendar-v5 seams, #778). Reached via a type assertion in
+// at app startup). Reached via a type assertion in
 // routes.go, the same way SetBindingCleaner is, so TimelineService's
 // interface stays unchanged. Leaving this unset (nil) is a supported,
 // degraded state — see CalendarEventLinkLister's doc comment.
@@ -433,15 +431,14 @@ func (s *timelineService) ListTimelines(ctx context.Context, campaignID string, 
 // recountEventsForViewer overwrites each timeline's SQL-computed EventCount
 // with the number of events this viewer can actually open, reusing the same
 // per-event filter ListTimelineEvents applies to its rows (filterEventLinksByUser)
-// so the two can't disagree (ADR-055 rule 3: a count is content too; calendar-v5
-// seams, #778, restores the linked half of that count alongside this filter,
-// per issue #741's own item — see timelineEventLinks/enrichLinkedEvents).
+// so the two can't disagree (ADR-055 rule 3: a count is content too).
 //
 // This runs for EVERY viewer, including Owners/co-DMs and system callers:
 // the repository's List/ListByCalendar cannot JOIN calendar_events (plugin
 // isolation rule 8 — the calendar's tables are not this plugin's to read),
 // so their SQL count covers standalone events only. Recounting in Go via
-// CalendarEventLinkLister is the only path that adds the linked half back. filterEventLinksByUser is a no-op passthrough for a viewer that
+// CalendarEventLinkLister is the only path that adds the linked half.
+// filterEventLinksByUser is a no-op passthrough for a viewer that
 // SkipsPerUserRules, so this costs those viewers nothing beyond the extra
 // reads themselves.
 func (s *timelineService) recountEventsForViewer(ctx context.Context, timelines []Timeline, v permissions.Viewer) error {
@@ -1398,7 +1395,7 @@ func (s *timelineService) ListCalendars(ctx context.Context, campaignID string) 
 	return s.calLists.ListCalendars(ctx, campaignID)
 }
 
-// ListCalendarEras returns eras for a calendar (used by the D3 visualization),
+// ListCalendarEras returns eras for a calendar (a timeline's background bands),
 // campaign- and role-scoped so the lister below can refuse a foreign
 // calendar and gate eras on role (they are calendar structure, not content).
 func (s *timelineService) ListCalendarEras(ctx context.Context, campaignID, calendarID string, role int) ([]CalendarEra, error) {

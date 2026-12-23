@@ -3,9 +3,9 @@
 //
 // Covers: a player opens a given hex-grid map over their character sheet and
 // closes it six times; after the first round the page's element, listener and
-// memory counts stay level (an open message channel in the hex layer and a
-// media-query listener in the measure tool used to keep every closed map
-// alive, about 1,300 elements and 2.5 MB each time).
+// memory counts stay level. A message channel left open in the hex layer or a
+// media-query listener left in the measure tool keeps every closed map alive,
+// about 1,300 elements and 2.5 MB each time.
 //
 // RUN: tools/live-checks.sh test/live/map_focus_no_leak.spec.mjs
 

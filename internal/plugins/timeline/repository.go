@@ -279,7 +279,7 @@ func (r *timelineRepo) Search(ctx context.Context, campaignID, query string, rol
 
 // eventLinkOwnCols is timeline_event_links' own columns — no join to
 // calendar_events (rule 8: that table belongs to the calendar plugin, not
-// this repository). The Event* fields ListEventLinks used to join are left
+// this repository). The Event* fields are left
 // zero-valued here; the service layer fills them via CalendarEventLinkLister
 // (service.go's enrichLinkedEvents) and drops any link whose event that
 // lookup didn't return (not visible to the caller's role, or gone).
@@ -380,8 +380,8 @@ func (r *timelineRepo) CountEvents(ctx context.Context, timelineID string) (int,
 
 // UpdateEventLinkVisibility writes only the visibility columns the caller
 // named: an absent field is left out of the SET clause, an explicit null
-// writes NULL, a value replaces. Writing both unconditionally is how a
-// visibility-only flip used to erase the per-user rules.
+// writes NULL, a value replaces. Writing both unconditionally would let a
+// visibility-only flip erase the per-user rules.
 func (r *timelineRepo) UpdateEventLinkVisibility(ctx context.Context, timelineID, eventID string, visOverride, visRules patch.Field[string]) error {
 	var sets []string
 	var args []any

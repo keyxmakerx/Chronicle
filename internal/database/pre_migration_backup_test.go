@@ -140,11 +140,10 @@ func TestWriteManifest_DefaultsUnknownVersion(t *testing.T) {
 }
 
 // TestWriteManifest_UsesHostinfoVersionRule pins the manifest's version
-// line to hostinfo.Version()'s precedence rather than a private re-read
-// of the env var (#695). A whitespace-only CHRONICLE_VERSION is the case
-// that told them apart: hostinfo.Version() trims and falls through to its
-// VCS/module/"unknown" fallback chain, while the old os.Getenv-only copy
-// treated the untrimmed whitespace as a real, non-empty version string.
+// line to hostinfo.Version()'s precedence rather than a private read of the
+// env var. A whitespace-only CHRONICLE_VERSION tells them apart:
+// hostinfo.Version() trims it and falls through to its VCS/module/"unknown"
+// fallback chain, while a plain os.Getenv would keep the whitespace.
 func TestWriteManifest_UsesHostinfoVersionRule(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CHRONICLE_VERSION", "   ")
@@ -163,8 +162,8 @@ func TestWriteManifest_UsesHostinfoVersionRule(t *testing.T) {
 	}
 }
 
-// TestPreMigrationBackup_NoOpWhenBackupDirEmpty pins the legacy
-// behavior: an empty BackupDir disables the entire subsystem.
+// TestPreMigrationBackup_NoOpWhenBackupDirEmpty pins that an empty
+// BackupDir disables the entire subsystem.
 func TestPreMigrationBackup_NoOpWhenBackupDirEmpty(t *testing.T) {
 	if err := PreMigrationBackup(nil, HealthCheckConfig{}); err != nil {
 		t.Errorf("expected nil error when BackupDir is empty, got %v", err)
@@ -198,8 +197,8 @@ func TestPreMigrationBackup_FailClosedNoMysqldump(t *testing.T) {
 }
 
 // TestPreMigrationBackup_FailOpenNoMysqldump confirms the default
-// (BackupRequired=false) returns nil even when mysqldump is missing.
-// Backwards-compat with deployments that don't have mariadb-client.
+// (BackupRequired=false) returns nil even when mysqldump is missing, as on
+// deployments without mariadb-client.
 func TestPreMigrationBackup_FailOpenNoMysqldump(t *testing.T) {
 	t.Setenv("PATH", "")
 	if _, err := exec.LookPath("mysqldump"); err == nil {
@@ -214,8 +213,8 @@ func TestPreMigrationBackup_FailOpenNoMysqldump(t *testing.T) {
 
 // TestRotatePreMigrationBackups_RemovesOldFiles plants files at known
 // timestamps and confirms only those past the cutoff are removed.
-// Covers the new 4-pattern glob (db/media/redis/manifest) plus the
-// legacy `chronicle_pre_migrate_<TS>.sql.gz` (no `_db_` infix).
+// Covers the four patterns (db/media/redis/manifest) and the older
+// `chronicle_pre_migrate_<TS>.sql.gz` name (no `_db_` infix).
 func TestRotatePreMigrationBackups_RemovesOldFiles(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now().UTC()
@@ -236,7 +235,7 @@ func TestRotatePreMigrationBackups_RemovesOldFiles(t *testing.T) {
 	plant("chronicle_pre_migrate_media_" + oldTS + ".tar.gz")
 	plant("chronicle_pre_migrate_redis_" + oldTS + ".rdb")
 	plant("chronicle_pre_migrate_manifest_" + oldTS + ".txt")
-	// Legacy: pre-symmetry filename with no _db_ infix.
+	// The older filename, with no _db_ infix.
 	plant("chronicle_pre_migrate_" + oldTS + ".sql.gz")
 	// Unrelated file we must not touch.
 	plant("operator_dump.sql.gz")

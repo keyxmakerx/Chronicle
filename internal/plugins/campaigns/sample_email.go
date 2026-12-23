@@ -11,7 +11,6 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	mailbody "github.com/keyxmakerx/chronicle/internal/email"
-	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
@@ -74,12 +73,7 @@ func (h *Handler) SendTestEmailAPI(c *echo.Context) error {
 	if h.testMailer == nil || !h.testMailer.IsConfigured(ctx) {
 		return apperror.NewBadRequest("This site can't send email yet. A site admin sets it up under Admin › Email.")
 	}
-	// The page context knows the game's word for its game master.
-	term := layouts.DefaultGMTerm
-	if middleware.LayoutInjector != nil {
-		term = layouts.GMTerm(middleware.LayoutInjector(c, ctx))
-	}
-	plain, html, err := mailbody.Render(mailbody.ParseLayout(layout), h.sampleEmail(cc.Campaign, sess.Name, term, in.Accent, time.Now()))
+	plain, html, err := mailbody.Render(mailbody.ParseLayout(layout), h.sampleEmail(cc.Campaign, sess.Name, layouts.GMTerm(ctx), in.Accent, time.Now()))
 	if err != nil {
 		return apperror.NewInternal(err)
 	}

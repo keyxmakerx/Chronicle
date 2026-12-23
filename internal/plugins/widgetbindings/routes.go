@@ -1,7 +1,7 @@
-// The binding UI routes. Campaign-scoped; all writes are Scribe+. Generic
-// across widget types (the handler validates host_type/widget_type against
-// the registry). No addon gate — the affordance only appears on
-// already-rendered, addon-gated widget blocks.
+// The binding UI routes. Campaign-scoped; all are Scribe+ at the route, and
+// the handler narrows writes further. Generic across widget types (the handler
+// validates host_type/widget_type against the registry). No addon gate — the
+// affordance only appears on already-rendered, addon-gated widget blocks.
 package widgetbindings
 
 import (
@@ -12,9 +12,10 @@ import (
 )
 
 // RegisterRoutes mounts the binding picker + bind/create/unbind endpoints under
-// the campaign group. Picker is Scribe+ (the create-or-pick affordance is a
-// Scribe action); mutations are Scribe+. CSRF is enforced by the global
-// middleware (boot.js attaches the token to HTMX requests).
+// the campaign group. The handler holds a Scribe to pages they may edit and
+// instances their picker lists, and keeps creating to the DM team. CSRF is
+// enforced by the global middleware (boot.js attaches the token to HTMX
+// requests).
 func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {
 	cg := e.Group("/campaigns/:id",
 		auth.RequireAuth(authSvc),

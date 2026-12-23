@@ -1,5 +1,6 @@
-// import_tab.templ renders Settings > Import: the Obsidian and Markdown
-// import with its drop zone, and the way to bring in a Chronicle campaign file.
+// import_tab.templ renders the Import part of Campaign settings › Data: the
+// Obsidian and Markdown import with its drop zone, and the way to bring in a
+// Chronicle campaign file.
 
 package vault_import
 
@@ -9,8 +10,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// ImportTab is the Settings > Import tab. A running import is shown in place
-// of the drop zone, so reopening Settings picks the progress bar back up.
+// ImportTab is the import on the Data tab. A running import is shown in place
+// of the drop zone, so reopening the tab picks the progress bar back up.
 templ ImportTab(cc *campaigns.CampaignContext, active *JobView, lim Limits) {
 	<div class="space-y-6">
 		<section class="card p-6" aria-labelledby="vi-title">

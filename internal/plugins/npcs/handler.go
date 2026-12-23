@@ -22,7 +22,7 @@ import (
 // VisibilityToggler toggles an entity's is_private flag and returns the new
 // state, scoped to the caller's campaign. Injected from the entities plugin to
 // avoid circular imports. campaignID is the authorization boundary: the entity
-// must belong to it or the toggle fails with NotFound (SEC-IDOR-1).
+// must belong to it or the toggle fails with NotFound.
 type VisibilityToggler interface {
 	TogglePrivate(ctx context.Context, entityID, campaignID string) (newPrivate bool, err error)
 }
@@ -43,9 +43,8 @@ func (h *Handler) SetVisibilityToggler(vt VisibilityToggler) {
 	h.visToggler = vt
 }
 
-// Index used to render the standalone NPC gallery; that page folded into the
-// unified entities Characters page (NPCs/Monsters section). The route now
-// redirects so existing links/bookmarks keep working.
+// Index redirects to the Characters page, which holds the NPC section, so
+// existing links and bookmarks keep working.
 func (h *Handler) Index(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -57,7 +56,7 @@ func (h *Handler) Index(c *echo.Context) error {
 // NPCSection renders the NPCs/Monsters section embedded in the Characters page:
 // a featured portrait row (entities bearing featureTag) above the full
 // role-aware list. It satisfies entities.NPCSectionProvider (injected there), so
-// the core entities plugin never imports this addon. Role matches CountAPI's
+// the core entities plugin never imports this addon. It asks as
 // cc.VisibilityRole(), which promotes a DM-granted co-DM to Owner, so a co-DM
 // sees dm_only/custom-restricted NPCs here too, same as an Owner.
 func (h *Handler) NPCSection(ctx context.Context, cc *campaigns.CampaignContext, userID, csrfToken, featureTag string) templ.Component {
@@ -155,10 +154,10 @@ func (h *Handler) ToggleReveal(c *echo.Context) error {
 		return apperror.NewInternal(nil)
 	}
 
-	// Scope the toggle to this campaign so a Scribe in one campaign can't flip
-	// visibility on another campaign's entity by UUID (SEC-IDOR-1). A campaign
-	// mismatch surfaces as NotFound from the toggler; return it verbatim (a 404)
-	// rather than masking it as a 500.
+	// Scope the toggle to this campaign so the owner of one campaign can't flip
+	// visibility on another campaign's entity by UUID. A campaign mismatch
+	// surfaces as NotFound from the toggler; return it verbatim (a 404) rather
+	// than masking it as a 500.
 	newPrivate, err := h.visToggler.TogglePrivate(c.Request().Context(), entityID, cc.Campaign.ID)
 	if err != nil {
 		return err
@@ -171,25 +170,6 @@ func (h *Handler) ToggleReveal(c *echo.Context) error {
 		"entity_id":  entityID,
 		"is_private": newPrivate,
 	})
-}
-
-// CountAPI returns the NPC count as JSON at GET /campaigns/:id/npcs/count.
-// Used by the sidebar badge and layout blocks.
-func (h *Handler) CountAPI(c *echo.Context) error {
-	cc := campaigns.GetCampaignContext(c)
-	if cc == nil {
-		return apperror.NewMissingContext()
-	}
-
-	userID := auth.GetUserID(c)
-	// See the matching comment on NPCSection: co-DMs are promoted for
-	// visibility so this badge count agrees with what NPCSection shows them.
-	count, err := h.svc.CountNPCs(c.Request().Context(), cc.Campaign.ID, cc.VisibilityRole(), userID)
-	if err != nil {
-		return apperror.NewInternal(err)
-	}
-
-	return c.JSON(http.StatusOK, map[string]int{"count": count})
 }
 
 // GalleryBlock fetches NPC cards for embedding in entity page layout blocks.

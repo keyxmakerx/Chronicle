@@ -128,7 +128,7 @@ templ EntityTypeListContent(cc *campaigns.CampaignContext, entityTypes []EntityT
 						</div>
 					</div>
 				</div>
-				// Player Character Claiming toggle (PC-CLAIM-3, Part 3). The form
+				// Player Character Claiming toggle. The form
 				// posts claimable=true only when checked; unchecked omits it so
 				// the service applies its default (heuristic / PC-type default).
 				if claimingEnabled {
@@ -242,7 +242,7 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 			</div>
 		</div>
 
-		// Edit mode (Alpine.js inline form — replaces broken JS widget).
+		// Edit mode (Alpine.js inline form).
 		<div x-show="editing" x-cloak class="space-y-4">
 			<div class="flex items-center justify-between mb-2">
 				<h3 class="text-sm font-semibold text-fg">Edit <span x-text="etName">{ et.Name }</span></h3>
@@ -293,7 +293,7 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 				</div>
 			</div>
 
-			// Player Character Claiming toggle (PC-CLAIM-3, Part 3). Only shown
+			// Player Character Claiming toggle. Only shown
 			// when the addon is enabled — "meaningful only when claiming is on".
 			if claimingEnabled {
 				<div class="pt-1">

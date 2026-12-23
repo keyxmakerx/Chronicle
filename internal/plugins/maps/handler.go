@@ -35,7 +35,7 @@ func NewHandler(svc MapService) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Index lists all maps for a campaign, or redirects to the first map.
+// Index lists the campaign's maps this viewer may see.
 // GET /campaigns/:id/maps
 func (h *Handler) Index(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -514,7 +514,7 @@ func (h *Handler) UpdateMarkerAPI(c *echo.Context) error {
 	}
 	// Only Owners can set per-player visibility rules. A non-Owner's request
 	// is dropped to ABSENT, not to null: refusing a write is not authority to
-	// erase the Owner's existing rules, which is what it used to do.
+	// erase the Owner's existing rules.
 	visRules := req.VisibilityRules
 	if cc.MemberRole < campaigns.RoleOwner && !cc.IsSiteAdmin {
 		visRules = patch.Absent[string]()
@@ -555,10 +555,9 @@ func (h *Handler) DeleteMarkerAPI(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
-// GetMapMetaAPI returns the public-capable JSON the embeddable map widget needs
-// (image id + dimensions + visibility-filtered markers) so map-widget /
-// entity-map blocks render on public campaigns without the /api/v1 (Foundry /
-// API-key) path. Role/visibility filtering matches ListMarkersAPI and is
+// GetMapMetaAPI returns the JSON the map widget and the map viewer need (image
+// id, dimensions and visibility-filtered markers), on public campaigns too,
+// without the /api/v1 (Foundry, API key) path. Role/visibility filtering matches ListMarkersAPI and is
 // empty-userID safe (anonymous public visitors).
 // GET /campaigns/:id/maps/:mid/meta
 func (h *Handler) GetMapMetaAPI(c *echo.Context) error {
@@ -639,20 +638,6 @@ func (h *Handler) ListMarkersAPI(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, markers)
-}
-
-// MarkerIconsAPI returns Chronicle's canonical map-marker icon vocabulary.
-// Chronicle is authoritative for the icon set; this endpoint is the contract
-// the Foundry sync module reads to align its translation table, so the same
-// icon ID renders the same concept on both sides. Static catalog (no
-// per-campaign state) but campaign-scoped + Player-gated to match the rest
-// of the maps API surface.
-func (h *Handler) MarkerIconsAPI(c *echo.Context) error {
-	return c.JSON(http.StatusOK, map[string]any{
-		"default": DefaultMarkerIcon,
-		"icons":   MarkerIconCatalog(),
-		"groups":  MarkerIconGroups(),
-	})
 }
 
 // SetCampaignFrameAPI stores the campaign-wide map frame, chosen on the

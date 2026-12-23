@@ -1,6 +1,6 @@
 // map_settings_sheet.templ renders the floating "Map settings" sheet opened by
 // the gear on the map page (owners only). Markup only: the controls are wired
-// by the script in MapEditorBody, which previews every change on the map behind
+// by static/js/map_viewer.js, which previews every change on the map behind
 // the sheet and saves them with one PUT.
 
 package maps
@@ -44,8 +44,8 @@ templ sheetChips(key string, choices []sheetChoice) {
 	</div>
 }
 
-// mapSettingsSheet is the settings sheet. The background colour keeps the old
-// modal's tri-state (untouched / chosen / reset to theme) in a hidden flag so a
+// mapSettingsSheet is the settings sheet. The background colour has three
+// states (untouched / chosen / reset to theme), kept in a hidden flag so a
 // save can tell "leave it alone" from "clear it".
 templ mapSettingsSheet(data MapViewData) {
 	<div id="mp-sheet" class="mp-fl mp-sheet" role="dialog" aria-label="Map settings" hidden>

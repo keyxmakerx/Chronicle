@@ -40,7 +40,7 @@ type Hub struct {
 
 	mu sync.RWMutex
 
-	// foundryPresence tracks the most recent activity for each campaign's
+	// foundryLastSeen tracks the most recent activity for each campaign's
 	// Foundry-module WS connection (source=="foundry-module"). Updated on
 	// connect and on pong receipt; read by the /foundry-presence endpoint.
 	// In-memory by design — presence is a transient property, no migration

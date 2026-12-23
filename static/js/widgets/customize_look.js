@@ -15,6 +15,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   var SPRITE = "<svg width=\"0\" height=\"0\" style=\"position:absolute\" aria-hidden=\"true\" focusable=\"false\"><defs><symbol id=\"cz-i-home\" viewBox=\"0 0 24 24\"><path d=\"M3.5 11.5 12 4.5l8.5 7\"/><path d=\"M5.5 10v9.5h13V10\"/><path d=\"M10 19.5v-5h4v5\"/></symbol><symbol id=\"cz-i-journal\" viewBox=\"0 0 24 24\"><path d=\"M12 6.5C10.3 5 7.4 4.5 4 5v13.5c3.4-.5 6.3 0 8 1.5 1.7-1.5 4.6-2 8-1.5V5c-3.4-.5-6.3 0-8 1.5z\"/><path d=\"M12 6.5V20\"/></symbol><symbol id=\"cz-i-cal\" viewBox=\"0 0 24 24\"><rect x=\"4\" y=\"5.5\" width=\"16\" height=\"14.5\" rx=\"2\"/><path d=\"M4 10h16M8.5 3.5v4M15.5 3.5v4M8 14h2M14 14h2M8 17h2\"/></symbol><symbol id=\"cz-i-d20\" viewBox=\"0 0 24 24\"><path d=\"M12 3 20 7.5v9L12 21l-8-4.5v-9z\"/><path d=\"M12 3 7.5 13.5h9zM4 7.5l3.5 6M20 7.5l-3.5 6M7.5 13.5 12 21l4.5-7.5\"/></symbol><symbol id=\"cz-i-map\" viewBox=\"0 0 24 24\"><path d=\"M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z\"/><path d=\"M9 4.5v13M15 6.5v13\"/></symbol><symbol id=\"cz-i-users\" viewBox=\"0 0 24 24\"><circle cx=\"9\" cy=\"8.5\" r=\"3.2\"/><path d=\"M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5\"/><circle cx=\"16.5\" cy=\"9.5\" r=\"2.6\"/><path d=\"M16 14.2c2.4.1 4 1.7 4.5 4.3\"/></symbol><symbol id=\"cz-i-layers\" viewBox=\"0 0 24 24\"><path d=\"M12 4 20.5 8.5 12 13 3.5 8.5z\"/><path d=\"m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5\"/></symbol><symbol id=\"cz-i-mappin\" viewBox=\"0 0 24 24\"><path d=\"M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z\"/><circle cx=\"12\" cy=\"10\" r=\"2.3\"/></symbol><symbol id=\"cz-i-banner\" viewBox=\"0 0 24 24\"><path d=\"M6.5 3.5v17M6.5 4.5h11v10.5l-5.5-3-5.5 3\"/></symbol><symbol id=\"cz-i-gem\" viewBox=\"0 0 24 24\"><path d=\"M7 4.5h10l3.5 5-8.5 10-8.5-10z\"/><path d=\"M3.5 9.5h17M9.5 4.5 8 9.5l4 10 4-10-1.5-5\"/></symbol><symbol id=\"cz-i-scroll\" viewBox=\"0 0 24 24\"><path d=\"M8 4h9.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H8z\"/><path d=\"M8 16V6a2 2 0 0 0-4 0v1M11 9h3M11 12.5h3\"/></symbol><symbol id=\"cz-i-tack\" viewBox=\"0 0 24 24\"><path d=\"M9.5 3.5h5l-.8 5.3 3.3 3.2H7l3.3-3.2z\"/><path d=\"M12 12v8.5\"/></symbol><symbol id=\"cz-i-pencil\" viewBox=\"0 0 24 24\"><path d=\"M16.9 4.5a2.1 2.1 0 1 1 3 3L8 19.3l-4 1 1-4z\"/><path d=\"M14.5 7l2.5 2.5\"/></symbol><symbol id=\"cz-i-chev\" viewBox=\"0 0 24 24\"><path d=\"m6 9 6 6 6-6\"/></symbol><symbol id=\"cz-i-chev-r\" viewBox=\"0 0 24 24\"><path d=\"m9 6 6 6-6 6\"/></symbol><symbol id=\"cz-i-search\" viewBox=\"0 0 24 24\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"m20 20-4.2-4.2\"/></symbol><symbol id=\"cz-i-mask\" viewBox=\"0 0 24 24\"><path d=\"M4 5h8v7c0 3-2 6-4 6s-4-3-4-6zM12 5h8v7c0 3-2 6-4 6s-4-3-4-6z\"/></symbol><symbol id=\"cz-i-bell\" viewBox=\"0 0 24 24\"><path d=\"M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z\"/><path d=\"M10 21h4\"/></symbol><symbol id=\"cz-i-note\" viewBox=\"0 0 24 24\"><path d=\"M5 4h14v11l-5 5H5z\"/><path d=\"M14 20v-5h5\"/></symbol><symbol id=\"cz-i-mail\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5.5\" width=\"17\" height=\"13\" rx=\"2\"/><path d=\"m4.5 7 7.5 6 7.5-6\"/></symbol><symbol id=\"cz-i-flame\" viewBox=\"0 0 24 24\"><path d=\"M12 21c-3.6 0-6-2.4-6-5.6 0-3.6 3.2-5.2 3.7-9.4 2.2 1.3 3.4 3.4 3.3 5.6 1-.5 1.7-1.5 2-2.8 1.7 1.5 3 3.6 3 6.4 0 3.4-2.4 5.8-6 5.8z\"/></symbol><symbol id=\"cz-i-check\" viewBox=\"0 0 24 24\"><path d=\"M5 12.5 10 17.5 19.5 7\"/></symbol><symbol id=\"cz-i-plus\" viewBox=\"0 0 24 24\"><path d=\"M12 5.5v13M5.5 12h13\"/></symbol><symbol id=\"cz-i-x\" viewBox=\"0 0 24 24\"><path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/></symbol><symbol id=\"cz-i-up\" viewBox=\"0 0 24 24\"><path d=\"M12 19V5M6 11l6-6 6 6\"/></symbol><symbol id=\"cz-i-down\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M6 13l6 6 6-6\"/></symbol><symbol id=\"cz-i-gear\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1\"/></symbol><symbol id=\"cz-i-undo\" viewBox=\"0 0 24 24\"><path d=\"M9 6.5 4.5 11 9 15.5\"/><path d=\"M4.5 11H14a5 5 0 0 1 0 10h-2.5\"/></symbol><symbol id=\"cz-i-info\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 11v5M12 8v.01\"/></symbol><symbol id=\"cz-i-upload\" viewBox=\"0 0 24 24\"><path d=\"M12 15.5V4.5M7.5 9 12 4.5 16.5 9\"/><path d=\"M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15\"/></symbol><symbol id=\"cz-i-trash\" viewBox=\"0 0 24 24\"><path d=\"M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13\"/></symbol><symbol id=\"cz-i-image\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"10\" r=\"1.6\"/><path d=\"m5 17 4.5-4.5 3 3 2.5-2.5 4 4\"/></symbol><symbol id=\"cz-i-link\" viewBox=\"0 0 24 24\"><path d=\"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1\"/><path d=\"M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1\"/></symbol><symbol id=\"cz-i-spark\" viewBox=\"0 0 24 24\"><path d=\"M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z\"/><path d=\"M18.5 15.5v5M16 18h5\"/></symbol><symbol id=\"cz-i-tag\" viewBox=\"0 0 24 24\"><path d=\"M3.5 12V4h8l9 9-8 8z\"/><circle cx=\"7.8\" cy=\"8.2\" r=\"1.3\"/></symbol><symbol id=\"cz-i-topbar\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 9.5h17M6.5 7h4\"/></symbol><symbol id=\"cz-i-sidebar\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M5.5 4.5H9.5v15H5.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z\" fill=\"currentColor\" fill-opacity=\".4\"/></symbol><symbol id=\"cz-i-nav\" viewBox=\"0 0 24 24\"><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M9.5 4.5v15M5.8 8.5h1.6M5.8 12h1.6M5.8 15.5h1.6\"/></symbol><symbol id=\"cz-i-palette\" viewBox=\"0 0 24 24\"><path d=\"M12 3.5a8.5 8.5 0 1 0 0 17c1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7h2c2.3 0 4.1-1.8 4.1-4.1 0-4-3.8-7.1-8.5-7.1z\"/><circle cx=\"7.8\" cy=\"11\" r=\"1.1\"/><circle cx=\"10.5\" cy=\"7.6\" r=\"1.1\"/><circle cx=\"15\" cy=\"8\" r=\"1.1\"/></symbol><symbol id=\"cz-i-type\" viewBox=\"0 0 24 24\"><path d=\"M3.5 18.5 8 6h1.5L14 18.5M5.2 14h7.1\"/><path d=\"M20.5 18.5v-5a2.5 2.5 0 0 0-4.7-1.2M20.5 15.2c-3-.4-4.9.3-4.9 1.8 0 1.4 1.8 1.9 3.3 1.1\"/></symbol><symbol id=\"cz-i-cursor\" viewBox=\"0 0 24 24\"><path d=\"M6 3.5 18.5 12l-5.3 1.3 2.9 5.9-2.3 1.1-2.8-5.9L7 17.5z\"/></symbol><symbol id=\"cz-i-depth\" viewBox=\"0 0 24 24\"><rect x=\"8.5\" y=\"8.5\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M15.5 5.5H6A2.5 2.5 0 0 0 3.5 8v9.5\"/></symbol><symbol id=\"cz-i-icons\" viewBox=\"0 0 24 24\"><rect x=\"4\" y=\"4\" width=\"6.5\" height=\"6.5\" rx=\"1.5\"/><circle cx=\"16.5\" cy=\"7.25\" r=\"3.25\"/><path d=\"M7.25 14l3.25 5.5H4z\"/><path d=\"M13.5 16.5h6M16.5 13.5v6\"/></symbol><symbol id=\"cz-i-moon\" viewBox=\"0 0 24 24\"><path d=\"M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z\"/></symbol><symbol id=\"cz-i-lock\" viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"10.5\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/></symbol><symbol id=\"cz-i-eyeoff\" viewBox=\"0 0 24 24\"><path d=\"M3.5 3.5l17 17M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.7A9.5 9.5 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a15 15 0 0 1-3.1 3.8M6.4 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-1\"/></symbol></defs></svg>";
 
   // refreshTopbar() redraws the live header's background, centre content
@@ -385,7 +388,7 @@
       weather: { name:'Weather', desc:'Today’s weather from the calendar' },
       moon:    { name:'Moon', desc:'Tonight’s moon phase' },
       era:     { name:'Era', desc:'The age your world is in, from the calendar' },
-      session: { name:'Next game night', desc:'Counts down to the next session' }
+      session: { name:'Next game night', desc:'Counts down to the next game night' }
     };
     var WIDGET_ORDER = ['links', 'text', 'note', 'search', 'date', 'weather', 'moon', 'era', 'session'];
     // Sample text the preview shows for the data-backed widgets; the live
@@ -432,8 +435,8 @@
     var SHARE_SECS = ['sheet', 'page', 'hover'];
     var ROOM_OF = {};
     ROOMS.forEach(function(r){ r[3].forEach(function(s){ ROOM_OF[s] = r[0]; }); });
-    // A section or room name in the address opens that room and section. The old
-    // "access" section now lives in People.
+    // A section or room name in the address opens that room and section.
+    // "access", an older name for People, still opens it.
     function hashTarget(h){
       h = String(h || '').replace(/^#/, '');
       if (h === 'access') return { room:'people', sec:null };
@@ -443,17 +446,17 @@
     }
     // Same ids as the server's LookParts: who may change each part for themselves.
     // The DM Screen never offers Everyone; the server refuses it too.
-    var ACCESS_LEVELS = [['owner', 'Only me'], ['codm', 'Me and co-DMs'], ['everyone', 'Everyone']];
-    var ACCESS_PARTS = [['sheet', 'Character sheet', ['owner', 'codm', 'everyone']], ['page', 'Pages', ['owner', 'codm', 'everyone']], ['hover', 'Hover cards', ['owner', 'codm', 'everyone']], ['dmscreen', 'DM Screen', ['owner', 'codm']]];
+    var ACCESS_LEVELS = [['owner', 'Only me'], ['codm', 'Me and co-' + gm() + 's'], ['everyone', 'Everyone']];
+    var ACCESS_PARTS = [['sheet', 'Character sheet', ['owner', 'codm', 'everyone']], ['page', 'Pages', ['owner', 'codm', 'everyone']], ['hover', 'Hover cards', ['owner', 'codm', 'everyone']], ['dmscreen', gm() + ' Screen', ['owner', 'codm']]];
     // The defaults the server uses while the owner has set nothing.
     var ACCESS_DEFAULT = { sheet:'everyone', page:'owner', hover:'owner', dmscreen:'codm' };
     // One tap sets every row; each part is then still adjustable on its own.
     var QUICK = [
       ['locked', 'Locked', 'Only you change anything.', { sheet:'owner', page:'owner', hover:'owner', dmscreen:'owner' }],
-      ['table', 'Table', 'Players pick their sheet. Co-DMs also pick pages and the DM Screen.', { sheet:'everyone', page:'codm', hover:'owner', dmscreen:'codm' }],
-      ['open', 'Open', 'Everyone picks sheets, pages and hover cards. Co-DMs pick the DM Screen.', { sheet:'everyone', page:'everyone', hover:'everyone', dmscreen:'codm' }]
+      ['table', 'Table', 'Players pick their sheet. Co-' + gm() + 's also pick pages and the ' + gm() + ' Screen.', { sheet:'everyone', page:'codm', hover:'owner', dmscreen:'codm' }],
+      ['open', 'Open', 'Everyone picks sheets, pages and hover cards. Co-' + gm() + 's pick the ' + gm() + ' Screen.', { sheet:'everyone', page:'everyone', hover:'everyone', dmscreen:'codm' }]
     ];
-    var VIEW_AS = [['owner', 'Owner'], ['codm', 'Co-DM'], ['player', 'Player']];
+    var VIEW_AS = [['owner', 'Owner'], ['codm', 'Co-' + gm()], ['player', 'Player']];
     // Same rule as the server: a co-DM is a member the owner gave DM access;
     // anyone else, a plain Scribe included, picks only what Everyone may.
     function mayPickAs(role, setting){
@@ -906,7 +909,7 @@
       var ans = '<span class="em-a on">Going</span><span class="em-a">Maybe</span><span class="em-a">Can’t make it</span>';
       if (id === 'poster') return '<span class="em em-poster"><span class="em-art"></span><span class="em-c">' + esc(CAMPAIGN) + '</span><span class="em-h">The Ferryman’s Toll</span><span class="em-l">Friday 7 November, 7pm</span><span class="em-as">' + ans + '</span></span>';
       if (id === 'ticket') return '<span class="em em-ticket"><span class="em-stub"><b>FRI</b><i>7</i><b>NOV</b></span><span class="em-in"><span class="em-c">' + esc(CAMPAIGN) + '</span><span class="em-h">The Ferryman’s Toll</span><span class="em-as">' + ans + '</span></span></span>';
-      if (id === 'chat') return '<span class="em em-chat"><span class="em-who"><span class="em-av">K</span>Kara, your DM</span><span class="em-bub">Friday 7 November, 7pm. Can you make it?<span class="em-card">The Ferryman’s Toll</span></span><span class="em-as">' + ans + '</span></span>';
+      if (id === 'chat') return '<span class="em em-chat"><span class="em-who"><span class="em-av">K</span>Kara, your ' + gm() + '</span><span class="em-bub">Friday 7 November, 7pm. Can you make it?<span class="em-card">The Ferryman’s Toll</span></span><span class="em-as">' + ans + '</span></span>';
       return '<span class="em em-note"><span class="em-c">' + esc(CAMPAIGN) + '</span><span class="em-h">The Ferryman’s Toll</span><span class="em-l">Friday 7 November, 7pm. Can you make it?</span><span class="em-as">' + ans + '</span></span>';
     }
     function tilesEmail(){
@@ -1033,8 +1036,8 @@
         fld('pg-open', 'How cards open', 'Cards and panels that come out of something you click', '<div id="pg-open-pick">' + opts('pg-open', 'motion.entrance', 'pg-open-l', ENTRANCES, 'entrance') +
           '<p class="hint">Grow is the base. Bloom comes into focus from a soft blur, Unfold is revealed downward from its top edge and Drop is set down with weight. Menus, pickers and dialogs keep their quick moves, and Calm turns each into a short fade.</p></div>' +
           '<p class="hint" id="pg-open-kit" hidden></p>') +
-        fld('pg-dmkit', 'DM Screen look', 'What the DM Screen wears for you and your co-DMs', opts('pg-dmkit', 'page.dmKit', 'pg-dmkit-l', [['same', 'Same as pages']].concat(STYLE_KITS), 'kit') +
-          '<p class="hint">Give the DM Screen its own kit so it stands apart from the pages at the table. Players never see the DM Screen.</p>'));
+        fld('pg-dmkit', gm() + ' Screen look', 'What the ' + gm() + ' Screen wears for you and your co-' + gm() + 's', opts('pg-dmkit', 'page.dmKit', 'pg-dmkit-l', [['same', 'Same as pages']].concat(STYLE_KITS), 'kit') +
+          '<p class="hint">Give the ' + gm() + ' Screen its own kit so it stands apart from the pages at the table. Players never see the ' + gm() + ' Screen.</p>'));
       if (id === 'hover') return (
         fld('h-look', 'Look', 'Every hover card in the campaign', '<div class="tiles two" role="radiogroup" aria-labelledby="h-look-l">' + tilesHover() + '</div>' +
           '<p class="hint">Point at a linked page or a rule word anywhere in the campaign to see it. What a card shows comes from each page’s own settings.</p>') +
@@ -1065,7 +1068,7 @@
     function withAccess(id, html){
       if (id === 'sheet') return html + accessFld('sheet', 'Character sheet style');
       if (id === 'page') return html + accessFld('page', 'Style kit') +
-        accessFld('dmscreen', 'DM Screen style kit', 'Who may pick the DM Screen’s kit?', 'The kit shows only on the DM Screen, which stays with the DM team, so Everyone is not offered.');
+        accessFld('dmscreen', gm() + ' Screen style kit', 'Who may pick the ' + gm() + ' Screen’s kit?', 'The kit shows only on the ' + gm() + ' Screen, which stays with the ' + gm() + ' team, so Everyone is not offered.');
       if (id === 'hover') return html + accessFld('hover', 'Hover card look');
       return html;
     }
@@ -1108,7 +1111,7 @@
           return '<button type="button" class="part" data-viewas="' + v[0] + '" aria-pressed="' + (v[0] === ui.viewAs) + '">' + esc(v[1]) + '</button>';
         }).join('') + '</div><p class="hint" id="pp-as-d" aria-live="polite"></p>') +
         '<div class="pp-rows" id="pp-rows"></div>' +
-        '<p class="hint">A co-DM is a member you gave DM access. Scribes pick what players pick. The owner’s own choice is the campaign’s look.</p></div></section>';
+        '<p class="hint">A co-' + gm() + ' is a member you gave ' + gm() + ' access. Scribes pick what players pick. The owner’s own choice is the campaign’s look.</p></div></section>';
     }
     /* ---------- Building the preview ----------
        Real chrome at a small size: the navigation (pinned rows and folding
@@ -1136,7 +1139,7 @@
       var sb = '<div class="s-sb"><div class="s-brand"><span class="s-bnr" id="d-bnr"></span><span class="s-logo" id="d-logo"></span><span class="s-btext"><span class="s-bname" id="d-bname"></span><span class="s-bsub" id="d-bsub"></span></span><span class="s-bchev">' + IC('i-chev') + '</span><span class="s-pen" id="d-pen">' + IC('i-pencil') + '</span></div><div class="s-list">' +
         srow('dash', 'i-home', 'Home', null, null, true) +
         '<div class="s-gh">' + IC('i-tack') + 'Pinned</div>' +
-        srow('journal', 'i-journal', 'Journal') + srow('calendar', 'i-cal', 'Calendar') + srow('sessions', 'i-d20', 'Sessions') + srow('maps', 'i-map', 'Maps') +
+        srow('journal', 'i-journal', 'Journal') + srow('calendar', 'i-cal', 'Calendar') + srow('sessions', 'i-d20', 'Game nights') + srow('maps', 'i-map', 'Maps') +
         '<div class="s-gh folded">Apps <span class="n">6</span>' + IC('i-chev', 'chev') + '</div>' +
         '<div class="s-gh">Categories <span class="n">8</span>' + IC('i-chev', 'chev') + '</div>' +
         srow('all', 'i-layers', 'All pages', 226) + srow('locations', 'i-mappin', 'Locations', 64, '#f87171') +
@@ -1151,7 +1154,7 @@
         '<div class="d-grid">' +
           '<div class="pcard lifts"><p class="c-h">The party</p><div class="band"><b>Sera Windrose</b><span class="czbadge">Level 6 · Ranger</span></div>' +
             '<div class="who"><span class="av">KV</span>Kaelen Voss<span>Rogue</span></div><div class="who"><span class="av b">BA</span>Brother Aldric<span>Cleric</span></div></div>' +
-          '<div class="pcard lifts"><p class="c-h">Next session</p><div class="day"><span class="day-n">12</span><div class="day-t"><b>Harvestwane, Starday</b><span class="chipe a">Session 14 · The Warm Ash</span><span class="chipe b">Festival of Embers</span></div></div></div>' +
+          '<div class="pcard lifts"><p class="c-h">Next game night</p><div class="day"><span class="day-n">12</span><div class="day-t"><b>Harvestwane, Starday</b><span class="chipe a">Game night 14 · The Warm Ash</span><span class="chipe b">Festival of Embers</span></div></div></div>' +
           '<div class="pcard lifts"><p class="c-h">Recent pages</p><div class="links">' + prow('i-mappin', '#f87171', 'Emberfall', 'Locations') + prow('i-banner', '#fbbf24', 'Ashwright Guild', 'Factions') + prow('i-gem', '#a78bfa', 'Cinder Ring', 'Items') + prow('i-scroll', '#34d399', 'Salt Road Annals', 'Lore') + '</div><div class="tags"><span class="tag">#emberfall</span><span class="tag">#guild</span></div></div>' +
         '</div>' +
         '<div class="pcard"><p class="c-h">Timeline · Age of Ash</p><div class="tline">' +
@@ -1201,7 +1204,7 @@
       function pc(label, body){ return '<div class="pc"><div class="pc-l">' + label + '</div>' + body + '</div>'; }
       return '<div class="pieces">' +
         pc('Card · point at it', '<div class="pcard lifts pc-card" tabindex="0" role="group" aria-label="Sample card"><div class="h3">The Warm Ash</div><p>A tavern in the lower wards of Emberfall, linked from <span class="p-link">Cinder Keep</span>.</p><div class="tags"><span class="tag">#tavern</span><span class="tag">#emberfall</span></div></div>') +
-        pc('Calendar day', '<div class="day big"><span class="day-n">12</span><div class="day-t"><b>Harvestwane, Starday</b><span class="chipe a">Session 14 · The Warm Ash</span><span class="chipe b">Festival of Embers</span></div></div>') +
+        pc('Calendar day', '<div class="day big"><span class="day-n">12</span><div class="day-t"><b>Harvestwane, Starday</b><span class="chipe a">Game night 14 · The Warm Ash</span><span class="chipe b">Festival of Embers</span></div></div>') +
         pc('Buttons · point and press', '<div class="pc-btns" id="pc-btns">' + pbtn('pri', 'Save page', true, 'i-check') + pbtn('sec', 'Share', true, 'i-users') + pbtn('qui', 'Cancel', true) + '</div>') +
         pc('Timeline event', '<div class="tl-ev"><span class="mk-dot"></span><div><span class="y">412 AF · Age of Ash</span><div class="h3">The Warm Ash opens</div><p>Old Brannoc pours the first ale.</p></div></div>') +
         '<div class="pc wide"><div class="pc-l">Menu rows · rest, hover, the page you are on</div><div class="mini-sb" aria-hidden="true">' +
@@ -2155,8 +2158,8 @@
     function pictureNames(d){ return d ? [d.brand.logo, d.brand.backdrop, d.header.image, d.sidebar.banner] : []; }
     function tidyPictures(){
       // A kept draft can bring any picture back later (Undo, another visit),
-      // so inside the frame nothing is tidied. TODO(#1361): tidy once the
-      // frame can say which pictures no draft or Undo step still holds.
+      // so inside the frame nothing is tidied: the frame can't say which
+      // pictures no draft or Undo step still holds.
       if (SHELL) return;
       var keep = {};
       [draft, saved, undoDraft].forEach(function(d){ pictureNames(d).forEach(function(n){ keep[n] = true; }); });
@@ -2696,7 +2699,7 @@
       setText($('#pp-quick-d'), cur ? cur[2] : 'Custom: the rows were set one by one.');
       var list = ACCESS_PARTS.filter(function(p){ return role === 'owner' || mayPickAs(role, a[p[0]]); });
       setText($('#pp-as-d'), role === 'owner' ? 'The owner sets these. Each row shows who else may pick their own.' :
-        (role === 'codm' ? 'A co-DM' : 'A player, or a Scribe,') + ' can pick these for themselves:');
+        (role === 'codm' ? 'A co-' + gm() : 'A player, or a Scribe,') + ' can pick these for themselves:');
       setHTML(rows, list.length ? list.map(function(p){
         var lv = ACCESS_LEVELS.filter(function(l){ return l[0] === a[p[0]]; })[0][1];
         return '<button type="button" class="pp-row" data-open="' + (p[0] === 'dmscreen' ? 'page' : p[0]) + '"><span>' + esc(p[1]) + '</span><span class="pp-tag">' +

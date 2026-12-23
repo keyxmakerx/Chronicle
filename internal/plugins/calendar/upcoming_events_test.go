@@ -1,9 +1,7 @@
 // upcoming_events_test.go: table-driven tests for ListUpcomingEvents's
 // viewer-filtering, the "Upcoming Events" dashboard card's data source.
-// Pins the fix for a real leak: the card listed every future event
-// regardless of whether it had been announced yet, unlike the older
-// month-JSON endpoint and this PR's own aiexport Safe-mode renderer, which
-// both already treat a not-yet-announced future event as secret.
+// Pins that the card leaves out a future event not yet announced, as the
+// month read and the aiexport Safe-mode renderer do.
 package calendar
 
 import (

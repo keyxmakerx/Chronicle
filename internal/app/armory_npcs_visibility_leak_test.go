@@ -3,11 +3,11 @@ package app
 // armory_npcs_visibility_leak_test.go pins that the Armory and NPC galleries
 // list entities through the entities plugin's canonical
 // FilterViewableEntityIDs (the same entityVisibilityFilterAdapter the
-// sessions plugin uses), not a hand-rolled predicate — a hand-rolled
+// sessions plugin uses), not a hand-rolled predicate. A hand-rolled
 // `role < 2 AND is_private = false` filter ignores entities.visibility /
-// entity_permissions, so a `visibility='custom'`-restricted entity (which
-// SetEntityPermissions does not clear is_private for) still leaked to
-// Players and anonymous visitors. Runs against a real database, in
+// entity_permissions, so it would show players and anonymous visitors a
+// `visibility='custom'`-restricted entity, whose is_private flag
+// SetEntityPermissions leaves alone. Runs against a real database, in
 // internal/app (armory/npcs may not import the entities repository
 // directly, per plugin isolation), because a mock of the predicate would not
 // prove the wiring is real.
@@ -165,17 +165,6 @@ func TestNPCGallery_CustomVisibilityLeak(t *testing.T) {
 			if total != tc.wantCount {
 				t.Errorf("ListNPCs total = %d, want %d for %s", total, tc.wantCount, tc.name)
 			}
-
-			count, err := npcSvc.CountNPCs(ctx, fx.campaignID, tc.role, tc.userID)
-			if err != nil {
-				t.Fatalf("CountNPCs: %v", err)
-			}
-			if count != tc.wantCount {
-				t.Errorf("CountNPCs = %d, want %d for %s (list/count must never disagree)", count, tc.wantCount, tc.name)
-			}
-			if count != total {
-				t.Errorf("CountNPCs (%d) disagrees with ListNPCs total (%d) for %s", count, total, tc.name)
-			}
 		})
 	}
 }
@@ -251,9 +240,8 @@ func (fx *galleryFixture) entityType(slug, name, presetCategory, extraSlugForNPC
 }
 
 // entity inserts a minimal entities row with the given visibility mode and
-// is_private=false — the exact shape of the bug: a "custom" entity that was
-// never given is_private=true, because SetEntityPermissions never touches
-// that column on the custom branch.
+// is_private=false: a "custom" entity keeps is_private=false because
+// SetEntityPermissions never touches that column on the custom branch.
 func (fx *galleryFixture) entity(entityTypeID int, name, slug, visibility string) string {
 	fx.t.Helper()
 	id := galleryTestUUID(fx.t)
@@ -345,9 +333,8 @@ func TestNPCGallery_PlayableHeroLeavesForTheParty(t *testing.T) {
 			if !got[npcID] || got[heroID] != tc.wantHero {
 				t.Fatalf("listed %v, want Old Hob and Brannoc=%v", got, tc.wantHero)
 			}
-			count, err := npcSvc.CountNPCs(ctx, fx.campaignID, permissions.RolePlayer, "player-1")
-			if err != nil || count != total {
-				t.Fatalf("CountNPCs = %d, %v; want %d (the list's total)", count, err, total)
+			if total != len(cards) {
+				t.Fatalf("total = %d, want the %d listed", total, len(cards))
 			}
 		})
 	}

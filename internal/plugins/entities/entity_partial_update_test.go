@@ -11,7 +11,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/patch"
 )
 
-// parentedEntity is the stored row every case starts from: parented, with a
+// parentedEntityRepo holds the row every case starts from: parented, with a
 // descriptor, private, and with a body.
 func parentedEntityRepo() *mockEntityRepo {
 	return &mockEntityRepo{

@@ -627,8 +627,9 @@ func (s *entityService) CompanionsOfHeroes(ctx context.Context, campaignID strin
 }
 
 // ReconcileCompanions is the idempotent catch-all every owner-moving path calls
-// after it moves one. A failure is logged, not returned: the move itself has
-// succeeded, and the next reconcile repairs the companions.
+// after it moves one. A failure is logged as well as returned, so a caller may
+// ignore it: the move itself has succeeded, and the next reconcile repairs the
+// companions.
 func (s *entityService) ReconcileCompanions(ctx context.Context, campaignID string) error {
 	if s.companions == nil {
 		return nil

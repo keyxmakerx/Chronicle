@@ -8,9 +8,9 @@ import (
 )
 
 // legacySidebarConfig mirrors the pre-unification sidebar_config JSON shape.
-// It exists ONLY so the one-time EnsureSidebarItems reconciler (and the import
-// restore path) can still read the four legacy fields after they were removed
-// from the canonical SidebarConfig struct. Nothing else references it — the
+// It exists only so EnsureSidebarItems, a sidebar write (sidebarConfigForWrite)
+// and an import can read the four legacy fields, which the canonical
+// SidebarConfig struct does not carry. Nothing else references it — the
 // moment a legacy campaign is converted, its JSON carries only `items` (plus
 // the non-legacy hidden sets) and this shape becomes irrelevant to it.
 type legacySidebarConfig struct {

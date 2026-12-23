@@ -68,7 +68,7 @@
       var selectedIcon = currentIcon;
 
       // When data-fields-only is set, only show the field management section
-      // (used on the unified config page where name/icon/color live in Nav Panel tab).
+      // (Customize's Fields tab; the name, icon and colour are edited elsewhere in Customize).
       var fieldsOnly = el.getAttribute('data-fields-only') === 'true';
 
       // Build the editor UI.

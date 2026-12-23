@@ -416,6 +416,8 @@ test('a colour dragged passes no step and is held to a frame', { skip }, async (
     const i = document.querySelector('.hcw-insp [data-any]');
     ['#112233', '#223344', '#334455'].forEach((v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); });
   });
+  // The write waits for a frame, which a busy machine can draw late.
+  for (let i = 0; i < 50 && (await sets(pg)).length === n0; i++) await settle(pg, 100);
   await settle(pg, 100);
   const all = await sets(pg);
   assert.equal(all.length - n0, 1, 'three input events in one frame make one write');

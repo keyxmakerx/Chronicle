@@ -4,12 +4,15 @@
    colour marks the lit tab and tints the drawn cover. No motion of its own:
    a tab is a link, and the page swap brings its own fade. */
 
-.stg {
+/* .sb-own is a campaign's card on My campaigns, outside the frame. */
+.stg, .sb-own {
   --stg-panel: var(--color-bg-secondary);
   --stg-line: var(--color-border);
   --stg-acc: var(--color-accent);
   --stg-acc-soft: rgb(var(--color-accent-rgb) / 0.12);
   --stg-acc-ink: var(--color-accent-link, var(--color-accent));
+}
+.stg {
   padding-top: 1rem;
   container: sfpage / inline-size;
 }

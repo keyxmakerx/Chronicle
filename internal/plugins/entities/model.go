@@ -36,7 +36,7 @@ type EntityType struct {
 	PresetCategory        *string           `json:"preset_category,omitempty"`   // System preset category ("character", "item", "creature").
 	ParentTypeID          *int              `json:"parent_type_id,omitempty"`    // Parent entity type ID for sub-type hierarchy.
 	Claimable             *bool             `json:"claimable,omitempty"`         // nil = unset (legacy heuristic); true/false = explicit Owner choice for player claiming.
-	NewPagesHiddenSetting *bool             `json:"new_pages_hidden,omitempty"`  // nil = built-in default (hidden for creature categories); true/false = the Owner's choice for how new pages start.
+	NewPagesHiddenSetting *bool             `json:"new_pages_hidden,omitempty"`  // nil = new pages start hidden; true/false = the Owner's choice for how new pages start.
 	Description           *string           `json:"description,omitempty"`       // Rich text shown on category dashboard.
 	PinnedEntityIDs       []string          `json:"pinned_entity_ids,omitempty"` // Entity IDs pinned to dashboard top.
 	DashboardLayout       *string           `json:"dashboard_layout,omitempty"`  // JSON layout; nil = use hardcoded default.
@@ -105,11 +105,11 @@ type TemplateColumn struct {
 	Blocks []TemplateBlock `json:"blocks"`
 }
 
-// TemplateBlock is a content component placed inside a column.
-// Valid types: "title", "image", "entry", "attributes", "details", "tags",
-// "relations", "divider", "two_column", "three_column", "tabs", "section".
-// Container types (two_column, three_column, tabs, section) hold sub-blocks
-// in their Config map -- see template_editor.js for the config schemas.
+// TemplateBlock is a content component placed inside a column. Type names a
+// block in the BlockRegistry; ValidateLayout refuses any other.
+// Container types hold sub-blocks in their Config map: two_column has
+// left_width and right_width (out of 12) and the left and right lists,
+// three_column has widths and columns, tabs has tabs and section has blocks.
 type TemplateBlock struct {
 	ID     string         `json:"id"`
 	Type   string         `json:"type"`
@@ -119,8 +119,8 @@ type TemplateBlock struct {
 // CharacterLayout is the default page layout for player-character types: the
 // dynamic character-sheet surface (the "big widget") full-width, then the
 // player-notes block. Owners can customize it in the layout editor like any
-// other layout. Visibility editing lives only in edit mode via form.templ's
-// inline widget, never an auto-appended read-page row (ADR-057 decision 5).
+// other layout. Who can see the page is set from its top-right control, never an
+// auto-appended row (ADR-057 decision 5).
 func CharacterLayout() EntityTypeLayout {
 	return EntityTypeLayout{
 		Rows: []TemplateRow{
@@ -304,8 +304,8 @@ func convertLegacyLayout(sections []struct {
 }
 
 // FieldDefinition describes a single custom field in an entity type.
-// Stored as JSON array in entity_types.fields. Drives both the edit form
-// (input type) and the profile sidebar (display).
+// Stored as JSON array in entity_types.fields. Drives both the page's
+// field editor (input type) and how the values are shown.
 type FieldDefinition struct {
 	Key     string   `json:"key"`     // Machine-readable identifier (e.g., "age", "alignment").
 	Label   string   `json:"label"`   // Human-readable label (e.g., "Age", "Alignment").
@@ -317,7 +317,7 @@ type FieldDefinition struct {
 	// callers, so GM secrets never reach a player's browser (server is the
 	// authority; a client-side hide is not a fix). Absent/false =
 	// player-visible. Populated from a system manifest's gm_only annotation
-	// via preset application + EnsureFieldMetadataFromManifests.
+	// when a preset is applied, and by SyncFieldGMFlags on existing types.
 	GMOnly bool `json:"gm_only,omitempty"`
 	// OwnerOnly marks the field's VALUE as visible only to GM-tier roles
 	// (same bar as GMOnly) AND the entity's own claimed owner
@@ -592,19 +592,6 @@ type CreateEntityRequest struct {
 	Sheet bool `json:"-" form:"sheet"`
 }
 
-// UpdateEntityRequest holds the data submitted by the entity edit form.
-//
-// is_private does not ride on this form: the permissions slide-in card owns
-// that field and writes directly via /permissions. See
-// UpdateEntityInput.IsPrivate.
-type UpdateEntityRequest struct {
-	Name              string     `json:"name" form:"name"`
-	TypeLabel         string     `json:"type_label" form:"type_label"`
-	ParentID          string     `json:"parent_id" form:"parent_id"`
-	Entry             string     `json:"entry" form:"entry"`
-	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"` // Optimistic concurrency (optional, JSON API only).
-}
-
 // --- Service Input DTOs ---
 
 // CreateEntityInput is the validated input for creating an entity.
@@ -843,15 +830,13 @@ type CharacterHomeMove struct {
 	NoOp       bool   // nothing to move
 }
 
-// ClaimRoster carries the GM owner-overview data for a claimable category
-// dashboard. It is assembled by the Index handler only for a Scribe+ viewer
-// of a claimable entity type with the Player Character Claiming addon
-// enabled; nil otherwise, in which case the roster panel is not rendered.
-// Characters lists every entity of the category (not just the paginated
-// dashboard page); Members is the set of assignable owners for the reassign
-// dropdown; OwnerNames resolves an entity's owner_user_id to a display name.
+// ClaimRoster is the Characters page's Players list: who plays whom.
+// fillCastRoster builds it for Scribes and up; nil otherwise, and the box is
+// then not drawn. Characters lists the pages ListRoster returns; Members is the
+// set of assignable owners; OwnerNames resolves an entity's owner_user_id to a
+// display name.
 type ClaimRoster struct {
-	Characters []Entity                   // All characters of the category, by name.
+	Characters []Entity                   // Playable or owned characters, by name.
 	Members    []campaigns.CampaignMember // Campaign members assignable as owners.
 	OwnerNames map[string]string          // owner_user_id -> display name.
 }
@@ -1101,8 +1086,8 @@ type BacklinkEntity struct {
 }
 
 // BacklinkEntry pairs a linking entity's safe summary with a text snippet
-// showing the context around the @mention. For viewers below Scribe the
-// snippet is built from GM-secret-stripped HTML (see GetBacklinksWithSnippets).
+// showing the context around the @mention. For everyone but the owner and
+// Co-DMs the snippet is built from GM-secret-stripped HTML (see GetBacklinksWithSnippets).
 type BacklinkEntry struct {
 	Entity  BacklinkEntity `json:"entity"`
 	Snippet string         `json:"snippet"`

@@ -366,9 +366,8 @@ func TestFirstToken(t *testing.T) {
 	}
 }
 
-// TestCapBuf confirms the local capBuf truncation defense behaves the
-// same as the backup plugin's. (Duplicated tests mirror duplicated
-// implementation; both go away when the helper is extracted.)
+// TestCapBuf_Truncates confirms the local capBuf truncation defense behaves
+// the same as the backup plugin's.
 func TestCapBuf_Truncates(t *testing.T) {
 	b := newCapBuf(5)
 	_, _ = b.Write([]byte(strings.Repeat("x", 100)))

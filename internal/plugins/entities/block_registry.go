@@ -1,6 +1,6 @@
 // block_registry.go provides a self-registering system for entity page block types.
 // Plugins register their block metadata and renderers at startup so that
-// validation, rendering, and the template-editor palette are all driven
+// validation, rendering, and the Customizer's block list are all driven
 // by a single source of truth.
 package entities
 
@@ -265,8 +265,7 @@ func (r *BlockRegistry) Types() []BlockMeta {
 	return result
 }
 
-// AddonChecker tests whether an addon slug is enabled for a campaign.
-// Matches the existing AddonChecker interface in handler.go.
+// blockAddonChecker tests whether an addon slug is enabled for a campaign.
 type blockAddonChecker interface {
 	IsEnabledForCampaign(ctx context.Context, campaignID string, addonSlug string) (bool, error)
 }

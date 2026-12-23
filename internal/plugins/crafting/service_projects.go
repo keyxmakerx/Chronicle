@@ -824,8 +824,7 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 	if res.Finished {
 		s.deliver(ctx, e, helper, &next, extra, x, day, names, v, res)
 	}
-	// The roll log reads dice only, so a card draw is not logged yet.
-	// TODO(#3014): log deck draws.
+	// The roll log takes dice only, so a card draw is not logged.
 	if s.projects.Rolls != nil && len(res.Dice) > 0 {
 		s.projects.Rolls.ProjectRolled(ctx, campaignID, v, ProjectRoll{
 			Hero: roller.Name, Recipe: p.RecipeName, Sides: res.Sides, Dice: res.Dice, Total: res.Total,
@@ -1330,8 +1329,8 @@ func (s *service) GiveRoll(ctx context.Context, campaignID, id string, v Viewer)
 	return s.saveDirector(ctx, campaignID, p, next, v)
 }
 
-// SetPoints sets a project's points below its goal; the item only ever
-// comes from a roll.
+// SetPoints sets a project's points below its goal, so it never makes the
+// item.
 func (s *service) SetPoints(ctx context.Context, campaignID, id string, v Viewer, in SetPointsInput) (*ProjectView, error) {
 	p, err := s.directorProject(ctx, campaignID, id, v)
 	if err != nil {

@@ -11,7 +11,7 @@ import (
 
 // Service owns the test rules. Writing is the DM's alone; reading a page's
 // tests needs only the page, but anyone below the DM is told only about
-// tests marked shown, and only their name and recorded result.
+// tests marked shown, and only their name, kind and recorded result.
 type Service interface {
 	// ListForPage returns a page's tests as the viewer may see them.
 	ListForPage(ctx context.Context, campaignID, entityID string, v Viewer) (*PageList, error)

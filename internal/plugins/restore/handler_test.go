@@ -114,7 +114,7 @@ func TestRunStartsRestore(t *testing.T) {
 	}
 }
 
-// TestRunSurvivesRequestCancel pins that the restore starts on a context the
+// TestRunPassesRequestContextToStart pins that the restore starts on a context the
 // service can detach, and that a cancelled request does not stop the call:
 // the service itself runs in the background on a non-cancellable context.
 func TestRunPassesRequestContextToStart(t *testing.T) {

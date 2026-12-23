@@ -67,7 +67,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/entities/:eid/eras/:eraID/entry", h.UpdateEraEntryAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.PUT("/entities/:eid/eras/:eraID/fields", h.UpdateEraFieldsAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 
-	// Inline metadata API (Scribe+): name, descriptor, parent, privacy.
+	// Inline metadata API: a Scribe sets name, descriptor and parent.
 	// Player-admitted like /fields: a claimed owner may send {name} only.
 	cg.PUT("/entities/:eid/metadata", h.UpdateMetadataAPI, campaigns.RequireRole(campaigns.RolePlayer))
 
@@ -91,7 +91,6 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Extra places a page is listed in the page tree (Scribe, and the page's own edit check).
 	cg.POST("/entities/:eid/places", h.AddPlaceAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.DELETE("/entities/:eid/places/:pid", h.RemovePlaceAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
-	cg.PUT("/entities/:eid", h.Update, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.PUT("/entities/:eid/reorder", h.ReorderAPI, campaigns.RequireRole(campaigns.RoleScribe), h.requirePageWrite)
 	cg.POST("/entities/bulk-move", h.BulkMoveAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/entities/bulk-type", h.BulkChangeTypeAPI, campaigns.RequireRole(campaigns.RoleScribe))
@@ -117,8 +116,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/favorites", h.ListFavoritesAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.GET("/favorite-ids", h.FavoriteIDsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 
-	// Player Character Experience (CH2 + CH3).
-	// /me — per-campaign player landing page listing the caller's characters.
+	// /me sends old links on to the Characters page.
 	cg.GET("/me", h.MyCharacters, campaigns.RequireRole(campaigns.RolePlayer))
 	// Claim flow: any campaign member can claim an unclaimed character.
 	// Type-shape gate (only character-shaped entity_types) lives in the
@@ -127,8 +125,6 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Owner picks which page types the Characters page lists as the party and
 	// as NPCs.
 	cg.POST("/characters/lists", h.UpdateCharacterLists, campaigns.RequireRole(campaigns.RoleOwner))
-	// Staff keep the Players list: who plays which character, and
-	// which characters are on it.
 	// When players may change their hero's picks, reopening one hero, and
 	// answering a player's ask with not now: the handlers admit the Director
 	// team only.
@@ -150,6 +146,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/entities/:eid/sheet-history/:hid/back", h.SheetBackTo, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/characters/sheet-changes/:rid/approve", h.ApproveSheetChange, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/characters/sheet-changes/:rid/turn-down", h.TurnDownSheetChange, campaigns.RequireRole(campaigns.RoleScribe))
+	// Staff keep the Players list: who plays which character, and
+	// which characters are on it.
 	cg.POST("/characters/owner", h.SetCharacterOwner, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/characters/playable", h.SetCharacterPlayable, campaigns.RequireRole(campaigns.RoleScribe))
 	// Which of its category's layouts a page wears; the handler admits the
@@ -217,16 +215,11 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/entity-types/:etid", h.UpdateEntityTypeAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.DELETE("/entity-types/:etid", h.DeleteEntityType, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Template editor (Owner only) — standalone, kept for backward compat.
-	cg.GET("/entity-types/:etid/template", h.TemplateEditor, campaigns.RequireRole(campaigns.RoleOwner))
-
-	// Unified entity type configuration (Owner only).
-	cg.GET("/entity-types/:etid/config", h.EntityTypeConfig, campaigns.RequireRole(campaigns.RoleOwner))
-	// Customize Hub fragment: identity + category dashboard for one entity type.
-	cg.GET("/entity-types/:etid/customize", h.EntityTypeCustomizeFragment, campaigns.RequireRole(campaigns.RoleOwner))
-	// Customize Hub fragment: attributes field editor (used in Extensions tab).
-	cg.GET("/entity-types/:etid/attributes-fragment", h.EntityTypeAttributesFragment, campaigns.RequireRole(campaigns.RoleOwner))
-	// Customize's category workspace: the tabs that still use today's editors.
+	// Old editor addresses (Owner only): each sends a saved link to Customize.
+	cg.GET("/entity-types/:etid/template", h.OldCategoryEditor, campaigns.RequireRole(campaigns.RoleOwner))
+	cg.GET("/entity-types/:etid/config", h.OldCategoryEditor, campaigns.RequireRole(campaigns.RoleOwner))
+	cg.GET("/entity-types/:etid/customize", h.OldCategoryEditor, campaigns.RequireRole(campaigns.RoleOwner))
+	// Customize's category workspace: its layout, home and fields tabs.
 	cg.GET("/entity-types/:etid/customize-tab/:tab", h.EntityTypeCustomizeTab, campaigns.RequireRole(campaigns.RoleOwner))
 	// A game system's one-time field switch for a category (field_switch.go).
 	cg.POST("/entity-types/:etid/field-switch", h.AcceptFieldSwitch, campaigns.RequireRole(campaigns.RoleOwner))
@@ -285,7 +278,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 
 	// Widget data endpoints (read-only) — needed so public campaign visitors
 	// can load editor content, attribute fields, etc. Handlers already enforce
-	// entity-level privacy checks (private entities require Scribe+).
+	// entity-level privacy checks (CheckEntityAccess).
 	pub.GET("/entities/:eid/entry", h.GetEntry, campaigns.RequireViewAccess())
 	pub.GET("/entities/:eid/fields", h.GetFieldsAPI, campaigns.RequireViewAccess())
 	// What the page's place or the current era calls a word (field_kinds.go).

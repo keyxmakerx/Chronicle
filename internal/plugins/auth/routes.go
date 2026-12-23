@@ -9,11 +9,12 @@ import (
 )
 
 // RegisterRoutes sets up all auth-related routes on the given Echo instance.
-// Auth routes are public (no session required) -- the middleware is exported
-// separately for other plugins to use on their route groups.
+// Signing in, registering, joining and resetting a password are public; the
+// /account routes need a session. The middleware is exported separately for
+// other plugins to use on their route groups.
 //
-// POST endpoints are rate-limited to prevent brute-force and credential
-// stuffing attacks: 10 attempts per IP per minute for login, 5 for register.
+// Every route that checks a password or a code is rate-limited to prevent
+// brute-force and credential stuffing attacks.
 func RegisterRoutes(e *echo.Echo, h *Handler) {
 	// Public routes -- no auth required.
 	e.GET("/login", h.LoginForm)
@@ -39,7 +40,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler) {
 	e.POST("/account/guest/keep", h.KeepGuestAccount, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
 	e.POST("/account/guest/merge", h.MergeGuest, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
 
-	// Logout requires an active session.
+	// Logout ends the session its cookie names; with none it only clears the cookie.
 	e.POST("/logout", h.Logout)
 
 	// Account settings (requires auth).
@@ -79,11 +80,11 @@ func RegisterRoutes(e *echo.Echo, h *Handler) {
 	e.PUT("/account/email", h.RequestEmailChangeAPI, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
 	e.GET("/account/email/verify", h.ConfirmEmailChange)
 
-	// Re-authentication for sensitive operations (requires auth).
 	// Where you're signed in: end another browser, disconnect an app, or end
 	// everything. Each only touches the signed-in person's own sessions.
 	e.POST("/account/signed-in/sessions/:id/sign-out", h.SignOutSessionAPI, RequireAuth(h.service), middleware.RateLimit(30, time.Minute))
 	e.POST("/account/signed-in/apps/:id/disconnect", h.DisconnectAppAPI, RequireAuth(h.service), middleware.RateLimit(30, time.Minute))
 	e.POST("/account/signed-in/sign-out-everywhere", h.SignOutEverywhereAPI, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
+	// Re-authentication for sensitive operations (requires auth).
 	e.POST("/account/reauth", h.ReauthConfirm, RequireAuth(h.service), middleware.RateLimit(10, time.Minute))
 }

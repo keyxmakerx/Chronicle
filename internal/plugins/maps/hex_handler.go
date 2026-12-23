@@ -19,10 +19,10 @@ type HexHandler struct {
 	mapSvc MapService
 }
 
-// NewHexHandler creates a new HexHandler.
 // SetMapService wires the check that a viewer may see the map at all.
 func (h *HexHandler) SetMapService(m MapService) { h.mapSvc = m }
 
+// NewHexHandler creates a new HexHandler.
 func NewHexHandler(svc HexService) *HexHandler {
 	return &HexHandler{svc: svc}
 }

@@ -157,11 +157,11 @@ type MapService interface {
 	// picture as JPEG. It errors rather than ever returning the original.
 	PlayerImage(ctx context.Context, m *Map) ([]byte, error)
 	// PlayerImageVersion is the version of the map's player copy, or "" when the
-	// map has no picture or no shadow (players then see the original).
+	// map has no picture, or no shadow or fog on it (players then see the original).
 	PlayerImageVersion(ctx context.Context, m *Map) (string, error)
 	// IsShadowedMapImage tells the media plugin whether a file is the picture of
 	// a map that has a shadow or whole-map fog, or a picture drawing whose file
-	// the hex fog withholds (media.MapImageGuard); IsMapPicture whether it is
+	// a shadow or the hex fog withholds (media.MapImageGuard); IsMapPicture whether it is
 	// the picture of any map at all, or such a withheld picture.
 	IsShadowedMapImage(ctx context.Context, campaignID, mediaID string) (bool, error)
 	IsMapPicture(ctx context.Context, campaignID, mediaID string) (bool, error)

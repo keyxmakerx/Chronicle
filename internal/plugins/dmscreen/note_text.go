@@ -16,12 +16,11 @@ const maxNoteChars = 20000
 // maxNightTitleChars keeps "<night>: DM notes" inside the notes title limit.
 const maxNightTitleChars = 150
 
-// noteNames picks the label the Notes tab shows and the title the stored note
-// carries. The note is one per campaign and follows the next game night: when
-// the night changes, the next save retitles it. With no night it falls back to
-// a name that doesn't pretend to belong to one. The label says so in words
-// that hold whatever the campaign calls its GM; the stored title keeps the
-// name the Notes app already lists it under.
+// noteNames picks the label the Notes tab shows and the title a new note is
+// created with. Each game night has its own note, and a later save never
+// retitles it. With no night it falls back to a name that doesn't pretend to
+// belong to one. The label says so in words that hold whatever the campaign
+// calls its GM; the title keeps the name the Journal lists the note under.
 func noteNames(n *NightView) (label, title string) {
 	if n == nil || strings.TrimSpace(n.Name) == "" {
 		return "Not tied to a game night", "DM Screen notes"
@@ -82,8 +81,8 @@ var blockTypes = map[string]bool{
 
 // plainFromProse flattens a note's ProseMirror JSON to plain text, one line
 // per block. Rich content written in the full editor (lists, headings, marks)
-// shows as its text; the formatting is lost on the next save from the screen,
-// which writes plain paragraphs. Unparseable or empty input gives "".
+// shows as its text; the screen shows such a note read-only, so nothing here
+// flattens it. Unparseable or empty input gives "".
 func plainFromProse(entry string) string {
 	entry = strings.TrimSpace(entry)
 	if entry == "" {

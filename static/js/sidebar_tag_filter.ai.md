@@ -1,46 +1,16 @@
 # sidebar_tag_filter.js
 
-## Purpose
+The tag filter in the sidebar's category panel: an icon in the search box opens a
+list of the campaign's tags and the member's saved filters.
 
-Adds tag filter chips to the sidebar drill panel, allowing users to
-filter the entity tree by tags. Uses AND logic — selecting multiple
-tags shows only entities that have ALL selected tags.
-
-## Architecture
-
-**IIFE module** — injects tag chips below the search input after the
-drill panel loads via HTMX.
-
-## How It Works
-
-1. After HTMX loads the drill panel content (`htmx:afterSettle`),
-   `injectTagFilter()` finds the search div and appends tag chips.
-2. Tags are fetched from `GET /campaigns/:id/tags` (cached in memory).
-3. Clicking a chip toggles it active/inactive and calls `applyFilter()`.
-4. `applyFilter()` modifies the `hx-get` URL on the search input to
-   append `&tags=slug1,slug2` and triggers an HTMX re-fetch.
-
-## Backend
-
-The `?tags=` parameter is handled by `SearchAPI` in the entities handler.
-It splits comma-separated slugs and passes them as `opts.TagSlugs` to
-the repository, which uses a subquery with `HAVING COUNT` for AND logic:
-
-```sql
-AND e.id IN (
-  SELECT et2.entity_id FROM entity_tags et2
-  INNER JOIN tags t2 ON t2.id = et2.tag_id
-  WHERE t2.slug IN (?, ?)
-  GROUP BY et2.entity_id
-  HAVING COUNT(DISTINCT t2.slug) = ?
-)
-```
-
-## State
-
-- `activeTags` — array of currently selected tag slugs
-- `tagCache` — fetched tags (cached for session)
-
-## API
-
-- `GET /campaigns/:id/tags` — returns `[{id, name, slug, color, dmOnly}]`
+- `injectTagFilter()` adds it to `#sidebar-cat-content .nav-drill-search` after htmx
+  brings the panel in.
+- Picking tags rewrites the search box's `hx-get` with `&tags=slug1,slug2` and asks
+  again. A page must carry **all** picked tags.
+- The entities plugin answers it (`SearchAPI`, `tagFilterClause`). A GM-only tag
+  matches nothing for anyone without DM access, just like a tag that does not exist,
+  so guessing its name never tells which pages carry it.
+- "Save as filter" keeps the picked tags under a name (`/saved-filters`, one member's
+  own). Only a member's page asks for them (`html[data-campaign-member]`).
+  Right-clicking one deletes it, with Undo.
+- Tags are fetched once per page load.

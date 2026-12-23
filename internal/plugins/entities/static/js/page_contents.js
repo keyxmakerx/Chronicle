@@ -31,6 +31,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   // A duration token in ms, read when the move starts so the owner's Motion
   // speed retimes it.
   function tokMs(name, fallback) {
@@ -363,7 +366,7 @@
       if (e.dm) {
         var tag = document.createElement('span');
         tag.className = 'ct-dmtag';
-        tag.textContent = 'DM';
+        tag.textContent = gm();
         a.appendChild(tag);
       }
       a.addEventListener('click', function () { go(st, i, true); });
@@ -543,7 +546,7 @@
     if (t.dm) {
       var tag = document.createElement('span');
       tag.className = 'ct-dmtag';
-      tag.textContent = 'DM';
+      tag.textContent = gm();
       st.tip.appendChild(tag);
     }
     var small = document.createElement('small');

@@ -1,6 +1,6 @@
 // maps.templ renders the maps UI: map list page, Leaflet.js map viewer,
-// marker creation/editing modals. Leaflet CSS+JS are loaded inline on
-// the map viewer page to avoid bloating other pages.
+// marker creation/editing modals. The map page links Leaflet's stylesheet;
+// static/js/map_viewer.js loads its scripts on demand.
 
 package maps
 
@@ -44,7 +44,12 @@ templ mapListContent(cc *campaigns.CampaignContext, data MapListData) {
 						<div class="mp-frame mp-mini mb-3" data-frame={ data.CampaignFrame } data-tint="1" style="aspect-ratio: 16 / 9; flex: none;">
 							@mapFrameOrnaments(m.Name)
 							<div class="mp-viewport">
-								<div class="mp-art-wrap">
+								<div
+									class="mp-art-wrap"
+									if m.DrawsHexes() {
+										data-widget="map-hex-thumb"
+									}
+								>
 									if m.HasImage() {
 										<img
 											src={ mapImageSrc(ctx, &m) }
@@ -52,7 +57,8 @@ templ mapListContent(cc *campaigns.CampaignContext, data MapListData) {
 											class="mp-art group-hover:scale-105 transition-transform duration-300"
 										/>
 									} else {
-										<i class="fa-solid fa-map text-3xl text-fg-muted"></i>
+										@mapHexCanvas(data.CampaignID, &m, "mp-art mp-art-hex")
+										<i class="fa-solid fa-map text-3xl text-fg-muted" aria-hidden="true" data-mp-blank></i>
 									}
 								</div>
 							</div>
@@ -1092,11 +1098,11 @@ templ markerModal(data MapViewData) {
 	</div>
 }
 
-// derefStr safely dereferences a *string, returning "" for nil.
 // mapDrawColors are the eight swatches (the signed design's palette) offered for drawings: a small, legible
 // set that reads on both light and dark map art, replacing a free colour input.
 var mapDrawColors = []string{"#c0392b", "#d97706", "#facc15", "#15803d", "#2563eb", "#7c3aed", "#111827", "#ffffff"}
 
+// derefStr safely dereferences a *string, returning "" for nil.
 func derefStr(s *string) string {
 	if s == nil {
 		return ""

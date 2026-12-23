@@ -1,5 +1,5 @@
-// drawing_idor_test.go — cross-map write guard for drawings, tokens, layers, and
-// fog (audit-R2 Finding 2 + SEC-IDOR-4). A child object that belongs to map B must never be
+// drawing_idor_test.go — cross-map write guard for drawings, tokens, layers and
+// fog. A child object that belongs to map B must never be
 // mutated through a request scoped to map A: the service returns NotFound (not
 // Forbidden, so existence isn't leaked) and never reaches the repo write.
 package maps

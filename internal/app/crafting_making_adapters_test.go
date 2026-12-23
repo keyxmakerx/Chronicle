@@ -31,7 +31,7 @@ func TestWithItemBlock(t *testing.T) {
 		{name: "no entry adds a row", in: entities.EntityTypeLayout{Rows: []entities.TemplateRow{{ID: "r", Columns: []entities.TemplateColumn{
 			{ID: "a", Width: 12, Blocks: []entities.TemplateBlock{title}},
 		}}}}, wantRow: 1, wantCol: 0, wantAt: 0, rows: 2},
-		{name: "an empty page", in: entities.EntityTypeLayout{}, wantRow: 0, wantCol: 0, wantAt: 0, rows: 1},
+		{name: "nothing saved keeps what the page shows", in: entities.EntityTypeLayout{}, wantRow: 0, wantCol: 0, wantAt: 4, rows: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

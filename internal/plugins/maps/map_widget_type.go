@@ -81,7 +81,7 @@ func (w *mapWidgetType) trashedHere(ctx context.Context, campaignID, instanceID 
 // DefaultInstance: maps has NO campaign-level default. The per-entity legacy
 // fallback (entity.map_id) is handled in the map_editor block closure (which
 // has the entities-plugin context), keeping this WidgetType free of any
-// entities dependency. Mirrors P2 timeline's "no single default".
+// entities dependency.
 func (w *mapWidgetType) DefaultInstance(ctx context.Context, host widgetbindings.HostRef) (string, bool, error) {
 	return "", false, nil
 }

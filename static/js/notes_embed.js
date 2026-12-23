@@ -15,6 +15,8 @@
  *   parent -> frame  chronicle:jots-page       {entityId}  the page in view
  *   parent -> frame  chronicle:jot-target      {entityId, source}  where a new jot goes
  *   parent -> frame  chronicle:open-note       {noteId}    show this note (Journal)
+ *   parent -> frame  chronicle:theme           {dark}      which theme the app shows
+ *   parent -> frame  chronicle:screen-open     {section, focus?}  open this part (screen)
  *   frame -> parent  chronicle:open-note       {noteId}    open in the notebook
  *   frame -> parent  chronicle:grant-rejected  {}          token no longer works
  * The token is accepted only from window.parent. Messages to the parent

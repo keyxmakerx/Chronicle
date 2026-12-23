@@ -42,13 +42,10 @@ func climatesOf(src any) []entities.ClimateChoice {
 	return nil
 }
 
-// Classification is the per-page outcome of Classify. Stored on the
-// review-row struct that ReviewScreen renders; the commit handler
-// consumes the same struct to decide create vs map vs skip / rename
-// / overwrite.
+// Classification is the per-page outcome of Classify, which the review
+// screen draws each row from.
 type Classification struct {
-	// Status is the upgraded value (StatusNew / StatusConflict /
-	// StatusNewCategory / StatusParseError). StatusParseError is
+	// Status is the upgraded value (see ParseStatus). StatusParseError is
 	// carried over from the parser without re-checking.
 	Status ParseStatus
 
@@ -58,8 +55,8 @@ type Classification struct {
 	ResolvedSlug string
 
 	// ConflictEntity is non-nil when an entity with ResolvedSlug
-	// already exists in the campaign. The commit handler reads this
-	// to drive the Rename / Overwrite handling.
+	// already exists in the campaign. The review offers Skip, Rename or
+	// Update for it.
 	ConflictEntity *entities.Entity
 
 	// GMOnly counts the GM-only parts of ConflictEntity's current text. The
@@ -87,9 +84,9 @@ type Classification struct {
 	// classifier to avoid N+1 fetches per page.
 	AvailableTypes []entities.EntityType
 
-	// Reason is the human-readable explanation for StatusActionMismatch
-	// rows, rendered verbatim by the review-screen templ. Empty for
-	// all other statuses.
+	// Reason is the human-readable explanation for an action mismatch, a
+	// parent or folder problem or a field problem, rendered verbatim by the
+	// review-screen templ. Empty for all other statuses.
 	Reason string
 
 	// FieldsSummary is the review line for the row's `fields:`, checked

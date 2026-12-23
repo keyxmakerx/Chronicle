@@ -32,8 +32,8 @@ type loadedSystem struct {
 }
 
 // preferCandidate reports whether a newly-discovered manifest should replace the
-// currently-loaded system with the same ID. Policy (WS-6 — "never silently
-// downgrade"): the highest version wins; on an exact-version tie a
+// currently-loaded system with the same ID, so a scan never silently
+// downgrades one: the highest version wins; on an exact-version tie a
 // package-installed copy overlays a bundled one (the intended package-manager
 // override); anything else keeps what's already loaded. This stops a stale
 // duplicate directory (e.g. a leftover "<slug>-1") from shadowing the current
@@ -150,7 +150,7 @@ func (l *SystemLoader) DiscoverAll() error {
 		}
 
 		sysDir := filepath.Join(l.systemsDir, entry.Name())
-		// Resolve duplicates by version (WS-6) — skip a stale/older copy so it
+		// Resolve duplicates by version: skip a stale/older copy so it
 		// can't shadow the current one by scan order.
 		if !l.register(manifest, sysDir, "bundled") {
 			continue
@@ -201,7 +201,7 @@ func (l *SystemLoader) DiscoverAll() error {
 // DiscoverDir scans a single directory for a manifest.json file and loads it as
 // a system. Used to overlay package-manager-installed systems on top of bundled
 // ones. Whether an existing same-ID system is replaced is decided by the
-// version-aware policy in register/preferCandidate (WS-6): a package copy
+// version-aware policy in register/preferCandidate: a package copy
 // overlays a bundled one at equal version, a newer version always wins, and an
 // older/stale duplicate is skipped rather than silently downgrading the load.
 func (l *SystemLoader) DiscoverDir(dir string) error {
@@ -234,7 +234,7 @@ func (l *SystemLoader) DiscoverDir(dir string) error {
 }
 
 // forceRegister replaces any loaded copy of manifest.ID unconditionally,
-// bypassing the WS-6 preferCandidate version policy. Reserved for the
+// bypassing the preferCandidate version policy. Reserved for the
 // explicit-install path: when the admin installs a SPECIFIC version —
 // possibly OLDER than what's loaded (a deliberate rollback) — the
 // highest-version policy would silently keep the newer copy, making the
@@ -289,7 +289,7 @@ func ForceLoadDir(dir string) error {
 }
 
 // loadSingleSystem loads a system from a directory containing manifest.json,
-// applying the WS-6 duplicate-resolution policy.
+// applying the preferCandidate duplicate policy.
 func (l *SystemLoader) loadSingleSystem(sysDir string) error {
 	return l.loadSingleSystemOpts(sysDir, false)
 }
@@ -304,7 +304,7 @@ func (l *SystemLoader) loadSingleSystemOpts(sysDir string, force bool) error {
 		return fmt.Errorf("invalid manifest in %s: %w", sysDir, err)
 	}
 
-	// Resolve duplicates by version (WS-6). A package overlay of equal version
+	// Resolve duplicates by version. A package overlay of equal version
 	// wins over bundled; an older/duplicate package copy is skipped (not an
 	// error — the preferred copy is already loaded). force bypasses the
 	// policy entirely (explicit operator intent).

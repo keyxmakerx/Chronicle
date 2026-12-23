@@ -530,7 +530,7 @@
  * can't asks here: a small card grows out of the button that was pressed,
  * says what goes, and offers Keep (focused, so Enter never destroys) and a
  * red button naming the loss. askName is the same card with a field, for
- * anything that used to prompt for a name or a link.
+ * anything that needs a name or a link.
  *
  *   Chronicle.askHere(button, {
  *     ask: 'Delete “Saltreach”?',     // the question

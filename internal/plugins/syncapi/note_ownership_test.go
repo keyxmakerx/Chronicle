@@ -314,10 +314,9 @@ func TestNoteOwnership_OwnerAndSharesStillWork(t *testing.T) {
 	})
 }
 
-// TestNoteOwnership_ForeignCampaignStill404s pins that the pre-existing
-// cross-campaign check survives the rewrite — Note.CanAccess/IsOwnedBy subsume
-// it, so a note owned by the caller in another campaign must still 404 when
-// addressed through the wrong campaign's URL.
+// TestNoteOwnership_ForeignCampaignStill404s pins that a note the caller owns
+// in another campaign answers 404 when addressed through the wrong campaign's
+// URL.
 func TestNoteOwnership_ForeignCampaignStill404s(t *testing.T) {
 	svc := newNoteOwnershipSvc()
 	h := NewNoteAPIHandler(nil, svc)

@@ -30,8 +30,8 @@ type templateData struct {
 	// prompt explains `layout:`.
 	AnyLayouts      bool
 	CategoriesInUse []categoryInUseView
-	SampleEntities  []sampleEntityView // not yet populated; see builder.go
-	TagsVocabulary  []tagView          // not yet populated; see builder.go
+	SampleEntities  []sampleEntityView // never populated; see builder.go
+	TagsVocabulary  []tagView          // never populated; see builder.go
 
 	// Content section.
 	ContentMode     string
@@ -82,13 +82,13 @@ type categoryInUseView struct {
 	Count         int
 }
 
-// sampleEntityView is reserved — the picker doesn't expose the toggle yet.
+// sampleEntityView is unused: the picker has no toggle for it.
 type sampleEntityView struct {
 	TypeName      string
 	MarkdownBlock string
 }
 
-// tagView is reserved — same reason.
+// tagView is unused, for the same reason.
 type tagView struct {
 	Name   string
 	DmOnly bool

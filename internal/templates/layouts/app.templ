@@ -249,7 +249,7 @@ templ Sidebar() {
 	     tokens used to render every nav link below (sidebarNavActive /
 	     sidebarNavInactive) so boot.js's boosted-nav active-link highlighter can
 	     read the live vocabulary instead of hardcoding a copy that can go stale
-	     the next time this changes (see C-NAV-ACTIVE-FIX). -->
+	     the next time this changes. -->
 	<aside
 		id="sidebar"
 		data-nav-active-classes={ sidebarNavActive }
@@ -1356,13 +1356,6 @@ func levelUpArrivalVisible(ctx context.Context) bool {
 	return InCampaign(ctx) && IsAuthenticated(ctx) && IsCampaignMember(ctx) && !InGuestPreview(ctx)
 }
 
-// isExternalURL returns true if the URL starts with http:// or https://,
-// indicating it points to an external site. Used to add target="_blank" and
-// an external-link icon.
-func isExternalURL(url string) bool {
-	return strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://")
-}
-
 // topbarCenterContent renders the header's widgets in the owner's order. At
 // md and wider every widget shows; below that the first stays and the rest
 // move into a tray under the header behind a "+N" button, because a phone's
@@ -1741,8 +1734,7 @@ func userInitials(ctx context.Context) string {
 }
 
 // NotesWidget renders the mount point for the floating notes panel.
-// The campaign ID is passed as a data attribute; entity ID is auto-detected
-// from the URL by the JavaScript widget (pattern: /campaigns/:id/entities/:eid).
+// extractEntityID names the page being viewed, from the request path.
 templ NotesWidget() {
 	<div
 		data-widget="notes"

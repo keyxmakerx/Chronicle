@@ -1,9 +1,6 @@
-// permissions_inline.test.mjs — pins the permissions widget's inline layout
-// (data-layout="inline"): it builds a summary trigger over a collapsible
-// in-flow panel (not a body-attached slide-in card), expands/collapses in
-// place, and tears down cleanly. Also pins that the default (non-inline)
-// layout still builds the right-edge slide-in card + backdrop on <body>.
-// Visual feel is the operator's gate.
+// permissions_card.test.mjs — pins the permissions widget's card: the trigger
+// sits in the mount, the card and its backdrop on <body>, it loads from the
+// endpoint, says when a tag widens a hidden page, and tears down cleanly.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,85 +110,40 @@ test('the permissions widget registers itself', () => {
   assert.equal(typeof sandbox.Chronicle._impls.permissions.destroy, 'function');
 });
 
-test('inline layout builds an in-flow panel, not a body-attached card', () => {
+test('the trigger sits in the mount, the card and backdrop on body', () => {
   const { sandbox, body } = boot();
   const impl = sandbox.Chronicle._impls.permissions;
   const el = makeNode('div');
-  impl.init(el, { layout: 'inline', editable: true, endpoint: '/x' });
-
-  assert.ok(el.classList.contains('perm-inline'), 'mount tagged perm-inline');
-  const trigger = findByClass(el, 'perm-trigger');
-  assert.ok(trigger, 'summary trigger rendered in the mount');
-  const panel = findByClass(el, 'perm-inline-panel');
-  assert.ok(panel, 'collapsible panel rendered in the mount (in-flow)');
-
-  // No slide-in card / backdrop attached to <body> in inline mode.
-  assert.equal(findByClass(body, 'perm-card'), null, 'no fixed slide-in card on body');
-  assert.equal(findByClass(body, 'perm-backdrop'), null, 'no backdrop on body');
-});
-
-test('inline trigger expands and collapses the panel in place', () => {
-  const { sandbox } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const el = makeNode('div');
-  impl.init(el, { layout: 'inline', editable: true, endpoint: '/x' });
-  const trigger = findByClass(el, 'perm-trigger');
-  const panel = findByClass(el, 'perm-inline-panel');
-
-  assert.equal(panel.classList.contains('perm-open'), false, 'starts collapsed');
-  trigger.dispatch('click');
-  assert.equal(panel.classList.contains('perm-open'), true, 'expands on click');
-  assert.equal(el.classList.contains('perm-inline-open'), true, 'mount marked open');
-  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-  trigger.dispatch('click');
-  assert.equal(panel.classList.contains('perm-open'), false, 'collapses on second click');
-  assert.equal(el.classList.contains('perm-inline-open'), false);
-  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
-});
-
-test('inline trigger is a disclosure, not a modal dialog', () => {
-  const { sandbox } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const el = makeNode('div');
-  impl.init(el, { layout: 'inline', editable: true, endpoint: '/x' });
-  const trigger = findByClass(el, 'perm-trigger');
-  assert.equal(trigger.getAttribute('aria-haspopup'), 'true', 'disclosure, not dialog');
-});
-
-test('default (non-inline) layout still builds the slide-in card + backdrop on body', () => {
-  const { sandbox, body } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const el = makeNode('div');
-  impl.init(el, { editable: true, endpoint: '/x' }); // no layout → slide-in
-  assert.equal(el.classList.contains('perm-inline'), false, 'not inline');
+  impl.init(el, { editable: true, endpoint: '/x' });
+  assert.ok(findByClass(el, 'perm-trigger'), 'trigger in the mount');
   assert.ok(findByClass(body, 'perm-card'), 'slide-in card on body');
   assert.ok(findByClass(body, 'perm-backdrop'), 'backdrop on body');
 });
 
-test('inline still loads via the endpoint (reuses the save/load path)', () => {
+test('it loads from the endpoint', () => {
   const { sandbox, apiCalls } = boot();
   const impl = sandbox.Chronicle._impls.permissions;
-  impl.init(makeNode('div'), { layout: 'inline', editable: true, endpoint: '/perms' });
+  impl.init(makeNode('div'), { editable: true, endpoint: '/perms' });
   assert.equal(apiCalls.length, 1, 'load() called the endpoint');
   assert.equal(apiCalls[0].url, '/perms');
 });
 
-test('destroy cleans up inline mount state', () => {
+test('destroy clears the mount state', () => {
   const { sandbox } = boot();
   const impl = sandbox.Chronicle._impls.permissions;
   const el = makeNode('div');
-  impl.init(el, { layout: 'inline', editable: true, endpoint: '/x' });
+  impl.init(el, { editable: true, endpoint: '/x' });
   assert.ok(el._permState, 'state attached');
   impl.destroy(el);
   assert.equal(el._permState, undefined, 'state cleared on destroy');
 });
 
-// --- effective-visibility in the inline editor ---
+// --- a tag that widens a hidden page ---
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-test('tag grants surface in the inline editor (note + widened trigger pip)', async () => {
-  const { sandbox } = boot({
+test('tag grants are named in the card and marked on the trigger', async () => {
+  const { sandbox, body } = boot({
     visibility: 'default', is_private: true, members: [], groups: [], permissions: [],
     tag_grants: [
       { tag_slug: 'revealed-act-1', tag_name: 'Revealed: Act 1', subject_type: 'role', subject_id: '1', subject_label: 'Players' },
@@ -199,10 +151,10 @@ test('tag grants surface in the inline editor (note + widened trigger pip)', asy
   });
   const impl = sandbox.Chronicle._impls.permissions;
   const el = makeNode('div');
-  impl.init(el, { layout: 'inline', editable: true, endpoint: '/perms' });
+  impl.init(el, { editable: true, endpoint: '/perms' });
   await flush(); // let load() resolve and re-render
 
-  const note = findByClass(el, 'perm-tag-note');
+  const note = findByClass(body, 'perm-tag-note');
   assert.ok(note, 'tag-grants note rendered after load');
   // The exposure must be NAMED (subject + tag), never silent.
   const text = (function gather(n) {
@@ -219,14 +171,14 @@ test('tag grants surface in the inline editor (note + widened trigger pip)', asy
 });
 
 test('no tag note or pip when there are no tag grants', async () => {
-  const { sandbox } = boot({
+  const { sandbox, body } = boot({
     visibility: 'default', is_private: true, members: [], groups: [], permissions: [], tag_grants: [],
   });
   const impl = sandbox.Chronicle._impls.permissions;
   const el = makeNode('div');
-  impl.init(el, { layout: 'inline', editable: true, endpoint: '/perms' });
+  impl.init(el, { editable: true, endpoint: '/perms' });
   await flush();
-  assert.equal(findByClass(el, 'perm-tag-note'), null, 'no note without grants');
+  assert.equal(findByClass(body, 'perm-tag-note'), null, 'no note without grants');
   assert.equal(findByClass(el, 'perm-trigger-widened'), null, 'no pip without grants');
 });
 
@@ -239,40 +191,3 @@ function findWhere(root, pred) {
   }
   return null;
 }
-
-test('corner layout in draft mode drives the Create form chip and hidden input', () => {
-  const { sandbox, document, apiCalls } = boot();
-  const impl = sandbox.Chronicle._impls.permissions;
-  const hidden = { value: 'false' };
-  document.querySelector = (sel) => (sel === '#is_private_draft' ? hidden : null);
-
-  // The server-rendered chip the corner layout reuses as its trigger.
-  const icon = makeNode('i');
-  const label = makeNode('span');
-  const chip = makeNode('button');
-  chip.querySelector = (sel) => (sel === '[data-perm-corner-icon]' ? icon : sel === '[data-perm-corner-label]' ? label : null);
-  const el = makeNode('div');
-  el.querySelector = (sel) => (sel === '[data-perm-corner-trigger]' ? chip : null);
-  el.contains = () => false;
-
-  impl.init(el, { layout: 'corner', mode: 'draft', draftTarget: '#is_private_draft', editable: true });
-
-  assert.equal(apiCalls.length, 0, 'draft mode never calls the API');
-  assert.equal(chip.getAttribute('data-visibility-badge'), 'everyone');
-  const panel = findByClass(el, 'perm-corner-panel');
-  assert.ok(panel, 'the editor unfolds from the chip, inside the mount');
-
-  chip.dispatch('click');
-  assert.ok(panel.classList.contains('perm-open'), 'clicking the chip opens the editor');
-
-  const dmOnly = findWhere(panel, (n) => n.tagName === 'INPUT' && n.value === 'dm_only');
-  assert.ok(dmOnly, 'DM team only is offered');
-  dmOnly.dispatch('change');
-  assert.equal(hidden.value, 'true', 'DM team only writes is_private=true for the Create handler');
-  assert.equal(label.textContent, 'GM team only', 'the chip says the new choice');
-  assert.equal(chip.getAttribute('data-visibility-badge'), 'dm_only');
-
-  const custom = findWhere(panel, (n) => n.tagName === 'INPUT' && n.value === 'custom');
-  assert.ok(custom && custom.disabled, 'Custom waits until the page exists');
-  assert.equal(apiCalls.length, 0, 'still no API call after a change');
-});

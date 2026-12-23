@@ -2,7 +2,7 @@ Fixes #<issue>
 <!-- One plain line per issue, exactly "Fixes #123" (no bold, no colon), so GitHub closes it on merge. No issue: "Fixes: none". -->
 **Security implication:** <one line; can be "none — pure refactor / CSS / docs">
 **Consumer-verified:** <file:line citation if this PR specifies a wire surface; "n/a" otherwise>
-**Mockup:** <path/to/mockups/file.html if UI-touching; "n/a" otherwise>
+**Mockup:** <link to the signed mockup or its Sign-offs card if UI-touching; "n/a" otherwise>
 
 ## What this changes
 
@@ -22,7 +22,7 @@ Fixes #<issue>
 ## Tenet self-check
 
 - [ ] T-B1 security: PR considers auth/input/validation impact (or declared n/a above)
-- [ ] T-B2 plugin isolation: no new `"foundry-vtt"` / `"foundry-module"` / `"foundry_vtt"` string literals outside `internal/plugins/foundry_vtt/*`; no new cross-plugin imports
+- [ ] T-B2 plugin isolation: no plugin's slug or routes written out in another plugin (`tools/check-plugin-isolation.sh`); no new cross-plugin imports
 - [ ] T-B3 production UI: any UI change has transition + loading + error states; accessibility considered
 - [ ] T-B4 dual-audience docs: any doc changed serves both humans and AI sessions
 

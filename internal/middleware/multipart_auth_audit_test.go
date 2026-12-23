@@ -22,23 +22,27 @@ import (
 //	Route                                                   Auth chain
 //	-----                                                   ----------
 //	POST /account/avatar                                    RequireAuth (session)
-//	POST /api/v1/.../media                                  RequireAuthOrAPIKey + RequirePermission(PermWrite)
-//	POST /api/v1/.../calendar/import                        RequireAuthOrAPIKey + RequirePermission(PermWrite)
+//	POST /api/v1/campaigns/:id/media                        RequireAuthOrAPIKey + RequirePermission(PermWrite)
 //	POST /campaigns/:id/systems/upload                      RequireAuth + RequireCampaignAccess + handler-Owner check
 //	POST /campaigns/:id/systems/preview                     RequireAuth + RequireCampaignAccess + handler-Owner check
 //	POST /media/upload                                      RequireAuth + rate limit + body limit
-//	POST /campaigns/:id/backdrop                            RequireAuth + RequireCampaignAccess + RequireRole(Owner)
+//	POST /campaigns/:id/entities/:eid/files                 RequireAuth + RequireCampaignAccess + RequireRole + rate limit + body limit
+//	POST /campaigns/:id/appearance/picture                  RequireAuth + RequireCampaignAccess + RequireRole(Owner)
+//	POST /campaigns/:id/import/markdown/preview             RequireAuth + RequireCampaignAccess + RequireRole(Owner)
 //	POST /campaigns/import                                  RequireAuth (session)
-//	POST /campaigns/:id/calendars/import-setup              RequireAuth + RequireCampaignAccess + RequireRole(Owner)
-//	POST /campaigns/:id/calendars/:calId/import             RequireAuth + RequireCampaignAccess + RequireRole(Owner)
-//	POST /campaigns/:id/calendars/:calId/import/preview     RequireAuth + RequireCampaignAccess + RequireRole(Owner)
+//	POST /campaigns/:id/calendars/import                    RequireAuth + RequireCampaignAccess + RequireAddon + RequireRole(Owner)
+//	POST /campaigns/:id/calendars/import/preview            RequireAuth + RequireCampaignAccess + RequireAddon + RequireRole(Owner)
+//	POST /campaigns/:id/calendars/wizard/import/preview     RequireAuth + RequireCampaignAccess + RequireAddon + RequireRole(Owner)
 //	POST /campaigns/:id/notes/:nid/attachments              RequireAuth + RequireCampaignAccess + RequireRole(Player)
-//	POST /admin/extensions/install                          RequireAuth + RequireSiteAdmin
-//	POST /admin/extensions/rescan                           RequireAuth + RequireSiteAdmin
+//	POST /campaigns/:id/notes/pictures                      RequireAuth + RequireCampaignAccess + RequireRole(Player)
+//	POST /api/notes-app/campaigns/:id/notes/...             RequireAppGrant + RequireCampaignAccess + RequireRole(Player)
+//	POST /admin/site-look                                   RequireAuth + RequireSiteAdmin + body limit
+//	POST /admin/extensions/install                          RequireAuth + RequireSiteAdmin + RequireReauth
+//	PUT  /admin/extensions/:extID                           RequireAuth + RequireSiteAdmin + RequireReauth
 //
-// API/v1 path is the only one through the unified RequireAuthOrAPIKey
-// resolver — it's intentional: web flows are session-only, external
-// clients hit /api/v1.
+// Only the /api/v1 upload goes through the unified RequireAuthOrAPIKey
+// resolver: web flows are session-only, and external clients use /api/v1. The
+// Notes app has its own grant.
 func TestMultipartUploads_RequireAuth(t *testing.T) {
 	root := projectRoot(t)
 
@@ -57,7 +61,7 @@ func TestMultipartUploads_RequireAuth(t *testing.T) {
 		"auth.RequireAuth",            // session-only routes
 		"RequireAuthOrAPIKey",         // unified session+APIKey routes
 		"RequireSiteAdmin",            // admin-only routes
-		"RequireAPIKey",               // pure-Bearer routes (legacy; should be RequireAuthOrAPIKey)
+		"RequireAPIKey",               // pure-Bearer routes
 		"adminGroup",                  // routes mounted under the admin group inherit RequireAuth+RequireSiteAdmin
 	}
 

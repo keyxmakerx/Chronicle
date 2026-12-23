@@ -70,11 +70,11 @@ func TestEnsurePlayerCharacterType(t *testing.T) {
 	})
 
 	t.Run("no-op when a system character type already exists (no duplicate category)", func(t *testing.T) {
-		// Regression: a Draw Steel campaign already ships a drawsteel-character
+		// A Draw Steel campaign already ships a drawsteel-character
 		// type (preset "character"). The premake must recognize it as the
 		// claimable character and NOT create a redundant generic "Player
-		// Characters" type — which previously surfaced as a duplicate category
-		// and a second sheet to customize.
+		// Characters" type, which would be a duplicate category and a second
+		// sheet to customize.
 		createCalled := false
 		charPreset := "character"
 		typeRepo := &mockEntityTypeRepo{
@@ -150,9 +150,9 @@ func TestEnsurePlayerCharacterType(t *testing.T) {
 	})
 
 	t.Run("nests BOTH a stray PC type and the system char type when both exist", func(t *testing.T) {
-		// The operator's live scenario: a stray generic player-character AND a
-		// system drawsteel-character both exist. The fix nests BOTH under
-		// Characters (an early return previously left the system type unnested).
+		// A stray generic player-character AND a system drawsteel-character
+		// both exist: BOTH nest under Characters, so finding the first must not
+		// skip the second.
 		pcPreset := PresetCategoryPlayerCharacter
 		charPreset := "character"
 		charType := EntityType{ID: 1, CampaignID: "camp-1", Name: "Character", NamePlural: "Characters", Slug: DefaultCharacterTypeSlug}

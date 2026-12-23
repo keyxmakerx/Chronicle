@@ -175,16 +175,10 @@ Chronicle.register('relations', {
       item.className = 'rel-item cb-link';
       if (rel.dmOnly && config.isDm) item.setAttribute('data-dm-only', '');
 
-      // Entity type icon.
-      var icon = document.createElement('div');
-      icon.className = 'rel-icon';
-      icon.style.backgroundColor = rel.targetEntityColor || 'var(--color-text-secondary, #6b7280)';
-      icon.innerHTML = '<i class="fa-solid ' + Chronicle.escapeHtml(rel.targetEntityIcon || 'fa-file') + '"></i>';
-      item.appendChild(icon);
-
       // Entity name link with tooltip preview support.
       var nameWrap = document.createElement('div');
       nameWrap.className = 'rel-name';
+      nameWrap.innerHTML = Chronicle.kindIcon(rel.targetEntityIcon, rel.targetEntityColor);
       var link = document.createElement('a');
       var entityHref = (config.campaignUrl || '') + '/entities/' + rel.targetEntityId;
       link.href = entityHref;
@@ -289,12 +283,7 @@ Chronicle.register('relations', {
         selectedEl.className = 'rel-result selected';
         selectedEl.style.marginTop = '6px';
 
-        var selIcon = document.createElement('div');
-        selIcon.className = 'rel-result-icon';
-        selIcon.style.backgroundColor = state.selectedTarget.type_color || 'var(--color-text-secondary, #6b7280)';
-        selIcon.innerHTML = '<i class="fa-solid ' + Chronicle.escapeHtml(state.selectedTarget.type_icon || 'fa-file') + '"></i>';
-        selectedEl.appendChild(selIcon);
-
+        selectedEl.innerHTML = Chronicle.kindIcon(state.selectedTarget.type_icon, state.selectedTarget.type_color);
         var selName = document.createElement('span');
         selName.textContent = state.selectedTarget.name;
         selectedEl.appendChild(selName);
@@ -453,12 +442,7 @@ Chronicle.register('relations', {
           result.classList.add('selected');
         }
 
-        var icon = document.createElement('div');
-        icon.className = 'rel-result-icon';
-        icon.style.backgroundColor = entity.type_color || 'var(--color-text-secondary, #6b7280)';
-        icon.innerHTML = '<i class="fa-solid ' + Chronicle.escapeHtml(entity.type_icon || 'fa-file') + '"></i>';
-        result.appendChild(icon);
-
+        result.innerHTML = Chronicle.kindIcon(entity.type_icon, entity.type_color);
         var name = document.createElement('span');
         name.textContent = entity.name;
         result.appendChild(name);

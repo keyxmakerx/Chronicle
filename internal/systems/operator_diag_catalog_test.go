@@ -71,8 +71,8 @@ func TestEveryHostDiagnosticRunsWithEmptyArg(t *testing.T) {
 // diagnostic's own output, where the person acting on it is actually looking.
 func TestCatalogDescriptionsStayScannable(t *testing.T) {
 	// Chosen to sit clearly above the longest current Desc and clearly below
-	// the essay-length ones that were removed. Raising this is a decision about
-	// the menu, not a formality — move the prose into the Run output instead.
+	// an essay. Raising this is a decision about the menu, not a formality:
+	// move the prose into the Run output instead.
 	const maxDescBytes = 450
 
 	for _, d := range diagnosticCatalog() {

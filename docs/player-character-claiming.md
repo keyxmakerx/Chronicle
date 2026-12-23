@@ -44,13 +44,14 @@ page (`/campaigns/<id>/characters/entries`).
 
 1. The player opens an unclaimed character and sees "This character is
    unclaimed." with a **Claim character** button.
-2. Clicking it reloads the page with **Claimed by <PlayerName>**.
+2. Clicking it claims the page in place: the banner reads "This character is
+   yours", and the page then reloads. Everyone else sees **Claimed by <player>**.
 3. The character appears in the **Yours** band of the **Characters** page (and
    in **The Party** band if its category is on the party list), the page shows
    the owner's name to everyone who can see it, and the claim is logged.
 
-A player can claim only a character they can see; claiming one you already own
-changes nothing. Claiming one owned by someone else shows an error; only a
+A player can claim only a character they can see, and never an NPC: a Scribe or the
+owner marks it playable first. Claiming one you already own changes nothing. Claiming one owned by someone else shows an error; only a
 Scribe or the owner can reassign.
 
 ## GM workflow: the Players box
@@ -78,7 +79,8 @@ party and on the home's party block instead of showing as a second hero.
 To tie one (Scribe and up, with the addon on):
 
 1. Open the companion's page (for example Ash, in Creatures).
-2. On the page's title line, click the quiet word **Give to a hero as a pet…** (a paw mark; on a page that already is a pet it reads **Change or untie pet…**).
+2. On the page's title line, click **Give to a hero as a pet…**. On a page that
+   already is a pet it reads **Change or untie pet…**.
 3. Type the hero's name and click **Tie** on the right row. The page reloads with
    "Tyne's companion · played by Dana" (the player sees "Your companion, with
    Tyne").
@@ -136,6 +138,7 @@ the Players box before disabling, or have the server administrator clear
 | Message or symptom | Cause and fix |
 |---|---|
 | "only character entities can be claimed" | The entity's type is not claimable. Check the category's claim switch. |
+| "this character is an NPC; …" | A Scribe or the owner adds it under **Free to pick** in the Players box. |
 | "entity is already claimed by another player" | Ask a Scribe or the owner to reassign it from the Players box. |
 | "player character claiming is not enabled for this campaign" | The addon is off. |
 | No claim button | Check, in order: addon shows **On**; the category's claim switch; the character is not already claimed (the banner shows the owner); the player can see the page. |

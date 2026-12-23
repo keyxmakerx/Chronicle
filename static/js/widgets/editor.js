@@ -4,7 +4,7 @@
  * TipTap-based WYSIWYG editor with autosave, mounted on
  * data-widget="editor". Config: data-endpoint (required),
  * data-campaign-id (required for @mentions and pictures), data-editable
- * (default false), data-autosave seconds (default 30, 0 disables),
+ * (default false), data-autosave seconds (default 30),
  * data-outline (an "On this page" outline, editor_outline.js),
  * data-local (the host keeps the text: always editing, no endpoint, no
  * saving, and a Hint button; read and set it through Chronicle.EditorText).
@@ -266,8 +266,8 @@
       }
 
       // Checklists. In the schema for every reader so a page holding one loads
-      // as a checklist; the boxes are display-only until per-player ticks
-      // exist (TODO(#2389)).
+      // as a checklist. A reader can't tick a box: nothing keeps ticks per
+      // player (TODO(#2388)).
       if (TaskList && TaskItem) {
         extensions.push(TaskList, TaskItem.configure({ nested: true }));
       }

@@ -208,9 +208,8 @@ type authService struct {
 	sessionTTL time.Duration
 	siteNames  SiteNameSource
 
-	// Registration gate (beta lockdown, B-R4). Both are optional: when nil the
-	// service behaves exactly as before — registration is open — so a partial or
-	// absent wiring fails open rather than locking out an instance.
+	// Registration gate. Both are optional: when nil, registration is open, so
+	// a partial or absent wiring can't lock people out of an instance.
 	regPolicy     RegistrationPolicy
 	inviteChecker RegistrationInviteChecker
 
@@ -245,8 +244,7 @@ type authService struct {
 }
 
 // Registration modes. These mirror the settings plugin's canonical constants;
-// duplicated here as local literals so auth does not import the settings plugin
-// (T-B2 plugin isolation).
+// duplicated here as local literals so auth does not import the settings plugin.
 const (
 	registrationOpen   = "open"
 	registrationInvite = "invite"
@@ -988,7 +986,7 @@ func (s *authService) ValidateResetToken(ctx context.Context, token string) (str
 
 	_, email, expiresAt, usedAt, err := s.repo.FindResetToken(ctx, tokenHash)
 	if err != nil {
-		return "", apperror.NewBadRequest("invalid or expired reset link")
+		return "", apperror.NewBadRequest("this reset link doesn't work any more")
 	}
 	if usedAt != nil {
 		return "", apperror.NewBadRequest("this reset link has already been used")
@@ -1007,7 +1005,7 @@ func (s *authService) ResetPassword(ctx context.Context, token, newPassword stri
 
 	userID, sentTo, expiresAt, usedAt, err := s.repo.FindResetToken(ctx, tokenHash)
 	if err != nil {
-		return apperror.NewBadRequest("invalid or expired reset link")
+		return apperror.NewBadRequest("this reset link doesn't work any more")
 	}
 	if usedAt != nil {
 		return apperror.NewBadRequest("this reset link has already been used")
@@ -1478,10 +1476,10 @@ func (s *authService) ConfirmEmailChange(ctx context.Context, token string) erro
 
 	userID, pendingEmail, expiresAt, err := s.repo.FindByEmailVerifyToken(ctx, tokenHash)
 	if err != nil {
-		return apperror.NewBadRequest("invalid or expired verification link")
+		return apperror.NewBadRequest("this link doesn't work any more")
 	}
 	if time.Now().UTC().After(expiresAt) {
-		return apperror.NewBadRequest("this verification link has expired")
+		return apperror.NewBadRequest("this link has expired")
 	}
 
 	// Final uniqueness check (another user could have taken the email in the meantime).

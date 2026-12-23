@@ -1962,7 +1962,7 @@ func TestRedeemRSVPToken_Success(t *testing.T) {
 func TestRedeemRSVPToken_NotFound(t *testing.T) {
 	repo := &mockSessionRepo{
 		findRSVPTokenFn: func(_ context.Context, _ string) (*RSVPToken, error) {
-			return nil, apperror.NewNotFound("invalid or expired RSVP token")
+			return nil, apperror.NewNotFound("this link doesn't work any more")
 		},
 	}
 	svc := newTestSessionService(repo)

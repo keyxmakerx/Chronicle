@@ -6,7 +6,6 @@ package sessions
 
 import (
 	"fmt"
-	"net/url"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -370,15 +369,12 @@ templ AttendeeList(cc *campaigns.CampaignContext, sessionID string, attendees []
 		}
 	}
 	<!-- Current user RSVP controls.
-	     THESE RENDER FOR EVERY MEMBER, not only for members who already hold a
-	     session_attendees row. InviteAll runs at session-creation time only and
-	     no route adds an attendee afterwards, so a player who joined the
-	     campaign after a session existed used to see the attendee list, see the
-	     "3 going · 4 invited" line, and find NO RSVP buttons anywhere — with no
-	     Director-side invite action either. They were also inside the
-	     `len(attendees) == 0` else-branch, so a session with no attendees at all
-	     showed nobody any controls. The RSVP endpoint upserts, so a member with
-	     no row is a first-class responder. -->
+	     These render for every member, not only for members who already hold a
+	     session_attendees row: InviteAll runs only when the night is made, so
+	     someone who joined the campaign later has no row. The RSVP endpoint
+	     upserts, so they can still answer. Keep this outside the attendee
+	     list's else-branch, or a night with no attendees shows nobody any
+	     controls. -->
 	if cc.IsMember && currentUserID != "" && open {
 		@rsvpControls(cc, sessionID, csrfToken, myRSVPStatus(attendees, currentUserID))
 	}
@@ -505,58 +501,4 @@ func jsEsc(s string) string {
 		}
 	}
 	return result
-}
-
-// SessionsEmbedFragment renders a compact list of planned sessions for dashboard embedding.
-// Shows session name, date, and RSVP counts. Empty state if no planned sessions.
-// Each opens its night in the calendar (through GameNightsLink).
-templ SessionsEmbedFragment(campaignID string, sessions []Session, userID string, today string, viewerTZ string) {
-	if len(sessions) == 0 {
-		<div class="px-4 py-6 text-center">
-			<i class="fa-solid fa-dice-d20 text-xl text-fg-muted mb-2"></i>
-			<p class="text-sm text-fg-secondary">No upcoming sessions.</p>
-		</div>
-	} else {
-		for _, s := range sessions {
-			<a
-				href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/game-nights?session=%s&date=%s", campaignID, url.QueryEscape(s.ID), url.QueryEscape(sidebarNightDate(s, today)))) }
-				class="flex items-center gap-3 px-4 py-3 hover:bg-surface-alt/50 transition-colors group"
-			>
-				<div class="shrink-0">
-					@sidebarRSVPBadge(s.Attendees, userID)
-				</div>
-				<div class="flex-1 min-w-0">
-					<div class="text-sm font-medium text-fg truncate group-hover:text-accent transition-colors">{ s.Name }</div>
-					if s.hasRealDate() {
-						<div class="text-xs text-fg-muted">{ s.FormatScheduledFor(viewerTZ) }</div>
-					} else {
-						<div class="text-xs text-fg-muted">{ NoRealDateWords }</div>
-					}
-				</div>
-				<div class="shrink-0 text-xs text-fg-muted">
-					<span class="inline-flex items-center gap-1">
-						<i class="fa-solid fa-users text-[10px]"></i>
-						{ fmt.Sprintf("%d/%d", countAccepted(s.Attendees), len(s.Attendees)) }
-					</span>
-				</div>
-			</a>
-		}
-	}
-}
-
-// sidebarRSVPBadge shows a small colored dot for the current user's RSVP status.
-templ sidebarRSVPBadge(attendees []Attendee, userID string) {
-	for _, a := range attendees {
-		if a.UserID == userID {
-			if a.Status == RSVPAccepted {
-				<span class="w-2 h-2 rounded-full bg-ok" title="Going"></span>
-			} else if a.Status == RSVPTentative {
-				<span class="w-2 h-2 rounded-full bg-warn" title="Maybe"></span>
-			} else if a.Status == RSVPDeclined {
-				<span class="w-2 h-2 rounded-full bg-bad" title="Can't go"></span>
-			} else {
-				<span class="w-2 h-2 rounded-full bg-fg-muted" title="No response"></span>
-			}
-		}
-	}
 }

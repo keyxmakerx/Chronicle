@@ -596,7 +596,7 @@
   // (done, failed, aborted or timed out). htmx fires afterRequest on the
   // element that asked, and an element removed mid-request (a lazy block when
   // the page is swapped or refreshed) never lets it reach document, which
-  // left the bar running until a reload. beforeSend, not beforeRequest, so a
+  // would leave the bar running until a reload. beforeSend, not beforeRequest, so a
   // request cancelled before it is sent is never counted.
   var activeRequests = new Set();
   document.addEventListener('htmx:beforeSend', function (event) {
@@ -1483,6 +1483,23 @@
   // the term safe in the HTML strings widgets build even if that check slips.
   Chronicle.gmTerm = function () {
     return Chronicle.escapeHtml(document.documentElement.getAttribute('data-gm-term') || 'GM');
+  };
+
+  /**
+   * A category's icon for in front of a page's name in a list. The site's CSS
+   * hides it unless the campaign shows icons beside names, so by default every
+   * name starts its row. Icon and colour are checked because both land in
+   * markup; a bad icon draws nothing.
+   *
+   * @param {string} icon - A Font Awesome name such as "fa-gem".
+   * @param {string} [colour] - The category's #rrggbb.
+   * @returns {string} HTML, or "".
+   */
+  Chronicle.kindIcon = function (icon, colour) {
+    if (!/^fa-[a-z0-9-]{1,40}$/.test(icon || '')) return '';
+    return '<i class="fa-solid ' + icon + ' kind-ic"' +
+      (/^#[0-9a-fA-F]{6}$/.test(colour || '') ? ' style="--kind-colour:' + colour.toLowerCase() + '"' : '') +
+      ' aria-hidden="true"></i>';
   };
 
   /**

@@ -1,18 +1,12 @@
 // marker_icons_test.go pins the canonical marker icon vocabulary (the
 // source of truth the editor picker, the stored value, and the Foundry sync
-// contract all share), the editor's inline pin-create affordances, and the
-// marker-icons API.
+// contract all share) and the editor's inline pin-create affordances.
 package maps
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -51,15 +45,6 @@ func TestMarkerIcon_Validation(t *testing.T) {
 	}
 	if !IsValidMarkerIcon(DefaultMarkerIcon) {
 		t.Errorf("the default icon must itself be in the catalog")
-	}
-	if got := NormalizeMarkerIcon("fa-chess-rook"); got != "fa-chess-rook" {
-		t.Errorf("NormalizeMarkerIcon kept a valid icon wrong: %q", got)
-	}
-	if got := NormalizeMarkerIcon("bogus"); got != DefaultMarkerIcon {
-		t.Errorf("NormalizeMarkerIcon(bogus) = %q; want default %q", got, DefaultMarkerIcon)
-	}
-	if got := NormalizeMarkerIcon(""); got != DefaultMarkerIcon {
-		t.Errorf("NormalizeMarkerIcon(empty) = %q; want default", got)
 	}
 }
 
@@ -203,37 +188,6 @@ func TestMapEditorBody_PlayerNoCreateHint(t *testing.T) {
 	// id="place-marker-btn"> must be absent for players.
 	if strings.Contains(html, `id="place-marker-btn"`) {
 		t.Errorf("players must not see the Place Marker button")
-	}
-}
-
-func TestMarkerIconsAPI_ReturnsCatalog(t *testing.T) {
-	e := echo.New()
-	req := httptest.NewRequest(http.MethodGet, "/campaigns/c1/maps/marker-icons", nil)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	h := &Handler{}
-	if err := h.MarkerIconsAPI(c); err != nil {
-		t.Fatalf("MarkerIconsAPI: %v", err)
-	}
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	var body struct {
-		Default string            `json:"default"`
-		Icons   []MarkerIcon      `json:"icons"`
-		Groups  []MarkerIconGroup `json:"groups"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if body.Default != DefaultMarkerIcon {
-		t.Errorf("default = %q; want %q", body.Default, DefaultMarkerIcon)
-	}
-	if len(body.Icons) != len(MarkerIconCatalog()) {
-		t.Errorf("api returned %d icons; catalog has %d", len(body.Icons), len(MarkerIconCatalog()))
-	}
-	if len(body.Groups) == 0 {
-		t.Errorf("api returned no groups")
 	}
 }
 

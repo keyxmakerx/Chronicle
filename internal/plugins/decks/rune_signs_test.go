@@ -81,7 +81,7 @@ func TestUpdateCardRune(t *testing.T) {
 }
 
 // A face-up card with a rune draws the rune, large, in its window; one without
-// draws its kind's sign as before.
+// draws its kind's sign.
 func TestCardWindowDrawsTheRune(t *testing.T) {
 	l := proofLook(nil)
 	f := proofFace("k-violet", "1", false)

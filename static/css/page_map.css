@@ -10,8 +10,7 @@
  * across the page alike.
  */
 .pm, .pm-pop {
-  /* TODO(#1447): the style kits set these; until they land every kit uses
-     the Material values. */
+  /* Corners come from the shape tokens, which the style kits set. */
   --pm-r-sheet: var(--shape-r-panel, 12px);
   --pm-r-ctl: var(--shape-r-ctl, 8px);
   --pm-edge: 1px solid var(--color-border);

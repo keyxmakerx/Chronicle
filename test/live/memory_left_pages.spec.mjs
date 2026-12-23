@@ -5,9 +5,9 @@
 // After a forced garbage collection, Chrome's count of live page elements
 // must not keep rising with each visit. A character page (parts that load
 // late, an editor, the armory panel) and Customize > Look (sample character
-// sheets) are walked, the two pages where a visit used to stay in memory
-// whole: about 1,100 and 10,600 elements a visit. So is a calendar opened by
-// its owner, whose editing tools used to keep each visit (about 1,900).
+// sheets) are walked, the two pages with the most to leak: a visit kept whole
+// is about 1,100 and 10,600 elements. So is a calendar opened by its owner,
+// where the editing tools can hold a visit (about 1,900).
 //
 // The count is read three times, after 5, 10 and 15 visits, and what fails
 // is growth from the first reading to the last, so caches that fill once and

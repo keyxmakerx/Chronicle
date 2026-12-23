@@ -3,7 +3,7 @@
 // (internal/widgets/relations/model.go), entity pages route by ID, and entity
 // search also returns maps/timelines/events that cannot be stocked.
 //
-// Dependency-free mini-DOM in a vm sandbox, like permissions_inline.test.mjs.
+// Dependency-free mini-DOM in a vm sandbox, like permissions_card.test.mjs.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -72,6 +72,7 @@ function boot(routes, editable = true, director = false) {
       _impls: {},
       register(name, impl) { this._impls[name] = impl; },
       escapeHtml: (s) => String(s == null ? '' : s),
+      kindIcon: () => '',
       notify: (msg, type) => notices.push({ msg, type }),
       apiFetch: (url, opts) => {
         if (opts && opts.method === 'PATCH') {

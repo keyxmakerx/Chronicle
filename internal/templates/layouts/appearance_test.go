@@ -63,7 +63,7 @@ func TestAppearanceClassicShadesDefaultAccent(t *testing.T) {
 	}
 }
 
-// BuilderSkin is what the hero builder's mount wears: the owner's paper or
+// TestBuilderSkin pins what the hero builder's mount wears: the owner's paper or
 // ornate look, and Plain for everything else, including no Customize at all.
 func TestBuilderSkin(t *testing.T) {
 	tests := []struct {

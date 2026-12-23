@@ -1,6 +1,6 @@
-// Package fieldrules holds two homebrew tools a campaign builds for itself in
-// the system book's Homebrew tools: worked-out rules (a field's value follows
-// another field through a table, such as a guild rank from echelon) and local
+// Package fieldrules holds two homebrew tools a campaign builds for itself:
+// worked-out rules (a field's value follows another field, a moon, a tracker or
+// the time of day through a table, such as a guild rank from echelon) and local
 // words (what a place or an era calls a coin, a rank or any other word).
 //
 // The rules and words are the campaign's data, never a game system's, so they

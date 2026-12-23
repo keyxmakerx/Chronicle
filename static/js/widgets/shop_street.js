@@ -32,6 +32,9 @@
 (function () {
   'use strict';
 
+  // The campaign's own word for its game master.
+  function gm() { return typeof Chronicle !== 'undefined' && Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM'; }
+
   var TUNE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
   var CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ARROW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
@@ -142,7 +145,7 @@
         var shops = town ? town.shops : [];
         empty.hidden = shops.length > 0;
         if (!shops.length) {
-          empty.innerHTML = '<b>No shops yet</b>' + (canDress ? 'Make a page of the Shop kind and it appears here.' : 'Your GM hasn’t opened any shops to you.');
+          empty.innerHTML = '<b>No shops yet</b>' + (canDress ? 'Make a page of the Shop kind and it appears here.' : 'Your ' + gm() + ' hasn’t opened any shops to you.');
         }
         row.innerHTML = inOrder(shops).map(function (s, i) {
           var front = s.front || {};
@@ -156,7 +159,7 @@
             '<span class="ss-pill ' + (v.open ? 'open' : 'shut') + '">' + (v.open ? 'Open' : 'Closed') + '</span></div></div>';
         }).join('');
         light(); fit();
-        var msg = v.open ? '' : 'Shops are closed for now. You can still ask the GM to buy something.';
+        var msg = v.open ? '' : 'Shops are closed for now. You can still ask the ' + gm() + ' to buy something.';
         if (v.truncated) msg += (msg ? ' ' : '') + 'Only the first shops are shown here; the rest are in the list below.';
         foot.textContent = msg;
         foot.hidden = !msg;

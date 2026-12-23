@@ -27,8 +27,7 @@
   var W = window;
   var C = W.Chronicle;
 
-  // The sections a leaf can show. Rules, Conditions, Party and Notes join
-  // this list as they are built (TODO(#1475)).
+  // The sections a leaf can show.
   var BASE_SECTIONS = [['rolls', 'Rolls'], ['tonight', 'Tonight'], ['dice', 'My dice']];
   // With the Card decks add-on on, the Hand leaf joins, second in the default order.
   var HAND_SECTIONS = [['rolls', 'Rolls'], ['hand', 'Hand'], ['tonight', 'Tonight'], ['dice', 'My dice']];
@@ -51,8 +50,7 @@
   var HEIGHTS = ['rest', 'lift', 'full'];
   // The resting line is this tall, plus the phone's safe area.
   var REST_PX = 38;
-  // The lifted sheet covers this much of the screen. It shows the dice only;
-  // the character's key numbers wait on a system's headline fields (TODO(#2193)).
+  // The lifted sheet covers this much of the screen. It shows the dice only.
   var LIFT_SHARE = 0.6;
 
   // Dice figures go into markup unescaped, so anything that isn't a whole

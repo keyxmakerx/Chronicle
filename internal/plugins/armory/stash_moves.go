@@ -22,6 +22,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/relmeta"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 const (
@@ -660,7 +661,7 @@ func (s *stashService) Move(ctx context.Context, campaignID string, a Actor, in 
 		return nil, err
 	}
 	if len(mine) >= maxPendingPerUser {
-		return nil, apperror.NewBadRequest(fmt.Sprintf("You have %d requests waiting for the GM already.", maxPendingPerUser))
+		return nil, apperror.NewBadRequest(fmt.Sprintf("You have %d requests waiting for the %s already.", maxPendingPerUser, layouts.GMTerm(ctx)))
 	}
 
 	m.Status = MovePending
