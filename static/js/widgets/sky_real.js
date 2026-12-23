@@ -201,12 +201,12 @@
   /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
      is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
      keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
-  var V = '7bec110394', BASE = (function () {
+  var V = '77fdbd7fa3', BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
     return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
   })();
-  function kindOf(name) { return /^land_/.test(name) ? { wrap: 'm' } : name === 'milky' ? { wrap: 'r' } : /^sky_/.test(name) ? { wrap: 'r', grey: 1 } : { wrap: 'c', grey: name === 'fx_corona' }; }
+  function kindOf(name) { return /^land_/.test(name) ? { wrap: 'm' } : name === 'milky' ? { wrap: 'r' } : /^sky_/.test(name) ? { wrap: 'r', grey: 1 } : { wrap: 'c', grey: name === 'fx_corona' || name === 'fx_bleed' }; }
   function urlOf(name) { return BASE + name + '.webp?v=' + V; }
 
   /* ── The light of the moment, in linear light, already exposed: the eye adapts most, not all, of the way to the
@@ -283,7 +283,7 @@
   /* ── The layers. A layer is {p: program, t: picture, q: rectangle in CSS px, u: its uniforms}; sprites carry s, sixteen
      numbers each (sprite.vert). ── */
   /* Each sheet's cells, across and down, and its first and how many for each thing on it. */
-  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], sigils: [4, 3] };
+  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], fx_bleed: [5, 1], sigils: [4, 3] };
   var BITS = { leaf: [0, 4], petal: [4, 4], feather: [8, 4], wing: [12, 4], shard: [16, 4], ash: [20, 4], debris: [20, 4], lantern: [24, 2], fluff: [28, 2], locust: [30, 2] };
   var h = function (i, k) { return FX.hash(i, k); };
   function lit(c, role, st) { return window.SkyLooks.lit(c, role, st.sl); }
@@ -386,6 +386,17 @@
     /* ── The sun and the moons. ── */
     var sunAlt = U.uSun[3], ecl = st.ecl || 0, bk = st.blackSun || 0, E = st.eclMoon, voidK = Math.max(lk.sun['void'], bk);
     var sunVis = (1 - wx.fog * .5) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .8) * (1 - lk.sun.dim * .8) * smooth01(-4, .5, sunAlt);
+    /* A blood moon bleeds: painted threads of ink sink from its lower face, before the far hills, one after another, and
+       come apart in the air over the near ground. */
+    function bleed(M, k) {
+      var y0 = M.y + M.r * .3, drop = H * .9 - y0, tb = st.rm ? 31 : t; if (drop < H * .1 || k < .02) return;
+      for (var n = 0; n < 5; n++) {
+        var per = 17 + 8 * h(n, 71), v = tb / per + (n + h(n, 72) * .6) / 5, c = Math.floor(v), u = v - c, r = function (j) { return h(n * 13 + c, 80 + j); };
+        var wide = M.r * (.38 + .3 * r(1)) * (.85 + .4 * u), sink = 1 - Math.pow(1 - u, 1.8), tip = y0 + drop * (.6 + .4 * r(2)) * sink, tall = Math.min(drop * 1.2, wide * 9) * (.8 + .25 * sink) / 2;
+        var x = M.x + ((n * 2 % 5 + .5) / 5 - .5 + (r(3) - .5) * .16) * M.r * 1.7 * (1 + .15 * u) + Math.sin(tb * .11 + n) * M.r * .05;
+        mid.add('fx_bleed', x, tip - tall, wide, tall, 0, 10, 0, u, cell('fx_bleed', Math.floor(r(4) * 5) % 5, r(5) > .5), [M.r, 0, 0], k);
+      }
+    }
     var hole = null;
     if (sunVis > .01) {
       var tot = ecl > .985 ? smooth01(.985, 1, ecl) : 0;
@@ -403,7 +414,7 @@
       out.push({ p: 'moon', moon: M, q: [M.x - reach, Math.max(0, M.y - reach), M.x + reach, Math.min(H, M.y + reach)], u: { uM: [M.x, M.y, M.r, M.rot], uMc: tl, uMe: sh || [0, 0, H, M.blood ? 0 : U.uMoonD[3]],
         uMk: [M.m.lit * (1 - (M.shadowCover || 0) * .85), M.blood ? (M.bloodK != null ? M.bloodK : 1) : 0, (1 + wx.fog * 2.2 + wx.cloud * .5 * (1 - wx.dark)) * (M.blood ? 1 : 1 - .8 * U.uMoonD[3]) * low * (.25 + .75 * night), 0] } });
       /* A painted eclipsed moon lies over the moon's own disc, whose seas still show a little through it. */
-      if (M.blood) { var bm = Sprites(); bm.add('fx_bloodmoon', M.x, M.y, M.r, M.r, 0, 0, 0, 0, NOUV, [1.5, 1.22, 1.1], .93 * (M.bloodK != null ? M.bloodK : 1) * night); bm.into(out); }
+      if (M.blood) { var bm = Sprites(); bm.add('fx_bloodmoon', M.x, M.y, M.r, M.r, 0, 0, 0, 0, NOUV, [1.5, 1.22, 1.1], .93 * (M.bloodK != null ? M.bloodK : 1) * night); bm.into(out); bleed(M, (M.bloodK != null ? M.bloodK : 1) * night); }
     });
     /* Moons full together are joined in a chain, west to east, by a thread of light with a slow pulse along it. */
     var cj = st.moons.filter(function (M) { return M.conj && M.up && M.m.alt > 0; }).sort(function (a, b) { return a.x - b.x; }), veil = clamp((1 - wx.cloud * .85) * (1 - wx.fog * .6), .15, 1), lights = Sprites();

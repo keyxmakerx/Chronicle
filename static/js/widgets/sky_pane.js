@@ -318,11 +318,11 @@
     return st;
   }
   // motionOf(st): how much the painted sky moves — 2 when something visibly
-  // moves (particles, rain and snow, meteors, a storm, aurora), 1 when only clouds drift and stars twinkle, 0 under reduced
+  // moves (particles, rain and snow, meteors, a storm, aurora, a bleeding moon), 1 when only clouds drift and stars twinkle, 0 under reduced
   // motion.
   function motionOf(st) {
     if (st.rm) return 0;
-    var lk = st.look, moving = !!(st.met.length || st.aur.length || (st.comets && st.comets.length) || st.fxItems.some(function (f) { return !f.still; }) || st.airs.length ||
+    var lk = st.look, moving = !!(st.met.length || st.aur.length || (st.comets && st.comets.length) || st.bloodMoon || st.fxItems.some(function (f) { return !f.still; }) || st.airs.length ||
       st.moons.some(function (M) { return M.conj && M.up; }) ||
       (lk && (lk.parts.length || lk.rain + lk.snow + lk.hail > .04 || lk.storm > .1 || lk.air.length || lk.fire.length || lk.sigils.length || lk.funnel)));
     return moving ? 2 : 1;

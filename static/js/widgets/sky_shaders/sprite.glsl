@@ -1,6 +1,6 @@
 /* What a sprite is, by its kind: 0 a picture, 1 a soft glow, 2 a streak (its head at the right), 3 a glint with a
    cross of light, 4 a bubble, 5 a thread, 6 a grain, 7 smoke lit from below, 8 a funnel that sways, 9 a swimming
-   body, 11 a doorway of light, 12 a lit mass of cloud, 13 a mountain with lava on it. */
+   body, 10 blood sinking from the moon (its colour's red is the moon's radius), 11 a doorway of light, 12 a lit mass of cloud, 13 a mountain with lava on it. */
 uniform sampler2D uTex;
 in vec2 vQ, vU;
 in vec4 vC;
@@ -28,6 +28,25 @@ void main(){
     a = exp(-pow(y / max(px * .5, .01), 2.0)) * (1.0 - vQ.x * vQ.x) * (.1 + .6 * exp(-pow((vQ.x - sh) * 3.2, 2.0)));
   }
   else if (k == 6){ float u = vQ.x * .5 + .5; a = (1.0 - smoothstep(.35, 1.0, abs(vQ.y))) * smoothstep(0.0, .6, u) * (1.0 - smoothstep(.85, 1.0, u)); }
+  else if (k == 10){
+    /* Blood let into the night as into still water: threads that sink, spread and come apart. vK.w is how far along. */
+    float u = vK.w, h = vQ.y * .5 + .5; vec2 q = vP / uP.y;
+    vec2 w = (vec2(n2(q * .55 + vec2(vU.x, uT * .006)), n2(q * .5 + vec2(.37, -uT * .008))) - .5) * vec2(.035, .05) * (.4 + h + u);
+    float cl = floor(vU.x * 5.0), x = clamp(vU.x + w.x * .2, (cl + .01) / 5.0, (cl + .99) / 5.0);
+    float g = textureLod(uTex, vec2(x, clamp(vU.y + w.y, .004, .996)), log2(max(400.0 * uPx / (vS.y * 2.0), 1.0)) + .5 + 1.8 * smoothstep(.5, 1.0, u)).r;
+    /* It wells up on the moon's lower face, and lets go of it once it has run out. */
+    vec2 m = vP - uMoonD.xy; float R = vC.r, dn = m.y / R;
+    float side = abs(m.x) / R; a = g * smoothstep(.1, .8, dn) * mix(smoothstep(1.0, .7, side), 1.0, smoothstep(1.1, 2.4, dn));
+    /* A thread's rounded head is let fade, or it reads as a drop. */
+    a *= 1.0 - .8 * smoothstep(.74, .98, h);
+    a *= smoothstep(0.0, .3, h - 1.15 * smoothstep(.5, 1.0, u) + .3) * smoothstep(0.0, .12, u) * (1.0 - smoothstep(.7, 1.0, u));
+    float n = n2(q * 1.7 + vU * 3.0); a *= mix(1.0, smoothstep(-.1, .5, n - .5 * smoothstep(.45, 1.0, u) + .1), smoothstep(.3, .8, u));
+    float near = exp(-max(length(m) - R, 0.0) / (uP.y * .5));
+    /* Before the moon's glow the thin threads let light through and the thick ones are nearly black; lower down it is only
+       a dark red, deepest where it is thickest. */
+    c = mix(vec3(.075, .004, .004) * (.4 + g), mix(vec3(.30, .013, .010), vec3(.075, .0035, .0036), smoothstep(.15, .9, g)), smoothstep(.45, .95, near)) * (.45 + .6 * near);
+    a = 1.0 - (1.0 - a) * (1.0 - a * .8);
+  }
   else if (k == 11){
     /* An arch: its light pours out of it and along the ground. */
     vec2 p = vec2(vQ.x * vS.x / vS.y, vQ.y); float w = .13 * vK.w, y = max(-.32 - p.y, 0.0), d = length(vec2(max(abs(p.x) - 0.0, 0.0), y)) - w;

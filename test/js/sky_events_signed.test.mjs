@@ -186,7 +186,7 @@ test('a moon set by hand but never marked comes out full, and red, on its own bl
   assert.equal(state(env, cal([{ year: 1491, month: 3, day: 1, state: 'vanished' }]), blood).moons.length, 0, 'the owner sent it away');
 });
 
-test('a blood moon hangs large and whole, brings no falling blood, and dims the other moons', () => {
+test('a blood moon hangs large and whole and brings no rain', () => {
   const env = load(), marks = [{ year: 1491, month: 3, day: 1, state: 'full' }];
   const cal = Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks }), Object.assign({}, CAL.moons[0], { id: 8, name: 'Second', phase_mode: 'manual', marks })] });
   const plain = state(env, cal, []), red = state(env, cal, [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })]);
