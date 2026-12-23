@@ -386,15 +386,14 @@
     /* ── The sun and the moons. ── */
     var sunAlt = U.uSun[3], ecl = st.ecl || 0, bk = st.blackSun || 0, E = st.eclMoon, voidK = Math.max(lk.sun['void'], bk);
     var sunVis = (1 - wx.fog * .5) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .8) * (1 - lk.sun.dim * .8) * smooth01(-4, .5, sunAlt);
-    /* A blood moon bleeds: painted threads of ink sink from its lower face, before the far hills, one after another, and
-       come apart in the air over the near ground. */
+    /* A blood moon bleeds from three places on its lower face. Each keeps its place on the moon and never runs dry: as one
+       painted thread of ink sinks and comes apart over the near ground, the next is already welling up behind it. */
     function bleed(M, k) {
       var y0 = M.y + M.r * .3, drop = H * .9 - y0, tb = st.rm ? 31 : t; if (drop < H * .1 || k < .02) return;
-      for (var n = 0; n < 5; n++) {
-        var per = 17 + 8 * h(n, 71), v = tb / per + (n + h(n, 72) * .6) / 5, c = Math.floor(v), u = v - c, r = function (j) { return h(n * 13 + c, 80 + j); };
-        var wide = M.r * (.38 + .3 * r(1)) * (.85 + .4 * u), sink = 1 - Math.pow(1 - u, 1.8), tip = y0 + drop * (.6 + .4 * r(2)) * sink, tall = Math.min(drop * 1.2, wide * 9) * (.8 + .25 * sink) / 2;
-        var x = M.x + ((n * 2 % 5 + .5) / 5 - .5 + (r(3) - .5) * .16) * M.r * 1.7 * (1 + .15 * u) + Math.sin(tb * .11 + n) * M.r * .05;
-        mid.add('fx_bleed', x, tip - tall, wide, tall, 0, 10, 0, u, cell('fx_bleed', Math.floor(r(4) * 5) % 5, r(5) > .5), [M.r, 0, 0], k);
+      for (var n = 0; n < 6; n++) {
+        var w = n % 3, per = 20 + 5 * w, v = tb / per + w * .37 + (n > 2 ? .5 : 0), c = Math.floor(v), u = v - c, r = function (j) { return h(n * 13 + c, 80 + j); };
+        var wide = M.r * [.4, .55, .36][w] * (.85 + .4 * u), sink = 1 - Math.pow(1 - u, 1.8), tip = y0 + drop * (.65 + .35 * r(2)) * [.8, 1, .7][w] * sink, tall = Math.min(drop * 1.2, wide * 9) * (.8 + .25 * sink) / 2;
+        mid.add('fx_bleed', M.x + M.r * [-.52, .06, .56][w], tip - tall, wide, tall, 0, 10, 0, u, cell('fx_bleed', Math.floor(r(4) * 5) % 5, r(5) > .5), [M.r, 0, 0], k);
       }
     }
     var hole = null;
