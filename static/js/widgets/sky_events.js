@@ -343,8 +343,8 @@
       var crossing = (e.moons || []).filter(function (id) { return ms.some(function (m) { return m.id === id; }); })[0];
       st.eclMoon = { x: x, y: y, r: mr, id: crossing != null ? crossing : null, type: s.subtype };
       st.ecl = discCover(sr, mr, Math.hypot(x - st.sp.x, y - st.sp.y));
-      // The drawn ring is wider than a real one so it reads; the light dims as much as a real one's does.
-      st.eclSky = s.subtype === 'annular' ? Math.min(1, st.ecl * 1.45) : st.ecl;
+      // A ring of sun still makes a day: a dim, steely one (the camera darkens it), never a night.
+      st.eclSky = s.subtype === 'annular' ? Math.min(.45, st.ecl) : st.ecl;
     });
   }
 
@@ -375,7 +375,10 @@
     var p = place(st, s.direction), dirX = p.x > st.W / 2 ? -1 : 1, W = st.W, H = st.H;
     var ang = land ? .62 : .32, len = W * .34, sx = p.x - dirX * len * .5 * Math.cos(ang), sy = p.y - len * .5 * Math.sin(ang) - H * .08;
     var ex = sx + dirX * len * Math.cos(ang), ey = land ? st.L.hor + 2 : sy + len * Math.sin(ang);
-    if (land) { var fall = (ey - sy) / Math.sin(ang); ex = sx + dirX * fall * Math.cos(ang); }
+    if (land) { var fall = (ey - sy) / Math.sin(ang); ex = sx + dirX * fall * Math.cos(ang);
+      // It strikes the crest itself, where its fire then burns, not a point hidden behind the hill.
+      if (window.SkyFX.ridgeAt) { ey = Math.min(ey, window.SkyFX.ridgeAt(0, ex, W, H) + H * .015); sy = ey - fall * Math.sin(ang); }
+    }
     var gain = clamp(k, .5, 1) * (.35 + .65 * night(st)) * (1 - st.wx.cloud * .85), col = hexLin(s.color || '#fff1c9');
     if (u >= 0 && u <= 1) {
       var e2 = 1 - Math.pow(1 - u, 1.4), hx = sx + (ex - sx) * e2, hy = sy + (ey - sy) * e2, tr = .28 + .25 * u;
@@ -386,9 +389,10 @@
       var v = (u - 1) * 1.6 / 4.5;
       if (v < 1) st.met.push([ex, ey, sx + (ex - sx) * .35, sy + (ey - sy) * .35, col[0], col[1], col[2], -Math.pow(1 - v, 1.6) * .6 * gain]);
     }
-    if (land && u > .95) {
-      var g = Math.exp(-(u - 1) * 1.6 / 2.2) * gain;
-      st.fxItems.push({ shape: 'landing', x: ex, y: st.L.hor - 2, col: lit(s.color || '#ffcf8a', 'glow', st.sl), hi: lit('#fff4dc', 'glow', st.sl), k: clamp(g, 0, 1) });
+    // Where it came down a fire goes on burning, brightest as it strikes.
+    if (land && (u > .95 || cyc > 0)) {
+      var g = u > .95 ? Math.exp(-(u - 1) * 1.6 / 1.1) * gain : 0;
+      st.fxItems.push({ shape: 'landing', x: ex, y: ey, col: lit(s.color || '#ffcf8a', 'glow', st.sl), hi: lit('#fff4dc', 'glow', st.sl), k: gain, hit: clamp(g, 0, 1) });
     }
   }
   // A comet: its head where the compass point puts it on its first evening,
@@ -431,8 +435,9 @@
         // A ring of light 22 degrees round the moon, a little bluer inside.
         var M = findMoonState(st.moons, id);
         if (!M || !M.up || M.m.alt <= 0) return;
+        M.warm = ['#a9c4ff', .7];
         var up = window.SkyWorld.PROJ.at(st.L, M.m.alt + 22 * D2R, M.m.az), R22 = Math.max(M.r * 3, Math.abs(up.y - M.y));
-        st.fxItems.push({ shape: 'halo', x: M.x, y: M.y, r: R22, col: lit('#d6e6ff', 'glow', st.sl), hi: lit('#eef4ff', 'glow', st.sl), k: (s.intensity != null ? s.intensity : .5) * 1.6 * night(st) * (1 - st.wx.cloud * .6), still: true });
+        st.fxItems.push({ shape: 'halo', x: M.x, y: M.y, r: R22, col: lit('#d6e6ff', 'glow', st.sl), hi: lit('#eef4ff', 'glow', st.sl), k: (s.intensity != null ? s.intensity : .5) * 1.3 * night(st) * (1 - st.wx.cloud * .6), still: true });
       });
       else if (ty === 'dark-night') st.darkNight = Math.max(st.darkNight, k * night(st));
       else if (ty === 'custom') custom(st, e, k, seed);
@@ -450,11 +455,17 @@
       var ms = (e.moons || []).map(function (id) { return findMoonState(st.moons, id); }).filter(function (M) { return M && M.up; });
       if (e.type === 'blood') ms.forEach(function (M) { lunar(st, M, true); });
       else if (e.type === 'eclipse') ms.forEach(function (M) { lunar(st, M, false); });
+      else if (e.type === 'magic') (ms.length ? ms : st.moons.filter(function (M) { return M.up; })).forEach(function (M) {
+        // Its light turns violet, and more of it than a moon should have hangs round it in slow wisps.
+        var c = (e.sky && e.sky.color) || '#a98bff';
+        M.warm = [c, .7];
+        st.fxItems.push({ shape: 'aura', M: M, x: M.x, y: M.y, r: M.r, col: lit(c, 'glow', st.sl), k: night(st) * smooth01(-2, 6, M.m.alt / D2R) * (1 - st.wx.cloud * .8) });
+      });
       else if (e.type === 'conjunction' && ms.length > 1) ms.forEach(function (M) { M.conj = .8; });
       else if (e.type === 'harvest' || e.type === 'hunters-moon') ms.forEach(function (M) {
         // Warm and large near the hills, where it is watched rising; a hunter's moon a deeper orange.
-        var low = smooth01(24, 2, M.m.alt / D2R), c = (e.sky && e.sky.color) || (e.type === 'hunters-moon' ? '#ffb36a' : '#ffd58a'), k = e.sky && e.sky.intensity != null ? e.sky.intensity : .7;
-        M.warm = [c, k * (.45 + .55 * low)];
+        var low = smooth01(24, 2, M.m.alt / D2R), c = (e.sky && e.sky.color) || (e.type === 'hunters-moon' ? '#ff9226' : '#ffae30'), k = e.sky && e.sky.intensity != null ? e.sky.intensity : .7;
+        M.warm = [c, k * (.6 + .4 * low), true];
         st.fxItems.push({ shape: 'warm', x: M.x, y: M.y, r: M.r, col: lit(c, 'glow', st.sl), k: k * (.3 + .7 * low) * night(st) });
       });
     });

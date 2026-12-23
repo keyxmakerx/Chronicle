@@ -59,7 +59,7 @@
       var seas = spec.seas || [];
       if (!spec.seas) for (var i = 0; i < spec.basins; i++) { var bc0 = dir(.25); seas.push([bc0[0], bc0[1], spec.basinR[0] + r() * (spec.basinR[1] - spec.basinR[0]), .85 + r() * .3]); }
       seas.forEach(function (q) { var z0 = Math.sqrt(Math.max(0, 1 - q[0] * q[0] - q[1] * q[1])), an = q[6] || 0; B.lobes.push({ c: [q[0], q[1], z0], r: q[2], w: q[3] || 1, dk: q[4] || (.78 + r() * .36), st: q[5] || 1, ca: Math.cos(an), sa: Math.sin(an), soft: q[7] || 0 }); });
-      B.warp = function (x, y, z) { return .3 * fbm(B.n1, x * 2.2 + 3, y * 2.2, z * 2.2, 2) + .2 * fbm(B.n2, x * 7.5 + 1, y * 7.5, z * 7.5 + 2, 3); };
+      B.warp = function (x, y, z) { return .5 * fbm(B.n1, x * 2.2 + 3, y * 2.2, z * 2.2, 2) + .42 * fbm(B.n2, x * 6.1 + 1, y * 6.1, z * 6.1 + 2, 4); };
       B.mid = function (x, y, z) { return fbm(B.n2, x * 3.4, y * 3.4 + 3, z * 3.4, 3); };
       B.flow = function (x, y, z) { return fbm(B.n1, x * 7.5 + 9, y * 7.5, z * 7.5, 2); };
       B.ocn = function (x, y, z) { return fbm(B.n2, x * 1.3, y * 1.3 + 7, z * 1.3, 4); };
@@ -93,7 +93,7 @@
         var e = o.w * Math.exp(-q); f += e; dkw += e * o.dk; sfw += e * o.soft;
       }
       dk = f > 1e-6 ? dkw / f : 1; sf = f > 1e-6 ? sfw / f : 0;
-      var hw = .01 + .09 * Math.max(sf, soft01 * soft01); SEA.f = f; SEA.m = smooth(.48 - hw, .48 + hw, f + warp + wig); SEA.dk = dk; return SEA;
+      var hw = .13 + .16 * Math.max(sf, soft01 * soft01); SEA.f = f; SEA.m = smooth(.44 - hw, .44 + hw, f + warp + wig); SEA.dk = dk; return SEA;
     }
 
     function craterH(d, C) {
@@ -141,10 +141,12 @@
         var z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
         X[idx] = x; Y[idx] = y; Z[idx] = z;
         var fine = samp(gFine, i, j), mid = samp(gM, i, j), flow = samp(gF, i, j);
-        var lv = samp(gL, i, j), s = seaMask(B, x, y, z, samp(gW, i, j), smooth(-.1, .35, lv), .12 * fine), m = s.m;
+        var lv = samp(gL, i, j), s = seaMask(B, x, y, z, samp(gW, i, j), smooth(-.1, .35, lv), .34 * fine), m = s.m;
         mare[idx] = m;
-        var shore = m * (1 - smooth(.55, .95, m)) * 2.2, hiA = sp.hi * (1 + .1 * mid + .08 * fine);
-        var loA = sp.lo * s.dk * (1 + .5 * lv + .22 * flow + .06 * fine) * (1 - .12 * smooth(.6, 1.3, s.f)) * (1 - .1 * shore);
+        var shore = m * (1 - smooth(.55, .95, m)) * 2.2, wash = smooth(.02, .5, s.f + .7 * mid + .5 * lv);
+        /* The high ground is patchy, and stained darker near a sea: lava ran thin over it before it stopped. */
+        var hiA = sp.hi * (1 + .3 * mid + .3 * fine + .14 * lv) * (1 - .3 * wash);
+        var loA = sp.lo * s.dk * (1.1 + 1.1 * lv + .8 * flow + .3 * fine) * (1 - .12 * smooth(.6, 1.3, s.f)) * (1 - .1 * shore);
         alb[idx] = hiA * (1 - m) + loA * m;
         hgt[idx] = -.0045 * smooth(.2, .9, s.f) + (.0026 * fine + .002 * mid) * (1 - .8 * m);
       }
@@ -160,7 +162,7 @@
           hgt[q] += craterH(d, C) * C.depth;
           var a = alb[q], young = 1 - C.age;
           if (d < 1) {
-            if (C.dark && d < .84) a += (sp.lo * .9 - a) * .75 * (1 - smooth(.66, .84, d));
+            if (C.dark && d < .84) a += (sp.lo * 1.15 - a) * .42 * (1 - smooth(.2, .84, d));
             a += fresh * (.13 * (1 - smooth(.2, 1, d)) + .07) + .05 * young * smooth(.7, .98, d) - .02 * C.age * (1 - smooth(.3, .8, d));
           } else a += fresh * .17 * (1 - smooth(1, 2.2, d)) + .035 * young * (1 - smooth(1, 1.45, d));
           alb[q] = a;

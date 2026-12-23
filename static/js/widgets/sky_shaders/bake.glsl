@@ -46,7 +46,10 @@ vec3 day(float x, float v){
   /* Every direction meets overhead, so a sun near there would whiten the pane's whole top edge: the last stretch up is
      slowed to stop short of it. */
   float es = min(e, .7) + max(e - .7, 0.0) * .4;
-  vec3 s = dusk(lut(uSunDir.x + sign(da) * PI * (1.0 - pow(1.0 - abs(da) / PI, q)), es), az, e);
+  /* That slowing keeps the sky over a high sun as near to it as its glare: going up counts as going aside too, so the
+     glow closes round the sun and does not stand on it as a pillar. */
+  float up = max(e - uSunDir.y, 0.0) * 1.5 * (1.0 - low), aside = min(length(vec2(da, up)), PI);
+  vec3 s = dusk(lut(uSunDir.x + (da < 0.0 ? -PI : PI) * (1.0 - pow(1.0 - aside / PI, q)), es), az, e);
   s *= mix(mix(uTintH, uTintM, smoothstep(.0, .45, v)), uTintZ, smoothstep(.45, 1.0, v));
   return mix(s, vec3(luma(s)), smoothstep(.45, .95, uWx.x) * .7);
 }

@@ -49,10 +49,15 @@ void main(){
   }
   else if (k == 11){
     /* An arch: its light pours out of it and along the ground. */
-    vec2 p = vec2(vQ.x * vS.x / vS.y, vQ.y); float w = .13 * vK.w, y = max(-.32 - p.y, 0.0), d = length(vec2(max(abs(p.x) - 0.0, 0.0), y)) - w;
-    float in1 = (1.0 - smoothstep(0.0, .02, d)) * step(p.y, .62), out1 = exp(-max(d, 0.0) * 5.0) * smoothstep(.95, .4, abs(p.y)) * smoothstep(1.0, .3, abs(vQ.x));
-    float sp = exp(-pow((p.y - .66) * 9.0, 2.0)) * exp(-pow(p.x * 2.6, 2.0));
-    a = in1 * (.18 + 1.5 * exp(-pow(p.x / (w * .55), 2.0))) * (.5 + .7 * smoothstep(-.6, .6, p.y)) * (.85 + .3 * n2(vec2(p.x * .7, p.y * .4 - uT * .03))) + .42 * out1 + .55 * sp;
+    vec2 p = vec2(vQ.x * vS.x / vS.y, vQ.y); float w = .24 * vK.w + .004, wob = (n2(p * .3 + uT * .003) - .5) * .05 + (n2(p * 1.1 - uT * .004) - .5) * .02;
+    float y = max(-.2 - p.y, 0.0), d = length(vec2(p.x, y)) - w + wob, foot = 1.0 - smoothstep(.45, .74, p.y + wob * 2.0);
+    float g = textureLod(uTex, vec2(p.x * .1 + .37, .5 + p.y * .42 + p.x * .1), 1.0).r, g2 = textureLod(uTex, vec2(p.x * .06 - p.y * .03 + .72 + uT * .0006, .5 + p.y * .3), 1.0).r;
+    /* What is seen through it: mist with a light far back in it. */
+    float in1 = 1.0 - smoothstep(-.02, .015, d), deep = exp(-dot(p * vec2(4.5, 2.6) - vec2(0.0, .35), p * vec2(4.5, 2.6) - vec2(0.0, .35)));
+    float rim = exp(-abs(d) * 40.0) * (.03 + 1.9 * g * g2 + .5 * g * g) + exp(-abs(d) * 110.0) * (.04 + 1.7 * g2 * g2);
+    float wisp = exp(-max(d, 0.0) * 6.5) * (1.0 - in1) * (.05 + 1.5 * g * g2 + .35 * g2 * g2);
+    a = (in1 * (.05 + .55 * g2 + .5 * g * g + .8 * deep) + rim + wisp) * foot * smoothstep(1.0, .7, abs(vQ.x)) * smoothstep(-1.0, -.8, p.y);
+    a += .22 * exp(-pow((p.y - .66) * 11.0, 2.0)) * exp(-pow(p.x * 2.4, 2.0)) * vK.w * (.5 + g);
   }
   else {
     vec2 u = vU; float h = vQ.y * .5 + .5;

@@ -310,6 +310,8 @@
         st.fxItems.forEach(function (f) { if (f.shape === 'warm' && f.x === M.x && f.y === M.y) { f.k *= e; f.r *= grow; } });
       }
     });
+    // A magic night comes up with its violet sky.
+    if (overlay.magic) st.fxItems.forEach(function (f) { if (f.shape === 'aura') { f.k *= opened('magic'); f.M.warm = [f.M.warm[0], .7 * opened('magic')]; } });
     Object.keys(EVS).forEach(function (k) { if (seen[k] == null) delete EVS[k]; });
     st.pace = motionOf(st);
     // A change rolling in is painted at the full rate, so it never steps.

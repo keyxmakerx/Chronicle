@@ -213,3 +213,24 @@ test('a moon\'s night is looked at once its moon has risen', () => {
   assert.equal(env.SkyEvents.bestHour(full, [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })], 1491, 3, 10), 0, 'already up at midnight');
   assert.equal(hour(23.5), 23.5, 'a moon that never rises keeps the event\'s own hour');
 });
+
+test('a magic night gives its own moon a violet light, and no other', () => {
+  const env = load(), marks = [{ year: 1491, month: 3, day: 1, state: 'full' }];
+  const cal = Object.assign(at(0), { moons: [7, 8].map((id) => Object.assign({}, CAL.moons[0], { id, name: 'M' + id, phase_mode: 'manual', marks })) });
+  const st = state(env, cal, [ev({ type: 'magic', moons: [7] })]);
+  assert.equal(st.fxItems.filter((f) => f.shape === 'aura').length, 1);
+  assert.ok(st.moons[0].warm && !st.moons[1].warm);
+});
+
+test('a fallen star goes on burning where it struck', () => {
+  const env = load(), fires = (t) => state(env, at(22), [ev({ type: 'star-fall' })], t).fxItems.filter((f) => f.shape === 'landing');
+  assert.equal(fires(.8).length, 0, 'not before the first has come down');
+  const hit = fires(1.7)[0], later = fires(7)[0], next = fires(8.2)[0];
+  assert.ok(hit.hit > .5 && later.hit < .05 && later.k > 0);
+  assert.ok(next.k > 0 && next.x === hit.x && next.y === hit.y);
+});
+
+test('a ring of sun leaves the day a day; a covered sun does not', () => {
+  const env = load(), dark = (subtype) => state(env, at(12), [ev({ type: 'eclipse-solar', moons: [7], subtype, minutes: 4 })]).dark;
+  assert.ok(dark('annular') < .1 && dark('total') > .4, dark('annular') + ' ' + dark('total'));
+});
