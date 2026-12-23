@@ -218,6 +218,13 @@
     return st;
   }
 
+  // A copy of a hand-set moon that stands full, for the night an event names
+  // it before the owner has set it at all. Kept on the moon, so every frame
+  // draws the same one.
+  function fullByHand(mo) {
+    return mo._skyFull || (mo._skyFull = Object.assign({}, mo, { _skyMarks: [{ abs: -Infinity, state: 'full' }] }));
+  }
+
   // phaseAt(moon, t): the SAME formula Moon.MoonPhase uses server-side
   // (frac((day+offset)/cycle)), but with t a continuous day+fraction number
   // (not an integer day) so phase — and moon position — move through the
@@ -362,7 +369,7 @@
   window.SkyWorld = {
     D2R: D2R, TAU: TAU, clamp: clamp, mod: mod, smooth01: smooth01, dot3: dot3,
     absoluteDay: absoluteDay, dayIndex: dayIndex, yearLength: yearLength, isLeapYear: isLeapYear, monthDays: monthDays, hour24: hour24,
-    phaseAt: phaseAt, handState: handState, revealedOn: revealedOn, inclinationFor: inclinationFor, hash01: hash01,
+    phaseAt: phaseAt, handState: handState, fullByHand: fullByHand, revealedOn: revealedOn, inclinationFor: inclinationFor, hash01: hash01,
     makeSkym: makeSkym, PROJ: PROJ, moonTurn: moonTurn,
     PAL: PAL, paletteFor: paletteFor, tintPalette: tintPalette, sunHue: sunHue, sunStyle: sunStyle, SUN_KINDS: SUN_KINDS
   };

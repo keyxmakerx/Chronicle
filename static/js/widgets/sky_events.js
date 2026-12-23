@@ -90,6 +90,33 @@
     return out;
   }
 
+  // Whether one of the day's full-moon events names this moon.
+  var FULL_MOON = ['blood', 'magic', 'conjunction', 'eclipse', 'harvest', 'hunters-moon', 'blue-moon'];
+  function namesMoon(dayEvents, id) {
+    return dayEvents.some(function (e) { return FULL_MOON.indexOf(e.type) >= 0 && e.moons.indexOf(id) >= 0; });
+  }
+
+  // The hour (of 24) the day's sky is best looked at: its event's own start,
+  // or the hour that kind peaks at; null on a day with nothing in the sky.
+  // A blood moon wins over the rest, since the whole sky turns with it. A full
+  // moon rises about when the sun sets, so for a moon's night it is the first
+  // half hour from then on with the named moons well up and the sun down.
+  function bestHour(cal, events, y, m, d) {
+    var evs = parseDayEvents(events), e = evs.filter(function (x) { return x.type === 'blood'; })[0] || evs[0];
+    if (!e) return null;
+    var SW = window.SkyWorld, h = e.raw.start_hour != null && !e.raw.all_day ? SW.hour24(cal, e.raw.start_hour, e.raw.start_minute || 0) : PEAK[e.type] != null ? PEAK[e.type] : 21;
+    if (FULL_MOON.indexOf(e.type) < 0 || y == null) return h;
+    var skym = SW.makeSkym(cal), day = SW.dayIndex(cal, y, m, d), best = h, most = 0;
+    var named = (cal.moons || []).filter(function (mo) { return e.moons.indexOf(mo.id) >= 0; })
+      .map(function (mo) { return mo.phase_mode === 'manual' && !SW.handState(cal, mo, day) ? SW.fullByHand(mo) : mo; });
+    for (var t = h; t < 24; t += .5) {
+      if (skym.sun(y, m, d, t).alt > -4 * D2R) continue;
+      var up = named.filter(function (mo) { return skym.moon(mo, day + t / 24, y, m, d, t).alt > 8 * D2R; }).length;
+      if (up > most) { most = up; best = t; }
+    }
+    return best;
+  }
+
   // A compass point and a height as a direction in the sky: altitude and
   // azimuth in degrees, azimuth from south, growing westward.
   function dirOf(d) { return { alt: ALT[d.altitude] || 32, az: mod(DEG[d.compass] != null ? DEG[d.compass] : 180, 360) - 180 }; }
@@ -435,5 +462,5 @@
     ambient(st);
   }
 
-  window.SkyEvents = { camFor: camFor, parseDayEvents: parseDayEvents, overlaysFor: overlaysFor, pre: pre, apply: apply, strength: strength, metPlan: metPlan, discCover: discCover, TYPES: TYPES, SKY_TYPES: SKY_TYPES };
+  window.SkyEvents = { camFor: camFor, parseDayEvents: parseDayEvents, namesMoon: namesMoon, bestHour: bestHour, overlaysFor: overlaysFor, pre: pre, apply: apply, strength: strength, metPlan: metPlan, discCover: discCover, TYPES: TYPES, SKY_TYPES: SKY_TYPES };
 })();

@@ -166,8 +166,12 @@
     // A moon set by hand is missing from the sky while it is vanished, or
     // before the first mark this viewer was shown; a moon shown only on
     // revealed days is missing on every other day.
-    var today = Math.floor(tCont);
-    var astro = (cal.moons || []).filter(function (mo) {
+    // One with no mark yet still comes out, full, on a night that names it: a
+    // blood moon needs its moon.
+    var today = Math.floor(tCont), dayEvents = EV.parseDayEvents(model.todayEvents);
+    var astro = (cal.moons || []).map(function (mo) {
+      return mo.phase_mode === 'manual' && !SW.handState(cal, mo, today) && EV.namesMoon(dayEvents, mo.id) ? SW.fullByHand(mo) : mo;
+    }).filter(function (mo) {
       if (!SW.revealedOn(cal, mo, today)) return false;
       if (mo.phase_mode !== 'manual') return true;
       var st = SW.handState(cal, mo, today);
@@ -176,7 +180,6 @@
       var m = skym.moon(mo, tCont, year, month, day, h24);
       return { mo: mo, m: m, up: m.alt > -6 * SW.D2R };
     });
-    var dayEvents = EV.parseDayEvents(model.todayEvents);
     var cam = EV.camFor(dayEvents, astro, sun.az / SW.D2R);
     var overlay = EV.overlaysFor(dayEvents, astro);
 

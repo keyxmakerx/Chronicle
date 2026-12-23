@@ -29,7 +29,7 @@ function load() {
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
-  return { def: defs.calendar_view, days };
+  return { def: defs.calendar_view, days, sandbox };
 }
 
 // Mounts one calendar's sky on the shared widget object, as init does.
@@ -76,6 +76,18 @@ test('a preview shows the chosen day, without today\'s weather, then comes back'
   v.endSkyPreview();
   assert.deepEqual([...days], ['world 1523-1-1-0 rain', 'world 1523-1-14-0', 'world 1523-1-1-0 rain']);
   assert.equal(v.cal.current_day, 1, 'the campaign date never moves');
+});
+
+test('a preview of a day with something in its sky opens at the hour it shows', () => {
+  const { def, days, sandbox } = load();
+  sandbox.window.SkyEvents = sandbox.SkyEvents = { bestHour: (cal, evs) => (evs.length ? 18 : null) };
+  const v = Object.create(def);
+  v.canAuthorDmOnly = true;
+  mount(v, 'cal-a', world({ current_hour: 9, hours_per_day: 20, minutes_per_hour: 60 }));
+  v.eventsByMonth['1523_1'] = [{ id: 'e', year: 1523, month: 1, day: 4 }];
+  v.previewSky(1523, 1, 4);
+  assert.equal(days[days.length - 1], 'cal-a 1523-1-4-15');
+  assert.equal(v.cal.current_hour, 9, 'the campaign\'s own hour stays');
 });
 
 test('only viewers with DM access can preview', () => {

@@ -1994,14 +1994,26 @@
 
     // A private look at another day's sky, for viewers with DM access: only
     // this page's sky changes; the campaign's date and what players see stay.
+    // A day with something in its sky opens at the hour it shows: a blood
+    // moon looked at from noon would be under the horizon.
     previewSky: function (y, m, d) {
       if (!this.skyDock || !this.canAuthorDmOnly) return;
       var self = this, c = this.cal, p = this._skyPrev;
-      this._skyPrev = { y: y, m: m, d: d, h: p ? p.h : c.current_hour || 0, min: p ? p.min : c.current_minute || 0 };
+      var look = { y: y, m: m, d: d, h: p ? p.h : c.current_hour || 0, min: p ? p.min : c.current_minute || 0 };
+      var show = function () {
+        if (self._skyPrev !== look) return;
+        var h24 = window.SkyEvents && self.eventsByMonth[self.monthKey(y, m)] ? SkyEvents.bestHour(c, self.eventsOnDay(y, m, d), y, m, d) : null;
+        if (h24 != null) {
+          var mph = self._minutesPerHour(), t = Math.round(h24 / 24 * self._hoursPerDay() * mph);
+          look.h = Math.floor(t / mph); look.min = t % mph;
+        }
+        self._skyDay();
+      };
+      this._skyPrev = look;
       if (!this.skyDock.S.layout) this.skyDock.fold(true);
       this._timeUp = true;
-      this.fetchMonth(y, m).then(function () { if (self._skyPrev && self._skyPrev.d === d) self._skyDay(); });
-      this._skyDay();
+      this.fetchMonth(y, m).then(show);
+      show();
       this._announce('Showing the sky on ' + this._dateLabel(y, m, d) + '. Only you see this.');
     },
     // Saved weather redraws the sky: the dock reads the shown day again.

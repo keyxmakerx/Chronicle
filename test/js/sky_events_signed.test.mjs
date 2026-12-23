@@ -174,3 +174,25 @@ test('a one-off event whose days run over today counts as today\'s; a repeat is 
   ];
   assert.deepEqual(env.SkyPane.Scene.eventsToday(cal, list).map((e) => e.id), [1, 3]);
 });
+
+test('a moon set by hand but never marked comes out full, and red, on its own blood moon', () => {
+  const env = load();
+  const cal = (marks) => Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks })] });
+  const blood = [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })];
+  assert.equal(state(env, cal([]), []).moons.length, 0, 'on any other day it stays out');
+  const st = state(env, cal([]), blood);
+  assert.ok(st.moons[0].up && st.moons[0].blood && st.moons[0].m.lit > .99);
+  assert.ok(st.bleed, 'the sky bleeds');
+  assert.equal(state(env, cal([{ year: 1491, month: 3, day: 1, state: 'vanished' }]), blood).moons.length, 0, 'the owner sent it away');
+});
+
+test('a moon\'s night is looked at once its moon has risen', () => {
+  const env = load(), hour = (h) => env.SkyEvents.bestHour(at(9), [ev({ type: 'harvest', moons: [7] }, { start_hour: h })], 1491, 3, 10);
+  const full = Object.assign(at(9), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks: [{ year: 1491, month: 3, day: 1, state: 'full' }] })] });
+  const h = env.SkyEvents.bestHour(full, [ev({ type: 'harvest', moons: [7] }, { start_hour: 12 })], 1491, 3, 10);
+  assert.ok(h > 16 && h < 23, 'got ' + h);
+  const st = state(env, Object.assign({}, full, { current_hour: Math.floor(h), current_minute: (h % 1) * 60 }), []);
+  assert.ok(st.moons[0].up && st.dark > .2);
+  assert.equal(env.SkyEvents.bestHour(full, [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })], 1491, 3, 10), 0, 'already up at midnight');
+  assert.equal(hour(23.5), 23.5, 'a moon that never rises keeps the event\'s own hour');
+});

@@ -4497,6 +4497,13 @@ func (a *App) RegisterRoutes() {
 			slog.Info("calendar: harptos season reconcile repaired calendars", slog.Int("calendars", n))
 		}
 	}
+	// One-time: sky events generated before an event could carry its sky get
+	// the one their words describe. Best-effort, never blocks startup.
+	if n, err := calendar.DrawGeneratedSkies(context.Background(), calendar.NewGeneratedSkyStore(a.DB, calendarRepo), settingsRepo); err != nil {
+		slog.Error("calendar: drawing generated sky events failed; the next boot tries again", slog.Any("error", err))
+	} else if n > 0 {
+		slog.Info("calendar: generated sky events now show in the sky", slog.Int("events", n))
+	}
 	// One-time, idempotent: give campaigns that have calendars but none
 	// marked default their first one. Best-effort, never blocks startup.
 	if store, ok := calendarRepo.(calendar.DefaultCalendarStore); ok {

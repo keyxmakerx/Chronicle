@@ -211,7 +211,8 @@
         end_year: e.end_year, end_month: e.end_month, end_day: e.end_day,
         description: e.description, visibility: e.visibility, color: e.color, icon: e.icon,
         all_day: !!e.all_day, start_hour: e.start_hour, start_minute: e.start_minute,
-        is_recurring: !!e.is_recurring, recurrence_type: e.recurrence_type
+        is_recurring: !!e.is_recurring, recurrence_type: e.recurrence_type,
+        sky: e.sky ? G.sky.toPayload(e, plan.calendar && plan.calendar.moons) : null
       };
     });
   }
