@@ -1,6 +1,6 @@
 /* What a sprite is, by its kind: 0 a picture, 1 a soft glow, 2 a streak (its head at the right), 3 a glint with a
    cross of light, 4 a bubble, 5 a thread, 6 a grain, 7 smoke lit from below, 8 a funnel that sways, 9 a swimming
-   body, 10 a thick drop, 11 a doorway of light, 12 a lit mass of cloud, 13 a mountain with lava on it. */
+   body, 11 a doorway of light, 12 a lit mass of cloud, 13 a mountain with lava on it. */
 uniform sampler2D uTex;
 in vec2 vQ, vU;
 in vec4 vC;
@@ -28,11 +28,6 @@ void main(){
     a = exp(-pow(y / max(px * .5, .01), 2.0)) * (1.0 - vQ.x * vQ.x) * (.1 + .6 * exp(-pow((vQ.x - sh) * 3.2, 2.0)));
   }
   else if (k == 6){ float u = vQ.x * .5 + .5; a = (1.0 - smoothstep(.35, 1.0, abs(vQ.y))) * smoothstep(0.0, .6, u) * (1.0 - smoothstep(.85, 1.0, u)); }
-  else if (k == 10){
-    /* A heavy drop: narrow behind, round below, one wet light on it. */
-    float u = vQ.y * .5 + .5, w = abs(vQ.x) / max(smoothstep(0.0, .85, u) * sqrt(max(1.0 - pow(max(u - .72, 0.0) / .28, 2.0), 0.0)), .04);
-    a = 1.0 - smoothstep(.8, 1.05, w); c *= .5 + .8 * u; c += vec3(.55, .2, .2) * exp(-dot(vQ - vec2(-.35, .45), vQ - vec2(-.35, .45)) * 26.0) * (.3 + luma(uSkyAmb));
-  }
   else if (k == 11){
     /* An arch: its light pours out of it and along the ground. */
     vec2 p = vec2(vQ.x * vS.x / vS.y, vQ.y); float w = .13 * vK.w, y = max(-.32 - p.y, 0.0), d = length(vec2(max(abs(p.x) - 0.0, 0.0), y)) - w;

@@ -50,7 +50,7 @@ async function player(slow) {
 
 // Whether this browser can draw the painted (WebGL2) sky. A runner with no GPU
 // cannot, and the page then draws the basic sky, which holds still unless a
-// blood moon or a change of weather is moving it. That sky cannot struggle,
+// change of weather is moving it. That sky cannot struggle,
 // because it never runs a moving frame to be timed.
 const paintedSky = (page) => page.evaluate(() => !!(window.SkyGL && window.SkyGL.available()));
 

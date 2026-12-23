@@ -65,10 +65,10 @@ void main(){
   } else c = mix(day(x, v), night(v), uSunDir.w);
   c = mix(c, uVoid.rgb * (.35 + .65 * luma(c) / (luma(c) + .12)), uVoid.a);
   if (uBlood.z > 0.0){
-    /* Under a blood moon the whole sky turns to blood: darkest overhead, crimson low down and round the moon. */
+    /* Under a blood moon the night is nearly black: a dull red round the moon and a breath of it along the horizon. */
     vec2 p = vec2(x, uP.z - v * (uP.z - uP.w));
-    float close = exp(-pow(length(p - uBlood.xy) / (uP.y * .42), 1.4));
-    vec3 b = mix(vec3(.16, .006, .010), vec3(.022, .001, .003), smoothstep(-.05, .8, v)) + vec3(.34, .012, .016) * close;
+    float far = length(p - uBlood.xy) / uP.y;
+    vec3 b = mix(vec3(.026, .008, .009), vec3(.0045, .0035, .0045), smoothstep(-.05, .55, v)) + vec3(.062, .0105, .0095) * exp(-far * far * 6.0) + vec3(.030, .0085, .0080) * exp(-far * 1.4);
     c = mix(c, b, sat(uBlood.z * 1.4) * .94);
   }
   o = vec4(max(c, 0.0), 1.0);

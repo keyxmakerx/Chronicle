@@ -8,10 +8,12 @@ uniform vec4 uMe;   /* the world's shadow: offset, radius, strength */
 void main(){
   vec2 d = vP - uM.xy; float dist = length(d), R = uM.z, q = dist / R;
   float day = 1.0 - uSunDir.w, body = 1.0 - smoothstep(R - uPx, R + uPx * .3, dist);
-  vec3 halo = mix(uMc, vec3(1.0, .05, .03), uMk.y);
+  vec3 halo = mix(uMc, vec3(1.0, .11, .05), uMk.y);
   float og = max(q - 1.0, 0.0), rim = 1.0 - smoothstep(uP.y * 1.0, uP.y * 1.25, dist);
   /* The glow is the air's, so most of it lies over the moon's dark side too. */
   vec3 c = halo * uMk.z * (.12 * exp(-og * 2.2) + .05 * exp(-og * .55)) * (1.0 - .4 * body) * (.1 + .9 * uMk.x) * rim;
+  /* An eclipsed moon lights the thin mist round it a dull red. */
+  c += vec3(.19, .024, .015) * uMk.y * (exp(-og * 3.2) + .3 * exp(-og * 1.1)) * (1.0 - body) * rim * uMk.z;
   float a = 0.0;
   if (body > 0.0){
     float cs = cos(uM.w), sn = sin(uM.w);
@@ -25,11 +27,8 @@ void main(){
       float de = length(d - uMe.xy), umb = 1.0 - smoothstep(uMe.z - R * .16, uMe.z + R * .16, de), pen = 1.0 - smoothstep(uMe.z, uMe.z * 1.7, de);
       s *= mix(vec3(1.0), vec3(.2, .06, .035), umb * uMe.w) * (1.0 - pen * .35 * uMe.w);
     }
-    if (uMk.y > 0.0){
-      /* Blood: deep crimson, its seas nearly black, the thin air at its edge glowing. */
-      float g = pow(luma(lin(t.rgb / max(t.a, 1e-3))) * 1.6, .8), mu = sqrt(max(0.0, 1.0 - q * q));
-      s = mix(s, mix(vec3(.05, .001, .003), vec3(1.25, .05, .028), sat(g * 1.5)) * (.45 + .75 * mu) + vec3(.7, .02, .015) * pow(1.0 - mu, 2.5), uMk.y);
-    }
+    /* An eclipsed moon is copper with its own seas: the moon view has already drawn it so. */
+    if (uMk.y > 0.0) s = mix(s, lin(t.rgb / max(t.a, 1e-3)) * (.8 + .4 * n2(u * 1.9)) * vec3(1.5, 1.0, .8), uMk.y);
     /* By day the sky's light lies in front of the moon: only its lit side is added, pale, and its dark side is not
        seen at all. */
     a = body * (1.0 - day) * (1.0 - uMk.w);

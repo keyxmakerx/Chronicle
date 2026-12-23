@@ -142,8 +142,8 @@
   // ── The painted sky's moving events (sky_gl.js reads them; the basic sky
   // keeps its own soft overlays). apply(st, dayEvents) fills, on the state
   // the pane built: st.met (meteors: head, tail, colour, strength), st.aur
-  // (aurora curtains), st.comets, st.airs, st.darkNight, st.bleed (the
-  // bleeding blood moon), st.shadows (the world's shadow on a moon, by moon
+  // (aurora curtains), st.comets, st.airs, st.darkNight, st.bloodMoon (the
+  // eclipsed moon the night turns red round), st.shadows (the world's shadow on a moon, by moon
   // slot) and st.fxItems (drawn shapes). The real payload says which moons
   // and nothing about timing, so a moon-night event holds at its peak for
   // as long as its moon is up. ──
@@ -225,7 +225,7 @@
     pushMeteor(st, { ang: (h(cyc, 3.3) < .5 ? .5 : Math.PI - .5), d0: .1, len: .32, dur: .7, mag: .55, train: .4, col: [1, .95, .85] }, age, rp, [1, .95, .85], .8 * (st.dark - .6));
   }
   // The world's shadow on a moon, at the event's peak. A blood moon sits in
-  // totality and turns to congealed blood, and the sky bleeds; an eclipse
+  // totality, a dull copper, and the night goes black round it; an eclipse
   // is a deep partial one.
   function lunar(st, M, blood) {
     var Ru = M.r * 2.6, mag = .78, miss = blood ? Ru * .15 : Ru + M.r - 2 * mag * M.r;
@@ -234,7 +234,7 @@
     M.shadowCover = discCover(M.r, Ru, miss);
     if (blood) {
       var total = clamp((Ru - M.r - miss) / (M.r * .35) + .5, 0, 1);
-      if (total > 0) { M.blood = true; M.bloodK = total; if (!st.bleed && M.i >= 0) st.bleed = { M: M, k: total, color: '#b8472f' }; }
+      if (total > 0) { M.blood = true; M.bloodK = total; if (!st.bloodMoon && M.i >= 0) st.bloodMoon = { M: M, k: total }; }
     }
   }
   // ── When an event is in the sky. Times are the calendar's continuous day
@@ -440,7 +440,7 @@
   }
 
   function apply(st, dayEvents) {
-    st.met = []; st.aur = []; st.comets = []; st.airs = []; st.darkNight = 0; st.bleed = null; st.shadows = {}; st.fxItems = st.fxItems || [];
+    st.met = []; st.aur = []; st.comets = []; st.airs = []; st.darkNight = 0; st.bloodMoon = null; st.shadows = {}; st.fxItems = st.fxItems || [];
     var look = st.look;
     (look ? look.aurora : []).forEach(function (a) { st.aur.push({ k: a.k, c0: a.c0, c1: a.c1, az: 0, span: a.span || 170, base: a.alt === 'high' ? .3 : a.alt === 'low' ? .08 : .16, seed: 1 }); });
     (look ? look.fire : []).forEach(function (f) { fireballs(st, f, night(st) * .85 + .15); lookShower(st, f); });

@@ -135,15 +135,16 @@
   // Things with a place in the sky arrive by their kind instead of fading
   // where they stand: 'edge' moves in from beyond the right edge and leaves
   // the same way (a funnel), 'open' grows in place from nothing (every moon
-  // event: a blood moon's stain, an eclipse's shadow, a harvest moon's size
-  // and glow, the thread between meeting moons, a magic moon's tint).
+  // event: a blood moon's size and red, an eclipse's shadow, a harvest
+  // moon's size and glow, the thread between meeting moons, a magic moon's tint).
   // Meteors, fireballs and lightning are the third kind, 'once': they play
   // and need nothing here. Weather layers fade with the look (FADE_S).
+  var BLOOD_SIZE = 1.6;
   var BODIES = { funnel: { enter: 'edge', s: 8 }, moonEvent: { enter: 'open', s: 6 } };
-  // A body's progress toward being fully here (1) or gone (0).
+  // A body's progress toward being fully here (1) or gone (0). True while it is still on its way.
   function arrive(b, want, live, dt, s) {
     b.v = !live ? want : want > b.v ? Math.min(want, b.v + dt / s) : Math.max(want, b.v - dt / s);
-    return b.v > 0 && b.v < 1;
+    return b.v !== want;
   }
   function ease(v) { return v * v * (3 - 2 * v); }
   function buildState(model, tSeconds, dt) {
@@ -207,9 +208,13 @@
       var blood = up && !!overlay.blood[mo.id];
       var harvest = up && !!overlay.harvest[mo.id];
       if (harvest) { r *= 1.18; sr *= 1.18; }
+      // A blood moon is the night's subject, so it hangs large.
+      if (blood) { r *= BLOOD_SIZE; sr *= BLOOD_SIZE; }
       var shadow = null;
       if (up && overlay.eclipse[mo.id] != null) shadow = [0, 0, r * .55, overlay.eclipse[mo.id]];
       var p = up ? PROJ_at(L, a.m.alt, a.m.az) : { x: 0, y: 0 }, m = a.m;
+      // Large as it is, it stays whole when it stands high.
+      if (blood) p.y = Math.max(p.y, r * 1.3);
       var rot = up ? SW.moonTurn(L, a.m, sun) : 0;
       // A moon crossing the sun turns its unlit side to us, whatever the
       // calendar's phase says. With no moon named, the first moon crosses.
@@ -224,13 +229,12 @@
 
     var weatherSpec = LOOKS.spec(model.dayWeather || cal.weather);
     var look = LOOKS.resolve(weatherSpec);
-    // A blood moon brings its own weather over whatever the day's already is:
-    // a dark sky with no rain, because the sky itself turns blood red and bleeds
-    // (the painted sky and the drawn layer's bleeding).
+    // A blood moon brings its own weather over whatever the day's already is: a nearly black, dry night with torn cloud
+    // and a little red mist in the valleys, so the moon is what is seen.
     if (moons.some(function (M) { return M.blood; })) {
-      look = LOOKS.blend(look || LOOKS.blank(), LOOKS.resolve(LOOKS.spec({ preset_id: 'blood-rain', preset_label: 'Blood rain' })), .7);
-      look.dark = Math.max(look.dark, .6); look.stars = Math.min(look.stars, .25);
-      look.rain = 0; look.cloud = .45; look.sky = ['#7a0612', .95]; look.light *= .7; look.rainTint = null;
+      look = LOOKS.blend(look || LOOKS.blank(), LOOKS.blank(), .8);
+      look.dark = Math.max(look.dark, .35); look.stars = Math.min(look.stars, .5); look.fog = Math.max(look.fog, .3);
+      look.rain = 0; look.snow = 0; look.hail = 0; look.cloud = .4; look.sky = null; look.fogTint = null; look.rainTint = null;
     }
     // A change of weather rolls in: the look's layers and its unpaced dials fade across over FADE_S, and each paced
     // dial heads for the new weather itself at its own pace. A first frame, a jump in time or reduced motion shows the
@@ -283,7 +287,7 @@
       motion: window.MotionRest ? window.MotionRest.speed() : 1
     };
     // What the painted sky adds: the scene's light, then the day's events
-    // and the look's moving things (meteors, aurora, the bleeding moon).
+    // and the look's moving things (meteors, aurora, an eclipsed moon).
     st.sl = window.SkyFX.sceneLight(st, P);
     EV.apply(st, dayEvents);
     // How far the funnel still is beyond the right edge, as a share of the width.
@@ -291,9 +295,12 @@
     st.moons.forEach(function (M) {
       if (!M.up) return;
       var id = M.mo.id, e, sh = M.i >= 0 && st.shadows[M.i];
-      // The world's shadow darkens across the moon; a blood moon's stain and drips spread from it.
+      // The world's shadow darkens across the moon; a blood moon swells and reddens with it.
       if (sh) { e = opened('shadow:' + id); st.shadows[M.i] = [sh[0], sh[1], sh[2], sh[3] * e]; M.shadowCover = (M.shadowCover || 0) * e; }
-      if (st.bleed && st.bleed.M === M) st.bleed = Object.assign({}, st.bleed, { k: st.bleed.k * opened('shadow:' + id) });
+      if (M.blood) {
+        e = opened('shadow:' + id); var swell = (1 + (BLOOD_SIZE - 1) * e) / BLOOD_SIZE; M.r *= swell; M.sr *= swell; M.bloodK = (M.bloodK || 1) * e;
+        if (st.bloodMoon && st.bloodMoon.M === M) st.bloodMoon = { M: M, k: st.bloodMoon.k * e };
+      }
       if (M.conj) M.conj *= opened('conj:' + id);
       // A harvest moon swells to its size and warms.
       if (overlay.harvest[id]) {
@@ -311,12 +318,11 @@
     return st;
   }
   // motionOf(st): how much the painted sky moves — 2 when something visibly
-  // moves (particles, rain and snow, meteors, a storm, aurora, a bleeding
-  // moon), 1 when only clouds drift and stars twinkle, 0 under reduced
+  // moves (particles, rain and snow, meteors, a storm, aurora), 1 when only clouds drift and stars twinkle, 0 under reduced
   // motion.
   function motionOf(st) {
     if (st.rm) return 0;
-    var lk = st.look, moving = !!(st.met.length || st.aur.length || (st.comets && st.comets.length) || st.bleed || st.fxItems.some(function (f) { return !f.still; }) || st.airs.length ||
+    var lk = st.look, moving = !!(st.met.length || st.aur.length || (st.comets && st.comets.length) || st.fxItems.some(function (f) { return !f.still; }) || st.airs.length ||
       st.moons.some(function (M) { return M.conj && M.up; }) ||
       (lk && (lk.parts.length || lk.rain + lk.snow + lk.hail > .04 || lk.storm > .1 || lk.air.length || lk.fire.length || lk.sigils.length || lk.funnel)));
     return moving ? 2 : 1;
@@ -335,11 +341,11 @@
   }
 
   // paceOf(state): how often the sky must be painted. The painted sky
-  // moves as motionOf says; the basic sky moves only for a blood moon or
-  // while a change of weather rolls in.
+  // moves as motionOf says; the basic sky moves only while
+  // a change of weather rolls in or an event opens.
   function paceOf(state) {
     if (window.SkyGL && window.SkyGL.available()) return state.pace;
-    return !state.rm && (state.gliding || Object.keys(state.overlay.blood || {}).length > 0) ? 2 : 0;
+    return !state.rm && state.gliding ? 2 : 0;
   }
   // paintSky: the painted sky when it can be had, the basic sky otherwise.
   // hold is the sky's owner: hold.glHost, an element behind ctx's canvas,
@@ -487,7 +493,7 @@
       // Setting canvas.width/height (inside resizeCanvas, on an actual size
       // change) clears the canvas per the HTML canvas spec. Nothing redraws
       // it afterward unless the shared render loop happens to be running —
-      // and it only runs while a blood-moon-style overlay effect is active
+      // and the basic sky only runs it while something is changing
       // (see paceOf) — so a resize/rotation would otherwise leave the sky
       // blank until the next such effect. Force one paint here instead.
       self.render(self.reduced ? 0 : clock());

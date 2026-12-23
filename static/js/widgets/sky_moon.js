@@ -234,7 +234,6 @@
       return c.map(function (v) { return 1 + (v / Yl - 1) * amt; });
     }
     function litFrac(p) { return (1 - Math.cos(2 * Math.PI * p)) / 2; }
-    var BL0 = [lin(20), lin(2), lin(5)], BL1 = [lin(104), lin(12), lin(22)], SHEEN = [.92, .74, .78];
 
     function shade(B, S, p, o) {
       o = o || {};
@@ -255,11 +254,12 @@
         else if (mu0s > 0) I = a * .035 * mu0s;
         var dark = 1 - smooth(-.06, .1, mu0s), Es = es * a * (.4 + .6 * z) * dark, r, g, b;
         if (blood) {
-          var yy = P.Y[i], ny = P.NY[i], heavy = smooth(-.15, -.92, yy), clot = smooth(.3, .85, a / sp.hi + .18 * (nx * -.4 + ny * .6));
-          var t = clot * (1 - .7 * heavy), v = (.62 + .38 * z) * (1 - .35 * heavy);
-          var nd = -.36 * nx + .74 * ny + .57 * nz, gl = Math.max(0, 2 * nd * nz - .57), spec = (Math.pow(gl, 26) * .5 + Math.pow(gl, 7) * .045) * (.35 + .65 * clot);
-          var rr = Math.sqrt(x * x + yy * yy), men = smooth(.88, .965, rr) * (1 - smooth(.97, 1, rr)) * smooth(-.05, -.75, yy) * .09;
-          r = (BL0[0] + (BL1[0] - BL0[0]) * t) * v + (spec + men) * SHEEN[0]; g = (BL0[1] + (BL1[1] - BL0[1]) * t) * v + (spec + men * .45) * SHEEN[1]; b = (BL0[2] + (BL1[2] - BL0[2]) * t) * v + (spec + men * .5) * SHEEN[2];
+          /* A moon deep in the world's shadow: its own seas and craters in copper, lit by the light bent through the world's
+             air, so the limb nearest the shadow's edge glows orange and the far one sinks to a dark brown-red. */
+          var yy = P.Y[i], edge = smooth(-1.05, 1.1, -.62 * x - .72 * yy + .32 * z), rock = Math.pow(Math.min(1, a / sp.hi), 1.35);
+          var v = (.16 + 1.15 * rock) * (.62 + .38 * z) * (1 + .9 * (nx * -.5 + P.NY[i] * -.6 - (x * -.5 + yy * -.6)));
+          var hot = edge * edge * (.55 + .45 * rock);
+          r = v * (.12 + .95 * edge); g = v * (.016 + .1 * edge + .26 * hot * edge); b = v * (.01 + .03 * edge + .085 * hot * edge);
         } else {
           var vv = I + Es;
           r = vv * tint[0] + nR * dark; g = vv * tint[1] + nG * dark; b = vv * tint[2] + nB * dark;

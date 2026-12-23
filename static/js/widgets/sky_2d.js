@@ -4,7 +4,7 @@
  * (sky_gl.js) can't: the palette's gradient and glow, stars, the sun, MOONR
  * moon sprites turned toward the sun and eclipse-shadowed, a land
  * silhouette, a cloud wash, a still of rain/snow, and fog, plus soft
- * overlays for the day's sky events (blood wash, conjunction thread,
+ * overlays for the day's sky events (blood moon glow, conjunction thread,
  * harvest glow; see drawEventFX), and cheap eruption and lens clouds (see
  * drawLookShapes). The painted sky has the full versions.
  *
@@ -72,8 +72,7 @@
   }
 
   // drawEventFX: the day's sky events, drawn after the moons and before the
-  // land (so a blood wash sits behind the hills, matching the mockup's own
-  // layering of its drawn layer). st.overlay is SkyEvents.overlaysFor()'s
+  // land (so a blood moon's red sits behind the hills). st.overlay is SkyEvents.overlaysFor()'s
   // result, attached by the state builder.
   function drawEventFX(ctx, st) {
     var ov = st.overlay; if (!ov) return;
@@ -100,18 +99,14 @@
       rg.addColorStop(0, css([1, .74, .38], .35 * (.4 + .6 * low) * through)); rg.addColorStop(1, css([1, .74, .38], 0));
       ctx.fillStyle = rg; ctx.fillRect(m.x - m.r * 3.2, m.y - m.r * 3.2, m.r * 6.4, m.r * 6.4);
     });
-    // Blood: a slow-pulsing red wash across the sky, keyed off the darkest
-    // (most total) blood moon currently up — the disc itself already turns
-    // to congealed blood via MOONR's own `blood` shading; this adds the
-    // "the sky bleeds with it" atmosphere at a fraction of the contract's
-    // full bleeding sky.
-    var bloodIDs = Object.keys(ov.blood || {});
-    if (bloodIDs.length) {
-      var pulse = .5 + .5 * Math.sin(st.t * .6);
-      var g2 = ctx.createRadialGradient(st.W / 2, st.L.hor, 0, st.W / 2, st.L.hor, st.H * 1.1);
-      g2.addColorStop(0, css([.55, .05, .06], (.16 + .05 * pulse) * through)); g2.addColorStop(1, css([.55, .05, .06], 0));
-      ctx.fillStyle = g2; ctx.fillRect(0, 0, st.W, st.H);
-    }
+    // Blood: the night darkens and a dull red lies round the moon; the disc itself is already copper from MOONR.
+    st.moons.forEach(function (M) {
+      if (!M.up || !M.blood) return;
+      ctx.fillStyle = css([.01, .006, .01], .7); ctx.beginPath(); ctx.rect(0, 0, st.W, st.H); ctx.moveTo(M.x + M.r, M.y); ctx.arc(M.x, M.y, M.r, 0, 2 * Math.PI, true); ctx.fill('evenodd');
+      var rr = st.H * .75, g2 = ctx.createRadialGradient(M.x, M.y, M.r, M.x, M.y, rr);
+      g2.addColorStop(0, css([.6, .1, .07], .5)); g2.addColorStop(.3, css([.5, .07, .06], .2)); g2.addColorStop(1, css([.5, .07, .06], 0));
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.rect(0, 0, st.W, st.H); ctx.moveTo(M.x + M.r, M.y); ctx.arc(M.x, M.y, M.r, 0, 2 * Math.PI, true); ctx.fill('evenodd');
+    });
   }
 
   // The look's drawn shapes the basic sky can afford, still and behind the cloud wash and the land: an eruption's

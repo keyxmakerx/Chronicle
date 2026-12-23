@@ -182,8 +182,25 @@ test('a moon set by hand but never marked comes out full, and red, on its own bl
   assert.equal(state(env, cal([]), []).moons.length, 0, 'on any other day it stays out');
   const st = state(env, cal([]), blood);
   assert.ok(st.moons[0].up && st.moons[0].blood && st.moons[0].m.lit > .99);
-  assert.ok(st.bleed, 'the sky bleeds');
+  assert.ok(st.bloodMoon, 'the night turns with it');
   assert.equal(state(env, cal([{ year: 1491, month: 3, day: 1, state: 'vanished' }]), blood).moons.length, 0, 'the owner sent it away');
+});
+
+test('a blood moon hangs large and whole, brings no falling blood, and dims the other moons', () => {
+  const env = load(), marks = [{ year: 1491, month: 3, day: 1, state: 'full' }];
+  const cal = Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks }), Object.assign({}, CAL.moons[0], { id: 8, name: 'Second', phase_mode: 'manual', marks })] });
+  const plain = state(env, cal, []), red = state(env, cal, [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })]);
+  assert.ok(red.moons[0].r > plain.moons[0].r * 1.5 && red.moons[1].r === plain.moons[1].r);
+  assert.ok(red.moons[0].y >= red.moons[0].r, 'never cut off by the top of the pane');
+  assert.ok(!red.moons[1].blood && red.look.rain === 0 && red.look.parts.length === 0);
+});
+
+test('a moon event that has only just appeared asks for the frames it opens with', () => {
+  const env = load(), cal = Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks: [{ year: 1491, month: 3, day: 1, state: 'full' }] })] });
+  const model = { calendar: cal, todayEvents: [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })], dayWeather: null, skym: env.SkyWorld.makeSkym(cal), landSeed: 1, width: 640, height: 160, reduced: false };
+  assert.equal(env.SkyPane.Scene.state(model, 3, 0).gliding, true);
+  for (let t = 1; t < 10; t++) env.SkyPane.Scene.state(model, 3 + t, .9);
+  assert.equal(env.SkyPane.Scene.state(model, 14, .9).gliding, false);
 });
 
 test('a moon\'s night is looked at once its moon has risen', () => {
