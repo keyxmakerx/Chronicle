@@ -413,8 +413,8 @@
       var reach = M.r + H * (.5 + .75 * M.m.lit) * low;
       out.push({ p: 'moon', moon: M, q: [M.x - reach, Math.max(0, M.y - reach), M.x + reach, Math.min(H, M.y + reach)], u: { uM: [M.x, M.y, M.r, M.rot], uMc: tl, uMe: sh || [0, 0, H, M.blood ? 0 : U.uMoonD[3]],
         uMk: [M.m.lit * (1 - (M.shadowCover || 0) * .85), M.blood ? (M.bloodK != null ? M.bloodK : 1) : 0, (1 + wx.fog * 2.2 + wx.cloud * .5 * (1 - wx.dark)) * (M.blood ? 1 : 1 - .8 * U.uMoonD[3]) * low * (.25 + .75 * night), 0] } });
-      /* A painted eclipsed moon lies over the moon's own disc, whose seas still show a little through it. */
-      if (M.blood) { var bm = Sprites(); bm.add('fx_bloodmoon', M.x, M.y, M.r, M.r, 0, 0, 0, 0, NOUV, [1.5, 1.22, 1.1], .93 * (M.bloodK != null ? M.bloodK : 1) * night); bm.into(out); bleed(M, (M.bloodK != null ? M.bloodK : 1) * night); }
+      /* A painted eclipsed moon lies over the moon's own disc, which stands in until the picture is here. */
+      if (M.blood) { var bm = Sprites(); bm.add('fx_bloodmoon', M.x, M.y, M.r, M.r, 0, 0, 0, 0, NOUV, [1.5, 1.22, 1.1], .985 * (M.bloodK != null ? M.bloodK : 1) * night); bm.into(out); bleed(M, (M.bloodK != null ? M.bloodK : 1) * night); }
     });
     /* Moons full together are joined in a chain, west to east, by a thread of light with a slow pulse along it. */
     var cj = st.moons.filter(function (M) { return M.conj && M.up && M.m.alt > 0; }).sort(function (a, b) { return a.x - b.x; }), veil = clamp((1 - wx.cloud * .85) * (1 - wx.fog * .6), .15, 1), lights = Sprites();

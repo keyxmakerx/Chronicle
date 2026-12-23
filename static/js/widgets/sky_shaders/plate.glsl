@@ -33,8 +33,8 @@ void main(){
   float edge = 4.0 * a * (1.0 - a), thin = uPm.y > 0.0 ? 1.0 - smoothstep(.5, 2.2, (g - uPm.x) / (uPm.y - uPm.x)) : 0.0;
   a *= uPm.z * smoothstep(0.0, max(uPw.z, 1e-3), h) * (1.0 - smoothstep(1.0 - max(uPw.w, 1e-3), 1.0, h));
   if (uPw.y > 0.0) a *= exp(-pow((vP.x - uPw.x) / uPw.y, 2.0) * 1.6);
-  /* The blood moon is what the night is about: cloud passes it only as a thin veil. */
-  if (uMoonD.w > 0.0){ vec2 bd = (vP - uMoonD.xy) / (uP.y * .24); a *= 1.0 - .8 * uMoonD.w * exp(-pow(dot(bd, bd), 2.0)); }
+  /* The blood moon is what the night is about: cloud thins to almost nothing before it. */
+  if (uMoonD.w > 0.0){ vec2 bd = (vP - uMoonD.xy) / (uP.y * .24); a *= 1.0 - .97 * uMoonD.w * exp(-pow(dot(bd, bd), 2.0)); }
   if (a < .002) discard;
   float night = uSunDir.w, lowS = 1.0 - smoothstep(.05, .5, uSunDir.y);
   /* Which way a lump faces: its picture read once more, a little toward the sun. */
