@@ -254,7 +254,7 @@
     /* Moonlight on land and cloud: the brightest moon up, its colour, how lit; night exposure makes it count. */
     var best = null, B = st.bloodMoon, bloodK = B ? clamp(B.k, 0, 1) * smooth01(-3, 8, B.M.m.alt / D2R) * smooth01(.2, .7, st.dark) : 0;
     st.moons.forEach(function (M) { if (M.up && M.m.alt > 0) { var s = M.m.lit * (M.mo.size || 1) * smooth01(0, 10, M.m.alt / D2R) * (1 - (M.shadowCover || 0) * .85); if (!best || s > best.s) best = { s: s, M: M }; } });
-    var mc = best ? PAL.hexLin(best.M.blood ? '#ff5a4a' : moonHex(best.M)) : [0, 0, 0], ml = lum(mc) || 1, mk = best ? best.s * night * (1 - wx.cloud * .6) : 0;
+    var mc = best ? PAL.mixLin(PAL.hexLin(moonHex(best.M)), PAL.hexLin('#ff5a4a'), best.M.blood ? bloodK : 0) : [0, 0, 0], ml = lum(mc) || 1, mk = best ? best.s * night * (1 - wx.cloud * .6) : 0;
     U.uMoonL = mc.map(function (v) { return (.55 + .45 * v / ml) * mk * .1; });
     U.uMoonD = B && bloodK > 0 ? [B.M.x, B.M.y, mk, bloodK] : best ? [best.M.x, best.M.y, mk, 0] : [0, 0, 0, 0];
     U.uWx = [wx.cloud, wx.dark, wx.fog, wx.wind];
