@@ -121,3 +121,18 @@ test('the server\'s ids and built-ins are the engine\'s own', () => {
   assert.equal(cal.details.name.max, 80);
   assert.equal(moons.makes.count.max, 6);
 });
+
+test('sky: every event comes back with the sky it draws, on the calendar\'s own moons', async () => {
+  const calendar = {
+    name: 'W', current_year: 100, current_month: 1, current_day: 1,
+    months: Array.from({ length: 12 }, (_, i) => ({ name: 'M' + i, days: 30, sort_order: i })), weekdays: [{ name: 'D' }], seasons: [],
+    moons: [{ id: 41, name: 'Umbra', cycle_days: 28, phase_offset: 3 }, { id: 42, name: 'Pale', cycle_days: 24.5, phase_offset: 0 }],
+  };
+  const plans = Array.from({ length: 12 }, (_, i) => ({ generator: 'sky', recipe: { generator: 'sky', makes: { 'blood-moon': 'often' } }, scope: { year: 100 + i }, seed: 's' + i, calendar }));
+  const evs = (await runPlans(plans)).flat();
+  assert.ok(evs.length > 20);
+  const blood = evs.filter((e) => e.sky && e.sky.type === 'blood');
+  assert.ok(blood.length, 'no blood moon in twelve years');
+  blood.forEach((e) => assert.deepEqual(e.sky.moons, [e.description.startsWith('Umbra') ? 41 : 42]));
+  evs.filter((e) => !e.sky).forEach((e) => assert.match(e.description, /few notice/));
+});

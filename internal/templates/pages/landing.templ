@@ -4,39 +4,21 @@
 package pages
 
 import (
-	"fmt"
-	"time"
-
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
-	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
-
-// truncateDescription trims a description string to maxLen characters,
-// appending an ellipsis if truncated. Returns the empty string for nil input.
-func truncateDescription(desc *string, maxLen int) string {
-	if desc == nil || *desc == "" {
-		return ""
-	}
-	s := *desc
-	if len(s) <= maxLen {
-		return s
-	}
-	return s[:maxLen] + "..."
-}
 
 // --- Discover Page (public browse) ---
 
 // DiscoverPublicPage renders the discover page for unauthenticated visitors.
-// Shows a compact welcome banner with signup CTA, then the public campaign grid.
-templ DiscoverPublicPage(publicCampaigns []campaigns.Campaign) {
+// Shows a compact welcome banner with signup CTA, then the public worlds.
+templ DiscoverPublicPage(worlds campaigns.DiscoverView) {
 	@layouts.Base("Discover") {
 		@layouts.SiteFrontBar() {
 			<a href="/about" class="hidden sm:inline text-sm text-gray-300 hover:text-white transition-colors">About</a>
 			<a href="/login" class="text-sm text-gray-200 hover:text-white transition-colors font-medium">Sign In</a>
 			<a href="/register" class="btn-primary text-sm px-4 py-1.5">Sign Up</a>
 		}
-
 		<!-- Compact welcome banner -->
 		<div class={ "px-6 py-8 text-center", templ.KV("bg-gradient-to-r from-gray-900 via-gray-800 to-indigo-950", !layouts.SiteHasLook(ctx)) } style={ layouts.SiteBarStyle(ctx) }>
 			<h1 class="text-2xl sm:text-3xl font-bold text-white mb-2 [font-family:var(--font-heading,inherit)]">Discover Worlds</h1>
@@ -51,12 +33,10 @@ templ DiscoverPublicPage(publicCampaigns []campaigns.Campaign) {
 				@layouts.HaveACodeLink(true)
 			</div>
 		</div>
-
-		<!-- Campaign browse grid -->
+		<!-- Public worlds -->
 		<div class="max-w-6xl mx-auto px-4 py-8">
-			@DiscoverContent(publicCampaigns)
+			@DiscoverContent(worlds)
 		</div>
-
 		<!-- Footer -->
 		<footer class="border-t border-edge px-4 py-6 text-center">
 			<p class="text-xs text-fg-muted">
@@ -67,16 +47,15 @@ templ DiscoverPublicPage(publicCampaigns []campaigns.Campaign) {
 }
 
 // DiscoverAuthPage renders the discover page for authenticated users using the
-// standard App layout with sidebar. Shows the public campaign browse grid.
-templ DiscoverAuthPage(publicCampaigns []campaigns.Campaign) {
+// standard App layout with sidebar, over the same worlds.
+templ DiscoverAuthPage(worlds campaigns.DiscoverView) {
 	@layouts.App("Discover") {
-		@DiscoverContent(publicCampaigns)
+		@DiscoverContent(worlds)
 	}
 }
 
-// DiscoverContent renders the shared campaign browse grid used by both the
-// public and authenticated discover pages.
-templ DiscoverContent(publicCampaigns []campaigns.Campaign) {
+// DiscoverContent renders the public worlds, the same on both discover pages.
+templ DiscoverContent(worlds campaigns.DiscoverView) {
 	<div>
 		<div class="flex items-center justify-between mb-6">
 			<div>
@@ -84,51 +63,15 @@ templ DiscoverContent(publicCampaigns []campaigns.Campaign) {
 				<p class="text-sm text-fg-secondary mt-1">Explore public worlds created by the community</p>
 			</div>
 		</div>
-
-		if len(publicCampaigns) == 0 {
+		if worlds.Lead == nil {
 			<div class="text-center py-16">
-				<div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-surface-alt mb-4">
-					<i class="fa-solid fa-compass text-xl text-fg-muted"></i>
-				</div>
 				<p class="text-fg-secondary mb-1">No public campaigns yet</p>
 				<p class="text-sm text-fg-muted">Be the first to share your world!</p>
 			</div>
 		} else {
-			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-				for _, campaign := range publicCampaigns {
-					@discoverCampaignCard(&campaign)
-				}
-			</div>
+			@campaigns.DiscoverWorlds(worlds)
 		}
 	</div>
-}
-
-// discoverCampaignCard renders a single campaign card for the discover page.
-// Compact card with name, description preview, and timestamp.
-templ discoverCampaignCard(campaign *campaigns.Campaign) {
-	<a
-		href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s", campaign.ID)) }
-		class="group block rounded-lg border border-edge bg-surface p-5 shadow-sm hover:shadow-md hover:border-accent/40 transition-all duration-200"
-	>
-		<div class="flex items-start gap-3">
-			<div class="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center shrink-0 group-hover:bg-accent/20 transition-colors">
-				<i class="fa-solid fa-globe text-accent text-sm"></i>
-			</div>
-			<div class="min-w-0 flex-1">
-				<h3 class="text-base font-semibold text-fg truncate group-hover:text-accent transition-colors">
-					{ campaign.Name }
-				</h3>
-				if truncateDescription(campaign.Description, 100) != "" {
-					<p class="mt-1 text-sm text-fg-secondary line-clamp-2">
-						{ truncateDescription(campaign.Description, 100) }
-					</p>
-				}
-			</div>
-		</div>
-		<div class="mt-3 text-xs text-fg-secondary">
-			<time datetime={ campaign.UpdatedAt.UTC().Format(time.RFC3339) } title={ timeutil.FixedDate(campaign.UpdatedAt, timeutil.DateWithTime) } data-date-title>{ timeutil.EditedAgo(campaign.UpdatedAt, time.Now()) }</time>
-		</div>
-	</a>
 }
 
 // --- About/Welcome Page ---
@@ -146,7 +89,6 @@ templ AboutPage() {
 				<a href="/register" class="btn-primary text-sm px-4 py-1.5">Sign Up</a>
 			}
 		}
-
 		<!-- Hero section -->
 		<div class="relative overflow-hidden">
 			if layouts.SiteHasLook(ctx) {
@@ -160,7 +102,6 @@ templ AboutPage() {
 					<div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/10 backdrop-blur-sm border border-white/10 mb-8">
 						<i class={ "fa-solid fa-book-open text-2xl", templ.KV("text-white/80", layouts.SiteHasLook(ctx)), templ.KV("text-indigo-400", !layouts.SiteHasLook(ctx)) } aria-hidden="true"></i>
 					</div>
-
 					<h1 class="text-5xl sm:text-6xl font-bold text-white tracking-tight mb-5">Chronicle</h1>
 					<p class="text-lg text-gray-300 mb-10 leading-relaxed max-w-lg mx-auto">
 						A self-hosted worldbuilding platform for tabletop RPG campaigns.
@@ -173,7 +114,6 @@ templ AboutPage() {
 				</div>
 			</div>
 		</div>
-
 		<!-- Feature highlights -->
 		<div class="max-w-5xl mx-auto px-4 -mt-8 relative z-10 pb-16">
 			<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -200,7 +140,6 @@ templ AboutPage() {
 				</div>
 			</div>
 		</div>
-
 		<!-- More features -->
 		<div class="max-w-4xl mx-auto px-4 pb-20">
 			<h2 class="text-2xl font-semibold text-fg text-center mb-8">Everything You Need</h2>
@@ -243,7 +182,6 @@ templ AboutPage() {
 				</div>
 			</div>
 		</div>
-
 		<!-- Footer -->
 		<footer class="border-t border-edge py-8 text-center">
 			<p class="text-xs text-fg-muted">
@@ -252,4 +190,3 @@ templ AboutPage() {
 		</footer>
 	}
 }
-

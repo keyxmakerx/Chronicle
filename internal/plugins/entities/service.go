@@ -3549,6 +3549,8 @@ func (s *entityService) SetEntityPermissions(ctx context.Context, entityID strin
 // CheckEntityAccess resolves whether a user can view/edit a specific entity.
 // For "default" visibility, a private page is the owner's and Co-DMs' alone.
 // For "custom" visibility, queries entity_permissions.
+// A page either mode keeps closed still opens, to view only, for whoever its
+// tags are shared with.
 // Owners always have full access.
 func (s *entityService) CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*EffectivePermission, error) {
 	// Owners always have full access.
@@ -3569,17 +3571,29 @@ func (s *entityService) CheckEntityAccess(ctx context.Context, entityID string, 
 		return &EffectivePermission{}, nil
 	}
 
-	if entity.Visibility == VisibilityCustom {
-		return s.permissions.GetEffectivePermission(ctx, entityID, role, userID)
-	}
-
-	// Default mode. A private page is the owner's and Co-DMs' alone, who
-	// returned above; a Scribe sees what players see and edits only that.
 	ep := &EffectivePermission{}
-	if !entity.IsPrivate {
+	if entity.Visibility == VisibilityCustom {
+		if ep, err = s.permissions.GetEffectivePermission(ctx, entityID, role, userID); err != nil {
+			return nil, err
+		}
+	} else if !entity.IsPrivate {
+		// A private page is the owner's and Co-DMs' alone, who returned above;
+		// a Scribe sees what players see and edits only that.
 		ep.CanView = true
 		ep.CanEdit = role >= permissions.RoleScribe
 	}
+	if ep.CanView {
+		return ep, nil
+	}
+
+	// A page can still be shared through its tags, which the owner's page
+	// settings say in words. The lists' own rule answers, so a page they show
+	// a reader is one that reader can open. It never adds the right to edit.
+	shown, err := s.entities.FilterViewableEntityIDs(ctx, entity.CampaignID, []string{entity.ID}, role, userID)
+	if err != nil {
+		return nil, err
+	}
+	ep.CanView = shown[entity.ID]
 	return ep, nil
 }
 

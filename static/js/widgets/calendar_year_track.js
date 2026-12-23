@@ -25,7 +25,9 @@
  *
  * WHAT GENERATED MEANS. A generated event carries a payload marker,
  * {"type":"generated","lane":"events|sky|history","sig":"..."}, where sig
- * hashes the event's name, date and description as generated. An event whose
+ * hashes the event's name, date and description as generated. An event the
+ * sky draws needs its payload for that, so there the marker sits inside it:
+ * {"type":"blood", ..., "generated":{"lane":"sky","sig":"..."}}. An event whose
  * current text no longer matches its sig was edited by a person and counts as
  * hand-made: no tool here replaces or deletes a hand-made event, and none
  * overwrites a day of weather that was painted by hand or locked.
@@ -176,8 +178,16 @@
   function sigOf(name, y, m, d, description) {
     return hash([String(name == null ? '' : name).trim(), y, m, d, String(description == null ? '' : description)].join('␟'));
   }
-  function markerFor(lane, body) {
-    return JSON.stringify({ type: 'generated', lane: lane, sig: sigOf(body.name, body.year, body.month, body.day, body.description) });
+  // sky: what the sky draws for the event, when it draws anything.
+  function markerFor(lane, body, sky) {
+    var sig = sigOf(body.name, body.year, body.month, body.day, body.description);
+    return JSON.stringify(sky ? Object.assign({}, sky, { generated: { lane: lane, sig: sig } }) : { type: 'generated', lane: lane, sig: sig });
+  }
+  // The marker of a stored payload, from either place it can sit, or null.
+  function markOf(p) {
+    if (!p) return null;
+    if (p.type === 'generated') return p;
+    return p.generated && typeof p.generated === 'object' ? p.generated : null;
   }
   function parsePayload(e) {
     if (!e || !e.payload) return null;
@@ -187,8 +197,8 @@
   // null for anything else. This is the one test every tool uses to decide
   // whether an event may be replaced.
   function generatedLane(e) {
-    var p = parsePayload(e);
-    if (!p || p.type !== 'generated' || LANES.indexOf(p.lane) < 0) return null;
+    var p = markOf(parsePayload(e));
+    if (!p || LANES.indexOf(p.lane) < 0) return null;
     return p.sig === sigOf(e.name, e.year, e.month, e.day, e.description) ? p.lane : null;
   }
   function isHandMade(e) { return generatedLane(e) === null; }
@@ -370,6 +380,7 @@
   // to everyone but held until its day. Without a lane the event is a copy, so it keeps its own visibility and
   // payload, except a generated marker, which belongs to the event it was made for;
   // opts.keepPayload (an Undo putting an event back as it was) keeps that too.
+  // opts.moons is the calendar's moons, which a generated sky event names by id.
   function createBody(e, opts) {
     opts = opts || {};
     var b = {};
@@ -381,11 +392,13 @@
     if (opts.lane) {
       if (opts.onDay && opts.lane !== 'history') { b.visibility = 'everyone'; b.announced = 'on_day'; }
       else b.visibility = 'dm_only';
-      b.payload = markerFor(opts.lane, b);
+      var G = window.ChronicleGen;
+      b.payload = markerFor(opts.lane, b, e.sky && G ? G.sky.toPayload(e, opts.moons) : null);
     } else {
       b.visibility = e.visibility === 'dm_only' ? 'dm_only' : 'everyone';
       var p = parsePayload(e);
-      if (e.payload && (opts.keepPayload || !(p && p.type === 'generated'))) b.payload = e.payload;
+      if (e.payload && (opts.keepPayload || !markOf(p))) b.payload = e.payload;
+      else if (p && p.type !== 'generated') { delete p.generated; b.payload = JSON.stringify(p); }
     }
     return b;
   }
@@ -1396,7 +1409,7 @@
     this.busy = true;
     this.workingBar();
     var rec = { kind: D.kind, created: [], removed: removed, retired: retired.map(function (e) { return { id: e.id, was: endOf(e) }; }), wx: [], prev: D.wxPrev || {} }, ok = false, status = 0;
-    var items = evs.map(function (e) { return { e: e, body: createBody(e, { lane: laneOf(e), onDay: D.see === 'day' }) }; });
+    var items = evs.map(function (e) { return { e: e, body: createBody(e, { lane: laneOf(e), onDay: D.see === 'day', moons: c.moons }) }; });
     var put = wx.map(function (w2) {
       var b = G.weather.toWeatherInput(w2);
       b.year = w2.year; b.month = w2.month; b.day = w2.day; b.source = 'generated';

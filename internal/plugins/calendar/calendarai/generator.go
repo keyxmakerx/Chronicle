@@ -423,6 +423,23 @@ type genEvent struct {
 	StartMinute *int    `json:"start_minute"`
 	Recurring   bool    `json:"is_recurring"`
 	RecurType   *string `json:"recurrence_type"`
+	// Sky is what the sky draws on the event's days, for a sky event.
+	Sky json.RawMessage `json:"sky"`
+}
+
+// skyPayload is e's sky as the calendar stores it, or nil. One that can't be
+// drawn is left off rather than costing the event.
+func (e genEvent) skyPayload(moons []calendar.Moon) *string {
+	s := string(e.Sky)
+	if p, err := calendar.ParseSkyEventPayload(s); err != nil || p == nil {
+		return nil
+	}
+	own := make(map[int]int, len(moons))
+	for _, m := range moons {
+		own[m.ID] = m.ID
+	}
+	out, _ := calendar.ImportedEventPayload(&s, own)
+	return out
 }
 
 // genDay is one generated weather day: a date plus WeatherInput fields.
@@ -550,6 +567,7 @@ func (k GeneratorKind) Apply(ctx context.Context, campaignID string, a Actor, r 
 				EndYear: e.EndYear, EndMonth: e.EndMonth, EndDay: e.EndDay,
 				DescriptionHTML: desc, Visibility: e.Visibility, Color: e.Color, Icon: e.Icon, AllDay: e.AllDay,
 				StartHour: e.StartHour, StartMinute: e.StartMinute, IsRecurring: e.Recurring, RecurrenceType: e.RecurType,
+				Payload:   e.skyPayload(cal.Moons),
 				CreatedBy: a.UserID, CanAuthorDmOnly: a.CanAuthorDmOnly(), Author: a.Viewer(),
 			})
 			if err != nil {

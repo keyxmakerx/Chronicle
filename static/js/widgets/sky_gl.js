@@ -102,8 +102,9 @@
       }
       if (window.fetch && window.createImageBitmap) {
         var opt = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+        /* Halved, 'low' is already the average of each four pixels; at 'high' Firefox fills the clear parts with colour. */
         fetch(url).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.blob(); }).then(function (b) {
-          return createImageBitmap(b, big ? opt : Object.assign({ resizeWidth: 2048, resizeQuality: 'high' }, opt)).catch(function () { return createImageBitmap(b); });
+          return createImageBitmap(b, big ? opt : Object.assign({ resizeWidth: 2048, resizeQuality: 'low' }, opt)).catch(function () { return createImageBitmap(b); });
         }).then(arrived).catch(failed);
       } else { var im = new Image(); im.onload = function () { arrived(im); }; im.onerror = failed; im.src = url; }
     }

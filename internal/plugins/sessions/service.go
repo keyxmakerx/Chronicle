@@ -1046,18 +1046,24 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	if err != nil {
 		return nil, err
 	}
+	// Read before consuming, so a failed read does not burn the link.
+	sess, err := s.repo.FindByID(ctx, token.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the answered game night: %w", err)
+	}
 	if err := s.repo.MarkRSVPTokenUsed(ctx, tokenStr); err != nil {
 		if errors.Is(err, ErrRSVPTokenSpent) {
 			return nil, err // lost the race; the winner already applied it
 		}
 		return nil, apperror.NewInternal(fmt.Errorf("marking token used: %w", err))
 	}
-	if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
-		return nil, err
-	}
-	sess, err := s.repo.FindByID(ctx, token.SessionID)
-	if err != nil {
-		return nil, fmt.Errorf("reading the answered game night: %w", err)
+	// The series' own row stands for its next night, so an answer about a later
+	// one must not change it.
+	later := sess != nil && sess.IsRecurring && token.Night != "" && token.Night != nextUpcomingOccurrenceDate(sess, s.today())
+	if !later {
+		if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
+			return nil, err
+		}
 	}
 	if sess == nil {
 		return token, nil

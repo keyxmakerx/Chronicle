@@ -38,3 +38,15 @@ test('a meteor shower never hands the painter a non-finite meteor', () => {
   }
   assert.ok(frames > 100, 'the shower is actually falling, got ' + frames + ' frames with meteors');
 });
+
+test('a day is best looked at when its sky event shows, and a blood moon wins', () => {
+  const { SkyEvents } = load();
+  const cal = { hours_per_day: 20, minutes_per_hour: 60 };
+  const ev = (type, over) => Object.assign({ payload: JSON.stringify({ type }) }, over);
+  assert.equal(SkyEvents.bestHour(cal, []), null);
+  assert.equal(SkyEvents.bestHour(cal, [{ payload: JSON.stringify({ type: 'generated', lane: 'sky' }) }]), null);
+  assert.equal(SkyEvents.bestHour(cal, [ev('eclipse-solar')]), 12);
+  assert.equal(SkyEvents.bestHour(cal, [ev('comet'), ev('blood', { start_hour: 0 })]), 0);
+  assert.equal(SkyEvents.bestHour(cal, [ev('harvest', { start_hour: 15 })]), 18); // hour 15 of 20
+  assert.equal(SkyEvents.bestHour(cal, [ev('harvest', { start_hour: 9, all_day: true })]), 21);
+});

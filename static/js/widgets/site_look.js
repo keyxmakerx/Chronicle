@@ -192,7 +192,7 @@
           f.appendChild(document.createTextNode('C'));
         }
       });
-      all('[data-sl-tabtitle]').forEach(function (e) { e.textContent = 'Discover campaigns | ' + name; });
+      all('[data-sl-tabtitle]').forEach(function (e) { e.textContent = 'Discover | ' + name; });
       var w = welcomeEl ? welcomeEl.value.replace(/^\s+|\s+$/g, '') : '';
       all('[data-sl-welcome]').forEach(function (e) { e.textContent = w; e.hidden = !w; });
 

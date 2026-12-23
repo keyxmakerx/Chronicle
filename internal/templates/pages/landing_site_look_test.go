@@ -8,6 +8,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/sitelook"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
@@ -15,7 +16,7 @@ import (
 // The front pages wear the name, mark and colours an admin saved, as the
 // preview on Admin > Site look shows them, and stay as shipped until then.
 func TestFrontPagesCarryTheSiteBrand(t *testing.T) {
-	for name, page := range map[string]templ.Component{"discover": DiscoverPublicPage(nil), "about": AboutPage()} {
+	for name, page := range map[string]templ.Component{"discover": DiscoverPublicPage(campaigns.DiscoverView{}), "about": AboutPage()} {
 		render := func(look sitelook.Settings) string {
 			t.Helper()
 			var b bytes.Buffer

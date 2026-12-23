@@ -35,6 +35,7 @@ func (stubNPCSvc) SetTagLister(TagLister)   {}
 func (stubNPCSvc) SetPartyCheck(PartyCheck) {}
 
 func (stubNPCSvc) SetStandInPicker(StandInPicker) {}
+func (stubNPCSvc) SetFieldHider(FieldHider)       {}
 
 type stubCampaignSvc struct {
 	campaigns.CampaignService

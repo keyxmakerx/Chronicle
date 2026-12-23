@@ -396,6 +396,7 @@ func planStructureEdit(cal *Calendar, events []Event, weather []DayDate, rules [
 	planWeather(p, cal, next, weather, place, exists)
 	p.OtherNotes = append(p.OtherNotes, weatherNotes(p)...)
 	p.OtherNotes = append(p.OtherNotes, moonDayNotes(cal, next, edit, place, exists)...)
+	p.OtherNotes = append(p.OtherNotes, festivalNotes(cal, place)...)
 
 	rp := planRepeats(cal, next, edit, rules, overrides, place)
 	plan.ruleUpdates = rp.updates
@@ -485,6 +486,34 @@ func weatherNotes(p *StructurePreview) []string {
 	}
 	if p.WeatherStranded > 0 {
 		notes = append(notes, reading(p.WeatherStranded)+" will be on a day that no longer exists; they are kept but not shown.")
+	}
+	return notes
+}
+
+// festivalNotes says which festivals move with their month, and which are left
+// behind by a removed one, as an event is.
+func festivalNotes(cal *Calendar, place func(int) (int, bool)) []string {
+	moved, left := 0, 0
+	for _, f := range cal.Festivals {
+		m := f.Month
+		if m == nil {
+			m = f.AfterMonth
+		}
+		if m == nil || *m < 1 || *m > len(cal.Months) {
+			continue
+		}
+		if nm, ok := place(*m); !ok {
+			left++
+		} else if nm != *m {
+			moved++
+		}
+	}
+	var notes []string
+	if moved > 0 {
+		notes = append(notes, fmt.Sprintf("%d %s will follow %s month to its new place.", moved, nounFor(moved, "festival", "festivals"), nounFor(moved, "its", "their")))
+	}
+	if left > 0 {
+		notes = append(notes, fmt.Sprintf("%d %s in a removed month, and will be listed under whichever month now holds that place, if any.", left, nounFor(left, "festival is", "festivals are")))
 	}
 	return notes
 }
@@ -633,6 +662,9 @@ func structureFingerprint(cal *Calendar, events []Event, weather []DayDate, rule
 		return fmt.Sprint(*v)
 	}
 	var lines []string
+	for _, f := range cal.Festivals {
+		lines = append(lines, fmt.Sprintf("f %d %s %s|", f.ID, ptr(f.Month), ptr(f.AfterMonth)))
+	}
 	for _, m := range cal.Moons {
 		lines = append(lines, fmt.Sprintf("o %d %q", m.ID, m.Name))
 		for _, r := range m.Reveals {

@@ -201,12 +201,12 @@
   /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
      is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
      keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
-  var V = 'a9c62031fb', BASE = (function () {
+  var V = '77fdbd7fa3', BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
     return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
   })();
-  function kindOf(name) { return /^land_/.test(name) ? { wrap: 'm' } : name === 'milky' ? { wrap: 'r' } : /^sky_/.test(name) ? { wrap: 'r', grey: 1 } : { wrap: 'c', grey: name === 'fx_corona' }; }
+  function kindOf(name) { return /^land_/.test(name) ? { wrap: 'm' } : name === 'milky' ? { wrap: 'r' } : /^sky_/.test(name) ? { wrap: 'r', grey: 1 } : { wrap: 'c', grey: name === 'fx_corona' || name === 'fx_bleed' }; }
   function urlOf(name) { return BASE + name + '.webp?v=' + V; }
 
   /* ── The light of the moment, in linear light, already exposed: the eye adapts most, not all, of the way to the
@@ -252,21 +252,21 @@
     /* At cloud height the sun lingers after the ground has lost it; an eclipse takes it from both. */
     U.uSunHi = ATM.trans(2.5, Math.sin((st.ecl || st.blackSun ? altSky : alt) * D2R), [0, 0, 0]).map(function (v, i) { return sunC(v * 20 / Math.PI, i) * (1 - wx.cloud * .45) * (1 - wx.dark * .5) * (1 - (lk ? lk.sun.dim * .6 : 0)); });
     /* Moonlight on land and cloud: the brightest moon up, its colour, how lit; night exposure makes it count. */
-    var best = null;
+    var best = null, B = st.bloodMoon, bloodK = B ? clamp(B.k, 0, 1) * smooth01(-3, 8, B.M.m.alt / D2R) * smooth01(.2, .7, st.dark) : 0;
     st.moons.forEach(function (M) { if (M.up && M.m.alt > 0) { var s = M.m.lit * (M.mo.size || 1) * smooth01(0, 10, M.m.alt / D2R) * (1 - (M.shadowCover || 0) * .85); if (!best || s > best.s) best = { s: s, M: M }; } });
-    var mc = best ? PAL.hexLin(best.M.blood ? '#ff5a4a' : moonHex(best.M)) : [0, 0, 0], ml = lum(mc) || 1, mk = best ? best.s * night * (1 - wx.cloud * .6) : 0;
+    var mc = best ? PAL.mixLin(PAL.hexLin(moonHex(best.M)), PAL.hexLin('#ff5a4a'), best.M.blood ? bloodK : 0) : [0, 0, 0], ml = lum(mc) || 1, mk = best ? best.s * night * (1 - wx.cloud * .6) : 0;
     U.uMoonL = mc.map(function (v) { return (.55 + .45 * v / ml) * mk * .1; });
-    U.uMoonD = best ? [best.M.x, best.M.y, mk, 0] : [0, 0, 0, 0];
+    U.uMoonD = B && bloodK > 0 ? [B.M.x, B.M.y, mk, bloodK] : best ? [best.M.x, best.M.y, mk, 0] : [0, 0, 0, 0];
     U.uWx = [wx.cloud, wx.dark, wx.fog, wx.wind];
     U.uSun = [st.sp.x, st.sp.y, st.R * .95, alt];
     U.uFlash = [0, 0, 0, 0]; U.uFire = [0, 0, 0, 1]; U.uFireC = [1, .3, .06];
-    var T = tints(st), P = st.P, B = st.bleed;
+    var T = tints(st), P = st.P;
     U.sky = { key: S.key, view: sv };
     U.bake = { uTintZ: T.z, uTintM: T.m, uTintH: T.h, uZen: P.zen, uMid: P.mid, uHor: P.hor, uNight: [st.dark, smooth01(-8, -1, st.altEff) * (1 - smooth01(4, 10, st.altEff)), wx.storm, smooth01(.8, 1, st.eclSky || 0)],
-      uBlood: B ? [B.M.x, B.M.y, .8 * B.k * smooth01(-3, 8, B.M.m.alt / D2R) * Math.max(.35, st.dark), 0] : [0, 0, 0, 0], uVoid: [0, 0, 0, 0] };
+      uBlood: B ? [B.M.x, B.M.y, bloodK, 0] : [0, 0, 0, 0], uVoid: [0, 0, 0, 0] };
     /* The camera. The grade lowers the exposure and pulls colour toward steel; a low sun keeps more of its colour, so
        golden hour and the afterglow read warm even in the grim grade. */
-    var gold = smooth01(-10, -1, altSky) * (1 - smooth01(6, 16, altSky)) * (1 - wx.cloud * .7), keep = (.62 + .3 * gold) * (1 - (lk ? lk.grey * .8 : 0));
+    var gold = smooth01(-10, -1, altSky) * (1 - smooth01(6, 16, altSky)) * (1 - wx.cloud * .7), keep = (.62 + .3 * Math.max(gold, .75 * U.uMoonD[3], best && best.M.warm && best.M.warm[2] ? night : 0)) * (1 - (lk ? lk.grey * .8 : 0));
     var wk = lk && lk.sky, wh = [1, 1, 1], wa = 0;
     if (wk) {
       /* A weather with a colour of its own lends it to the whole picture; a grey one lends nothing. How coloured it is,
@@ -276,14 +276,15 @@
       wh = c.map(function (v) { return 1 + (clamp(v / cl, 0, 3) - 1) * .75; });
       wa = clamp(wk[1] * 1.1, 0, .5) * smooth01(.12, .4, mx > 0 ? (mx - mn) / mx : 0) * (1 - share(st, 'divine'));
     }
-    U.post = { uGr: [keep, .92 * (lk ? .35 + .65 * lk.light : 1), .55 * (1 - .6 * gold), night], uHue: [wh[0], wh[1], wh[2], wa] };
+    var ringed = st.eclMoon && st.eclMoon.type === 'annular' ? smooth01(.3, .72, st.ecl || 0) : 0;
+    U.post = { uGr: [keep, .92 * (1 - .6 * ringed) * (lk ? .35 + .65 * lk.light : 1), .55 * (1 - .6 * gold), night], uHue: [wh[0], wh[1], wh[2], wa] };
     return U;
   }
 
   /* ── The layers. A layer is {p: program, t: picture, q: rectangle in CSS px, u: its uniforms}; sprites carry s, sixteen
      numbers each (sprite.vert). ── */
   /* Each sheet's cells, across and down, and its first and how many for each thing on it. */
-  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], sigils: [4, 3] };
+  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], fx_bleed: [5, 1], sigils: [4, 3] };
   var BITS = { leaf: [0, 4], petal: [4, 4], feather: [8, 4], wing: [12, 4], shard: [16, 4], ash: [20, 4], debris: [20, 4], lantern: [24, 2], fluff: [28, 2], locust: [30, 2] };
   var h = function (i, k) { return FX.hash(i, k); };
   function lit(c, role, st) { return window.SkyLooks.lit(c, role, st.sl); }
@@ -292,6 +293,7 @@
     use(st);
     var U = light(st), L = st.L, W = st.W, H = st.H, t = st.t, wx = st.wx, lk = st.look || window.SkyLooks.blank(), mix = lk.mix || {}, sc = clamp(H / 150, .65, 1.6), rh = rest(H);
     var night = U.uSunDir[3], dark = smooth01(.25, .75, st.dark), out = [], hor = L.hor, seed = CUR.seed, LAND = LANDS[CUR.land];
+    var blood = U.uMoonD[3];
     var laps = 1 / (13.1 * rh * Math.max(1, W / rh / 12.6)), wind = .25 + wx.wind;
     function yOf(v) { return hor - v * (hor - L.top); }
     function m(k) { return mix[k] || 0; }
@@ -357,7 +359,7 @@
 
     /* ── Behind everything: the sky, its stars, curtains of light, comets and falling stars. ── */
     var starVis = smooth01(-3, -13, st.altEff) * Math.pow(1 - clamp(wx.fog, 0, 1), 2) * lk.stars * (1 + .45 * st.darkNight) * (1 - .6 * wx.dark);
-    var stars = [starVis, mod(st.sidereal + (st.cam || 0), 360), (.75 + .8 * st.darkNight) * .75, 1];
+    var stars = [starVis, mod(st.sidereal + (st.cam || 0), 360), (.75 + .8 * st.darkNight) * .75 * (1 - .8 * blood), 1];
     out.push({ p: 'sky', t: starVis > .01 ? 'milky' : null, optional: 1, q: [0, 0, W, H], u: { uStars: stars } });
     if (starVis > .01) out.push({ p: 'star', stars: 1, u: { uStars: stars, uStill: st.rm ? 0 : 1 } });
     st.aur.slice().sort(function (a, b) { return b.k - a.k; }).slice(0, 3).forEach(function (A, i) {
@@ -385,6 +387,16 @@
     /* ── The sun and the moons. ── */
     var sunAlt = U.uSun[3], ecl = st.ecl || 0, bk = st.blackSun || 0, E = st.eclMoon, voidK = Math.max(lk.sun['void'], bk);
     var sunVis = (1 - wx.fog * .5) * (1 - wx.dark * .5) * (1 - clamp(wx.rain, 0, 1) * .8) * (1 - lk.sun.dim * .8) * smooth01(-4, .5, sunAlt);
+    /* A blood moon bleeds from three places on its lower face. Each keeps its place on the moon and never runs dry: as one
+       painted thread of ink sinks and comes apart over the near ground, the next is already welling up behind it. */
+    function bleed(M, k) {
+      var y0 = M.y + M.r * .3, drop = H * .9 - y0, tb = st.rm ? 31 : t; if (drop < H * .1 || k < .02) return;
+      for (var n = 0; n < 6; n++) {
+        var w = n % 3, per = 20 + 5 * w, v = tb / per + w * .37 + (n > 2 ? .5 : 0), c = Math.floor(v), u = v - c, r = function (j) { return h(n * 13 + c, 80 + j); };
+        var wide = M.r * [.4, .55, .36][w] * (.85 + .4 * u), sink = 1 - Math.pow(1 - u, 1.8), tip = y0 + drop * (.65 + .35 * r(2)) * [.8, 1, .7][w] * sink, tall = Math.min(drop * 1.2, wide * 9) * (.8 + .25 * sink) / 2;
+        mid.add('fx_bleed', M.x + M.r * [-.52, .06, .56][w], tip - tall, wide, tall, 0, 10, 0, u, cell('fx_bleed', Math.floor(r(4) * 5) % 5, r(5) > .5), [M.r, 0, 0], k);
+      }
+    }
     var hole = null;
     if (sunVis > .01) {
       var tot = ecl > .985 ? smooth01(.985, 1, ecl) : 0;
@@ -396,19 +408,24 @@
     st.moons.forEach(function (M) {
       if (!M.up || (E && M.x === E.x && M.y === E.y)) return;
       var tl = PAL.hexLin(moonHex(M)), low = smooth01(-4, 1, M.m.alt / D2R), sh = M.i >= 0 && st.shadows ? st.shadows[M.i] : null;
-      if (M.warm) tl = PAL.mixLin(tl, PAL.hexLin(M.warm[0]), clamp(M.warm[1], 0, 1) * .8);
+      /* Beside a blood moon the other moons hang dimmed, as if in the same shadow. */
+      /* Low down, a moon's light crosses more air and reddens, its lower limb most; a night's own colour comes over that. */
+      var red = 1 - smooth01(0, 16, M.m.alt / D2R), air = PAL.mixLin([1, 1, 1], [1, .66, .36], .8 * red);
+      if (M.warm) air = PAL.mixLin(air, PAL.hexLin(M.warm[0]), clamp(M.warm[1] * 1.25, 0, 1));
       var reach = M.r + H * (.5 + .75 * M.m.lit) * low;
-      out.push({ p: 'moon', moon: M, q: [M.x - reach, Math.max(0, M.y - reach), M.x + reach, Math.min(H, M.y + reach)], u: { uM: [M.x, M.y, M.r, M.rot], uMc: tl, uMe: sh || [0, 0, 0, 0],
-        uMk: [M.m.lit * (1 - (M.shadowCover || 0) * .85), M.blood ? .9 * (M.bloodK || 1) : 0, (1 + wx.fog * 2.2 + wx.cloud * .5 * (1 - wx.dark)) * low * (.25 + .75 * night), 0] } });
+      out.push({ p: 'moon', moon: M, q: [M.x - reach, Math.max(0, M.y - reach), M.x + reach, Math.min(H, M.y + reach)], u: { uM: [M.x, M.y, M.r, M.rot], uMc: tl, uMt: [air[0], air[1], air[2], .5 * red], uMe: sh || [0, 0, H, M.blood ? 0 : U.uMoonD[3]],
+        uMk: [M.m.lit * (1 - (M.shadowCover || 0) * .85), M.blood ? (M.bloodK != null ? M.bloodK : 1) : 0, (1 + wx.fog * 2.2 + wx.cloud * .5 * (1 - wx.dark)) * (M.blood ? 1 : 1 - .8 * U.uMoonD[3]) * low * (.25 + .75 * night), 0] } });
+      /* A painted eclipsed moon lies over the moon's own disc, which stands in until the picture is here. */
+      if (M.blood) { var bm = Sprites(); bm.add('fx_bloodmoon', M.x, M.y, M.r, M.r, 0, 0, 0, 0, NOUV, [1.5, 1.22, 1.1], .985 * (M.bloodK != null ? M.bloodK : 1) * night); bm.into(out); bleed(M, (M.bloodK != null ? M.bloodK : 1) * night); }
     });
-    /* Moons full together are joined in a chain, west to east, by a thread of light with a slow pulse along it. */
+    /* Moons full together are joined in a chain, west to east, by drifting wisps of light, with motes going along them. */
     var cj = st.moons.filter(function (M) { return M.conj && M.up && M.m.alt > 0; }).sort(function (a, b) { return a.x - b.x; }), veil = clamp((1 - wx.cloud * .85) * (1 - wx.fog * .6), .15, 1), lights = Sprites();
     for (var ci = 0; ci + 1 < cj.length; ci++) {
       var MA = cj[ci], MB = cj[ci + 1], cdx = MB.x - MA.x, cdy = MB.y - MA.y, cd = Math.hypot(cdx, cdy); if (cd <= MA.r + MB.r + 2) continue;
       var ux = cdx / cd, uy = cdy / cd, ax = MA.x + ux * MA.r, ay = MA.y + uy * MA.r, bx = MB.x - ux * MB.r, bty = MB.y - uy * MB.r, cc = PAL.mixLin(PAL.hexLin(moonHex(MA)), PAL.hexLin(moonHex(MB)), .5), ck = clamp(MA.conj, 0, 1) * veil;
-      lights.add('', (ax + bx) / 2, (ay + bty) / 2, Math.hypot(bx - ax, bty - ay) / 2, H * .03, Math.atan2(bty - ay, bx - ax), 5, 1, .5, NOUV, mul(cc, 2.4), ck);
-      lights.add('', (ax + bx) / 2, (ay + bty) / 2, Math.hypot(bx - ax, bty - ay) / 2, H * .022, Math.atan2(bty - ay, bx - ax), 1, 1, 0, NOUV, mul(cc, 1.8), ck * 1.2);
-      if (!st.rm) { var cu = (t % 2.4) / 2.4; glow(lights, ax + (bx - ax) * cu, ay + (bty - ay) * cu, H * .05, cc, ck * Math.sin(Math.PI * cu)); }
+      var mh = Math.abs(bty - ay) / 2 + H * .13, my = (ay + bty) / 2;
+      plate(out, 'sky_aether', { k: ck * .65, key: [.1, .75], band: [my - mh, my + mh], win: [(ax + bx) / 2, Math.hypot(bx - ax, bty - ay) * .6], c: cc, tint: 1, own: .5, add: 1, haze: 0, sun: 0, soft: [.5, .5], mode: 1, speed: .0016, sd: .2, wide: .8 });
+      if (!st.rm) for (var mo1 = 0; mo1 < 7; mo1++) { var cu = mod(t / 14 + mo1 / 7 + h(mo1, 61) * .1, 1); glow(lights, ax + (bx - ax) * cu, ay + (bty - ay) * cu + Math.sin(t * .4 + mo1 * 2) * H * .02, H * .016, mul(cc, 1.6), ck * Math.sin(Math.PI * cu) * (.4 + .6 * h(mo1, 62))); }
     }
 
     /* ── What the sky itself carries, from the look and the day's events. ── */
@@ -422,16 +439,28 @@
       } else if (it.shape === 'sunring' || it.shape === 'halo') {
         var R = it.r || (hor - L.top) * .34, pt = it.shape === 'halo' ? it : SW.PROJ.at(L, it.alt, it.az), day = 1 - night;
         var ca = mul(it.col, .35 + .65 * day), cb = mul(it.warm || it.hi, .35 + .65 * day);
-        rings.push({ p: 'ring', q: [pt.x - R * 1.8, Math.max(0, pt.y - R * 1.5), pt.x + R * 1.8, Math.min(H, pt.y + R * 1.5)], u: { uRg: [1, it.k * (it.shape === 'halo' ? .5 : .95), it.dogs || 0, 0], uRc: [pt.x, pt.y, R, 0], uRa: ca, uRb: cb } });
+        rings.push({ p: 'ring', q: [pt.x - R * 1.8, Math.max(0, pt.y - R * 1.5), pt.x + R * 1.8, Math.min(H, pt.y + R * 1.5)], u: { uRg: [1, it.k * (it.shape === 'halo' ? .5 : .95), it.dogs || 0, it.still ? 1 : 0], uRc: [pt.x, pt.y, R, 0], uRa: ca, uRb: cb } });
       } else if (it.shape === 'ring') {
         var Rr = H * .19 * s;
-        rings.push({ p: 'ring', q: [it.x - Rr * 1.6, Math.max(0, it.y - Rr * 1.6), it.x + Rr * 1.6, Math.min(H, it.y + Rr * 1.6)], u: { uRg: [2, it.k, 0, mod(t * TAU / 41.6 + it.seed, TAU)], uRc: [it.x, it.y, Rr, 0], uRa: it.col, uRb: it.hi } });
+        rings.push({ p: 'ring', t: 'sky_aether', q: [it.x - Rr * 1.6, Math.max(0, it.y - Rr * 1.6), it.x + Rr * 1.6, Math.min(H, it.y + Rr * 1.6)], u: { uRg: [2, it.k, 0, mod(t * TAU / 41.6 + it.seed, TAU)], uRc: [it.x, it.y, Rr, 0], uRa: it.col, uRb: it.hi } });
       } else if (it.shape === 'streak') {
         plate(rings, 'sky_nlc', { k: it.k, band: [it.y - H * .13 * s, it.y + H * .13 * s], win: [it.x, W * .15 * s], c: it.col, c2: it.hi, tint: 1, own: .9, add: .85, haze: 0, sun: 0, soft: [.4, .4], mode: 1, speed: .0006, sd: hashN(it.seed), wide: .55 });
       } else if (it.shape === 'glow') {
         glow(lights, it.x, it.y, H * .75 * s, it.col, .55 * it.k * br, H * .42 * s); glow(lights, it.x, it.y, H * .3 * s, it.hi, .4 * it.k * br, H * .16 * s);
+      } else if (it.shape === 'aura') {
+        plate(rings, 'sky_aether', { k: it.k * .7, key: [.12, .8], band: [it.y - H * .36, it.y + H * .36], win: [it.x, H * .42], c: mul(it.col, .75), tint: 1, own: .5, add: 1, haze: 0, sun: 0, soft: [.5, .5], mode: 1, speed: .0009, sd: .62, wide: 1.1 });
+        glow(lights, it.x, it.y, it.r * 6, it.col, .3 * it.k * br);
       } else if (it.shape === 'warm') glow(lights, it.x, it.y, it.r * 5.5, it.col, .35 * it.k);
-      else if (it.shape === 'landing') { fire(it.x, it.y, it.k * .9, H * .6, it.col); glow(lights, it.x, it.y, H * .5, it.col, .8 * it.k, H * .24); glow(lights, it.x, it.y, H * .12, it.hi, it.k, H * .07); }
+      else if (it.shape === 'landing') {
+        /* A fire behind the crest: smoke lit from below, a glow that flickers, and a flash as the star strikes. */
+        var top = it.y, fl = .8 + .2 * Math.sin(t * 7.3) * Math.sin(t * 4.1 + 1);
+        fire(it.x, top, it.k * (.22 * fl + .6 * it.hit), H * (.24 + .3 * it.hit), it.col);
+        for (var sj = 8; sj >= 0; sj--) {
+          var sl = mod(sj / 9 + t * .022, 1), sr = H * (.035 + .15 * sl);
+          far.add('fx_smoke', it.x + Math.pow(sl, 1.5) * H * .3 * (.4 + wx.wind) + Math.sin(sl * 6 + sj) * H * .012, top + H * .03 - sl * H * .5, sr, sr, sj * 1.3 + t * .03, 7, 0, 0, cell('fx_smoke', sj % 4, sj % 3 === 0), [.75, .7, .66], it.k * smooth01(0, .08, sl) * (1 - smooth01(.45, 1, sl)) * .8);
+        }
+        glow(far, it.x, top, H * .26, it.col, it.k * (.75 * fl + .8 * it.hit), H * .15); glow(far, it.x, top, H * .6, it.col, .7 * it.hit, H * .3); glow(far, it.x, top, H * .1, it.hi, it.hit + .5 * fl * it.k, H * .05);
+      }
       else if (it.shape === 'embers') it.pts.forEach(function (q) { glow(lights, q[0], q[1], q[2] * 3.4, mul(it.col, 1.4), q[3]); });
       else if (it.shape === 'star') {
         /* Wandering stars: brighter than their neighbours, drifting over the event's hours as no star does. */
@@ -439,12 +468,14 @@
         for (var k = 0; k < n; k++) {
           var ang = (h(it.seed, k + 3) - .5) * .8 - .35, sp = H * (.09 + .05 * h(it.seed, k + 7));
           var x = it.x + (k - (n - 1) / 2) * H * .16 + Math.cos(ang) * sp * hrs + Math.sin(t * TAU / 26 + k) * H * .012, y = it.y + (h(it.seed, k + 11) - .5) * H * .12 + Math.sin(ang) * sp * hrs * .5 + Math.cos(t * TAU / 33.8 + k) * H * .008;
-          var r = Math.max(9, H * .1) * (k === 0 ? 1.15 : .9) * (.9 + .1 * Math.sin(t * TAU / 2.4 + k * 2.1));
-          lights.add('', x, y, r, r, 0, 3, 1, 0, NOUV, it.hi, 1.5 * it.k); glow(lights, x, y, r * .9, it.col, .4 * it.k);
+          /* No two alike: one leads, the rest are fainter, and each twinkles in its own time. */
+          var big = k === 0 ? 1 : .4 + .35 * h(it.seed, k + 15), r = Math.max(7, H * .085) * big, tw = .82 + .18 * Math.sin(t * (2.1 + k * .7) + k * 2.1) * Math.sin(t * (3.7 - k * .4) + k);
+          lights.add('', x, y, r * 1.1, r * 1.1, .2 + h(it.seed, k + 19) * .6, 3, 1, 0, NOUV, it.hi, .35 * it.k * tw * big);
+          glow(lights, x, y, r * .42, PAL.mixLin(it.hi, [1, 1, 1], .5), 2.2 * it.k * tw); glow(lights, x, y, r * 1.5, it.col, .3 * it.k * big);
         }
       } else if (it.shape === 'doorway') {
         var dh = H * .36 * s;
-        lights.add('', it.x, it.y, dh * 1.6, dh, 0, 11, 1, clamp(it.open, .05, 1), NOUV, PAL.mixLin(it.col, it.hi, .5), 1.2 * it.k * br);
+        lights.add('sky_aether', it.x, it.y, dh * 1.2, dh, 0, 11, 1, clamp(it.open, .05, 1), NOUV, PAL.mixLin(it.col, it.hi, .5), 1.2 * it.k * br);
       } else if (it.shape === 'rift') {
         var hh = H * .46 * s; rift = { x: it.x, y: it.y, k: it.k, c: it.col };
         glow(lights, it.x, it.y, hh * 1.5, it.col, .3 * it.k * br, hh * 1.25);
@@ -487,13 +518,12 @@
     });
 
     /* ── Clouds. Which plates show follows the cover, so one kind gives way to the next as it grows. ── */
-    var cov = wx.cloud, blood = st.bleed ? clamp(st.bleed.k, 0, 1) * smooth01(-3, 8, st.bleed.M.m.alt / D2R) : 0;
-    var openSky = Math.max(lk.sun['void'], share(st, 'rainbow'), blood), stormK = smooth01(.25, .65, Math.max(wx.storm * .9, wx.dark * .6 + Math.min(wx.rain, 1) * .45 * wx.dark, m('storm'))) * smooth01(.5, .85, cov);
+    var cov = wx.cloud;
+    var openSky = Math.max(lk.sun['void'], share(st, 'rainbow')), stormK = smooth01(.25, .65, Math.max(wx.storm * .9, wx.dark * .6 + Math.min(wx.rain, 1) * .45 * wx.dark, m('storm'))) * smooth01(.5, .85, cov);
     if (openSky > 0) cov = Math.min(cov, cov + (.3 - cov) * openSky);
-    var bc = blood > 0 ? { c: [.32, .012, .02], tint: .85 * blood } : {};
     /* Thick fog and blown sand hide the cloud above them. */
     var hid = Math.min(1, Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, 1.25 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void']));
-    function cloud(name, k, o) { k *= 1 - hid; plate(out, name, Object.assign({ k: k }, bc, o)); }
+    function cloud(name, k, o) { k *= 1 - hid; plate(out, name, Object.assign({ k: k * (name === 'sky_blood' ? 1 : 1 - blood) }, o)); }
     var tones = smooth01(0, 1, cov);
     cloud('sky_nlc', m('nlc') * .45 * dark * (1 - wx.cloud * .7) * (1 - wx.fog * .5), { key: [.12, 1], band: [yOf(.92), yOf(.02)], c: [.2, .5, .95], c2: [.5, .8, 1], tint: 1, own: .3, add: .9, haze: 0, sun: 0, mode: 1, soft: [.4, .1], speed: .0002 });
     cloud('sky_cirrus', Math.max(smooth01(.02, .12, cov) * (1 - smooth01(.5, .7, cov)) * .7, m('cirrus')), { key: [.02, .5], sd: .31, speed: .00015 + .0004 * wind });
@@ -504,6 +534,8 @@
     if (cov > .7) cloud('sky_overcast', smooth01(.74, .92, cov) * (stormK > .98 ? 0 : 1) * deck, { key: [0, 0], sd: .19 });
     if (stormK > 0) cloud('sky_storm', stormK * deck, { key: [0, 0], sd: .44, speed: .0003 + .0009 * wind });
     cloud('sky_mammatus', m('mammatus') * smooth01(.2, .5, Math.max(cov, m('mammatus') * .5)), { key: [0, 0], sd: .7, speed: .0002 });
+    /* A blood moon has torn black clouds of its own. */
+    cloud('sky_blood', blood, { key: [.03, .2], haze: .15, sd: .2, speed: .00025 });
     var rk = smooth01(.25, .7, wx.rain) * smooth01(.55, .85, cov) * (1 - stormK);
     if (rk > 0) cloud('sky_rain', rk * .75, { key: [0, 0], mode: 1, sd: .4, speed: .0002 + .0006 * wind });
 
@@ -515,6 +547,7 @@
       if (a.rb) { var hu = t * .02; c = window.SkyLooks.okLin(.74, .12, hu * TAU); c2 = window.SkyLooks.okLin(.74, .12, (hu + .35) * TAU); }
       if (a.t === 'haze') hazes.push({ c: c, k: a.k * .5, v: a.v, e: e });
       else if (a.t === 'rays') { if (!ray || a.k > ray.k) ray = { c: c, k: a.k, rift: a.fx === 'rift' }; }
+      else if (a.t === 'veil' && a.cx != null) plate(list, 'sky_aether', { k: a.k * 1.15, key: [.08, .7], band: [yOf(v1), yOf(v0)], c: PAL.mixLin(c, [.5, .5, .55], .1), tint: 1, own: .35, add: .8, haze: .1, sun: 0, win: [a.cx * W, a.hw * W * 1.3], soft: [.45, .4], mode: 1, speed: .0011, sd: sd, wide: 1.4 });
       else if (a.t === 'veil') plate(list, 'sky_nlc', { k: a.k, key: [.02, .7], band: [yOf(v1), yOf(v0)], c: c, c2: c2, tint: 1, own: .25, add: .55, haze: .1, sun: .3, win: a.cx != null ? [a.cx * W, a.hw * W] : null, soft: [.3, .25], mode: 1, speed: .0011, sd: sd });
       else if (a.t === 'gust') plate(list, 'sky_cirrus', { k: a.k * .55, key: [.03, .6], band: [yOf(v1), yOf(v0)], c: c, tint: .4, speed: sp * 1.6, soft: [.2, .2], sd: sd });
       else if (a.t === 'sand') {
@@ -596,7 +629,7 @@
       if (i === last) { mid.into(out); between.forEach(function (o) { out.push(o); }); haze(1); }
       var q = layOf(l, i, W, rh, seed);
       out.push({ p: 'land', t: 'land_' + CUR.land, must: 1, q: [0, l.y[0] * H, W, H], u: { uLx: [q.k, q.off, l.v[0], l.v[1]], uLy: [l.y[0] * H, l.y[1] * H, l.km, l.gain],
-        uLk: [snow * (i === 2 && l.km < .2 ? .7 : 1), l.water ? 1 : 0, shimmer, i === last ? .55 : .15], uLw: [(l.water || .82) * H, clamp(fogK * .75 * (i === last ? .35 : .8), 0, .9), wet, CUR.land === 'city' && i === 1 ? night * 2.2 : 0], uFar: U.fireLand || 1, uStain: blood > 0 ? [1.6, .12, .1, .8 * blood] : [0, 0, 0, 0] } });
+        uLk: [snow * (i === 2 && l.km < .2 ? .7 : 1), l.water ? 1 : 0, shimmer, i === last ? .55 : .15], uLw: [(l.water || .82) * H, clamp(fogK * .75 * (i === last ? .35 : .8), 0, .9), wet, CUR.land === 'city' && i === 1 ? night * 2.2 : 0], uFar: U.fireLand || 1, uStain: blood > 0 ? [1.5, .5, .45, .6 * blood] : [0, 0, 0, 0] } });
       if (i === 0) {
         /* Flames run along the land's edge, the ground before them dark against their light. Witchfire is thinner and keeps
            its colour to the core. */
@@ -618,7 +651,8 @@
       var c = st.P.fog, y = lum(U.uSkyAmb) * 1.25 + lum(U.uSunL) * .12 + lum(U.uMoonL) * 1.2, g = mul(c, 1 / Math.max(lum(c), 1e-3)); c = PAL.mixLin([y, y, y], mul(g, y), .6);
       /* Falling snow whitens the air. */
       c = PAL.mixLin(c, [y * 1.35, y * 1.37, y * 1.4], .7 * clamp(wx.snow, 0, 1));
-      return lk.fogTint ? PAL.mixLin(c, mul(PAL.hexLin(lk.fogTint[0]), y * 1.6), lk.fogTint[1]) : c;
+      if (blood > 0) c = PAL.mixLin(c, [.052, .0095, .0085], blood);
+      return lk.fogTint && !blood ? PAL.mixLin(c, mul(PAL.hexLin(lk.fogTint[0]), y * 1.6), lk.fogTint[1]) : c;
     }
     /* Rain, snow and hail in two depths, the far one behind the near range. */
     function sheets() {
@@ -630,7 +664,6 @@
     }
 
     /* ── Before the land: what flies and falls close by. ── */
-    if (st.bleed) bleed(near, st, t);
     particles(near, st, U, sc);
     near.into(out);
     if (sheet) out.push(sheet(1));
@@ -730,40 +763,6 @@
       if (s > out.s) { out.s = s; out.x = b.x; out.strike = b; out.u = u; }
     }
     return out;
-  }
-
-  /* ── Under a blood moon the sky itself bleeds: here and there it thickens, gathers into a hanging drop, and lets go.
-     Most are one small drop; now and then a stream pours. Blood falls heavily but not fast, and splashes on the land.
-     Like the lightning, it is a plan made from a seed. ── */
-  var CLOTS = [];
-  function clotPlan(upTo) {
-    while (!CLOTS.length || CLOTS[CLOTS.length - 1].t0 <= upTo + 6) {
-      var j = CLOTS.length, prev = CLOTS[j - 1], q = function (s) { return hashN(j * 7.13 + s); }, roll = q(1.1), kind = roll < .08 ? 2 : roll < .3 ? 1 : 0;
-      CLOTS.push({ t0: prev ? prev.t0 + .3 + q(2.2) : .2, kind: kind, x: .05 + .9 * q(3.3), y: .03 + .3 * q(4.4) * q(4.9), gather: [1.2 + q(5.5), 2 + q(5.5), 3 + 1.5 * q(5.5)][kind], pour: [0, .6 + .6 * q(6.6), 1.5 + 1.3 * q(6.6)][kind],
-        size: [.6 + 1.1 * q(7.7), 1.7 + .6 * q(7.7), 3.2 + 1.2 * q(7.7)][kind] });
-    }
-    return CLOTS;
-  }
-  /* A thick fall: it gathers speed for about half a second, then holds a heavy, unhurried pace. */
-  function fallBy(tf, H) { return tf <= 0 ? 0 : H * .6 * (tf - .45 * (1 - Math.exp(-tf / .45))); }
-  function bleed(S, st, now) {
-    var W = st.W, H = st.H, k = clamp(st.bleed.k, 0, 1), t = st.rm ? 12.4 : now, sc = clamp(H / 150, .6, 1.5) * 1.35, ground = H * .88, P = clotPlan(t), red = [.2, .006, .012], NO = [0, 0, 1, 1];
-    for (var e = 0; e < P.length; e++) {
-      var C = P[e], age = t - C.t0; if (age < 0) break;
-      if (age > C.gather + C.pour + ground / (H * .6) + 2) continue;
-      var x = W * C.x, y0 = H * C.y, r = C.size * sc, u = Math.min(1, age / C.gather), rel = age - C.gather, fade = rel > 0 ? Math.max(0, 1 - (rel - C.pour) / .8) : 1, stain = u * u * (3 - 2 * u) * fade;
-      if (stain > 0) S.add('', x, y0, r * (7 + 3 * u), r * (5 + 2 * u), 0, 1, 0, 0, NO, [.05, .002, .004], stain * k * .85);
-      var lip = y0 + r * 2.5 * u;
-      if (rel < 0) { if (u > .25) S.add('', x, lip, r * (.4 + .6 * u), r * (.7 + 1.1 * u), 0, 10, 0, 0, NO, red, k * Math.min(1, (u - .25) * 3)); continue; }
-      /* A pour is a string of drops, close at its head and breaking up toward its tail. */
-      var n = C.kind ? Math.round(5 + C.pour * 7) : 1;
-      for (var d = 0; d < n; d++) {
-        var tf = rel - d / n * C.pour, y = lip + fallBy(tf, H); if (tf < 0) continue;
-        var rr = r * (C.kind ? 1.15 - .5 * d / n : 1), dx = C.kind ? Math.sin(d * 2.3 + e) * r * .3 : 0;
-        if (y < ground) S.add('', x + dx, y, rr * .85, rr * (1.5 + Math.min(2.2, tf * 1.6)), 0, 10, 0, 0, NO, red, k);
-        else { var s = (tf - (ground - lip) / (H * .6) - .4) / .6; if (s >= 0 && s < 1) S.add('', x + dx, ground, rr * (1.6 + 4 * s), rr * (.5 + .8 * s), 0, 1, 0, 0, NO, [.1, .004, .008], (1 - s) * k); }
-      }
-    }
   }
 
   /* The land the next questions about ridges are for: this sky's. A new land is taken up only once its picture is in, so

@@ -334,6 +334,40 @@ func TestGeneratorKind_EventsRerunDoesNotDuplicate(t *testing.T) {
 	}
 }
 
+// A generated sky event is saved with the sky it draws; a sky the calendar
+// would refuse is left off and costs neither its event nor the others.
+func TestGeneratorKind_SkyEventsKeepTheirSky(t *testing.T) {
+	c := newCal()
+	c.cal.Moons = []calendar.Moon{{ID: 7, Name: "Umbra", CycleDays: 28}}
+	k := GeneratorKind{Cal: c}
+	r := rec("generator", ActionCreate, "", map[string]any{"generator": "sky", "year": 1492}, "")
+	r.Generated = `[
+		{"name":"Blood","year":1492,"month":1,"day":2,"sky":{"type":"blood","moons":[7],"intensity":0.8}},
+		{"name":"Bad field","year":1492,"month":1,"day":3,"sky":{"type":"comet","tail_degrees":900}},
+		{"name":"Wrong kind","year":1492,"month":1,"day":4,"sky":["blood"]},
+		{"name":"Not a sky","year":1492,"month":1,"day":5,"sky":{"type":"party"}},
+		{"name":"None","year":1492,"month":1,"day":6,"sky":null}]`
+	if err := k.Apply(context.Background(), camp, owner, r); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.events) != 5 {
+		t.Fatalf("saved %d events, want 5", len(c.events))
+	}
+	for i, e := range c.events {
+		got := ""
+		if e.Payload != nil {
+			got = *e.Payload
+		}
+		want := ""
+		if i == 0 {
+			want = `{"type":"blood","moons":[7],"intensity":0.8}`
+		}
+		if got != want {
+			t.Errorf("%s: payload %q, want %q", e.Name, got, want)
+		}
+	}
+}
+
 // An event's text reaches players without the strip page text gets, so a
 // GM-only marker in it is refused, and nothing is written.
 func TestEventKind_RefusesGMMarkers(t *testing.T) {

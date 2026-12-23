@@ -50,7 +50,7 @@ func NewArmoryRepository(db *sql.DB) ArmoryRepository {
 // itemSelectColumns is the column list for Armory gallery queries.
 const itemSelectColumns = `e.id, e.name, e.slug, e.image_path, e.type_label,
 	e.is_private, e.fields_data,
-	et.name, et.icon, et.color`
+	et.name, et.icon, et.color, e.entity_type_id, e.owner_user_id, e.field_overrides`
 
 // itemIDsWhereAndJoins builds the shared WHERE clause + optional joins used by
 // both ListItemIDs and (historically) the paginated card query, so the type/
@@ -181,7 +181,7 @@ func scanItemCard(rows *sql.Rows) (*ItemCard, error) {
 	err := rows.Scan(
 		&c.ID, &c.Name, &c.Slug, &c.ImagePath, &c.TypeLabel,
 		&c.IsPrivate, &fieldsRaw,
-		&c.TypeName, &c.TypeIcon, &c.TypeColor,
+		&c.TypeName, &c.TypeIcon, &c.TypeColor, &c.TypeID, &c.OwnerUserID, &c.OverridesRaw,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scanning item card: %w", err)

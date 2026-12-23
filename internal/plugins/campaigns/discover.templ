@@ -1,0 +1,98 @@
+// discover.templ draws the worlds on Discover, the site's front page.
+
+package campaigns
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// DiscoverWorlds is the leading world with pages to start on, then the others
+// as the cards My campaigns draws. Each wears its own colour and lettering.
+templ DiscoverWorlds(v DiscoverView) {
+	if v.Lead != nil {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/settings_frame.css") }/>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/settings_board.css") }/>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/discover.css") }/>
+		if fonts := campaignCardFonts(v.worlds()); fonts != "" {
+			@templ.Raw("<style>" + fonts + "</style>")
+		}
+		@discoverLead(v.Lead, discoverCard(v.Lead), v.Pages)
+		if len(v.More) > 0 {
+			<h2 class="dsc-more">More worlds</h2>
+			<ul class="sb-owns dsc-cards">
+				for i := range v.More {
+					<li class="sb-own" data-campaign-card={ v.More[i].ID } style={ campaignCardLook(&v.More[i]) }>
+						<a class="sb-pcard" href={ discoverHref(&v.More[i]) }>
+							@campaignCardFace(discoverCard(&v.More[i]), false)
+						</a>
+					</li>
+				}
+			</ul>
+		}
+	}
+}
+
+// discoverLead is the world the front page leads with. The picture opens it
+// too, but the name and the button already say so, so a keyboard and a screen
+// reader pass the picture by. Its headings are paragraphs with the role, as
+// on the cards: the site's own heading face goes to every heading tag, and
+// the name is set in the world's.
+templ discoverLead(c *Campaign, card CampaignCardView, pages []DiscoverPage) {
+	<section class="sb-own dsc-lead" data-campaign-card={ c.ID } style={ campaignCardLook(c) } aria-labelledby="dsc-lead-name">
+		<a class="dsc-cover" href={ discoverHref(c) } tabindex="-1" aria-hidden="true">
+			if card.Cover != "" {
+				<img src={ layouts.MediaURL(ctx, card.Cover) } alt=""/>
+			} else {
+				@discoverDrawnCover()
+			}
+		</a>
+		<div class="dsc-in">
+			<p class="dsc-name stg-face" role="heading" aria-level="2">
+				if card.Emblem != "" {
+					<img class="stg-emblem" src={ layouts.MediaURL(ctx, card.Emblem) } alt=""/>
+				} else {
+					<span class="stg-emblem stg-face" aria-hidden="true">{ cardInitial(card.Name) }</span>
+				}
+				<a id="dsc-lead-name" href={ discoverHref(c) }>{ card.Name }</a>
+			</p>
+			if card.Description != "" {
+				<p class="dsc-desc">{ card.Description }</p>
+			}
+			if len(pages) > 0 {
+				<p class="dsc-start" role="heading" aria-level="3">Start reading</p>
+				<ul class="dsc-pages">
+					for _, p := range pages {
+						<li>
+							<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", c.ID, p.ID)) }>
+								<b>{ p.Name }</b>
+								<span class="dsc-kind">{ p.Kind }</span>
+								if p.Line != "" {
+									<span class="dsc-line">{ p.Line }</span>
+								}
+							</a>
+						</li>
+					}
+				</ul>
+			}
+			<a class="btn-primary dsc-go" href={ discoverHref(c) }>Step inside</a>
+		</div>
+	</section>
+}
+
+func discoverHref(c *Campaign) templ.SafeURL {
+	return templ.SafeURL("/campaigns/" + c.ID)
+}
+
+// discoverDrawnCover is the hills every campaign without a picture wears,
+// drawn tall: the strip on a card, stretched this high, would show one slope.
+templ discoverDrawnCover() {
+	<svg class="stg-cover-drawn" viewBox="0 0 800 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+		<rect class="stg-sky" width="800" height="560"></rect>
+		<circle class="stg-moon" cx="560" cy="130" r="40"></circle>
+		<path class="stg-r1" d="M0 330l100-80 80 52 110-124 98 104 90-60 118 116 98-78 106 92v208H0z"></path>
+		<path class="stg-r2" d="M0 420l130-86 96 60 140-112 110 94 104-52 120 86 100-40v190H0z"></path>
+		<path class="stg-r3" d="M0 496l160-54 140 42 150-74 126 62 114-36 110 44v80H0z"></path>
+	</svg>
+}

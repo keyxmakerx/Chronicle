@@ -2684,7 +2684,7 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 		}
 		hidden := restrictedFieldKeys(entity, et, false, entity.IsOwnedBy(auth.GetUserID(c)))
 		fieldsPatch = dropRestrictedFields(fieldsPatch, hidden)
-		fieldsData = keepRestrictedFields(entity.FieldsData, fieldsData, hidden)
+		fieldsData = KeepRestrictedFields(entity.FieldsData, fieldsData, hidden)
 	}
 
 	var saveErr error

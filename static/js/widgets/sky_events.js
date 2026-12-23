@@ -90,6 +90,33 @@
     return out;
   }
 
+  // Whether one of the day's full-moon events names this moon.
+  var FULL_MOON = ['blood', 'magic', 'conjunction', 'eclipse', 'harvest', 'hunters-moon', 'blue-moon'];
+  function namesMoon(dayEvents, id) {
+    return dayEvents.some(function (e) { return FULL_MOON.indexOf(e.type) >= 0 && e.moons.indexOf(id) >= 0; });
+  }
+
+  // The hour (of 24) the day's sky is best looked at: its event's own start,
+  // or the hour that kind peaks at; null on a day with nothing in the sky.
+  // A blood moon wins over the rest, since the whole sky turns with it. A full
+  // moon rises about when the sun sets, so for a moon's night it is the first
+  // half hour from then on with the named moons well up and the sun down.
+  function bestHour(cal, events, y, m, d) {
+    var evs = parseDayEvents(events), e = evs.filter(function (x) { return x.type === 'blood'; })[0] || evs[0];
+    if (!e) return null;
+    var SW = window.SkyWorld, h = e.raw.start_hour != null && !e.raw.all_day ? SW.hour24(cal, e.raw.start_hour, e.raw.start_minute || 0) : PEAK[e.type] != null ? PEAK[e.type] : 21;
+    if (FULL_MOON.indexOf(e.type) < 0 || y == null) return h;
+    var skym = SW.makeSkym(cal), day = SW.dayIndex(cal, y, m, d), best = h, most = 0;
+    var named = (cal.moons || []).filter(function (mo) { return e.moons.indexOf(mo.id) >= 0; })
+      .map(function (mo) { return mo.phase_mode === 'manual' && !SW.handState(cal, mo, day) ? SW.fullByHand(mo) : mo; });
+    for (var t = h; t < 24; t += .5) {
+      if (skym.sun(y, m, d, t).alt > -4 * D2R) continue;
+      var up = named.filter(function (mo) { return skym.moon(mo, day + t / 24, y, m, d, t).alt > 8 * D2R; }).length;
+      if (up > most) { most = up; best = t; }
+    }
+    return best;
+  }
+
   // A compass point and a height as a direction in the sky: altitude and
   // azimuth in degrees, azimuth from south, growing westward.
   function dirOf(d) { return { alt: ALT[d.altitude] || 32, az: mod(DEG[d.compass] != null ? DEG[d.compass] : 180, 360) - 180 }; }
@@ -115,8 +142,8 @@
   // ── The painted sky's moving events (sky_gl.js reads them; the basic sky
   // keeps its own soft overlays). apply(st, dayEvents) fills, on the state
   // the pane built: st.met (meteors: head, tail, colour, strength), st.aur
-  // (aurora curtains), st.comets, st.airs, st.darkNight, st.bleed (the
-  // bleeding blood moon), st.shadows (the world's shadow on a moon, by moon
+  // (aurora curtains), st.comets, st.airs, st.darkNight, st.bloodMoon (the
+  // eclipsed moon the night turns red round), st.shadows (the world's shadow on a moon, by moon
   // slot) and st.fxItems (drawn shapes). The real payload says which moons
   // and nothing about timing, so a moon-night event holds at its peak for
   // as long as its moon is up. ──
@@ -198,7 +225,7 @@
     pushMeteor(st, { ang: (h(cyc, 3.3) < .5 ? .5 : Math.PI - .5), d0: .1, len: .32, dur: .7, mag: .55, train: .4, col: [1, .95, .85] }, age, rp, [1, .95, .85], .8 * (st.dark - .6));
   }
   // The world's shadow on a moon, at the event's peak. A blood moon sits in
-  // totality and turns to congealed blood, and the sky bleeds; an eclipse
+  // totality, a dull copper, and the night goes black round it; an eclipse
   // is a deep partial one.
   function lunar(st, M, blood) {
     var Ru = M.r * 2.6, mag = .78, miss = blood ? Ru * .15 : Ru + M.r - 2 * mag * M.r;
@@ -207,7 +234,7 @@
     M.shadowCover = discCover(M.r, Ru, miss);
     if (blood) {
       var total = clamp((Ru - M.r - miss) / (M.r * .35) + .5, 0, 1);
-      if (total > 0) { M.blood = true; M.bloodK = total; if (!st.bleed && M.i >= 0) st.bleed = { M: M, k: total, color: '#b8472f' }; }
+      if (total > 0) { M.blood = true; M.bloodK = total; if (!st.bloodMoon && M.i >= 0) st.bloodMoon = { M: M, k: total }; }
     }
   }
   // ── When an event is in the sky. Times are the calendar's continuous day
@@ -316,8 +343,8 @@
       var crossing = (e.moons || []).filter(function (id) { return ms.some(function (m) { return m.id === id; }); })[0];
       st.eclMoon = { x: x, y: y, r: mr, id: crossing != null ? crossing : null, type: s.subtype };
       st.ecl = discCover(sr, mr, Math.hypot(x - st.sp.x, y - st.sp.y));
-      // The drawn ring is wider than a real one so it reads; the light dims as much as a real one's does.
-      st.eclSky = s.subtype === 'annular' ? Math.min(1, st.ecl * 1.45) : st.ecl;
+      // A ring of sun still makes a day: a dim, steely one (the camera darkens it), never a night.
+      st.eclSky = s.subtype === 'annular' ? Math.min(.45, st.ecl) : st.ecl;
     });
   }
 
@@ -348,7 +375,10 @@
     var p = place(st, s.direction), dirX = p.x > st.W / 2 ? -1 : 1, W = st.W, H = st.H;
     var ang = land ? .62 : .32, len = W * .34, sx = p.x - dirX * len * .5 * Math.cos(ang), sy = p.y - len * .5 * Math.sin(ang) - H * .08;
     var ex = sx + dirX * len * Math.cos(ang), ey = land ? st.L.hor + 2 : sy + len * Math.sin(ang);
-    if (land) { var fall = (ey - sy) / Math.sin(ang); ex = sx + dirX * fall * Math.cos(ang); }
+    if (land) { var fall = (ey - sy) / Math.sin(ang); ex = sx + dirX * fall * Math.cos(ang);
+      // It strikes the crest itself, where its fire then burns, not a point hidden behind the hill.
+      if (window.SkyFX.ridgeAt) { ey = Math.min(ey, window.SkyFX.ridgeAt(0, ex, W, H) + H * .015); sy = ey - fall * Math.sin(ang); }
+    }
     var gain = clamp(k, .5, 1) * (.35 + .65 * night(st)) * (1 - st.wx.cloud * .85), col = hexLin(s.color || '#fff1c9');
     if (u >= 0 && u <= 1) {
       var e2 = 1 - Math.pow(1 - u, 1.4), hx = sx + (ex - sx) * e2, hy = sy + (ey - sy) * e2, tr = .28 + .25 * u;
@@ -359,9 +389,10 @@
       var v = (u - 1) * 1.6 / 4.5;
       if (v < 1) st.met.push([ex, ey, sx + (ex - sx) * .35, sy + (ey - sy) * .35, col[0], col[1], col[2], -Math.pow(1 - v, 1.6) * .6 * gain]);
     }
-    if (land && u > .95) {
-      var g = Math.exp(-(u - 1) * 1.6 / 2.2) * gain;
-      st.fxItems.push({ shape: 'landing', x: ex, y: st.L.hor - 2, col: lit(s.color || '#ffcf8a', 'glow', st.sl), hi: lit('#fff4dc', 'glow', st.sl), k: clamp(g, 0, 1) });
+    // Where it came down a fire goes on burning, brightest as it strikes.
+    if (land && (u > .95 || cyc > 0)) {
+      var g = u > .95 ? Math.exp(-(u - 1) * 1.6 / 1.1) * gain : 0;
+      st.fxItems.push({ shape: 'landing', x: ex, y: ey, col: lit(s.color || '#ffcf8a', 'glow', st.sl), hi: lit('#fff4dc', 'glow', st.sl), k: gain, hit: clamp(g, 0, 1) });
     }
   }
   // A comet: its head where the compass point puts it on its first evening,
@@ -404,8 +435,9 @@
         // A ring of light 22 degrees round the moon, a little bluer inside.
         var M = findMoonState(st.moons, id);
         if (!M || !M.up || M.m.alt <= 0) return;
+        M.warm = ['#a9c4ff', .7];
         var up = window.SkyWorld.PROJ.at(st.L, M.m.alt + 22 * D2R, M.m.az), R22 = Math.max(M.r * 3, Math.abs(up.y - M.y));
-        st.fxItems.push({ shape: 'halo', x: M.x, y: M.y, r: R22, col: lit('#d6e6ff', 'glow', st.sl), hi: lit('#eef4ff', 'glow', st.sl), k: (s.intensity != null ? s.intensity : .5) * 1.6 * night(st) * (1 - st.wx.cloud * .6), still: true });
+        st.fxItems.push({ shape: 'halo', x: M.x, y: M.y, r: R22, col: lit('#d6e6ff', 'glow', st.sl), hi: lit('#eef4ff', 'glow', st.sl), k: (s.intensity != null ? s.intensity : .5) * 1.3 * night(st) * (1 - st.wx.cloud * .6), still: true });
       });
       else if (ty === 'dark-night') st.darkNight = Math.max(st.darkNight, k * night(st));
       else if (ty === 'custom') custom(st, e, k, seed);
@@ -413,7 +445,7 @@
   }
 
   function apply(st, dayEvents) {
-    st.met = []; st.aur = []; st.comets = []; st.airs = []; st.darkNight = 0; st.bleed = null; st.shadows = {}; st.fxItems = st.fxItems || [];
+    st.met = []; st.aur = []; st.comets = []; st.airs = []; st.darkNight = 0; st.bloodMoon = null; st.shadows = {}; st.fxItems = st.fxItems || [];
     var look = st.look;
     (look ? look.aurora : []).forEach(function (a) { st.aur.push({ k: a.k, c0: a.c0, c1: a.c1, az: 0, span: a.span || 170, base: a.alt === 'high' ? .3 : a.alt === 'low' ? .08 : .16, seed: 1 }); });
     (look ? look.fire : []).forEach(function (f) { fireballs(st, f, night(st) * .85 + .15); lookShower(st, f); });
@@ -423,11 +455,17 @@
       var ms = (e.moons || []).map(function (id) { return findMoonState(st.moons, id); }).filter(function (M) { return M && M.up; });
       if (e.type === 'blood') ms.forEach(function (M) { lunar(st, M, true); });
       else if (e.type === 'eclipse') ms.forEach(function (M) { lunar(st, M, false); });
+      else if (e.type === 'magic') (ms.length ? ms : st.moons.filter(function (M) { return M.up; })).forEach(function (M) {
+        // Its light turns violet, and more of it than a moon should have hangs round it in slow wisps.
+        var c = (e.sky && e.sky.color) || '#a98bff';
+        M.warm = [c, .7];
+        st.fxItems.push({ shape: 'aura', M: M, x: M.x, y: M.y, r: M.r, col: lit(c, 'glow', st.sl), k: night(st) * smooth01(-2, 6, M.m.alt / D2R) * (1 - st.wx.cloud * .8) });
+      });
       else if (e.type === 'conjunction' && ms.length > 1) ms.forEach(function (M) { M.conj = .8; });
       else if (e.type === 'harvest' || e.type === 'hunters-moon') ms.forEach(function (M) {
         // Warm and large near the hills, where it is watched rising; a hunter's moon a deeper orange.
-        var low = smooth01(24, 2, M.m.alt / D2R), c = (e.sky && e.sky.color) || (e.type === 'hunters-moon' ? '#ffb36a' : '#ffd58a'), k = e.sky && e.sky.intensity != null ? e.sky.intensity : .7;
-        M.warm = [c, k * (.45 + .55 * low)];
+        var low = smooth01(24, 2, M.m.alt / D2R), c = (e.sky && e.sky.color) || (e.type === 'hunters-moon' ? '#ff9226' : '#ffae30'), k = e.sky && e.sky.intensity != null ? e.sky.intensity : .7;
+        M.warm = [c, k * (.6 + .4 * low), true];
         st.fxItems.push({ shape: 'warm', x: M.x, y: M.y, r: M.r, col: lit(c, 'glow', st.sl), k: k * (.3 + .7 * low) * night(st) });
       });
     });
@@ -435,5 +473,5 @@
     ambient(st);
   }
 
-  window.SkyEvents = { camFor: camFor, parseDayEvents: parseDayEvents, overlaysFor: overlaysFor, pre: pre, apply: apply, strength: strength, metPlan: metPlan, discCover: discCover, TYPES: TYPES, SKY_TYPES: SKY_TYPES };
+  window.SkyEvents = { camFor: camFor, parseDayEvents: parseDayEvents, namesMoon: namesMoon, bestHour: bestHour, overlaysFor: overlaysFor, pre: pre, apply: apply, strength: strength, metPlan: metPlan, discCover: discCover, TYPES: TYPES, SKY_TYPES: SKY_TYPES };
 })();

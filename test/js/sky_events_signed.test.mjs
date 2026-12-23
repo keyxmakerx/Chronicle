@@ -174,3 +174,63 @@ test('a one-off event whose days run over today counts as today\'s; a repeat is 
   ];
   assert.deepEqual(env.SkyPane.Scene.eventsToday(cal, list).map((e) => e.id), [1, 3]);
 });
+
+test('a moon set by hand but never marked comes out full, and red, on its own blood moon', () => {
+  const env = load();
+  const cal = (marks) => Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks })] });
+  const blood = [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })];
+  assert.equal(state(env, cal([]), []).moons.length, 0, 'on any other day it stays out');
+  const st = state(env, cal([]), blood);
+  assert.ok(st.moons[0].up && st.moons[0].blood && st.moons[0].m.lit > .99);
+  assert.ok(st.bloodMoon, 'the night turns with it');
+  assert.equal(state(env, cal([{ year: 1491, month: 3, day: 1, state: 'vanished' }]), blood).moons.length, 0, 'the owner sent it away');
+});
+
+test('a blood moon hangs large and whole and brings no rain', () => {
+  const env = load(), marks = [{ year: 1491, month: 3, day: 1, state: 'full' }];
+  const cal = Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks }), Object.assign({}, CAL.moons[0], { id: 8, name: 'Second', phase_mode: 'manual', marks })] });
+  const plain = state(env, cal, []), red = state(env, cal, [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })]);
+  assert.ok(red.moons[0].r > plain.moons[0].r * 1.5 && red.moons[1].r === plain.moons[1].r);
+  assert.ok(red.moons[0].y >= red.moons[0].r, 'never cut off by the top of the pane');
+  assert.ok(!red.moons[1].blood && red.look.rain === 0 && red.look.parts.length === 0);
+});
+
+test('a moon event that has only just appeared asks for the frames it opens with', () => {
+  const env = load(), cal = Object.assign(at(0), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks: [{ year: 1491, month: 3, day: 1, state: 'full' }] })] });
+  const model = { calendar: cal, todayEvents: [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })], dayWeather: null, skym: env.SkyWorld.makeSkym(cal), landSeed: 1, width: 640, height: 160, reduced: false };
+  assert.equal(env.SkyPane.Scene.state(model, 3, 0).gliding, true);
+  for (let t = 1; t < 10; t++) env.SkyPane.Scene.state(model, 3 + t, .9);
+  assert.equal(env.SkyPane.Scene.state(model, 14, .9).gliding, false);
+});
+
+test('a moon\'s night is looked at once its moon has risen', () => {
+  const env = load(), hour = (h) => env.SkyEvents.bestHour(at(9), [ev({ type: 'harvest', moons: [7] }, { start_hour: h })], 1491, 3, 10);
+  const full = Object.assign(at(9), { moons: [Object.assign({}, CAL.moons[0], { phase_mode: 'manual', marks: [{ year: 1491, month: 3, day: 1, state: 'full' }] })] });
+  const h = env.SkyEvents.bestHour(full, [ev({ type: 'harvest', moons: [7] }, { start_hour: 12 })], 1491, 3, 10);
+  assert.ok(h > 16 && h < 23, 'got ' + h);
+  const st = state(env, Object.assign({}, full, { current_hour: Math.floor(h), current_minute: (h % 1) * 60 }), []);
+  assert.ok(st.moons[0].up && st.dark > .2);
+  assert.equal(env.SkyEvents.bestHour(full, [ev({ type: 'blood', moons: [7] }, { start_hour: 0 })], 1491, 3, 10), 0, 'already up at midnight');
+  assert.equal(hour(23.5), 23.5, 'a moon that never rises keeps the event\'s own hour');
+});
+
+test('a magic night gives its own moon a violet light, and no other', () => {
+  const env = load(), marks = [{ year: 1491, month: 3, day: 1, state: 'full' }];
+  const cal = Object.assign(at(0), { moons: [7, 8].map((id) => Object.assign({}, CAL.moons[0], { id, name: 'M' + id, phase_mode: 'manual', marks })) });
+  const st = state(env, cal, [ev({ type: 'magic', moons: [7] })]);
+  assert.equal(st.fxItems.filter((f) => f.shape === 'aura').length, 1);
+  assert.ok(st.moons[0].warm && !st.moons[1].warm);
+});
+
+test('a fallen star goes on burning where it struck', () => {
+  const env = load(), fires = (t) => state(env, at(22), [ev({ type: 'star-fall' })], t).fxItems.filter((f) => f.shape === 'landing');
+  assert.equal(fires(.8).length, 0, 'not before the first has come down');
+  const hit = fires(1.7)[0], later = fires(7)[0], next = fires(8.2)[0];
+  assert.ok(hit.hit > .5 && later.hit < .05 && later.k > 0);
+  assert.ok(next.k > 0 && next.x === hit.x && next.y === hit.y);
+});
+
+test('a ring of sun leaves the day a day; a covered sun does not', () => {
+  const env = load(), dark = (subtype) => state(env, at(12), [ev({ type: 'eclipse-solar', moons: [7], subtype, minutes: 4 })]).dark;
+  assert.ok(dark('annular') < .1 && dark('total') > .4, dark('annular') + ' ' + dark('total'));
+});
