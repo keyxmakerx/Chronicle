@@ -388,7 +388,8 @@ export async function seed(base, log = console.log) {
   // card is drawn into the shown spot where only a Director sees its face.
   // Every workshop page and fragment is named in the walk, not left to route
   // expansion, and so are the picture's file and thumbnail.
-  const extraUrls = [`${C}/armory?goods=1`, `${C}/armory?goods=1&q=ZQ${RUN}`];
+  // The front page offers a public world's newest pages to anyone.
+  const extraUrls = ['/', `${C}/armory?goods=1`, `${C}/armory?goods=1&q=ZQ${RUN}`];
   const pictureUrls = [];
   await step('a Director deck', async () => {
     const name = m('DECKNAME', 'name of a deck only the Director may open');

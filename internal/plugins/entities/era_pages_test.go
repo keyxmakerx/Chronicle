@@ -102,3 +102,41 @@ func TestWidgetEndpoint(t *testing.T) {
 		t.Errorf("usual endpoint = %s", got)
 	}
 }
+
+// A hover card, a peek, Start here and the front page must name a page as its
+// own address does, also in a category a game system draws.
+func TestCurrentEraEntity_MatchesThePage(t *testing.T) {
+	reg := NewEntityShowRendererRegistry()
+	reg.RegisterByPresetCategory("character", MakeWidgetMountRenderer("hero-sheet"))
+	prev := globalEntityShowRendererRegistry.Load()
+	globalEntityShowRendererRegistry.Store(reg)
+	t.Cleanup(func() { globalEntityShowRendererRegistry.Store(prev) })
+
+	later, owner, character := "Vex the Crowned", "u1", "character"
+	eras := &fakeEraPages{set: &PageEraSet{CurrentID: 2}, versions: map[int]*PageEraVersion{2: {Name: &later}}}
+	named := newMemPageLayouts()
+	named.types[7] = heroAndNPC()
+	heroes := &EntityType{ID: 7, Slug: "character", PresetCategory: &character, Layout: layoutOf("title")}
+	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}}
+	npc, hero := &Entity{ID: "e", EntityTypeID: 7, Name: "Vex"}, &Entity{ID: "e", EntityTypeID: 7, Name: "Vex", OwnerUserID: &owner}
+	tests := []struct {
+		name string
+		h    *Handler
+		e    *Entity
+		et   *EntityType
+		want string
+	}{
+		{"an ordinary page", &Handler{eraPages: eras}, npc, &EntityType{ID: 1, Slug: "lore"}, later},
+		{"a hero the game system draws", &Handler{eraPages: eras, charLists: &fakeCastLists{npcs: []int{7}}}, hero, heroes, "Vex"},
+		{"an NPC of the same category", &Handler{eraPages: eras, charLists: &fakeCastLists{npcs: []int{7}}}, npc, heroes, later},
+		{"a hero on a named layout", &Handler{eraPages: eras, pageLayouts: NewPageLayoutService(named)}, hero, heroes, later},
+		{"no pages by era", &Handler{}, npc, heroes, "Vex"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.h.currentEraEntity(context.Background(), cc, tt.e, tt.et, "").Name; got != tt.want {
+				t.Errorf("name = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

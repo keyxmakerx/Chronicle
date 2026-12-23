@@ -77,6 +77,12 @@ try {
       if (routes.size > 6) console.log(`        ... and ${routes.size - 6} more`);
     }
   }
+  // The front page is only a fair test while this world is on it with pages
+  // to offer: an empty front page leaks nothing.
+  const front = await s.guest.get('/', { headers: { Accept: 'text/html' }, follow: false });
+  const offered = front.text.includes(`/campaigns/${s.ids.cid}/entities/`);
+  console.log(`\nfront page as a stranger: ${front.status}, ${offered ? 'offers pages from this world' : 'offers none of its pages'}`);
+  if (!offered) { leaks++; console.log('  BLIND: the front page shows no page of this world, so a clean result proves nothing'); }
   // A card's picture is a file: while its card is face down no one but a
   // Director may be sent it, at full size or as a thumbnail, whatever the
   // walk's markers say. The Director's own request proves the file is there.

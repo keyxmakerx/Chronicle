@@ -10,7 +10,7 @@ import (
 )
 
 // CampaignCardLook dresses one campaign's card on a page outside that
-// campaign (My campaigns) in the campaign's own colour and heading face, as
+// campaign (My campaigns, Discover) in the campaign's own colour and heading face, as
 // inline custom properties holding what AccentColorCSS and AppearanceCSS give
 // its own pages. An inline style cannot choose by theme, so the readable link
 // shade is written twice and settings_board.css picks the one that fits. A
@@ -24,8 +24,10 @@ func CampaignCardLook(accent string, a *AppearanceData) templ.SafeCSS {
 	}
 	light, night := czTones["cool"][0], czTones["cool"][1]
 	var b strings.Builder
+	fill := colour.FillFor(accent)
 	fmt.Fprintf(&b, "--color-accent:%s;--color-accent-rgb:%s;--color-accent-hover:%s;--color-accent-on-fill:%s;",
-		accent, colour.RGBChannels(accent), colour.Mix(accent, "#000000", 0.12), colour.FillFor(accent).On)
+		accent, colour.RGBChannels(accent), colour.Mix(accent, "#000000", 0.12), fill.On)
+	fmt.Fprintf(&b, "--color-accent-fill:%s;--color-accent-fill-hover:%s;", fill.Fill, colour.Mix(fill.Fill, "#000000", 0.12))
 	fmt.Fprintf(&b, "--card-link-light:%s;--card-link-dark:%s;",
 		colour.Readable(accent, []string{light.bg, light.card}, 4.5, true).Hex,
 		colour.Readable(accent, []string{night.bg, night.card}, 4.5, false).Hex)
