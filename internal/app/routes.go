@@ -5312,6 +5312,7 @@ func (a *App) RegisterRoutes() {
 	npcSvc.SetTagLister(&npcTagListerAdapter{svc: tagService})
 	npcSvc.SetPartyCheck(&npcPartyCheckAdapter{addons: addonService})
 	npcSvc.SetStandInPicker(&npcStandInAdapter{tags: tagFetcherAdapter, types: entityService})
+	npcSvc.SetFieldHider(npcFieldHider{types: entityService})
 	npcHandler := npcs.NewHandler(npcSvc)
 	npcHandler.SetVisibilityToggler(&npcVisibilityTogglerAdapter{svc: entityService})
 	npcs.RegisterRoutes(e, npcHandler, campaignService, authService, addonService)
@@ -5325,6 +5326,7 @@ func (a *App) RegisterRoutes() {
 	armoryRepo := armory.NewArmoryRepository(a.DB)
 	armorySvc := armory.NewArmoryService(armoryRepo, &armoryItemTypeFinderAdapter{svc: entityService}, &entityVisibilityFilterAdapter{svc: entityService})
 	armorySvc.SetTagLister(&armoryTagListerAdapter{svc: tagService})
+	armorySvc.SetFieldHider(armoryFieldHider{types: entityService})
 	armoryHandler := armory.NewHandler(armorySvc)
 
 	// Instance service: named inventory collections per campaign.
@@ -6385,6 +6387,9 @@ func (a *App) RegisterRoutes() {
 			if err != nil {
 				return nil, err
 			}
+			if err := servePagesToCaller(ctx, entityService, campaignID, ent); err != nil {
+				return nil, err
+			}
 			return json.Marshal(ent)
 		},
 		// search_entities: returns matching entities as JSON array.
@@ -6392,6 +6397,13 @@ func (a *App) RegisterRoutes() {
 			role, userID := wasmViewer(ctx)
 			results, _, err := entityService.Search(ctx, campaignID, query, 0, role, userID, entities.ListOptions{Page: 1, PerPage: limit})
 			if err != nil {
+				return nil, err
+			}
+			pages := make([]*entities.Entity, len(results))
+			for i := range results {
+				pages[i] = &results[i]
+			}
+			if err := servePagesToCaller(ctx, entityService, campaignID, pages...); err != nil {
 				return nil, err
 			}
 			return json.Marshal(results)
@@ -6438,12 +6450,16 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetEntityWriter(extensions.NewWASMEntityWriteAdapter(
 		// update_entity_fields: unmarshal JSON fields and delegate to entity service.
 		func(ctx context.Context, campaignID, entityID string, fieldsData json.RawMessage) error {
-			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
+			ent, err := wasmEntityEditable(ctx, campaignID, entityID)
+			if err != nil {
 				return err
 			}
 			var fields map[string]any
 			if err := json.Unmarshal(fieldsData, &fields); err != nil {
 				return fmt.Errorf("invalid fields JSON: %w", err)
+			}
+			if fields, err = keepFieldsHiddenFromCaller(ctx, entityService, ent, fields); err != nil {
+				return err
 			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
 			return entityService.UpdateFields(ctx, entityID, fields)
@@ -6469,7 +6485,7 @@ func (a *App) RegisterRoutes() {
 				return err
 			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
-			return tagService.SetEntityTags(ctx, entityID, campaignID, tagIDs)
+			return tagService.SetEntityTagsVisible(ctx, entityID, campaignID, tagIDs, wasmSeesDirectorContent(ctx))
 		},
 		// get_entity_tags: return tags as JSON (DM-only ones only for a Director).
 		func(ctx context.Context, campaignID, entityID string) (json.RawMessage, error) {
@@ -6487,22 +6503,9 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetRelationWriter(extensions.NewWASMRelationWriteAdapter(
 		// create_relation: unmarshal relation input and delegate to relation service.
 		func(ctx context.Context, campaignID string, input json.RawMessage) (json.RawMessage, error) {
-			var req struct {
-				SourceEntityID      string          `json:"source_entity_id"`
-				TargetEntityID      string          `json:"target_entity_id"`
-				RelationType        string          `json:"relation_type"`
-				ReverseRelationType string          `json:"reverse_relation_type"`
-				CreatedBy           string          `json:"created_by"`
-				Metadata            json.RawMessage `json:"metadata"`
-				DmOnly              bool            `json:"dm_only"`
-			}
-			if err := json.Unmarshal(input, &req); err != nil {
-				return nil, fmt.Errorf("invalid relation input: %w", err)
-			}
-			for _, id := range []string{req.SourceEntityID, req.TargetEntityID} {
-				if _, err := wasmEntityInCampaign(ctx, campaignID, id); err != nil {
-					return nil, err
-				}
+			req, err := relationForCaller(ctx, entityService, campaignID, input)
+			if err != nil {
+				return nil, err
 			}
 			rel, err := relService.Create(ctx, campaignID, req.SourceEntityID, req.TargetEntityID,
 				req.RelationType, req.ReverseRelationType, req.CreatedBy, req.Metadata, req.DmOnly)
@@ -7716,7 +7719,7 @@ func (a *App) RegisterRoutes() {
 		// campaigns plugin only hosts it, rolls owns what is in it.
 		campaignHandler.RegisterCustomizeTab(rolls.CustomizeTabFactory(rollsSvc))
 		syncAPIHandler.SetRolls(&rollsSyncAdapter{svc: rollsSvc}, foundryPlayerRepo)
-		rollLog = &craftingRollLog{svc: rollsSvc}
+		rollLog = &craftingRollLog{svc: rollsSvc, pages: entityService}
 		shopRollLogger = &shopRollLog{svc: rollsSvc}
 	} else {
 		slog.Warn("rolls plugin degraded — the Table tab's roll log is not available")

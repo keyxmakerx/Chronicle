@@ -1,6 +1,8 @@
 package database
 
 import (
+	"database/sql"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -88,5 +90,33 @@ func TestRiskyGrants(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Only a mode that always encrypts counts when the server can't be asked, so
+// a mistyped one is warned about; a short signing secret is too.
+func TestCheckSecurityWarnings(t *testing.T) {
+	down, err := sql.Open("mysql", "u:p@tcp(127.0.0.1:1)/x?timeout=50ms")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer down.Close()
+	for _, tt := range []struct {
+		mode      string
+		secretLen int
+		tls, key  bool
+	}{
+		{"", 0, true, false}, {"disabled", 32, true, false}, {"false", 64, true, false}, {"requierd", 31, true, true},
+		{"preferred", 8, true, true}, {"required", 0, false, false}, {"True", 0, false, false}, {"skip-verify", 0, false, false},
+	} {
+		res := &HealthCheckResult{}
+		checkSecurity(down, HealthCheckConfig{Env: "production", DBPassword: "long-and-odd", BaseURL: "https://chronicle.example.com", DBTLSMode: tt.mode, MediaSigningSecretLen: tt.secretLen}, res)
+		all := fmt.Sprintf("%+v", res)
+		if got := strings.Contains(all, "security_db_tls"); got != tt.tls {
+			t.Errorf("mode %q warned = %v, want %v", tt.mode, got, tt.tls)
+		}
+		if got := strings.Contains(all, "security_media_secret"); got != tt.key {
+			t.Errorf("secret of %d bytes warned = %v, want %v", tt.secretLen, got, tt.key)
+		}
 	}
 }

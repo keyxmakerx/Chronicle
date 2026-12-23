@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/extensions"
@@ -68,4 +70,76 @@ func entityForCaller(ctx context.Context, svc entityAccessByID, campaignID, enti
 		return nil, apperror.NewForbidden("you cannot change this page")
 	}
 	return ent, nil
+}
+
+// wasmPages is what the calls below read pages and their categories through.
+type wasmPages interface {
+	entities.MentionHider
+	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
+	GetEntityTypeByID(ctx context.Context, id int) (*entities.EntityType, error)
+}
+
+// servePagesToCaller turns stored pages into the copies the caller may read,
+// in place: the owner and Co-DMs get them whole, anyone else without GM-only
+// text, the names of pages they can't open and the fields hidden from them.
+func servePagesToCaller(ctx context.Context, svc wasmPages, campaignID string, pages ...*entities.Entity) error {
+	role, userID := wasmViewer(ctx)
+	if role >= int(campaigns.RoleOwner) || len(pages) == 0 {
+		return nil
+	}
+	types, err := svc.GetEntityTypes(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	entities.ServePages(ctx, svc, campaignID, role, userID, types, pages...)
+	return nil
+}
+
+// keepFieldsHiddenFromCaller is a whole-map field save as the caller may make
+// it: a field they aren't served keeps its stored value.
+func keepFieldsHiddenFromCaller(ctx context.Context, svc wasmPages, ent *entities.Entity, incoming map[string]any) (map[string]any, error) {
+	role, userID := wasmViewer(ctx)
+	if role >= int(campaigns.RoleOwner) {
+		return incoming, nil
+	}
+	et, err := svc.GetEntityTypeByID(ctx, ent.EntityTypeID)
+	if err != nil {
+		return nil, err
+	}
+	return entities.KeepRestrictedFields(ent.FieldsData, incoming, entities.RestrictedFieldKeys(ent, et, false, ent.IsOwnedBy(userID))), nil
+}
+
+// wasmRelation is what an extension sends to link two pages.
+type wasmRelation struct {
+	SourceEntityID      string          `json:"source_entity_id"`
+	TargetEntityID      string          `json:"target_entity_id"`
+	RelationType        string          `json:"relation_type"`
+	ReverseRelationType string          `json:"reverse_relation_type"`
+	CreatedBy           string          `json:"created_by"`
+	Metadata            json.RawMessage `json:"metadata"`
+	DmOnly              bool            `json:"dm_only"`
+}
+
+// relationForCaller reads a link an extension wants to make and holds it to
+// the rules the page itself has: the caller may edit the page it is made from
+// and see the other, only the owner or a Co-DM hides one, and it is recorded
+// as made by the caller whoever the extension names.
+func relationForCaller(ctx context.Context, svc entityAccessByID, campaignID string, input json.RawMessage) (*wasmRelation, error) {
+	var req wasmRelation
+	if err := json.Unmarshal(input, &req); err != nil {
+		return nil, fmt.Errorf("invalid relation input: %w", err)
+	}
+	if _, err := entityForCaller(ctx, svc, campaignID, req.SourceEntityID, true); err != nil {
+		return nil, err
+	}
+	if _, err := entityForCaller(ctx, svc, campaignID, req.TargetEntityID, false); err != nil {
+		return nil, err
+	}
+	if c, ok := extensions.CallerFrom(ctx); ok {
+		if req.DmOnly && !wasmSeesDirectorContent(ctx) {
+			return nil, apperror.NewForbidden("only the owner or a co-DM can hide a link from players")
+		}
+		req.CreatedBy = c.UserID
+	}
+	return &req, nil
 }

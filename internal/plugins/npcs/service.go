@@ -57,6 +57,14 @@ type StandInPicker interface {
 	StandIns(ctx context.Context, campaignID string, cards []NPCCard, dmTeam bool) (map[string]StandIn, error)
 }
 
+// FieldHider takes out of each card's Fields the values its reader is not
+// shown on the page itself: GM-only ones, owner-only ones on someone else's
+// page, and fields the page hides. Implemented over the entities plugin's own
+// rule (injected, as that plugin is never imported here).
+type FieldHider interface {
+	HideFields(ctx context.Context, campaignID string, cards []NPCCard, userID string) error
+}
+
 // TagInfo holds tag display data returned by TagLister.
 type TagInfo struct {
 	ID    int
@@ -86,6 +94,10 @@ type NPCService interface {
 	// SetStandInPicker injects the choice of stand-in pictures; without it a
 	// card with no portrait shows none.
 	SetStandInPicker(p StandInPicker)
+
+	// SetFieldHider injects the rule for hidden fields; without it only the
+	// owner and Co-DMs get field values.
+	SetFieldHider(h FieldHider)
 }
 
 // npcService implements NPCService.
@@ -96,6 +108,7 @@ type npcService struct {
 	entityVisibility EntityVisibilityFilter
 	party            PartyCheck
 	standIns         StandInPicker
+	fieldHider       FieldHider
 }
 
 // NewNPCService creates a new NPC service. entityVisibility is the canonical
@@ -119,6 +132,30 @@ func (s *npcService) SetPartyCheck(pc PartyCheck) {
 // SetStandInPicker injects the choice of stand-in pictures.
 func (s *npcService) SetStandInPicker(p StandInPicker) {
 	s.standIns = p
+}
+
+// SetFieldHider injects the rule for hidden fields.
+func (s *npcService) SetFieldHider(h FieldHider) {
+	s.fieldHider = h
+}
+
+// hideFields leaves each card only the field values this reader may see. When
+// that can't be told, the cards lose every field rather than risk one.
+func (s *npcService) hideFields(ctx context.Context, campaignID string, cards []NPCCard, role int, userID string) {
+	if role >= permissions.RoleOwner || len(cards) == 0 {
+		return
+	}
+	if s.fieldHider != nil {
+		err := s.fieldHider.HideFields(ctx, campaignID, cards, userID)
+		if err == nil {
+			return
+		}
+		slog.Warn("npc list: hidden fields could not be checked; no field is shown",
+			slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
+	for i := range cards {
+		cards[i].Fields = nil
+	}
 }
 
 // fillStandIns gives each card without a portrait its stand-in. A failure
@@ -177,6 +214,7 @@ func (s *npcService) ListNPCs(ctx context.Context, campaignID string, role int, 
 	if err != nil {
 		return nil, 0, err
 	}
+	s.hideFields(ctx, campaignID, cards, role, userID)
 
 	// Decorate with tags if available.
 	if s.tagLister != nil && len(cards) > 0 {

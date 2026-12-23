@@ -5,6 +5,7 @@ package armory
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -64,6 +65,17 @@ type ArmoryService interface {
 
 	// SetTagLister injects the tag batch fetcher that decorates item cards.
 	SetTagLister(tl TagLister)
+
+	// SetFieldHider injects the rule for which field values a reader may see.
+	// Without one, readers below the owner get none.
+	SetFieldHider(h FieldHider)
+}
+
+// FieldHider takes out of cards every field value the reader could not see
+// on the item's own page. Implemented in internal/app over the entities
+// plugin, which owns that rule.
+type FieldHider interface {
+	HideFields(ctx context.Context, campaignID string, cards []ItemCard, userID string) error
 }
 
 // armoryService implements ArmoryService.
@@ -72,6 +84,7 @@ type armoryService struct {
 	typeFinder       ItemTypeFinder
 	tagLister        TagLister
 	entityVisibility EntityVisibilityFilter
+	fieldHider       FieldHider
 }
 
 // NewArmoryService creates a new Armory service. entityVisibility is the
@@ -85,6 +98,30 @@ func NewArmoryService(repo ArmoryRepository, typeFinder ItemTypeFinder, entityVi
 // SetTagLister injects the tag batch fetcher for card decoration.
 func (s *armoryService) SetTagLister(tl TagLister) {
 	s.tagLister = tl
+}
+
+// SetFieldHider injects the field rule.
+func (s *armoryService) SetFieldHider(h FieldHider) {
+	s.fieldHider = h
+}
+
+// hideFields leaves each card only the values its reader may see, and none at
+// all when that can't be told.
+func (s *armoryService) hideFields(ctx context.Context, campaignID string, cards []ItemCard, role int, userID string) {
+	if role >= permissions.RoleOwner || len(cards) == 0 {
+		return
+	}
+	if s.fieldHider != nil {
+		err := s.fieldHider.HideFields(ctx, campaignID, cards, userID)
+		if err == nil {
+			return
+		}
+		slog.Error("armory: item cards lose their fields; the rule for hidden ones could not be read",
+			slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
+	for i := range cards {
+		cards[i].Fields = nil
+	}
 }
 
 // ListItems resolves item types, narrows the campaign's matching items to
@@ -136,6 +173,8 @@ func (s *armoryService) ListItems(ctx context.Context, campaignID string, role i
 	if err != nil {
 		return nil, 0, err
 	}
+
+	s.hideFields(ctx, campaignID, cards, role, userID)
 
 	// Decorate with tags if available.
 	if s.tagLister != nil && len(cards) > 0 {

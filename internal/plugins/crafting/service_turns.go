@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // ---------- Experimenting ----------
@@ -370,8 +371,14 @@ func (s *service) BreakDown(ctx context.Context, campaignID, characterID string,
 	if _, err := s.projects.Armory.Use(ctx, campaignID, v, e.ID, []PackItem{it}, "to break it down"); err != nil {
 		return nil, err
 	}
+	// The line is the returned item's, so whoever may see that one reads it;
+	// what was broken is named only if every player may see it too.
+	broken := "an item"
+	if open, err := s.itemNames(ctx, campaignID, Viewer{VisibilityRole: permissions.RolePlayer}); err == nil && open[it.ItemID] != "" {
+		broken = held.Name
+	}
 	for _, g := range gives {
-		why := fmt.Sprintf("Got %s back by breaking down %s", g.txt, held.Name)
+		why := fmt.Sprintf("Got %s back by breaking down %s", g.txt, broken)
 		if err := s.projects.Armory.GiveFor(ctx, campaignID, v, e.ID, e.ID, g.id, g.qty, why, Kept{}); err != nil {
 			slog.Error("crafting: AN ITEM WAS BROKEN DOWN BUT WHAT IT GIVES BACK WAS NOT GIVEN",
 				slog.String("character_id", e.ID), slog.String("item_id", g.id), slog.Any("error", err))

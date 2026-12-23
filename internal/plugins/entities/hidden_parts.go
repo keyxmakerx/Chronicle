@@ -88,9 +88,40 @@ func (h *Handler) servedText(c *echo.Context, cc *campaigns.CampaignContext, ent
 	return serveText(c.Request().Context(), h.service, cc.Campaign.ID, int(cc.VisibilityRole()), auth.GetUserID(c), entry, entryHTML)
 }
 
+// MentionHider makes each mention of a page the reader can't open read "a
+// hidden page". EntityService is one.
+type MentionHider interface {
+	HideUnviewableMentions(ctx context.Context, campaignID string, role int, userID string, texts ...*string) (int, error)
+}
+
+// ServePages turns stored pages into the copies one reader may read, in
+// place, for code outside this plugin that hands out whole pages: GM-only
+// text, the names of pages they can't open and restricted field values are
+// taken out below the owner and Co-DMs. types is the campaign's categories; a
+// page whose category isn't there loses every field value, since nothing then
+// says which are hidden.
+func ServePages(ctx context.Context, svc MentionHider, campaignID string, role int, userID string, types []EntityType, pages ...*Entity) {
+	if role >= int(campaigns.RoleOwner) {
+		return
+	}
+	byID := make(map[int]*EntityType, len(types))
+	for i := range types {
+		byID[types[i].ID] = &types[i]
+	}
+	for _, e := range pages {
+		e.Entry, e.EntryHTML, _ = serveText(ctx, svc, campaignID, role, userID, e.Entry, e.EntryHTML)
+		e.PlayerNotes, e.PlayerNotesHTML, _ = serveText(ctx, svc, campaignID, role, userID, e.PlayerNotes, e.PlayerNotesHTML)
+		if et := byID[e.EntityTypeID]; et != nil {
+			e.FieldsData = FilterRestrictedFields(e.FieldsData, RestrictionDefs(et.Fields, e.FieldOverrides), false, e.IsOwnedBy(userID))
+		} else {
+			e.FieldsData = nil
+		}
+	}
+}
+
 // serveText is servedText without the web context, so the sync API judges a
 // writer's text by the very same rule. role is the viewer's visibility role.
-func serveText(ctx context.Context, svc EntityService, campaignID string, role int, userID string, entry, entryHTML *string) (*string, *string, bool) {
+func serveText(ctx context.Context, svc MentionHider, campaignID string, role int, userID string, entry, entryHTML *string) (*string, *string, bool) {
 	if role >= int(campaigns.RoleOwner) {
 		return entry, entryHTML, false
 	}
@@ -161,10 +192,10 @@ func RestrictedFieldKeys(entity *Entity, et *EntityType, canSeeGM, isOwner bool)
 	return restrictedFieldKeys(entity, et, canSeeGM, isOwner)
 }
 
-// keepRestrictedFields is a whole-map save from a writer who was not served
+// KeepRestrictedFields is a whole-map save from a writer who was not served
 // the restricted fields: those keep their stored values, whatever the save
 // carries for them, and every other field is the writer's.
-func keepRestrictedFields(stored, incoming map[string]any, keys map[string]struct{}) map[string]any {
+func KeepRestrictedFields(stored, incoming map[string]any, keys map[string]struct{}) map[string]any {
 	if len(keys) == 0 {
 		return incoming
 	}

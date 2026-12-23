@@ -90,7 +90,7 @@ func TestBrochureHandler(t *testing.T) {
 				}
 				cp := *e
 				return &cp, nil
-			}}
+			}, filterViewableFn: func([]string) (map[string]bool, error) { return nil, nil }}
 			h := &Handler{service: NewEntityService(entityRepo, typeRepo, &mockPermissionRepo{})}
 			q := url.Values{"page": {tt.page}, "text": {tt.text}}
 			c, rec := advCtx(tt.role, false, http.MethodGet, "/campaigns/c1/brochure?"+q.Encode())

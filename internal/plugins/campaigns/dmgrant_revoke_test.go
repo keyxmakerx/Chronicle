@@ -12,8 +12,12 @@ package campaigns
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -429,5 +433,23 @@ func TestRemoveMember_RunsRemovalHooks(t *testing.T) {
 				t.Fatalf("hook ran for a refused removal: %v", got)
 			}
 		})
+	}
+}
+
+// The signed-in routes honour a grant for members only too: a site admin who
+// left the campaign keeps no GM sight from a grant that outlived their place.
+func TestResolveCampaignContext_GrantNeedsMembership(t *testing.T) {
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}})
+	auth.SetSession(c, &auth.Session{UserID: "u-admin", IsAdmin: true})
+	cc, err := resolveCampaignContext(c, &stubPublicSvc{
+		campaign:  campaignWithGrants(t, false, "u-admin"),
+		memberErr: apperror.NewNotFound("not a member"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cc.IsDmGranted || cc.VisibilityRole() != int(RoleNone) {
+		t.Errorf("granted = %v, role = %d; want none", cc.IsDmGranted, cc.VisibilityRole())
 	}
 }

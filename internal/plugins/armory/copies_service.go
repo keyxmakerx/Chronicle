@@ -197,10 +197,16 @@ func (s *stashService) GoOff(ctx context.Context, campaignID string, a Actor, da
 			// The item it becomes was deleted: it only goes off.
 			continue
 		}
+		// The line is the new item's, so readers are checked against that
+		// page alone; the old item is named only if every player may see it.
+		was := from.Name
+		if !s.playersSee(mctx, campaignID, from.ID) {
+			was = "an item"
+		}
 		m := &Move{
 			CampaignID: campaignID, Kind: MoveKindItem, ItemEntityID: into.ID, Quantity: n,
 			From: at, To: at, Status: MoveApplied, RequestedBy: a.UserID, seesDmOnly: true,
-			Reason: clipReason(fmt.Sprintf("%d × %s went off and became %s", n, from.Name, into.Name)),
+			Reason: clipReason(fmt.Sprintf("%d × %s went off and became %s", n, was, into.Name)),
 		}
 		take := &Move{CampaignID: campaignID, Kind: MoveKindItem, ItemEntityID: c.ItemID, Quantity: n, RequestedBy: a.UserID, seesDmOnly: true}
 		ok, err := s.debit(mctx, take, at, nil)

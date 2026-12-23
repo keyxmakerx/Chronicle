@@ -272,3 +272,23 @@ func TestDeckDrawWaits(t *testing.T) {
 		t.Fatal("deck.draw is not registered")
 	}
 }
+
+// A shared recipe carries neither the deck's id nor its name, which players
+// may not know, and the campaign that adds it picks a deck of its own.
+func TestDeckPartIsSharedWithoutItsDeck(t *testing.T) {
+	out, picks, err := shareDeckPart(json.RawMessage(`{"deckId":"d-omens","name":"The traitor's omens"}`), nil)
+	if err != nil || string(out) != `{"deckId":""}` || len(picks) != 1 || picks[0].Pick != pickDeck {
+		t.Fatalf("shared %s, picks %v, %v", out, picks, err)
+	}
+	if again, _, err := shareDeckPart(out, picks); err != nil || string(again) != string(out) {
+		t.Errorf("sharing what was shared gives %s, %v", again, err)
+	}
+	if _, _, err := shareDeckPart(json.RawMessage(`{"deckId":"d","note":"x"}`), nil); err == nil {
+		t.Error("a setting the part doesn't have was passed along")
+	}
+	st := drawStory(newDrawDecks(), true)
+	got, err := st.checkDeckPart(homebrew.WithWaiting(context.Background(), picks), "camp", out)
+	if err != nil || string(got) != string(out) {
+		t.Errorf("a waiting part checks as %s, %v", got, err)
+	}
+}

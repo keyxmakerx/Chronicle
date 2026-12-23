@@ -11,6 +11,7 @@ import (
 	gosmtp "net/smtp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -47,6 +48,19 @@ var (
 	dialTimeout    = 10 * time.Second
 	sessionTimeout = 30 * time.Second
 )
+
+// refusedAddr says which addresses mail is never sent through. A var so tests
+// can reach a server on this machine.
+var refusedAddr = internalAddr
+
+// errInternalAddr is a mail server whose address is inside the network.
+var errInternalAddr = errors.New("the mail server's address is private or reserved")
+
+// internalAddr reports whether an address is on this machine or its network,
+// cloud metadata endpoints included (they are link-local).
+func internalAddr(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
+}
 
 // smtpService implements SMTPService.
 type smtpService struct {
@@ -142,7 +156,18 @@ func (s *smtpService) password(row *smtpRow) (string, error) {
 // greeting that never comes) fail with an error instead of hanging.
 func dial(row *smtpRow) (*gosmtp.Client, error) {
 	addr := net.JoinHostPort(row.Host, strconv.Itoa(row.Port))
-	dialer := &net.Dialer{Timeout: dialTimeout}
+	// The address is checked again as it is dialled: a name can point
+	// somewhere else than it did when the settings were saved.
+	dialer := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		if ip := net.ParseIP(host); ip == nil || refusedAddr(ip) {
+			return fmt.Errorf("%w (%s)", errInternalAddr, host)
+		}
+		return nil
+	}}
 	tlsConfig := &tls.Config{ServerName: row.Host, MinVersion: tls.VersionTLS12}
 
 	var conn net.Conn
@@ -385,6 +410,8 @@ func (s *smtpService) SendTestEmail(ctx context.Context, to string) error {
 func explainSendError(err error) string {
 	msg := err.Error()
 	switch {
+	case errors.Is(err, errInternalAddr):
+		return "The mail server's name points to a private or reserved address, so Chronicle won't connect to it. Use a public mail server."
 	case strings.Contains(msg, "no SMTP greeting"):
 		return msg + "."
 	case strings.Contains(msg, "unencrypted connection"):
@@ -415,8 +442,8 @@ func validateSMTPHost(host string) error {
 	// Resolve the hostname and check all resulting IPs.
 	ips, err := net.LookupHost(host)
 	if err != nil {
-		// DNS resolution failed — might be a typo. Allow the user to save
-		// but they'll get a connection error when testing/sending.
+		// A name that doesn't resolve may be a typo or a moment's outage, so
+		// it is saved; dial checks the address it gets when it connects.
 		return nil
 	}
 
@@ -425,16 +452,11 @@ func validateSMTPHost(host string) error {
 		if ip == nil {
 			continue
 		}
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-			ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+		if internalAddr(ip) {
 			return apperror.NewBadRequest(fmt.Sprintf(
 				"SMTP host %q resolves to private/reserved IP %s; use a public mail server",
 				host, ipStr,
 			))
-		}
-		// Block AWS/cloud metadata endpoint (169.254.169.254).
-		if ipStr == "169.254.169.254" {
-			return apperror.NewBadRequest("SMTP host resolves to a cloud metadata endpoint")
 		}
 	}
 

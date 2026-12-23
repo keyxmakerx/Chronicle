@@ -16,10 +16,10 @@ import (
 // fakeNoteMedia answers CanReadNoteMedia from a fixed set of readers and
 // records what it was asked.
 type fakeNoteMedia struct {
-	readers  map[string]bool
-	err      error
-	calls int
-	role  int
+	readers map[string]bool
+	err     error
+	calls   int
+	role    int
 }
 
 func (f *fakeNoteMedia) CanReadNoteMedia(_ context.Context, _, _ string, role int, userID string) (bool, error) {
@@ -154,4 +154,31 @@ func TestNoteImage_WithoutACampaignIsGone(t *testing.T) {
 	f.CampaignID = nil
 	f.CampaignIsPublic = nil
 	mustDeny(t, accessErr(h.checkMediaAccess(newADR058TestContext(noteAuthorID), f, false, "")), "note picture whose campaign was deleted")
+}
+
+// A link signed for one person's session keeps to the notes rule too: it
+// stops working when they can no longer read the note, admins included.
+func TestNoteImageAccess_SignedSessionLink(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		session *auth.Session
+		nm      NoteMediaAccess
+		allowed bool
+	}{
+		{"a reader of the note", &auth.Session{UserID: noteReaderID}, &fakeNoteMedia{readers: map[string]bool{noteReaderID: true}}, true},
+		{"the uploader", &auth.Session{UserID: noteAuthorID}, &fakeNoteMedia{}, true},
+		{"no longer a reader", &auth.Session{UserID: noteReaderID}, &fakeNoteMedia{}, false},
+		{"a site admin", &auth.Session{UserID: "user-admin", IsAdmin: true}, &fakeNoteMedia{}, false},
+		{"the rule can't be read", &auth.Session{UserID: noteReaderID}, &fakeNoteMedia{err: errors.New("db down")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _ := noteImageHandler(tc.nm, &fakeEntityVisibilityFilter{}, nil)
+			err := h.checkSessionSignedAccess(newAccessTestContext(nil, tc.session), noteImageFile())
+			if tc.allowed {
+				mustAllow(t, err, tc.name)
+			} else {
+				mustDeny(t, err, tc.name)
+			}
+		})
+	}
 }

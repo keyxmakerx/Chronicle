@@ -529,8 +529,9 @@ type RespiteHook interface {
 // dice, the total and the progress, never the terms, whose words can carry a
 // Director's secret rule.
 type ProjectRoll struct {
+	HeroID   string
 	Hero     string
-	Recipe   string
+	Recipe   string // "a recipe" when not everyone may know it
 	Sides    int
 	Dice     []int
 	Total    int

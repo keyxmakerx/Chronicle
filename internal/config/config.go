@@ -180,7 +180,8 @@ type UploadConfig struct {
 	MediaPath string
 
 	// SigningSecret is the HMAC-SHA256 key for signing media URLs.
-	// Auto-generated on first boot if not set. Must be at least 32 bytes.
+	// Auto-generated on first boot if not set. Fewer than 32 bytes earns a
+	// startup warning.
 	SigningSecret string
 
 	// SigningSecretFile is where an auto-generated signing secret is
