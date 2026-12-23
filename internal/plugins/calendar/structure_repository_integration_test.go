@@ -365,6 +365,43 @@ func TestApplyStructure_Integration(t *testing.T) {
 		}
 	})
 
+	t.Run("festivals follow their month, and stay put when it is removed", func(t *testing.T) {
+		cal, _, _ := setup(t)
+		mustExec(t, db, `INSERT INTO calendar_festivals (calendar_id, name, month, day, after_month, sort_order) VALUES
+			(?, 'Alphafest', 1, 5, NULL, 0), (?, 'Betafest', 2, 6, NULL, 1), (?, 'Gammafest', 3, 7, NULL, 2),
+			(?, 'After Alpha', NULL, NULL, 1, 3), (?, 'After Beta', NULL, NULL, 2, 4), (?, 'Before the year', NULL, NULL, 0, 5)`,
+			cal.ID, cal.ID, cal.ID, cal.ID, cal.ID, cal.ID)
+		read := func() string {
+			t.Helper()
+			var got string
+			if err := db.QueryRow(`SELECT GROUP_CONCAT(CONCAT_WS(' ', name, COALESCE(month, '-'), COALESCE(day, '-'), COALESCE(after_month, '-')) ORDER BY sort_order SEPARATOR ', ')
+				FROM calendar_festivals WHERE calendar_id = ?`, cal.ID).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		state, err := loadStructureState(ctx, db, cal.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash := func() string { return structureFingerprint(state.Calendar, nil, nil, nil, nil) }
+		before := hash()
+		state.Calendar.Festivals[0].Month = nil
+		if hash() == before {
+			t.Error("a festival changed after the preview goes unnoticed")
+		}
+		p := realSave(t, cal, editOf(t, cal, "Gamma", "Alpha"))
+		if got, want := read(), "Alphafest 2 5 -, Betafest 2 6 -, Gammafest 1 7 -, After Alpha - - 2, After Beta - - 2, Before the year - - 0"; got != want {
+			t.Errorf("festivals = %s\nwant %s", got, want)
+		}
+		notes := strings.Join(p.OtherNotes, " ")
+		for _, want := range []string{"3 festivals will follow their month", "2 festivals are in a removed month"} {
+			if !strings.Contains(notes, want) {
+				t.Errorf("notes %q lack %q", notes, want)
+			}
+		}
+	})
+
 	t.Run("a swapped pair of months carries a month rule and its overrides", func(t *testing.T) {
 		cal, _, _ := setup(t)
 		withMonth := ruleEvent(t, cal, "harvest", `{"match":[{"kind":"month","month":1},{"kind":"weekday","weekday":0}]}`)

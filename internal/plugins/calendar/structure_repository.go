@@ -24,6 +24,8 @@ var monthPositionColumns = []struct{ table, column string }{
 	{"calendar_eras", "end_month"},
 	{"calendar_moon_reveals", "start_month"},
 	{"calendar_moon_reveals", "end_month"},
+	{"calendar_festivals", "month"},
+	{"calendar_festivals", "after_month"},
 }
 
 // queryStructureRows runs query for calendarID and scans each row with scan.
@@ -90,6 +92,10 @@ func loadStructureState(ctx context.Context, ex dbExecutor, calendarID string, l
 	if cal.Eras, err = queryStructureRows(ctx, ex,
 		`SELECT `+eraCols+` FROM calendar_eras WHERE calendar_id = ? ORDER BY id`, calendarID, scanEra); err != nil {
 		return nil, fmt.Errorf("load eras: %w", err)
+	}
+	if cal.Festivals, err = queryStructureRows(ctx, ex,
+		`SELECT `+festivalCols+` FROM calendar_festivals WHERE calendar_id = ? ORDER BY sort_order`, calendarID, scanFestival); err != nil {
+		return nil, fmt.Errorf("load festivals: %w", err)
 	}
 	events, err := queryStructureRows(ctx, ex,
 		`SELECT id, name, year, month, day, end_year, end_month, end_day,

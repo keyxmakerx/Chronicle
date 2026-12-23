@@ -80,6 +80,35 @@ func TestApplyRSVPToken_AnswersTheMailedNight(t *testing.T) {
 	}
 }
 
+// A reminder can ask about any night of a series. The answer belongs to that
+// night alone: the series' own row stands for the next one.
+func TestApplyRSVPToken_ALaterNightLeavesTheNextOneAlone(t *testing.T) {
+	repo := &mockSessionRepo{
+		findByIDFn: func(context.Context, string) (*Session, error) {
+			s := weeklySeries("2026-12-03")
+			return &s, nil
+		},
+		findRSVPTokenFn: func(context.Context, string) (*RSVPToken, error) {
+			return &RSVPToken{Token: "rt", SessionID: "s1", UserID: "p1", Action: RSVPDeclined, Night: "2026-12-24", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		},
+		markRSVPTokenUsedFn: func(context.Context, string) error { return nil },
+		updateAttendeeStatusFn: func(context.Context, string, string, string) error {
+			t.Error("an answer about a later night changed the series' own row")
+			return nil
+		},
+	}
+	night := ""
+	repo.upsertOccurrenceRSVPFn = func(_ context.Context, _, _, date, _ string, _ *string) error { night = date; return nil }
+	svc := newTestSessionService(repo).(*sessionService)
+	svc.clock = func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) }
+	if _, err := svc.ApplyRSVPToken(context.Background(), "rt"); err != nil {
+		t.Fatal(err)
+	}
+	if night != "2026-12-24" {
+		t.Errorf("answered night %q, want 2026-12-24", night)
+	}
+}
+
 // The invite names the night its links answer: the next one still to play,
 // not the row's own first date.
 func TestSendRSVPEmails_NamesTheNightItsLinksAnswer(t *testing.T) {
