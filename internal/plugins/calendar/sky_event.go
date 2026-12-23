@@ -100,6 +100,17 @@ type SkyEventPayload struct {
 	DurationHours   *float64      `json:"duration_hours,omitempty"`
 	Shape           string        `json:"shape,omitempty"`
 	Size            string        `json:"size,omitempty"`
+	// Generated marks an event the year track's generator made; the sky
+	// ignores it. See GeneratedMark.
+	Generated *GeneratedMark `json:"generated,omitempty"`
+}
+
+// GeneratedMark is how the year track tells an event it made, and nobody has
+// edited since, from a hand-made one: the lane it was made in, and a hash of
+// its text. The browser writes and reads it; here it is only held to a size.
+type GeneratedMark struct {
+	Lane string `json:"lane"`
+	Sig  string `json:"sig"`
 }
 
 // validEventPayload rejects a payload that is too long or not JSON before it
@@ -142,6 +153,9 @@ var skyFieldWants = map[string]string{
 	"duration_hours":     "a number from 0.25 to 24",
 	"shape":              "one of " + strings.Join(skyCustomShapes, ", "),
 	"size":               "small, medium or large",
+	"generated":          "the year track's own mark",
+	"generated.lane":     "the year track's own mark",
+	"generated.sig":      "the year track's own mark",
 }
 
 // skyError is a refusal of a sky event, worded the same wherever it is
@@ -268,6 +282,9 @@ func (p *SkyEventPayload) Validate() error {
 	}
 	if p.Size != "" && !oneOf(p.Size, skySizes) {
 		return skyError("size must be small, medium or large")
+	}
+	if g := p.Generated; g != nil && (len(g.Lane) > 32 || len(g.Sig) > 64) {
+		return skyError("generated must be %s", skyFieldWants["generated"])
 	}
 	return nil
 }

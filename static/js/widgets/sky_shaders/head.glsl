@@ -11,7 +11,7 @@ uniform vec3 uSunL;     /* sunlight on the ground, exposed */
 uniform vec3 uSunHi;    /* sunlight at cloud height: it lingers there after the ground has lost it */
 uniform vec3 uSkyAmb;   /* light from the whole sky */
 uniform vec3 uMoonL;    /* moonlight */
-uniform vec4 uMoonD;    /* the brightest moon: x, y (CSS px), strength, 0 */
+uniform vec4 uMoonD;    /* the brightest moon: x, y (CSS px), strength, how much it is a blood moon */
 uniform vec4 uWx;       /* cloud, storm darkness, fog, wind */
 uniform vec4 uSun;      /* x, y, radius (CSS px), height (degrees) */
 uniform vec4 uFlash;    /* lightning: x, y, strength, 0 */

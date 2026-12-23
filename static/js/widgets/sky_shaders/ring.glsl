@@ -1,5 +1,6 @@
 /* Rings of light: a rainbow round the point opposite the sun, a halo round the sun or a moon, an owner's ring. */
-uniform vec4 uRg;    /* 0 a rainbow, 1 a halo, 2 a ring; strength; sun dogs; turn */
+uniform sampler2D uTex;  /* a picture of drifting light, for an owner's ring */
+uniform vec4 uRg;    /* 0 a rainbow, 1 a halo, 2 a ring; strength; sun dogs; a ring's turn, or 1 for a moon's soft halo */
 uniform vec4 uRc;    /* a rainbow: the anti-solar point's azimuth and height (rad); the others: x, y, radius (CSS px) */
 uniform vec3 uRa, uRb;
 vec3 bow(float t){
@@ -22,13 +23,18 @@ void main(){
     vec2 d = vP - uRc.xy; float r = length(d) / uRc.z;
     if (uRg.x < 1.5){
       /* Ice's halo: a sharp, faintly red inner edge, a soft white outer one, and a darker sky inside it. */
-      float in1 = smoothstep(.965, .995, r), out1 = exp(-max(r - .995, 0.0) * 9.0);
-      c = mix(uRb * vec3(1.25, .7, .45), uRa, smoothstep(.99, 1.05, r)) * in1 * out1 * .5 - uRa * .008 * (1.0 - in1);
+      float in1 = smoothstep(mix(.965, .86, uRg.w), mix(.995, 1.06, uRg.w), r), out1 = exp(-max(r - .995, 0.0) * mix(9.0, 6.0, uRg.w));
+      in1 *= mix(1.0, .25 + 1.5 * n2(vP / uP.y * .3 + uT * .0008), uRg.w);
+      c = mix(uRb * vec3(1.25, .7, .45), uRa, smoothstep(.99, 1.05, r)) * in1 * out1 * .5 - uRa * .008 * (1.0 - in1) * (1.0 - uRg.w);
       vec2 q = vec2(abs(d.x) / uRc.z - 1.05, d.y / uRc.z);
       c += uRg.z * mix(uRb * vec3(1.6, .8, .45), uRa, smoothstep(-.06, .07, q.x)) * exp(-pow(q.y / .075, 2.0) - pow(max(-q.x, 0.0) / .06, 2.0) - max(q.x, 0.0) * 4.5) * 1.5;
     } else {
-      float w = abs(r - 1.0), an = atan(d.y, d.x) - uRg.w, arc = pow(.5 + .5 * cos(an), 6.0);
-      c = uRa * (exp(-w * 60.0) * .8 + exp(-w * 9.0) * .16) + uRb * exp(-w * 45.0) * arc * 1.2;
+      /* Light that has gathered into a ring: it wavers, frays into wisps and is brighter where it runs thick. */
+      vec2 e = d / uRc.z; float cs = cos(uRg.w * .5), sn = sin(uRg.w * .5); e = vec2(cs * e.x + sn * e.y, -sn * e.x + cs * e.y);
+      float g = texture(uTex, e * vec2(.05, .36) + vec2(.31, .5)).r, g2 = texture(uTex, d / uRc.z * vec2(-.028, .22) + vec2(.71 + uT * .0004, .5)).r;
+      r += (n2(e * .16 + uT * .002) - .5) * .11;
+      float w = r - 1.0, aw = abs(w), run = .3 + .9 * smoothstep(.25, .75, n2(e * .12 + .4));
+      c = uRa * (exp(-aw * 26.0) * (.04 + 2.2 * g * g) + exp(-aw * 6.0) * (.04 + 2.6 * g * g2)) * (.4 + .8 * run) + uRb * exp(-aw * 60.0) * (.03 + 2.0 * g2 * g2 + .9 * g * g2) * run;
     }
   }
   o = vec4(c * uRg.y, 0.0);

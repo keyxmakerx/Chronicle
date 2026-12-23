@@ -46,7 +46,10 @@ vec3 day(float x, float v){
   /* Every direction meets overhead, so a sun near there would whiten the pane's whole top edge: the last stretch up is
      slowed to stop short of it. */
   float es = min(e, .7) + max(e - .7, 0.0) * .4;
-  vec3 s = dusk(lut(uSunDir.x + sign(da) * PI * (1.0 - pow(1.0 - abs(da) / PI, q)), es), az, e);
+  /* That slowing keeps the sky over a high sun as near to it as its glare: going up counts as going aside too, so the
+     glow closes round the sun and does not stand on it as a pillar. */
+  float up = max(e - uSunDir.y, 0.0) * 1.5 * (1.0 - low), aside = min(length(vec2(da, up)), PI);
+  vec3 s = dusk(lut(uSunDir.x + (da < 0.0 ? -PI : PI) * (1.0 - pow(1.0 - aside / PI, q)), es), az, e);
   s *= mix(mix(uTintH, uTintM, smoothstep(.0, .45, v)), uTintZ, smoothstep(.45, 1.0, v));
   return mix(s, vec3(luma(s)), smoothstep(.45, .95, uWx.x) * .7);
 }
@@ -65,10 +68,10 @@ void main(){
   } else c = mix(day(x, v), night(v), uSunDir.w);
   c = mix(c, uVoid.rgb * (.35 + .65 * luma(c) / (luma(c) + .12)), uVoid.a);
   if (uBlood.z > 0.0){
-    /* Under a blood moon the whole sky turns to blood: darkest overhead, crimson low down and round the moon. */
+    /* Under a blood moon the night is nearly black: a dull red round the moon and a breath of it along the horizon. */
     vec2 p = vec2(x, uP.z - v * (uP.z - uP.w));
-    float close = exp(-pow(length(p - uBlood.xy) / (uP.y * .42), 1.4));
-    vec3 b = mix(vec3(.16, .006, .010), vec3(.022, .001, .003), smoothstep(-.05, .8, v)) + vec3(.34, .012, .016) * close;
+    float far = length(p - uBlood.xy) / uP.y;
+    vec3 b = mix(vec3(.026, .008, .009), vec3(.0045, .0035, .0045), smoothstep(-.05, .55, v)) + vec3(.062, .0105, .0095) * exp(-far * far * 6.0) + vec3(.030, .0085, .0080) * exp(-far * 1.4);
     c = mix(c, b, sat(uBlood.z * 1.4) * .94);
   }
   o = vec4(max(c, 0.0), 1.0);

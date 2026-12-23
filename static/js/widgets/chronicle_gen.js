@@ -4743,6 +4743,38 @@ function runSky(opts) {
   events.sort(function (a, b) { return cal.absOf(a) - cal.absOf(b) || (a.start_hour || 0) - (b.start_hour || 0); });
   return { generator: 'sky', seed: seed, recipe: recipe, scope: { label: scope.label, days: scope.days.length, kind: scope.kind, moons: moons.map(function (m) { return m.name; }) }, events: events, summary: skySummary(cal, events, recipe, scope, moons, notes, latitude), stats: countBy(events, function (e) { return e.gen.kind; }), warnings: scope.moonWarnings.concat(notes) };
 }
+/* The payload an event stores for the sky pane to draw (the calendar plugin's SkyEventPayload), from a generated
+   sky event. moons: the calendar's own [{ id, name }], because the pane finds a moon by its id. Null when there is
+   nothing to draw: a moon the calendar doesn't have, or a dimming too faint to see. */
+var SKY_STORED = { 'blood-moon': 'blood', 'eclipse-lunar': 'eclipse', 'harvest-moon': 'harvest' };
+var SKY_ON_MOON = { blood: 1, eclipse: 1, harvest: 1, conjunction: 1, 'hunters-moon': 1, 'blue-moon': 1 };
+var SKY_PLACED = { comet: 1, 'meteor-shower': 1, 'meteor-storm': 1, 'shooting-star': 1, 'star-fall': 1, aurora: 1, 'arcane-aurora': 1 };
+function skyPayload(ev, moons) {
+  var s = ev && ev.sky;
+  if (!s || !s.type || s.subtype === 'penumbral') return null;
+  var type = SKY_STORED[s.type] || s.type, p = { type: type }, hex = function (c) { return /^#[0-9a-f]{6}$/i.test(c || ''); };
+  var names = s.moons || (s.moon ? [s.moon] : []);
+  var ids = names.map(function (n) { var m = (moons || []).filter(function (x) { return x && x.name === n && x.id != null; })[0]; return m ? m.id : null; })
+    .filter(function (id) { return id != null; }).slice(0, 8);
+  if (SKY_ON_MOON[type] && !ids.length) return null;
+  if (ids.length) p.moons = ids;
+  if (typeof s.intensity === 'number') p.intensity = clamp(s.intensity, 0, 1);
+  if (SKY_PLACED[type]) {
+    if (s.direction) p.direction = { compass: s.direction.compass, altitude: s.direction.altitude };
+    if (hex(s.color)) p.color = s.color;
+    if (s.colors && s.colors.length) p.colors = s.colors.filter(hex).slice(0, 2);
+  }
+  if (s.rate_per_hour) p.rate_per_hour = clamp(Math.round(s.rate_per_hour), 1, 2000);
+  // Moonlight belongs to one night, so a shower that comes back every year doesn't carry it.
+  if (s.moonlit && !ev.is_recurring) p.moonlit = true;
+  if (s.tail_degrees) p.tail_degrees = clamp(s.tail_degrees, 1, 90);
+  if (type === 'eclipse-solar') {
+    p.subtype = s.subtype;
+    if (s.magnitude) p.magnitude = clamp(s.magnitude, 0.1, 0.98);
+    if (s.duration && s.duration.minutes) p.duration_minutes = clamp(Math.round(s.duration.minutes), 1, 600);
+  }
+  return p;
+}
 function countBy(list, f) { var o = {}; list.forEach(function (x) { var k = f(x); o[k] = (o[k] || 0) + 1; }); return o; }
 function skySummary(cal, events, recipe, scope, moons, notes, latitude) {
   var by = countBy(events, function (e) { return e.gen.kind; }), parts = [];
@@ -6132,7 +6164,7 @@ var API = {
     presets: presetList, validateKind: validateWeatherKind, effects: weatherEffects,
     systems: function () { return ownKeys(SYSTEMS).map(function (k) { return { id: k, label: SYSTEMS[k].label, switch: SYSTEMS[k].group, days: SYSTEMS[k].len.slice() }; }); }
   },
-  sky: { generate: function (o) { return run('sky', o); }, kinds: function () { return clone(SKY_KINDS); } },
+  sky: { generate: function (o) { return run('sky', o); }, kinds: function () { return clone(SKY_KINDS); }, toPayload: skyPayload },
   events: { generate: function (o) { return run('events', o); }, kinds: function () { return clone(EVENT_SWITCHES); }, categories: EVENT_KINDS.slice(), validateKind: validateEventKind, validateCategories: checkCategories },
   tables: {
     builtIn: function () { return clone(STARTER_TABLES); }, validate: validateTables, roll: rollTableOnce, generate: function (o) { return run('table', o); },
