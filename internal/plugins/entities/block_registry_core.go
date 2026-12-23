@@ -299,10 +299,9 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 		Contexts:    []string{"dashboard"},
 	}, nil)
 
-	// Three-card row matching the legacy hardcoded dashboard's All Pages /
-	// Members / Categories shortcuts. Lifted into a block so the default
-	// dashboard can be expressed entirely as a layout JSON, which lets the
-	// customization editor edit the same structure the live page renders.
+	// Three-card row of All Pages / Members / Categories shortcuts. It is a
+	// block so the default dashboard can be expressed entirely as a layout
+	// JSON, the same structure the customization editor edits.
 	r.Register(BlockMeta{
 		Type: "quick_actions", Label: "Quick actions", Icon: "fa-bolt", Picture: PictureTags,
 		Description: "All pages / Members / Categories shortcut cards",

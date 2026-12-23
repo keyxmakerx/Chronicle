@@ -194,9 +194,10 @@ func (s *settingsService) UpdateStorageLimits(ctx context.Context, limits *Globa
 }
 
 // GetEffectiveLimits resolves the final limits for a user+campaign context.
-// Override priority: per-campaign overrides > per-user overrides > global.
-// A NULL override field means "inherit from next tier up". A value of 0
-// means "unlimited" (no cap enforced).
+// Override priority: an unexpired bypass, then the campaign's own limit, then
+// the person's, then the site's. A NULL field inherits from the next tier. For
+// storage and file counts 0 means no cap; for the upload size it means the
+// server's own configured limit applies.
 func (s *settingsService) GetEffectiveLimits(ctx context.Context, userID, campaignID string) (*EffectiveLimits, error) {
 	global, err := s.GetStorageLimits(ctx)
 	if err != nil {

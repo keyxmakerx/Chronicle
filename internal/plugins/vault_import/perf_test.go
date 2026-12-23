@@ -56,7 +56,8 @@ func TestScanRefs_HostileInputIsFast(t *testing.T) {
 	}
 }
 
-// Links written with folders used to walk every path in the vault each time.
+// Links written with folders go through the suffix index, so a vault full of
+// them does not walk every path for each link.
 func TestAnalyze_PathLinksStayFast(t *testing.T) {
 	const notes = 2000
 	files := map[string]string{}

@@ -13,8 +13,9 @@ import (
 // month of one campaign's player changes stays well under it.
 const liveScan = 5000
 
-// Repository owns player_changes and player_change_packs. It decides nothing
-// about who may see or undo a change; the service does.
+// Repository owns the plugin's tables: the live changes, the packs, the kept
+// pages and when each owner last looked. It decides nothing about who may see
+// or undo a change; the service does.
 type Repository interface {
 	Insert(ctx context.Context, c Change) error
 	// LastFor returns the newest live, not undone change by the same person

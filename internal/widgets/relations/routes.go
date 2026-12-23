@@ -8,11 +8,11 @@ import (
 )
 
 // RegisterRoutes sets up all entity relation routes on the given Echo instance.
-// Relation routes are scoped to a campaign and require campaign membership.
 //
 // Permissions:
-//   - Player (read): list relations for an entity, get common relation types
-//   - Scribe (write): create and delete relations
+//   - Anyone who may view the campaign (read): a page's relations, the common
+//     types, the graph
+//   - Scribe (write): create, change and delete relations
 func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {
 	// Authenticated routes: mutations require full auth + campaign membership.
 	cg := e.Group("/campaigns/:id",

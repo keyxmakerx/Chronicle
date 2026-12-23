@@ -833,7 +833,7 @@ func (h *SystemHandler) resolveEnabledSystem(ctx context.Context, campaignID str
 }
 
 // GetSystemWidgetBlockMetas returns BlockMeta entries for widgets provided
-// by the campaign's enabled game system. Used by the template editor palette.
+// by the campaign's enabled game system. The Customizer's palette shows them.
 func (h *SystemHandler) GetSystemWidgetBlockMetas(ctx context.Context, campaignID string) []entities.BlockMeta {
 	sys := h.resolveEnabledSystem(ctx, campaignID)
 	if sys == nil {

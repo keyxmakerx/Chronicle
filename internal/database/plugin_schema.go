@@ -317,8 +317,8 @@ func execPluginMigration(ctx context.Context, db *sql.DB, slug string, m pluginM
 	sum := migrationSQLSum(m.UpSQL)
 
 	// Statements before this index applied during an earlier failed attempt.
-	// Re-running them is what turned a one-statement failure into a permanent
-	// crash-loop, because most plugin ALTERs are not idempotent.
+	// Re-running them would fail on every boot, because many plugin ALTERs
+	// are not idempotent.
 	start := resumeOffset(ctx, db, slug, m.Version, sum, len(stmts))
 
 	if err := preflightPluginMigration(ctx, db, slug, m.Version, stmts[start:]); err != nil {

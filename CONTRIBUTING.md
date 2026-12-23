@@ -9,8 +9,7 @@ real people, so changes are small, verified and reviewed.
 Do not post details in a public issue. Use the **Report a vulnerability**
 button on the repository's Security tab if it is there; otherwise open an issue
 that only says you have a security report, and the maintainer will arrange a
-private way to share it. The repository has no security policy file and no
-published contact address.
+private way to share it.
 
 ## Prerequisites
 
@@ -43,9 +42,10 @@ needs air) also read a `.env` copied from it; exported variables win. With
 Docker, `make docker-up` starts MariaDB and Redis on localhost in place of the
 `test-db-up` and `redis-server` lines (set `MYSQL_ROOT_PASSWORD` in `.env`
 first). To use your own MariaDB, point `DB_*` at it and create the database first.
-`make test-db-down` stops the local one. A new `SECRET_KEY` makes stored
-two-factor, sign-in provider and SMTP secrets unreadable, so keep one value while
-you work. The first user to register becomes the site
+`make test-db-down` stops the local one.
+
+Keep one `SECRET_KEY` while you work: a new one makes stored two-factor, sign-in
+provider and mail secrets unreadable. The first user to register becomes the site
 admin.
 
 To run the whole stack from your working tree, use `make docker-all-local`.
@@ -56,25 +56,21 @@ again; CI runs the same command.
 
 - `make verify` runs what the CI "Build & Test" and "JS tests" jobs run: templ,
   build, vet, the repository guards, `go test ./... -short`, and the JS tests.
-  Run it before you push. CI splits the JS tests into groups on separate
-  runners (`tools/js-test-files.sh`); locally they run as one suite. A failed
-  run in CI ends by naming its failed tests again
-  (`tools/js-test-failures.sh`), so look at the end of the job's log first.
+  Run it before you push. A failed JS run in CI names its failed tests again at
+  the end of the log.
 - `make test-e2e` runs the Playwright specs in `test/e2e/` against Chromium.
 - `make test-live` runs the live checks in `test/live/`: it starts the real
-  binary on an emptied scratch database (`tools/live-checks.sh`; defaults suit
-  `make test-db-up` and a local `redis-server`) and drives it in a browser, as
-  the operator's click-path checks do. Each check names the issue it stands in
-  for. The CI "Live checks" job runs them only by hand (Actions > Live
-  checks > Run workflow) before a large update; pull requests do not wait for
-  it. The pictures they take are not compared.
+  program on an **emptied** scratch database (`tools/live-checks.sh`; defaults suit
+  `make test-db-up` and a local `redis-server`) and clicks through it in a
+  browser. In CI they run only by hand (Actions > Live checks > Run workflow),
+  before a large update; pull requests do not wait for them. The pictures they
+  take are not compared.
 - A change to a feature people use adds an entry to `updatehealth.Changed`
   (`internal/updatehealth/changed.go`): a new ID, the name a site admin knows
-  it by, the routes that serve it and a page to try it. After the update, the
-  server counts its uses and failures and Site admin Home's Needs you lists it
-  only if it fails, or if it is still short of 10 uses after 14 days. Remove
-  entries that have passed. `internal/wire` fails on a route that matches
-  nothing.
+  it by, the routes that serve it and a page to try it. The server then counts
+  its uses and failures, and Site admin > Home lists it under Needs you when it
+  fails, or when it has fewer than 10 uses after 14 days. Remove entries that
+  have passed. `internal/wire` fails on a route that matches nothing.
 - `make test-int-local` runs the database-backed tests against the local test
   MariaDB. Those tests skip when no database answers, so a plain `go test`
   can pass without running them. The CI "Database tests" job runs them over

@@ -7,8 +7,9 @@
  *
  *   deck-workshop  mounts on three pages: on the Decks page (data-dkw-list-page)
  *                  only the hover card on each deck's box; on the making-a-deck
- *                  page (data-dkw-new-page) a name, who it is for and a style;
- *                  on a deck's page the table row and four tabs
+ *                  page (data-dkw-new-page) a name, who it is for and one of
+ *                  four ways to start; on a deck's page the table row and
+ *                  four tabs
  *
  * Every move asks the server first. A refused move says why in plain words,
  * changes nothing on screen and puts focus back where it was; an accepted one

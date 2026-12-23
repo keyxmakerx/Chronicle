@@ -3,7 +3,7 @@ package sessions_test
 // Pins that scheduler data — recurring availability, per-date exceptions,
 // slot proposals, per-option responses, and scheduler notifications — lives
 // in its own tables and must never ride the campaign export or the AI export
-// payloads (RC-12.5). Both exports are hand-written per-aggregate, so a new
+// payloads. Both exports are hand-written per-aggregate, so a new
 // table is invisible by construction unless a scheduler-shaped field is
 // grafted onto an export struct or a scheduler AI-export category is added.
 // It is a structural guard (no DB needed), reflecting from the campaign

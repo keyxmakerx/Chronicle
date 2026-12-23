@@ -104,9 +104,8 @@ func newMapAPIContext(method, path string, key *APIKey) (*echo.Context, *httptes
 // invariant for the six/seven map endpoints internal/plugins/maps/routes.go
 // (RegisterDrawingRoutes) restricts to RoleOwner: fog of war (read, write,
 // delete, reset), layer structure (create, update, delete), and
-// token deletion. A Scribe holds PermWrite — the API's only
-// gate before this fix — so it could reach every one of these; the web twin
-// requires Owner. A Scribe-scoped key must get 403 here too.
+// token deletion. A Scribe holds PermWrite, so the route's permission alone
+// lets it reach every one of these; it must get 403 here too.
 func TestMapAPIHandler_OwnerOnlyRoutes_MatchWebRoleFloor(t *testing.T) {
 	m := &maps.Map{ID: "map-1", CampaignID: "camp-1"}
 

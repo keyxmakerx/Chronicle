@@ -1,12 +1,9 @@
 # Dependabot: weekly, grouped, so the operator sees one PR per ecosystem
-# rather than a dozen. Every PR runs the full CI (make verify + the fresh-DB
-# migration replay), which is the real gate; Dependabot only opens the door.
+# rather than a dozen. Every PR runs the full CI, which is the real gate.
 #
-# What it does NOT do: bump the `go` directive in go.mod or the go-version
-# pinned in ci.yml. Those are the toolchain, and the toolchain is a manual,
-# roughly-yearly change (see docs/deployment.md). It WILL propose new
-# golang:/alpine: base-image tags from the Dockerfile, which is the nudge
-# that the toolchain is behind.
+# What it does NOT do: bump the `go` directive in go.mod, the go-version in the
+# workflows, or the templ generator version, which is pinned beside each
+# `go install …/cmd/templ@`. A templ or Go update needs those changed by hand.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -35,7 +32,7 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Dockerfile FROM lines: golang:1.24-alpine and alpine:3.20 today.
+  # The Dockerfile's FROM lines.
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -46,7 +43,7 @@ updates:
 
   # docker-compose.yml images. Note mariadb:latest cannot be bumped by anyone —
   # it is unpinned, which is the hazard: pin it to the version actually running
-  # (docker compose exec mariadb mariadb --version) and Dependabot takes over.
+  # (docker compose exec chronicle-db mariadb --version) and Dependabot takes over.
   - package-ecosystem: docker-compose
     directory: /
     schedule:
@@ -55,7 +52,8 @@ updates:
     commit-message:
       prefix: "deps(compose)"
 
-  # Build-time only (Tailwind, esbuild, the Tiptap editor bundle).
+  # Used to rebuild static/vendor by hand (Tiptap, Mermaid, three.js, cannon-es);
+  # merging a bump here does not change the committed bundle.
   - package-ecosystem: npm
     directory: /
     schedule:

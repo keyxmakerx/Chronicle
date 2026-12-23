@@ -59,12 +59,12 @@ func TestAutoPinSummary_StoreStampsCurrentSchemaVersion(t *testing.T) {
 }
 
 // TestAutoPinSummary_ReadLenientOnLegacyV0 pins the lenient backfill
-// for pre-Chunk-1 summaries that don't carry the schema_version
+// for older summaries that don't carry the schema_version
 // field. Deserializing returns SchemaVersion = 1 (treated as the
 // initial version), not 0.
 func TestAutoPinSummary_ReadLenientOnLegacyV0(t *testing.T) {
 	kv := newMemoryKV()
-	// Hand-craft a pre-Chunk-1 summary blob (no schema_version key).
+	// Hand-craft an older summary blob (no schema_version key).
 	legacyJSON := `{"previous_version":"v0.1.14","new_version":"v0.1.15","affected":3,"timestamp":1700000000}`
 	kv.values[LatestAutoPinSummaryKey] = legacyJSON
 
@@ -297,9 +297,8 @@ func TestPinModeConstants(t *testing.T) {
 }
 
 // TestIsValidPinMode covers the three valid values plus rejected
-// inputs. Empty string is INVALID per the helper's contract — it
-// represents the pre-Chunk-6 "not yet set" state, which callers
-// handle separately from validation.
+// inputs. Empty string is INVALID per the helper's contract: it means
+// "not yet set", which callers handle separately from validation.
 func TestIsValidPinMode(t *testing.T) {
 	cases := []struct {
 		mode string

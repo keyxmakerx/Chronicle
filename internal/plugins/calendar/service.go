@@ -171,9 +171,9 @@ type CalendarService interface {
 	CreateCalendar(ctx context.Context, campaignID string, input CreateCalendarInput) (*Calendar, error)
 	// GetCalendarForViewer returns a calendar only if it belongs to
 	// campaignID and v may see it (ADR-049); both failure modes collapse to
-	// the same NotFound. Eager-loads every sub-resource; Eras and
-	// EventKinds are stripped and Moons are filtered for a viewer that does
-	// not skip the per-user layer.
+	// the same NotFound. Eager-loads every sub-resource; EventKinds are
+	// stripped, and Eras and Moons are filtered, for a viewer that does not
+	// skip the per-user layer.
 	GetCalendarForViewer(ctx context.Context, calendarID, campaignID string, v permissions.Viewer) (*Calendar, error)
 	// GetDefaultCalendarForViewer returns the campaign's default calendar
 	// (Calendar.IsDefault), gated exactly like GetCalendarForViewer, for
@@ -235,8 +235,7 @@ type CalendarService interface {
 	// v.SkipsPerUserRules() is exactly campaigns.CanAuthorDmOnly()'s
 	// condition when the caller's Viewer was built from cc.VisibilityRole()
 	// (see handler.go's viewerFrom) — an Owner or a granted co-DM, never a
-	// plain Scribe. visibility_rules carries no such gate (canChangeVisibility's
-	// doc comment says why).
+	// plain Scribe. visibility_rules and announced are gated the same way.
 	CreateEvent(ctx context.Context, calendarID, campaignID string, input CreateEventInput) (*Event, error)
 	// GetEventForViewer is GetEvent's viewer-aware sibling: it returns
 	// NotFound (never the event) unless the event belongs to calendarID,
@@ -287,10 +286,8 @@ type CalendarService interface {
 	// and category-dashboard preview blocks (campaigns.dashCalendarPreview/
 	// dashCalendarFull, entities.catCalendarPreview) and the calendar
 	// preview's "Coming up" list — none of them are scoped to a single
-	// month, unlike ListEventsForMonth. Does not expand
-	// recurrence beyond each event's own stored date (the repository read
-	// this wraps is a literal date-range scan); a recurring event only
-	// appears here on its next literal occurrence row, not a virtual one.
+	// month, unlike ListEventsForMonth. A repeating event appears once, at
+	// its next date (withNextRepeats), never once per occurrence.
 	ListUpcomingEvents(ctx context.Context, calendarID, campaignID string, limit int, v permissions.Viewer) ([]Event, error)
 	UpdateEvent(ctx context.Context, eventID, calendarID, campaignID string, input UpdateEventInput, v permissions.Viewer) error
 	DeleteEvent(ctx context.Context, eventID, calendarID, campaignID string, v permissions.Viewer) error
@@ -315,8 +312,8 @@ type CalendarService interface {
 
 	// Event kinds. Campaign-scoped (shared by every calendar in the
 	// campaign, see EventKind's doc comment) — calendar structure, not
-	// content a Player ever reads directly. Listing is Owner only end to
-	// end; creating, editing and deleting are CanAuthorDmOnly (Owner or a
+	// content a Player ever reads directly. Listing is Owner only;
+	// creating, editing and deleting are CanAuthorDmOnly (Owner or a
 	// granted co-Director), gated at the route (routes.go).
 	ListEventKinds(ctx context.Context, campaignID string) ([]EventKind, error)
 	CreateEventKind(ctx context.Context, campaignID string, input EventKindInput) (*EventKind, error)
@@ -370,8 +367,8 @@ type CalendarService interface {
 
 	// PreviewAnchorMove is a READ-ONLY preview of moving a real-anchored
 	// calendar's anchor: it computes the day shift and up to three affected
-	// sessions but writes nothing. Owner-only (see routes.go); the real
-	// anchor write this previews is a separate, not-yet-built endpoint.
+	// sessions but writes nothing. Owner-only (see routes.go). No endpoint
+	// writes the anchor.
 	PreviewAnchorMove(ctx context.Context, calendarID, campaignID string, newAnchorYear, newAnchorMonth, newAnchorDay int, newRealDate time.Time) (*AnchorMovePreview, error)
 
 	// PreviewStructureEdit and ApplyStructureEdit are the owner's structure
@@ -388,14 +385,12 @@ type CalendarService interface {
 	//
 	// SetMonths/SetWeekdays/SetMoons/SetSeasons replace a calendar's whole
 	// list for that sub-resource in one call. They exist for the campaign
-	// import path (calendarImportAdapter, internal/app/export_adapters.go)
-	// and the calendar plugin's own native/Simple-Calendar/Calendaria import
-	// (internal/plugins/calendar/import.go), neither of which has a stored
-	// row per item to update incrementally the way CreateEra/CreateEventKind
-	// do. No HTTP route calls them: the owner's structure editor writes
-	// through ApplyStructureEdit above instead, so today's only callers are
-	// trusted in-process ones; a caller reaching these through a future
-	// HTTP handler must still be gated there.
+	// import path (calendarImportAdapter, internal/app/export_adapters.go),
+	// which has no stored row per item to update the way
+	// CreateEra/CreateEventKind do. A calendar file or preset goes through
+	// CalendarRepository.ApplyImport instead, and the owner's structure
+	// editor through ApplyStructureEdit above. No HTTP route calls these; a
+	// handler that starts to must gate them itself.
 	SetMonths(ctx context.Context, calendarID, campaignID string, months []MonthInput) error
 	SetWeekdays(ctx context.Context, calendarID, campaignID string, weekdays []WeekdayInput) error
 	SetMoons(ctx context.Context, calendarID, campaignID string, moons []MoonInput) error
@@ -457,9 +452,9 @@ type CalendarService interface {
 	// campaign-scoped: a calendar id from a different campaign, or one the
 	// role cannot see, answers with an empty slice, never an error.
 	// ListEventsForCalendar filters dm_only events like every other
-	// role-only read here; ListErasForCalendar additionally gates on role
-	// alone, Owner/co-DM only, because eras are calendar structure
-	// (GetCalendarForViewer strips them the same way).
+	// role-only read here. ListErasForCalendar answers only an Owner or
+	// co-DM, because it returns eras unfiltered: a secret era and the
+	// Director's notes are in it. The calendar read filters them instead.
 	ListEventsForCalendar(ctx context.Context, campaignID, calendarID string, role int) ([]Event, error)
 	ListErasForCalendar(ctx context.Context, campaignID, calendarID string, role int) ([]Era, error)
 }
@@ -526,8 +521,9 @@ func (s *calendarService) SetGameNightsAffectedByAnchorMove(g GameNightsAffected
 	s.gameNights = g
 }
 
-// SetMonthRemapper injects the sessions-plugin call ApplyStructureEdit
-// makes after a successful save. Optional wiring like the setters above.
+// SetMonthRemapper injects the call ApplyStructureEdit makes after a
+// successful save, which moves the game nights and timeline events that hold
+// dates of this calendar. Optional wiring like the setters above.
 func (s *calendarService) SetMonthRemapper(r MonthRemapper) { s.monthRemap = r }
 
 // --- Cross-campaign / cross-calendar scoping (no cross-tenant reach) ---
@@ -731,8 +727,8 @@ func canChangeVisibility(v permissions.Viewer, newVisibility, storedVisibility s
 
 // --- Calendars ---
 
-// CreateCalendar creates a bare calendar (no months/weekdays/moons — later
-// work owns seeding a preset or an editing UI for those). Mode defaults to
+// CreateCalendar creates a bare calendar with no months, weekdays or moons;
+// CreateCalendarFromImport creates one with its structure. Mode defaults to
 // fantasy; the day/hour/minute/second geometry defaults to a standard
 // 24/60/60 day when the caller leaves it zero.
 func (s *calendarService) CreateCalendar(ctx context.Context, campaignID string, input CreateCalendarInput) (*Calendar, error) {
@@ -839,8 +835,8 @@ func (s *calendarService) GetDefaultCalendarForViewer(ctx context.Context, campa
 }
 
 // finishCalendarForViewer eager-loads cal's sub-resources and applies the
-// viewer-gated stripping (event kinds/eras hidden entirely, hidden moons
-// filtered) that every "one calendar, for this viewer" read needs. Callers
+// viewer-gated filtering (event kinds removed, hidden moons and secret eras
+// taken out) that every "one calendar, for this viewer" read needs. Callers
 // have already resolved cal and checked visibility.
 func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Calendar, v permissions.Viewer) (*Calendar, error) {
 	if err := s.loadSubresources(ctx, cal); err != nil {
@@ -851,9 +847,9 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 		return nil, err
 	}
 	if !v.SkipsPerUserRules() {
-		// Event kinds are calendar STRUCTURE (Owner-only end to end, see
-		// .ai/conventions.md's permission table); a Player never learns of
-		// them through the calendar read either. Moons and eras are content:
+		// Event kinds are calendar STRUCTURE (see .ai/conventions.md's
+		// permission table); a Player never learns of them through the
+		// calendar read either. Moons and eras are content:
 		// only hidden moons, eras still hidden until they begin, and the
 		// Director's own era notes are taken out.
 		cal.EventKinds = nil
@@ -1475,7 +1471,7 @@ func (s *calendarService) CreateCalendarFromImport(ctx context.Context, campaign
 	// THIS calendar's own month structure yet. Without this, a bad value
 	// (an out-of-range month, or a day beyond that month's length) would
 	// land in current_month/current_day unchecked, and every date
-	// computation downstream (MonthDays, DayOfYear, the preview grid) reads
+	// computation downstream (MonthDays, the preview grid) reads
 	// those columns as already-valid.
 	if err := validateImportCurrentDate(ir, year, *month, *day); err != nil {
 		return nil, err
@@ -1503,8 +1499,8 @@ func (s *calendarService) CreateCalendarFromImport(ctx context.Context, campaign
 	// From here on cal.ID is a real, committed row. Every step below can
 	// still fail (a bad real_time_zone, a malformed payload on an imported
 	// event, ApplyImport's own transaction), and none of them roll the bare
-	// calendar back on their own — so a failure here used to leave an
-	// orphaned, structure-less calendar behind, and a retried Create would
+	// calendar back on their own, so without this a failure would leave a
+	// calendar with no structure behind, and a retried Create would
 	// pile up another one alongside it. cleanupOnFailure deletes that row
 	// (cascading its as-yet-empty sub-resources) before propagating the
 	// original error, so the caller sees exactly one failed attempt and no
@@ -3176,8 +3172,7 @@ func (s *calendarService) SaveSunLook(ctx context.Context, calendarID, campaignI
 	return s.publishAfter(s.calRepo.SaveSunLook(ctx, calendarID, look), PubStructureUpdated, campaignID, calendarID)
 }
 
-// --- Real-date anchor (preview only — the real anchor WRITE this previews
-// is a separate, not-yet-built endpoint) ---
+// --- Real-date anchor (preview only; no endpoint writes the anchor) ---
 
 // anchorPreviewWindowYears bounds how far into a calendar's future
 // PreviewAnchorMove asks the sessions plugin about: enough to surface "the
@@ -3286,10 +3281,9 @@ func (s *calendarService) PreviewAnchorMove(ctx context.Context, calendarID, cam
 	return preview, nil
 }
 
-// SetMonths replaces calendarID's month list. See the interface doc comment
-// for who calls this today and why it takes no MonthEditImpact preview the
-// way V4's did: every current caller is importing into a calendar that has
-// no events yet, so there is nothing for a month-position edit to re-date.
+// SetMonths replaces calendarID's month list. It re-dates nothing: its caller
+// (see the interface doc comment) imports into a calendar with no events yet.
+// A month edit on a calendar in use goes through ApplyStructureEdit.
 func (s *calendarService) SetMonths(ctx context.Context, calendarID, campaignID string, months []MonthInput) error {
 	if err := validateMonthInputs(months); err != nil {
 		return err

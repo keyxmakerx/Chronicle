@@ -47,8 +47,8 @@ func (h *AdminAIHandler) record(c *echo.Context, action, targetType, targetID, l
 }
 
 // RegisterAdminRoutes mounts Site admin ▸ AI on the admin group (already
-// sign-in and site-admin gated). Turning AI off, changing the players
-// switch and ending a key also ask for the admin's password again.
+// sign-in and site-admin gated). Changing the server's switches and
+// pausing, resuming or ending a key also ask for the admin's password again.
 func RegisterAdminRoutes(admin *echo.Group, h *AdminAIHandler, reauth echo.MiddlewareFunc) {
 	admin.GET("/ai", h.Page)
 	admin.POST("/ai/access", h.SetAccess, reauth)

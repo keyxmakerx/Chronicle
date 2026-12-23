@@ -1,8 +1,9 @@
-// Package dmscreen serves the DM Screen: a control panel for the people
-// running a campaign (owners and scribes), opened from the campaign top bar.
-// It owns no tables. Every section is read from another plugin through the
-// source interfaces in sources.go, and a section whose source is missing or
-// fails is left out rather than failing the whole screen.
+// Package dmscreen serves the DM Screen, the control panel for the owner and
+// co-DMs, and the players' screen built from the same dock. It owns only the
+// Adventures board, each person's screen layouts and the level-up records.
+// Every other section is read from another plugin through the source
+// interfaces in sources.go, and a section whose source is missing or fails is
+// left out rather than failing the whole screen.
 package dmscreen
 
 import (
@@ -16,7 +17,8 @@ import (
 // Viewer is the person opening the screen.
 type Viewer struct {
 	UserID string
-	// Role is the campaign visibility role (3 owner or co-DM, 2 scribe).
+	// Role is the campaign visibility role (3 owner or co-DM, 2 scribe, 1
+	// player).
 	Role int
 	// Layouts is true for the campaign's owner, who alone may change a
 	// category's page layout; a co-DM sees the owner's view but not that.
@@ -277,9 +279,8 @@ type ConditionView struct {
 	Text string `json:"text"`
 }
 
-// PresenceView counts the campaign's players who are here right now. A player
-// is a member with the Player role; the owner, co-DMs and scribes run the game
-// and are not counted.
+// PresenceView counts the campaign's players who are here right now. Every
+// member but the owner and co-DMs is a player here, scribes included.
 type PresenceView struct {
 	Here  int `json:"here"`
 	Total int `json:"total"`
@@ -391,10 +392,11 @@ type RequestsView struct {
 	More  int           `json:"more,omitempty"`
 }
 
-// NotesView is the screen's note: one per campaign, shared with the GM side,
-// kept with the next game night.
+// NotesView is a screen's note: on the DM Screen one per game night, shared
+// with the GM side; on the players' screen the viewer's own private note.
 type NotesView struct {
-	// Label reads "Kept with <game night>" or "Not tied to a game night".
+	// Label reads "Kept with <game night>" or "Not tied to a game night", or
+	// on the players' screen who can see the note.
 	Label string `json:"label"`
 	// Text is the note as plain lines; empty before anything is saved.
 	Text string `json:"text"`

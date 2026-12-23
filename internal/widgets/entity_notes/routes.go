@@ -16,9 +16,8 @@ const AddonSlug = "player-notes"
 // further restrict what each viewer can see/write inside the service.
 //
 // Reads (GET): RolePlayer — the audience filter handles per-row visibility.
-// Writes (POST/PUT/DELETE): RolePlayer — the audience checks handle role
-// gates per-write (e.g., players can author private/everyone/custom but
-// not dm_only).
+// Writes (POST/PUT/DELETE): RolePlayer; checkAudienceWrite handles the role
+// gate per write (a player can author any audience but dm_scribe).
 //
 // Gated on the "player-notes" addon (ADR-056): a feature toggle, so off means
 // off for every caller, with no first-party exception.

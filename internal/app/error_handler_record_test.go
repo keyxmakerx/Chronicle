@@ -71,7 +71,7 @@ func TestErrorHandlerRecords5xx(t *testing.T) {
 	if e.Kind != observability.KindApp {
 		t.Errorf("recorded kind = %q, want %q for an *apperror.AppError", e.Kind, observability.KindApp)
 	}
-	// The response itself must be exactly what it was before recording existed.
+	// Recording must not change the response.
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("response status = %d, want 500 — recording must not change the wire", rec.Code)
 	}
@@ -136,7 +136,7 @@ func TestErrorHandlerDoesNotRecordCommittedResponses(t *testing.T) {
 	}
 }
 
-// TestErrorHandlerRawPathOnlyWhenUnmatched: the privacy rule at the integration
+// TestErrorHandlerNeverRecordsTokenInPath: the privacy rule at the integration
 // level. Chronicle routes /rsvp/:token, so a matched route must store the
 // template and never the live token in the URL.
 func TestErrorHandlerNeverRecordsTokenInPath(t *testing.T) {
@@ -153,9 +153,9 @@ func TestErrorHandlerNeverRecordsTokenInPath(t *testing.T) {
 	}
 }
 
-// TestErrorHandlerResponsesUnchanged re-asserts the pre-existing contract from
-// the handler's other test file for the paths recording touches, so a future
-// change to the recording block cannot quietly move a status code or a header.
+// TestErrorHandlerResponsesUnchanged re-asserts the contract from the
+// handler's other test file for the paths recording touches, so a change to the
+// recording block cannot quietly move a status code or a header.
 func TestErrorHandlerResponsesUnchanged(t *testing.T) {
 	t.Run("API 5xx still returns JSON with the same status", func(t *testing.T) {
 		rec := runHandlerWithRoute(t, apperror.NewInternalMessage("boom", nil), http.MethodGet, "/api/v1/x", "/api/v1/x",

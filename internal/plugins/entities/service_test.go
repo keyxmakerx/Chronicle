@@ -1609,8 +1609,8 @@ func TestExtractMentionSnippet(t *testing.T) {
 }
 
 // TestExtractMentionSnippet_PlainText pins that the snippet never shows
-// markup or entities: a long mention anchor used to be cut mid-tag by the raw
-// HTML window, and its unterminated tag survived the tag stripper.
+// markup or entities: cutting a long mention anchor mid-tag would leave an
+// unterminated tag that the tag stripper does not remove.
 func TestExtractMentionSnippet_PlainText(t *testing.T) {
 	long := `<a data-mention-id="shop-1" data-mention-name="Hessa Ord&#39;s Workshop" class="mention mention-link" href="/campaigns/c-1/entities/shop-1" data-mention-type="shop" data-mention-color="#f59e0b" data-mention-icon="fa-store">Hessa Ord&#39;s Workshop</a>`
 	cases := []struct {
@@ -1690,7 +1690,7 @@ func TestGetBacklinksWithSnippets(t *testing.T) {
 }
 
 // TestGetBacklinksWithSnippets_SecretRedaction pins at the service layer that
-// a linking page's GM secret must never reach a viewer below Scribe through
+// a linking page's GM secret must never reach a viewer who may not see it through
 // the backlinks snippet, and that the JSON response never carries the
 // linking entity's raw fields (entry/entry_html/fields_data) for any
 // viewer — only the safe BacklinkEntity summary.
@@ -1755,8 +1755,8 @@ func TestGetBacklinksWithSnippets_SecretRedaction(t *testing.T) {
 }
 
 // TestGetBacklinksWithSnippets_MentionOnlyInSecret pins that when the ONLY
-// mention of the target lives inside a GM secret span, a viewer below Scribe
-// gets no entry for that linking page at all — not an entry with an empty
+// mention of the target lives inside a GM secret span, a viewer who may not see
+// it gets no entry for that linking page at all — not an entry with an empty
 // snippet, which would still announce that the page references the target.
 // FindBacklinks matches on the page's raw (unstripped) entry_html, so the
 // service layer is what must drop it once the secret is stripped away.
@@ -2347,7 +2347,7 @@ func strPtr(s string) *string {
 	return &s
 }
 
-// --- Player Character Experience tests (CH2 + CH3) ---
+// --- Player character tests ---
 
 // TestListByOwner_Forwards confirms the service is a thin wrapper over
 // the repository call. The interesting policy choice (no visibility
@@ -2544,7 +2544,7 @@ func TestClaimEntity_RejectsNonCharacter(t *testing.T) {
 	assertAppError(t, err, 400)
 }
 
-// TestIsClaimableType pins the resolution order (PC-CLAIM-2): an explicit
+// TestIsClaimableType pins the resolution order: an explicit
 // claimable flag (TRUE/FALSE) always wins; only an unset (nil) claimable falls
 // back to the legacy heuristic — preset_category=="character", or a slug that
 // ends in "-character" / equals "character". Anything else is not claimable.

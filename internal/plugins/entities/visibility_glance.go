@@ -29,7 +29,8 @@ const (
 	// VisStateEveryone — public: visible to everyone, including anonymous /
 	// logged-out visitors on a public campaign (default mode, not private).
 	VisStateEveryone = "everyone"
-	// VisStateDMOnly — visible only to Scribe+ (default mode, is_private).
+	// VisStateDMOnly — visible only to the owner and Co-DMs (default mode with
+	// is_private, or a DM-only category).
 	VisStateDMOnly = "dm_only"
 	// VisStateCustom — specific entity_permissions grants (custom mode).
 	VisStateCustom = "custom"

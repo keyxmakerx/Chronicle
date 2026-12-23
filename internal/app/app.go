@@ -1,6 +1,6 @@
 // Package app is the application bootstrap and dependency injection root.
 // It creates and holds all shared infrastructure (DB pool, Redis client,
-// Echo instance) and wires together all plugins, modules, and widgets.
+// Echo instance) and wires together all plugins, systems, and widgets.
 package app
 
 import (
@@ -191,14 +191,15 @@ func New(cfg *config.Config, db *sql.DB, rdb *redis.Client, pluginHealth *databa
 }
 
 // setupMiddleware registers global middleware on the Echo instance.
-// Order matters: outermost (recovery) runs first, innermost (CSRF) runs last.
+// Order matters: the first registered is outermost and runs first.
 func (a *App) setupMiddleware() {
 	// Update health counts finished requests against the changed features.
 	// It sits outside panic recovery so a recovered panic, which leaves only
 	// a written 500 behind, is still counted as a failure.
 	a.Echo.Use(updateHealthCounter())
 
-	// Panic recovery -- must be outermost to catch panics from all other middleware.
+	// Panic recovery -- registered ahead of all other middleware to catch
+	// their panics.
 	a.Echo.Use(middleware.Recovery())
 
 	// Global request body size limit -- prevents memory exhaustion from
@@ -370,11 +371,11 @@ func isCalendarImportPath(path string) bool {
 // (AppError) to appropriate HTTP responses, and renders error pages for
 // browser requests or JSON for API requests.
 //
-// For HTMX partial requests that hit errors, we set HX-Retarget and
-// HX-Reswap headers so the error page replaces the full body instead of
-// being swapped into a partial target.
+// An HTMX request that fails with a 4xx gets a toast and no swap. A 5xx gets
+// HX-Retarget and HX-Reswap headers, so the error page replaces the full body
+// instead of being swapped into a partial target.
 //
-// For 401 errors on browser requests, we redirect to the login page.
+// A 401 on a browser page or a boosted navigation goes to the login page.
 func (a *App) errorHandler(c *echo.Context, err error) {
 	// Don't double-write if response is already committed.
 	if middleware.ResponseState(c).Committed {
@@ -399,7 +400,7 @@ func (a *App) errorHandler(c *echo.Context, err error) {
 		// Echo's own errors: an *echo.HTTPError a handler returned, or one
 		// of Echo's fixed sentinels (the router's 404 and 405, the body
 		// limit's 413). The sentinels carry no message, so they get the
-		// status text, as they did when they were HTTPErrors.
+		// status text.
 		if sc := echo.StatusCode(err); sc != 0 {
 			kind = observability.KindHTTP
 			code = sc
@@ -453,7 +454,7 @@ func (a *App) errorHandler(c *echo.Context, err error) {
 	}
 
 	// API requests always get JSON. `error` carries the MACHINE-READABLE
-	// condition (e.g. `sync_api_disabled`, `calendar_rebuilding`), `message`
+	// condition (e.g. `sync_api_disabled`, `not_found`), `message`
 	// the prose — callers like the Foundry module's api-client.mjs read
 	// `err.code` separately from `err.serverMessage`, so an AppError's Type
 	// must reach the wire distinctly from its message. StatusText is the

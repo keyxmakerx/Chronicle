@@ -199,8 +199,9 @@ func TestStandingFlow_DMOnlyReasonNeverReachesAPlayer(t *testing.T) {
 	}
 }
 
-// directorOnly is the route's early refusal; the service is the one that
-// cannot be skipped, but the gate must still turn players away.
+// TestStandingDirectorOnlyGate: directorOnly is the route's early refusal. The
+// service is the one that cannot be skipped, but the gate must still turn
+// players away.
 func TestStandingDirectorOnlyGate(t *testing.T) {
 	tests := []struct {
 		name string

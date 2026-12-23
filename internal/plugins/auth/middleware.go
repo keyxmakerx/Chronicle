@@ -194,8 +194,8 @@ func guestMayReach(p, campaignID string) bool {
 	// row and changes nothing anyone else sees; without them a guest's
 	// game-night times stay in UTC and the top bar's light/dark toggle snaps
 	// back. Exact matches, so the rest of /account stays closed.
-	// TODO(#2605): guests still have no page for text size, contrast and
-	// motion, since the My view card lives on /account.
+	// Guests have no page for text size, contrast and motion, since the My
+	// view card lives on /account.
 	if p == "/join" || p == "/account/timezone" || p == "/account/view-prefs" {
 		return true
 	}

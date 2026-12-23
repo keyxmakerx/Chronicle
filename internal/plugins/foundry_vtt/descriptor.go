@@ -20,9 +20,8 @@ const descriptorFilename = "chronicle-package.json"
 // install failure.
 //
 // Distinct from a parse / schema error: a missing descriptor is
-// expected (most current Foundry releases don't ship one yet); a
-// present-but-invalid descriptor is an upstream bug and fails the
-// install loudly.
+// allowed (a module release may not ship one); a present-but-invalid
+// descriptor is an upstream bug and fails the install loudly.
 var errDescriptorNotFound = errors.New("chronicle-package.json not found in install dir")
 
 // loadDescriptor reads chronicle-package.json from the extracted

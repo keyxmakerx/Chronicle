@@ -9,7 +9,7 @@
  * edit, to draw marks on its own numbers:
  *
  *   Chronicle.deckEffects.marks(campaignId, heroId)   -> Promise<{plays, truncated}>
- *   Chronicle.deckEffects.undo(campaignId, playId)    -> Promise<{lines}>
+ *   Chronicle.deckEffects.undo(campaignId, playId, heroId?) -> Promise<{lines}>
  *   Chronicle.deckEffects.announce({...})             the short notice with Undo after a play
  *
  * Every play or undo then dispatches `chronicle:deck-effects-changed` on the

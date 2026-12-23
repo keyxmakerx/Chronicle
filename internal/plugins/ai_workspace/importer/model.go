@@ -18,24 +18,22 @@ import (
 )
 
 // FrontMatter is the YAML preamble that AI tools emit between
-// `---` fences above each page. Every field is optional — missing
-// fields fall back to bulk defaults or the H1 / filename for Name.
+// `---` fences above each page. Every field is optional: a missing one
+// falls back to a bulk default, or for Name to the body's first H1.
 //
-// Unknown YAML keys are tolerated by yaml.v3's loose unmarshalling
-// + surfaced as a warning chip on the review row (handled by the
-// parser; does not block import).
+// A page block with a key that is not here is a parse error that refuses
+// the whole block (unknownKeysError), so no change is dropped unseen.
 type FrontMatter struct {
 	Name        string   `yaml:"name"`
 	Type        string   `yaml:"type"`        // entity type slug (e.g. "location")
 	Subcategory string   `yaml:"subcategory"` // TypeLabel value
 	Visibility  string   `yaml:"visibility"`  // "private" | "dm_only" | "public"
 	Tags        []string `yaml:"tags"`
-	// Action declares the AI's intent for this row: "create" (default,
-	// same as ConflictMode=overwrite semantics), "update" (load
-	// existing entity by name, replace metadata + body), or "delete"
-	// (load existing, remove). Empty defaults to "create". Validated
-	// by the parser against the {create, update, delete} enum;
-	// invalid value yields StatusParseError.
+	// Action declares the AI's intent for this row: "create" (default; the
+	// row's ConflictMode decides when the name is taken), "update" (find the
+	// page by name and change what the block says; an empty body keeps the
+	// text), or "delete". Validated by the parser; any other value yields
+	// StatusParseError.
 	Action string `yaml:"action"`
 	// Kind routes the block: "" or "page" is a page; anything else is a
 	// record for the records package (calendar event, rolling table…).
@@ -133,7 +131,7 @@ const (
 )
 
 // ParseStatus classifies how the parser fared on a single page.
-// Drives the review row's right-most "Status" column.
+// Decides whether the review offers the row and how it starts.
 type ParseStatus string
 
 const (
@@ -175,15 +173,14 @@ const (
 // row per ParsedPage; the committer iterates the operator-confirmed
 // selection to create entities.
 type ParsedPage struct {
-	// SourceIndex is the page's position in the input (0-based),
-	// used for stable React-style keys on the review row.
+	// SourceIndex is the page's position in the input (0-based). The
+	// review counts blocks from it (block 1 is index 0).
 	SourceIndex int
 
 	// Name is the resolved page name. Resolution priority:
 	//   1. FrontMatter.Name (if non-empty)
 	//   2. First H1 in the body markdown
-	//   3. Filename without extension (when uploaded as a file)
-	//   4. ""  →  marks the row as a parse error
+	//   3. ""  →  marks the row as a parse error
 	Name string
 
 	// FrontMatter is the parsed YAML (may be zero-value if the page
@@ -208,7 +205,7 @@ type ParsedPage struct {
 	// Warnings is a slice of human-readable strings shown in the
 	// review row's expandable detail. Examples:
 	//   - "Page body is empty"
-	//   - "No H1 heading found; using filename as name"
+	//   - "No `name:` in front-matter; using first H1 as name"
 	// Errors that block import live in ParseError, not Warnings.
 	Warnings []string
 

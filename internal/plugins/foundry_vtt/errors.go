@@ -62,7 +62,7 @@ const (
 //
 //	<what failed>: <technical detail>. <likely cause>. <actionable next step>.
 //
-// See examples in the .ai.md "Error message contract" section.
+// See the .ai.md "Errors" section.
 type Error struct {
 	Category ErrCategory
 	// Code is a machine-readable identifier for the failure shape,
@@ -193,7 +193,7 @@ func ErrNoVersionAvailable() *Error {
 }
 
 // ErrTokenNotInitialized — campaign exists, manifest token has never
-// been minted (no row in foundry_module_campaign_tokens). 503.
+// been minted (no row in foundry_vtt_campaign_tokens). 503.
 func ErrTokenNotInitialized() *Error {
 	return &Error{
 		Category: ErrCategoryConfig,

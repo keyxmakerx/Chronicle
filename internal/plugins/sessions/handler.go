@@ -244,7 +244,7 @@ func (h *Handler) CreateSession(c *echo.Context) error {
 // updateSessionRequest is the wire form of PUT /campaigns/:id/sessions/:sid.
 //
 // It is a PARTIAL update: absent preserves, explicit null clears, a present
-// value replaces (see UpdateSessionInput and API-CONTRACT.md). patch.Field is
+// value replaces (see UpdateSessionInput). patch.Field is
 // what makes "absent" and "null" different here — a plain pointer collapses
 // them, which would let a {status}-only "Mark Complete" body wipe every other
 // field.
@@ -488,8 +488,8 @@ func (h *Handler) RSVPSession(c *echo.Context) error {
 	}
 
 	// A per-occurrence answer has no session_attendees row to re-render from
-	// (see UpdateRSVPDetailed's doc comment) — the occurrence roster fragment
-	// is a future UI's job, not built here (documented gap).
+	// (see UpdateRSVPDetailed's doc comment), so it answers with JSON; the
+	// calendar's day card reads that night's roster itself.
 	if occurrenceDate == nil && middleware.IsHTMX(c) {
 		// Re-render the attendee list.
 		attendees, _ := h.svc.ListAttendees(c.Request().Context(), sessionID)
@@ -501,7 +501,7 @@ func (h *Handler) RSVPSession(c *echo.Context) error {
 }
 
 // SetRSVPExcludedAPI is the Director's own "leave myself out of the tally"
-// switch (operator answer #3: the Director counts like any member, with a
+// switch (the Director counts like any member, with a
 // switch to leave themselves out). Self-only and organizer/owner-only — the
 // service enforces that, this handler just passes the caller's own id and
 // campaign role through.

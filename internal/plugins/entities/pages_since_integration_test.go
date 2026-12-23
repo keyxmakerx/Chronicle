@@ -9,7 +9,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
-// PagesSince counts and names only the pages the viewer may open that were
+// TestPagesSince_Integration pins that PagesSince counts and names only the
+// pages the viewer may open that were
 // created after the cut-off: a private page, a custom-permission page they
 // are not granted, an Adventures page, a template, a trashed page and an old
 // page add to nothing, and the owner sees what players cannot.

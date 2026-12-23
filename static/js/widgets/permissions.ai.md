@@ -1,50 +1,37 @@
 # permissions.js
 
-## Purpose
-
-Per-entity visibility and grants. A "Permissions" trigger opens a card with a
-visibility mode (Everyone / DM Only / Custom) and, in Custom mode, grant rows
-per role, user and group. Also shows read-only tag-derived grants so an Owner
-sees when a tag has widened access.
+Who can see a page: the Everyone, GM only or Custom choice and, in Custom, a grant per
+role, member and group. It also shows, read only, the access that tags give, so the
+Owner sees when a tag has widened a page.
 
 ## Mount
 
-`data-widget="permissions"`, loaded on sight from
-`coreWidgets` in `internal/app/routes.go` (ADR-063). The page's own mount is the top-right visibility
-control (`effectiveVisibilityBadge` in `plugins/entities/visibility_glance.templ`),
-rendered for the Owner only:
+`data-widget="permissions"`, loaded on sight. Its routes answer only the Owner and
+members with DM access.
 
-| Mount | Attributes | Behaviour |
-|---|---|---|
-| Page corner | `data-layout="corner"`, `data-endpoint`, `data-editable` | Reuses the server-rendered `[data-perm-corner-trigger]` chip; the editor unfolds from it as a popover. The chip is icon-only until the page is in edit mode (`[data-editing]`); its word stays for screen readers and the hover tip. Outside click closes it only when nothing is saving or failed, else a "Not saved yet" warning shows; Escape always closes. With `data-category-dm-only="true"` (a DM-only category such as Adventures) the chip reads as DM only even when the page's own mode is everyone, and the tag-widening dot is hidden |
+One place mounts it: the page's corner (`effectiveVisibilityBadge`,
+`visibility_glance.templ`), with `data-layout="corner"`, `data-endpoint` and
+`data-editable`. The server-drawn chip is the trigger, and the editor unfolds from it.
+The New page form doesn't mount it: it says who sees a new page in one sentence.
 
-The New page form does not mount this widget: it states who sees a new page in
-one sentence (`new_page_form.templ`).
+- Without `data-layout` it is a card sliding in from the right edge.
+- `data-editable` must be `"true"` to save.
+- `data-category-dm-only="true"` makes the corner chip read GM only whatever the
+  page's own choice, because its category already hides it.
 
-Without `data-layout` the card is a right-edge slide-in with a
-backdrop and body-scroll lock. `data-editable` must be `"true"` to save.
+## Data
 
-## Data it calls
+- `GET <endpoint>`: `visibility`, `is_private`, `members`, `groups`, `permissions`,
+  `tag_grants`.
+- `PUT <endpoint>`: `{visibility, is_private, permissions: [{subject_type, subject_id,
+  permission}]}`, where `subject_type` is `role`, `user` or `group`. A new save aborts
+  one still in flight.
 
-- `GET <endpoint>` returns `visibility`, `is_private`, `members`, `groups`,
-  `permissions` and `tag_grants`.
-- `PUT <endpoint>` sends `{visibility, is_private, permissions: [{subject_type,
-  subject_id, permission}]}`; `subject_type` is `role`, `user` or `group`.
+## Footguns
 
-Both are `/entities/:eid/permissions` routes in `routes_snapshot.txt`, Owner
-only. A save aborts any save still in flight.
-
-## Events
-
-Emits none. Listens for `keydown` on `document` (Escape closes the card);
-the handler is stored on the element and removed in `destroy()`.
-
-## Gotchas
-
-- A failed load (for example a 403 for a non-Owner) sets `loadFailed` so the
-  trigger and body never present the untouched defaults as "Everyone".
-- Role grants use the numeric role (`ROLE_OWNER` is 3 and must match the Go
-  constant); owners are listed separately and cannot be restricted.
-- Styles live in `static/css/input.css` (unlayered, `.perm-*`) and use the
-  campaign theme CSS variables with fallbacks.
-- `data-csrf` is not read; the CSRF header comes from `Chronicle.apiFetch`.
+- **A failed load must never look like "Everyone".** `loadFailed` is checked before
+  `getMode()`, because the defaults read as Everyone.
+- Role grants use the role's number, and `ROLE_OWNER` (3) must match Go. Owners are
+  listed apart and cannot be restricted.
+- The corner editor asks before it closes on an unsaved change (`Chronicle.askSlip`).
+- Styles are the `.perm-*` rules in `static/css/input.css`.

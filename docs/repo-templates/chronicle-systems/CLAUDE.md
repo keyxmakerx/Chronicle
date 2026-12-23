@@ -1,67 +1,32 @@
-# Chronicle Systems - Game System Content Packs
+# My Game for Chronicle
 
-## What This Is
+A game system package: JSON data, and optionally JavaScript widgets and a YAML
+rulebook, read by [Chronicle](https://github.com/keyxmakerx/Chronicle). There is
+nothing to build. The Chronicle application and the Foundry module are separate
+repositories.
 
-A collection of JSON data packs that provide reference content (spells, monsters,
-items, classes, etc.) for tabletop RPG game systems. Consumed by Chronicle via
-its system upload/install feature.
-
-## What This Is NOT
-
-- This is NOT the Chronicle application (that's the Chronicle repo)
-- This is NOT the Foundry VTT module (that's chronicle-foundry-module)
-- There is NO code to compile or build — just JSON data files
-- This repo has NO dependency on Go, Node, or any runtime
-
-## AI Documentation
-
-| File | When to Read |
+| File | When to read |
 |------|-------------|
-| `.ai/architecture.md` | System pack format spec, manifest schema, API integration |
-| `.ai/conventions.md` | JSON authoring conventions and style guide |
-| `.ai/creating-a-system.md` | Step-by-step guide for adding a new game system |
+| `.ai/creating-a-system.md` | Adding or changing the system, step by step |
+| `.ai/architecture.md` | What Chronicle does with each file, and every manifest key |
+| `.ai/conventions.md` | Naming and writing rules for the JSON |
 
-## Quick Reference
+## Rules
 
-```bash
-# Validate all systems
-./scripts/validate.sh
+1. Never include content that may not be shared. Every item has a `source`.
+2. `manifest.json` sits at the root and `data/<category slug>.json` holds each
+   category's items. One system per repository.
+3. `id` never changes after the first release: campaigns are tied to it.
+4. `"api_version": "1"` and `"status": "available"`. Without the status, Chronicle
+   lists the system but never loads it.
+5. Leave `version` out. The release tag is the version.
+6. The character preset has `"category": "character"` and a slug ending in
+   `-character`.
+7. A displayed property is text or a number, never an object or a list.
+8. No scripts such as `.sh` or `.py` in a release: Chronicle refuses the package.
+   Keep tools out of the ZIP with `export-ignore` in `.gitattributes`.
 
-# Validate a single system
-./scripts/validate.sh systems/dnd5e
+## Style
 
-# Package systems into ZIPs
-./scripts/package.sh
-```
-
-## Directory Structure
-
-```
-systems/<system-id>/
-  manifest.json          # System metadata, categories, entity presets, field defs
-  data/
-    <category>.json      # Array of ReferenceItem objects (one file per category)
-```
-
-Each system is self-contained. The directory name MUST match the `id` in `manifest.json`.
-
-## Key Conventions
-
-- **JSON formatting:** 2-space indent, no trailing commas
-- **Slugs:** `lowercase-hyphenated` (e.g., `dnd5e-character`, `acid-splash`)
-- **Field keys:** `snake_case` (e.g., `hp_current`, `casting_time`)
-- **Category slugs:** Plural, lowercase (e.g., `spells`, `creatures`, `ancestries`)
-- **One file per category:** `data/spells.json` maps to the `spells` category
-- **Source attribution:** Every item must have a `source` field (e.g., "SRD 5.1")
-
-## Important Rules
-
-1. **NEVER include copyrighted content** not covered by an open license
-2. **ALWAYS set the `license` field** in manifest.json (OGL-1.0a, ORC, CC-BY-4.0, etc.)
-3. **ALWAYS include `source`** on every reference item for attribution
-4. **Manifest `id` must match the directory name** — `systems/dnd5e/manifest.json` must have `"id": "dnd5e"`
-5. **`api_version` must be `"1"`** — this is the Chronicle system framework version
-6. **Set `status` to `"available"`** for systems ready to use (or `"coming_soon"` for stubs)
-7. **Foundry integration** requires `foundry_system_id` in manifest and `foundry_path` on character fields
-8. Data files must parse as valid JSON arrays of ReferenceItem objects
-9. Every category in `manifest.json` must have a corresponding `data/<slug>.json` file
+2-space indent, no trailing commas. Slugs are `lowercase-hyphenated`, field keys
+`snake_case`, category slugs plural.

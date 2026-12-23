@@ -38,8 +38,9 @@ type Record struct {
 	Name   string
 	Fields map[string]any // the whole front matter, keys lower-cased
 	Body   string         // markdown after the front matter
-	// Generated is the browser's generator output (JSON), set at commit
-	// for generator rows only. Untrusted: kinds validate it like any input.
+	// Generated is what the browser made for the row (JSON), set at commit
+	// for generator and token rows only. Untrusted: kinds validate it like
+	// any input.
 	Generated string
 	// Seen is the Plan.Seen the review page showed for this row, set at
 	// commit. Untrusted: it is only ever compared with a fresh plan's.
@@ -100,8 +101,8 @@ type Plan struct {
 	Summary  string   // one plain line: what will happen
 	Error    string   // blocks the row
 	Warnings []string // shown, never block
-	// Client is JSON handed to the browser (generator rows only): what
-	// to run, and over which calendar.
+	// Client is JSON handed to the browser for a row it must make something
+	// for: a generator's run and calendar, or the token to draw.
 	Client string
 	// Preview is a rulebook Book (the JSON GET /book returns) of what the
 	// row writes, drawn on the review screen by the rulebook reader so it

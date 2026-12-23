@@ -44,7 +44,7 @@ func TestWizardBuildStep_GateAndContent(t *testing.T) {
 
 // buildImportJSON returns the ImportResult JSON the "Build your own" editor
 // would submit for a small, realistic hand-built calendar — standing in for
-// Alpine's buildJSON() (see wizardBuildXData's own doc comment) so the
+// Alpine's buildJSON() (see structureEditorXData's own doc comment) so the
 // server-side path can be tested without a browser.
 func buildImportJSON(t *testing.T, monthCount int) string {
 	t.Helper()

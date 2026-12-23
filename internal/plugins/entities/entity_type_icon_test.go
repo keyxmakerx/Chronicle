@@ -11,7 +11,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/patch"
 )
 
-// badIconNames are inputs that must fail sanitize.ValidateIcon.
+// badEntityTypeIconNames are inputs that must fail sanitize.ValidateIcon.
 var badEntityTypeIconNames = []string{
 	`fa-x" data-y="z`,
 	`<b>`,

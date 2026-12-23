@@ -22,8 +22,7 @@ import (
 // exemptFunctions lists committer.go functions that may call
 // creator.Create / Update / UpdateEntry WITHOUT a sibling
 // MarkdownToHTML() call. Each entry MUST include the reason in
-// the value — that's the documented justification a future
-// reviewer / Cordinator agent reads when the list changes.
+// the value. A reviewer reads it when the list changes.
 //
 // Adding a function here is a security-relevant change; the PR
 // description must explain why the funnel guarantee still holds.

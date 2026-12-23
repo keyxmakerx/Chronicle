@@ -26,11 +26,9 @@ func (stubAddonService) IsEnabledForCampaign(ctx context.Context, campaignID, ad
 // answer a disabled addon with: an HTMX 404, a not-found AppError for
 // fetch()/JSON callers (which the app's top-level error handler renders as
 // JSON — see internal/app's isAPIRequest/errorHandler), and — only once
-// neither applies — a redirect to the campaign dashboard. Before this fix,
-// any non-HTMX request, including a plain fetch() call from a widget like
-// entity_notes.js, fell straight to c.Redirect(), bypassing the error
-// handler entirely, so a JSON caller got an HTML redirect body it couldn't
-// parse.
+// neither applies — a redirect to the campaign dashboard. A plain fetch()
+// call from a widget like entity_notes.js must never get the redirect: it
+// can't parse the HTML page it would follow.
 func TestRequireAddon_DisabledRefusal(t *testing.T) {
 	cases := []struct {
 		name         string

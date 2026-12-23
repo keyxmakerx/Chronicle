@@ -637,9 +637,7 @@
     return ' data-pin-text=""';
   }
 
-  // TODO(#1447): each style kit gives the marker its own shape (Sharp a
-  // square, Ornate a diamond, Flowing a pebble); until the kits land every
-  // kit draws the disc.
+  // Every style kit draws the marker as the same disc.
   function pinSVG(t, p, nums) {
     var S = t.S, x = p.x * U, y = p.y * U, r = 9, ink = inkFor(p.color);
     var cls = 'pm-pin' + tintCls(p) + (p.dm ? ' dm' : '') + (t.editing && t.sel === p.id ? ' selp' : '') + (S.hot === p.id ? ' hot' : '') + (ink ? ' ink-' + ink : '');

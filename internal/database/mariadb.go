@@ -1,7 +1,7 @@
-// Package database provides connection setup for MariaDB and Redis.
-// Both connections are created once at startup and shared across the
-// application via dependency injection. This package owns the connection
-// lifecycle (open, configure pool, ping, close).
+// Package database provides connection setup for MariaDB and Redis, the core
+// and plugin migration runners, startup health checks, pre-migration backups
+// and the shared SQL helpers. Both connections are created once at startup and
+// shared across the application via dependency injection.
 package database
 
 import (

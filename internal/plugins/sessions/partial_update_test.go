@@ -177,8 +177,8 @@ func TestUpdateSession_NameRequiredOnlyWhenSent(t *testing.T) {
 
 // --- client-side pins: what the two templ surfaces actually send ---
 
-// markCompleteBodyKeys extracts the key set of the Mark Complete button's
-// request body straight out of sessions.templ, so a client that starts
+// The key set of the Mark Complete button's request body is read straight
+// out of sessions.templ, so a client that starts
 // sending more than it means reddens here rather than in production.
 func TestMarkCompleteClient_SendsOnlyStatus(t *testing.T) {
 	src, err := os.ReadFile("sessions.templ")

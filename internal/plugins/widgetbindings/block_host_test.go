@@ -5,7 +5,7 @@
 //     block nothing to measure.
 //   - the container declaration is per widget type: only a widget type that
 //     opted in via DeclareInlineSizeHost gets it; others keep a plain box.
-//   - BindingAffordance's signature is frozen and delegates; only
+//   - BindingAffordance delegates for the entity host; only
 //     BindingAffordanceFor may name a host type.
 package widgetbindings
 
@@ -33,7 +33,7 @@ func renderComp(t *testing.T, c templ.Component) string {
 }
 
 // TestBlockHost_IsARealBox. The wrapper is a plain <div> carrying the stable
-// swap-target id — never display:contents, which is the QA1 Bug 3 regression.
+// swap-target id, never display:contents.
 func TestBlockHost_IsARealBox(t *testing.T) {
 	html := renderComp(t, BlockHost(fakeWidgetType, "ent-1", templ.NopComponent))
 	if !strings.Contains(html, `<div id="`+BlockHostID(fakeWidgetType, "ent-1")+`"`) {
@@ -75,10 +75,9 @@ func TestBlockHost_ContainerDeclarationIsOptIn(t *testing.T) {
 	}
 }
 
-// TestBindingAffordanceFor_NamesItsHostType. The old signature hardcoded
-// host_type=entity (the deferred P3b gap). The new one carries whatever host it
-// is rendered on, so a dashboard-hosted block's picker reads and writes the
-// dashboard's binding rather than an entity's.
+// TestBindingAffordanceFor_NamesItsHostType. The picker request carries
+// whatever host the block is rendered on, so a dashboard-hosted block's picker
+// reads and writes the dashboard's binding rather than an entity's.
 func TestBindingAffordanceFor_NamesItsHostType(t *testing.T) {
 	dash := renderComp(t, BindingAffordanceFor("camp-1", HostTypeDashboard, fakeWidgetType, "camp-1:player", "widget", SourceDefault))
 	if !strings.Contains(dash, "host_type=dashboard") {
@@ -88,17 +87,17 @@ func TestBindingAffordanceFor_NamesItsHostType(t *testing.T) {
 		t.Error("dashboard affordance must not fall back to the entity host type")
 	}
 
-	// An unknown host type degrades to the entity host the affordance always
-	// used — never to an empty host_type, which would read no binding at all.
+	// An unknown host type degrades to the entity host, never to an empty
+	// host_type, which would read no binding at all.
 	junk := renderComp(t, BindingAffordanceFor("camp-1", "not-a-host-type", fakeWidgetType, "ent-1", "widget", SourceDefault))
 	if !strings.Contains(junk, "host_type=entity") {
 		t.Errorf("an unknown host type must degrade to the entity host; got %q", junk)
 	}
 }
 
-// TestBindingAffordance_DelegatesUnchanged. The four widget blocks call the old
-// signature; its output must stay byte-identical to the entity form of the new
-// one, or this refactor silently re-cuts four surfaces.
+// TestBindingAffordance_DelegatesUnchanged. The widget blocks call
+// BindingAffordance; its output must stay byte-identical to the entity form of
+// BindingAffordanceFor.
 func TestBindingAffordance_DelegatesUnchanged(t *testing.T) {
 	for _, src := range []string{SourceOwn, SourceEntityType, SourceDefault} {
 		old := renderComp(t, BindingAffordance("camp-1", fakeWidgetType, "ent-9", "widget", src))

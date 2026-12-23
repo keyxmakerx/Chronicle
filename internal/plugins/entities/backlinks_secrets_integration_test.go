@@ -1,6 +1,6 @@
 // backlinks_secrets_integration_test.go drives the real entity repository and
 // service against a live MariaDB to prove that a linking page's GM secret
-// never reaches a viewer below Scribe through the backlinks API, in any
+// never reaches a viewer who may not see it through the backlinks API, in any
 // field of the response — not just the snippet extraction path exercised by
 // the mock-based unit test in service_test.go.
 package entities

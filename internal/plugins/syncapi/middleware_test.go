@@ -117,9 +117,8 @@ func newMultiAuthFixture(t *testing.T, authSvc auth.AuthService, campaignSvc cam
 
 // TestRequireAuthOrAPIKey_SessionCookie drives the same POST target that an
 // in-app browser widget would hit. A valid Chronicle session cookie should
-// authenticate the request without any Authorization header — the bug
-// originally reported was that this path returned 401. The middleware must
-// synthesise an APIKey from the session + campaign role so downstream
+// authenticate the request without any Authorization header. The middleware
+// must synthesise an APIKey from the session + campaign role so downstream
 // RequirePermission / RequireCampaignMatch logic continues to work.
 func TestRequireAuthOrAPIKey_SessionCookie(t *testing.T) {
 	authSvc := &fakeAuthService{

@@ -3,7 +3,7 @@
    0, the choose panel is a docked panel that slides out from behind its
    edge, and every colour, shadow and timing comes from the theme tokens, so
    light, dark and the owner's Customize choices all apply. Corners are the
-   three local tokens below until the shared shape tokens exist (#1447). */
+   three local tokens below, so they do not follow the owner's style kit. */
 
 .hb {
   --hb-r-small: 6px;

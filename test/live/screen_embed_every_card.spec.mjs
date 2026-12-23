@@ -63,7 +63,7 @@ test('the framed screens have every card the site\'s screens have', async () => 
   const dmRail = await dmFrame.$$eval('.dms-rail [data-dms-open]', (els) => els.map((e) => e.getAttribute('data-dms-open')));
   assert.deepEqual(dmRail, railIDs(siteDM.body), 'the framed DM Screen offers the site\'s cards');
   for (const id of ['world', 'fight', 'decks', 'tray', 'homebrew']) assert.ok(dmRail.includes(id), `DM Screen in Foundry has ${id}: ${dmRail}`);
-  // Each of the cards the frame used to leave out draws there without errors.
+  // These cards draw in the frame without errors.
   for (const id of ['fight', 'decks', 'homebrew', 'tray']) {
     await dmFrame.click(`.dms-rail [data-dms-open="${id}"]`);
     await dmFrame.waitForSelector(`[data-dms-sec="${id}"]:not([hidden])`);

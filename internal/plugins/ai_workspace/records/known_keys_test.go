@@ -14,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// sourceStrings walks the package's own source, joining literal concatenations.
+// sourceFiles parses the package's own non-test source files.
 func sourceFiles(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	names, err := filepath.Glob("*.go")

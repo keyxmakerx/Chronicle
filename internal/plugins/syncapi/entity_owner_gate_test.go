@@ -1,11 +1,9 @@
 // entity_owner_gate_test.go pins that DELETE /api/v1/campaigns/:id/entities/:entityID
 // requires Owner, matching its web twin (entities/routes.go: DELETE
 // /entities/:eid requires RoleOwner — "Owner can delete" per that file's
-// header comment). RequirePermission(PermWrite) alone — the only gate
-// before this fix — also admits a Scribe, whether via a Foundry Bearer key
-// or the Scribe's own session cookie (this route group's
-// RequireAuthOrAPIKey accepts both), so a Scribe could delete entities the
-// web UI itself refuses them.
+// header comment). RequirePermission(PermWrite) alone also admits a Scribe's
+// session cookie, which would let a Scribe delete entities the web UI
+// refuses them.
 package syncapi
 
 import (

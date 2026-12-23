@@ -5,7 +5,7 @@
 // how dense it is at each point; the element says what that density looks
 // like. A look decides how the element is drawn: as matter (flame, ice, arcs,
 // smoke), as crisp light, or as matter that first writes a sigil at the caster.
-// The timing of each spell is a score, so a later thread edits notes, not maths.
+// The timing of each spell is a score, so a change to it edits notes, not maths.
 (function (root) {
   'use strict';
 

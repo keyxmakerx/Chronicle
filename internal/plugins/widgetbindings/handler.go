@@ -1,7 +1,7 @@
 // The binding HTTP surface: the only Echo-aware code in the widgetbindings
 // plugin; the Service stays Echo-free. Handlers are thin: collect inputs,
-// call the Service, render the generic picker fragment (or signal a reload
-// after a mutation).
+// call the Service, render the generic picker fragment (or, after a mutation,
+// the widget's block for an in-place swap).
 //
 // SECURITY: the host's campaign always comes from the route's campaign
 // context, never the request body; the Service re-checks the instance is
@@ -89,8 +89,8 @@ func (h *Handler) PickerAPI(c *echo.Context) error {
 	role := cc.VisibilityRole()
 	instances, err := wt.ListInstances(WithViewer(ctx, auth.GetUserID(c)), cc.Campaign.ID, role)
 	if err != nil {
-		// A widget type without a picker yet (ErrNotImplemented) → empty list,
-		// not a 500; the fragment still renders create/default controls.
+		// A widget type that can't list its instances (ErrNotImplemented) gives
+		// an empty list, not a 500; the fragment still renders its controls.
 		instances = nil
 	}
 
@@ -140,7 +140,7 @@ func (h *Handler) BindAPI(c *echo.Context) error {
 	return h.swapHostBlock(c, cc, wt, host, widgetType)
 }
 
-// CreateBindAPI creates a new instance then binds it (Scribe+):
+// CreateBindAPI creates a new instance then binds it (owner or Co-DM):
 // POST /campaigns/:id/bindings/create {host_type, host_id, widget_type, name, ...}
 func (h *Handler) CreateBindAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -284,7 +284,7 @@ func (h *Handler) swapHostBlock(c *echo.Context, cc *campaigns.CampaignContext, 
 }
 
 // reloadHost signals the client to do a full reload — the defensive fallback
-// when a widget can't produce a swap fragment (P4b keeps it only for that).
+// when a widget can't produce a swap fragment.
 func reloadHost(c *echo.Context) error {
 	c.Response().Header().Set("HX-Refresh", "true")
 	return c.NoContent(http.StatusOK)

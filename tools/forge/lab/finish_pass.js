@@ -1,5 +1,6 @@
-// finish_pass.js: today's scene engine, untouched, with one finishing pass
-// laid over its picture: the bright parts are lifted, bloomed and graded.
+// finish_pass.js: a picture another script drew (source, a canvas or image),
+// untouched, with one finishing pass laid over it: the bright parts are
+// lifted, bloomed and graded.
 (function (root) {
   'use strict';
   var LIFT = 'uniform sampler2D s;uniform float on;void main(){vec3 c=pow(texture(s,vec2(uv.x,1.-uv.y)).rgb,vec3(2.2));' +

@@ -18,7 +18,7 @@ type DrawingRepository interface {
 	GetDrawing(ctx context.Context, id string) (*Drawing, error)
 	UpdateDrawing(ctx context.Context, d *Drawing) error
 	DeleteDrawing(ctx context.Context, id string) error
-	// ListDrawings filters by role AND userID (S1): a non-owner only sees
+	// ListDrawings filters by role AND userID: a non-owner only sees
 	// drawings whose visibility_rules admit userID, matching ListMarkers'
 	// signature and semantics exactly.
 	ListDrawings(ctx context.Context, mapID string, role int, userID string) ([]Drawing, error)

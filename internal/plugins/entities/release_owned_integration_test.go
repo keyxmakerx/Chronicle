@@ -131,7 +131,8 @@ func nullable(s string) any {
 	return s
 }
 
-// ReleaseOne frees one page the way ReleaseOwned frees all of a leaver's: the
+// TestEntityRepository_ReleaseOne_Integration pins that ReleaseOne frees one
+// page the way ReleaseOwned frees all of a leaver's: the
 // owner is cleared and the page is marked playable. It matches the owner and
 // the campaign, so a page that changed hands, or one of another table, stays.
 func TestEntityRepository_ReleaseOne_Integration(t *testing.T) {

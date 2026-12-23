@@ -926,7 +926,7 @@ func (h *Handler) checkBaseMediaAccess(c *echo.Context, file *MediaFile, isThumb
 			return nil
 		}
 
-		// Site admins bypass every check below. This ADR narrows what a
+		// Site admins bypass every check below. ADR-058 narrows what a
 		// campaign member (or anonymous visitor) may reach, not an admin.
 		if session := auth.GetSession(c); session != nil && session.IsAdmin {
 			return nil

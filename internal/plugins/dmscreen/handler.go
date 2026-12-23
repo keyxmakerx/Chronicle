@@ -12,7 +12,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// Handler serves the DM Screen fragment and its reveal action.
+// Handler serves the DM Screen, the players' screen and level-ups.
 type Handler struct {
 	svc Service
 }

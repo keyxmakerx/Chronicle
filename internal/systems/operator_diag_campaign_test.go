@@ -9,8 +9,7 @@ import (
 // operator_diag_campaign_test.go covers the two campaign diagnostics.
 //
 // The DEGRADED paths get as much attention as the happy ones, deliberately.
-// These exist because the catalog could previously answer a campaign
-// question only by implication, and the failure they are built to prevent is a
+// The failure they are built to prevent is a
 // confident wrong answer — which is exactly what a diagnostic produces when an
 // unread table renders as an empty one.
 
@@ -174,10 +173,8 @@ func TestCampaignSurfaces_MatchesTheLiveTable(t *testing.T) {
 }
 
 // TestCampaignSurfaces_HandlerSurfacesIsEmpty pins that the discovery map is
-// empty rather than missing: the V2 shell it used to cover was deleted
-// outright with the pre-V5 plugin, not merely made unreachable, so there is
-// nothing left to discover by handler. A future addition belongs here, keyed
-// on a stable handler name — see the function's own comment.
+// empty rather than missing: no route is discovered by handler. An addition
+// belongs there, keyed on a stable handler name.
 func TestCampaignSurfaces_HandlerSurfacesIsEmpty(t *testing.T) {
 	if got := handlerSurfaces(); len(got) != 0 {
 		t.Errorf("want no handler-keyed surfaces, got %v", got)
@@ -234,8 +231,7 @@ func TestCampaignSurfaces_UnreadableTableIsNotAnAbsence(t *testing.T) {
 	})
 }
 
-// TestCampaignSurfaces_DisabledAddonGatesOnlyTheListPage. Before the rebuild
-// a disabled addon made every calendar route unreachable. Now /apps/calendar
+// TestCampaignSurfaces_DisabledAddonGatesOnlyTheListPage. /apps/calendar
 // and /calendar redirect regardless of the addon's state, but /calendars and
 // the calendar JSON API (calendar.RegisterRoutes' own RequireAddon) are still
 // gated on it; the diagnostic must say so precisely, not claim either "gates
@@ -299,9 +295,7 @@ func TestCampaignConfig_PlacedSkyboxIsNamedAndDistinguished(t *testing.T) {
 			t.Errorf("duplicates must be counted, not collapsed:\n%s", got)
 		}
 		// The two things nicknamed "skybox" must stay distinguished, and
-		// the text must say what the placement renders TODAY — the real
-		// sky pane (issue #763), not the rebuilding notice it used to
-		// answer with before the sky pane was wired in.
+		// the text must say what the placement renders: the real sky pane.
 		if !strings.Contains(got, "sky pane placement") || !strings.Contains(got, "distinct from the v4 sky band") {
 			t.Errorf("the two things called skybox must be distinguished:\n%s", got)
 		}
@@ -386,8 +380,8 @@ func TestCampaignConfig_UnreadableAddonListIsNotAnEmptyOne(t *testing.T) {
 // ── catalog placement ───────────────────────────────────────────────────────
 
 // TestCampaignDiagnosticsAreInTheCatalogInRankOrder. The catalog is a menu an
-// assistant reads to choose; the 2026-08-11 ranking is a judgement about which
-// question is asked most, and it should survive a later edit.
+// assistant reads to choose; its order puts the question asked most first, and
+// that should survive a later edit.
 func TestCampaignDiagnosticsAreInTheCatalogInRankOrder(t *testing.T) {
 	idx := map[string]int{}
 	for i, d := range diagnosticCatalog() {

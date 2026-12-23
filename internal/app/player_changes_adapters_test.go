@@ -151,7 +151,8 @@ func TestTextDiff(t *testing.T) {
 	}
 }
 
-// fieldObservers must hand page saves only to observers that want them.
+// TestFieldObservers_FanOut pins that page saves reach only the observers that
+// want them.
 func TestFieldObservers_FanOut(t *testing.T) {
 	r, svc := newRecorder()
 	plain := &pcCountingObserver{}

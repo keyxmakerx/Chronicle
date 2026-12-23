@@ -3452,7 +3452,7 @@ html[data-motion="off"] [data-whole] { transition: none; }
   }
 }
 
-/* === V2 Wave 1 PR 5 additions: popover + modal patterns === */
+/* === Popover and modal patterns === */
 @layer components {
   .popover-scale-in {
     animation: cal-v2-popover-in var(--motion-fast, 150ms) ease-out both;
@@ -4774,8 +4774,8 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
    colour, the open note is a quiet page, details dock beside the note, and
    the campaign accent is the one colour. The short names below (--ink,
    --paper, --hair...) are this file's aliases for the theme tokens, so light
-   and dark both come from the theme. Corners come from --jnl-r-* so a style
-   kit can retune them in one place (TODO(#1447)).
+   and dark both come from the theme. Corners come from --jnl-r-*, fixed
+   values that a style kit does not change.
 
    Motion follows the house rules: panels come out of what was touched,
    only transform/opacity are animated, a box that holds text never

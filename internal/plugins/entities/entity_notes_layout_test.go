@@ -42,7 +42,7 @@ func TestDefaultLayout_LeavesOutEntityNotes(t *testing.T) {
 
 // TestCharacterLayout_IncludesEntityNotes pins that PC types get Player Notes
 // too, without disturbing the character_surface-first invariant that
-// ensure_pc_type_test.go relies on. Also no longer carries a permissions
+// ensure_pc_type_test.go relies on, and that the layout has no permissions
 // block (ADR-057 decision 5).
 func TestCharacterLayout_IncludesEntityNotes(t *testing.T) {
 	l := CharacterLayout()

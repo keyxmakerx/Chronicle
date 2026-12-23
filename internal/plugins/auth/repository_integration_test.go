@@ -48,7 +48,7 @@ func TestUserRepository_UpdateAvatarPath_Integration(t *testing.T) {
 	}
 
 	// Set a real value, then clear it twice. The second clear is the case
-	// that used to surface as a 404: RowsAffected is 0 both times a value
+	// that must not read as a 404: RowsAffected is 0 both times a value
 	// doesn't change, whether that's "user not found" or "already this value".
 	mediaID := "media-" + userID
 	if err := repo.UpdateAvatarPath(ctx, userID, &mediaID); err != nil {

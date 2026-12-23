@@ -140,7 +140,7 @@ func bendWords(how string) string {
 	return "Bends a roll: turns a bane into an edge."
 }
 
-// deckLine is a deck's pile as the deck lets the viewer read it.
+// knownLine is a deck's pile as the deck lets the viewer read it.
 func (d HandDraw) knownLine() string {
 	if d.Pile == nil {
 		return ""

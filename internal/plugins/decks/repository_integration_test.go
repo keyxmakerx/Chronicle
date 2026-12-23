@@ -989,7 +989,7 @@ func (fx *dbFixture) currentVersion(t *testing.T, d Deck) int {
 	return got.Version
 }
 
-// keepWorld puts one card's copy in a hand of the source deck.
+// keepSetup puts one card's copy in a hand of the source deck.
 func (fx *dbFixture) keepSetup(t *testing.T) (src, dst Deck, card Card, cp Copy) {
 	t.Helper()
 	suffix := uuid.NewString()[:8]

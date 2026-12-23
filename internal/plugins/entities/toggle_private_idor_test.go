@@ -1,4 +1,4 @@
-// toggle_private_idor_test.go — SEC-IDOR-1 cross-campaign guard for the
+// toggle_private_idor_test.go pins the cross-campaign guard of the
 // visibility toggle. TogglePrivateInCampaign is the campaign-scoped entry point
 // the npcs reveal toggle uses; it must refuse to flip is_private on an entity
 // that lives in another campaign, and must never reach the write when it does.

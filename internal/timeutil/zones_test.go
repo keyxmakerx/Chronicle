@@ -6,12 +6,11 @@ import (
 	"time"
 )
 
-// The three pre-consolidation curated lists (account settings, calendar
-// real-time anchor, availability scheduler), encoded verbatim so this test
-// pins the union property against what shipped before — not against
-// CommonZones' own source, which would make the test tautological and blind
-// to an accidental future drop. oldAvailabilityList is the one with a genuine
-// addition: the literal "UTC" entry, absent from the other two.
+// The zones each picker (account settings, calendar real-time anchor,
+// availability scheduler) has offered, so stored settings may hold any of
+// them. They are written out here rather than read from CommonZones, so a zone
+// dropped from CommonZones fails the test. Only oldAvailabilityList holds
+// "UTC".
 var oldAuthList = []string{
 	"Africa/Cairo", "Africa/Johannesburg", "Africa/Lagos", "Africa/Nairobi",
 	"America/Anchorage", "America/Argentina/Buenos_Aires", "America/Bogota",
@@ -57,7 +56,7 @@ func commonZoneValueSet(t *testing.T) map[string]bool {
 }
 
 // TestCommonZones_IsUnionOfOldLists is the semantics pin: no zone any of the
-// three pre-consolidation surfaces could offer may be missing from the
+// three pickers has offered may be missing from the
 // consolidated list. Losing a zone a calendar or availability row already
 // uses would be a data-facing regression, not just a cosmetic one.
 func TestCommonZones_IsUnionOfOldLists(t *testing.T) {
@@ -72,7 +71,8 @@ func TestCommonZones_IsUnionOfOldLists(t *testing.T) {
 	}
 }
 
-// TestCommonZones_ExactUnion permits only the old union and explicit additions.
+// TestCommonZones_ExactUnion permits only those lists and the additions named
+// here.
 func TestCommonZones_ExactUnion(t *testing.T) {
 	additions := []string{
 		"Asia/Kabul", "Asia/Kathmandu", "Asia/Yangon", "Australia/Darwin", "Pacific/Chatham",
@@ -138,7 +138,7 @@ func TestCommonZones_FractionalOffsets(t *testing.T) {
 // TestCommonZones_AllLoadable pins that every emitted zone actually resolves
 // against the host's tz database — the curated list is a UX convenience, but
 // an unselectable option (one that fails to load) would be worse than not
-// listing it, matching the validation the three old lists each already did.
+// listing it.
 func TestCommonZones_AllLoadable(t *testing.T) {
 	for _, z := range CommonZones() {
 		if !IsValidLocation(z.Value) {

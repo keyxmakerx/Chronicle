@@ -1,8 +1,7 @@
 // Tests for the semver-ish comparator used by the admin's "notify
-// older campaigns" + "force-update all older" mass actions. Mirrors
-// the original foundry_modules/semver_test.go cases plus the
+// older campaigns" + "force-update all older" mass actions, with the
 // Foundry-dialect cases (leading "v", pre-release tags) that the
-// production catalog actually emits.
+// production catalog emits.
 package foundry_vtt
 
 import "testing"

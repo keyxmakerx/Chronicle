@@ -69,9 +69,8 @@ func browseQuery(c *CampaignInfo, in BrowseInput, kinds KindRegistry) (BrowseQue
 		case len(names) > 0:
 			q.Kinds = names
 		case in.Kind == KindFilterCrafting:
-			// The crafting kinds do not describe themselves yet, and entries of
-			// theirs must stay browsable.
-			// TODO(#2910): drop this once they register a Describer.
+			// No crafting kind registers a Describer, so this filter matches
+			// their kind prefix instead.
 			q.Prefix = "crafting-"
 		default:
 			ids := []string{KindFilterAll}

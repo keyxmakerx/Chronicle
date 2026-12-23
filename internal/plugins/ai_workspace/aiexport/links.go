@@ -41,8 +41,7 @@ func slugify(name string) string {
 
 // wikilink renders a "[Name](#slug)" reference for cross-entity links. The
 // fragment is document-local so it resolves inside the single-file export
-// the owner pastes into an AI chat. A future zip-with-index export mode
-// would need this to resolve to `entities.md#slug` instead.
+// the owner pastes into an AI chat.
 func wikilink(name string) string {
 	if name == "" {
 		return ""

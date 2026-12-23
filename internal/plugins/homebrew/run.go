@@ -114,8 +114,8 @@ type RunStore interface {
 	ListRunningAsks(ctx context.Context, campaignID string, limit int) ([]Run, error)
 	// PruneRuns deletes all but the newest keep finished runs.
 	PruneRuns(ctx context.Context, campaignID string, keep int) error
-	// ClaimUndo marks a done run's undo as taken by userID, only while it
-	// has undo data and no one has claimed it; false is a lost race.
+	// ClaimUndo marks a done or failed run's undo as taken by userID, only
+	// while it has undo data and no one has claimed it; false is a lost race.
 	ClaimUndo(ctx context.Context, campaignID, id, userID string) (bool, error)
 	// ReleaseUndo gives a claim back after an undo that stopped, keeping left,
 	// the steps still to take back, so a second try does not repeat the ones
@@ -157,8 +157,8 @@ type RunView struct {
 	Kind string `json:"kind,omitempty"`
 	// Roll is who a run waiting on a roll waits for and what they roll.
 	Roll *RollWait `json:"roll,omitempty"`
-	// CanUndo is set on a done run a Director may take back, so the drawer
-	// offers Undo; Undone says it was.
+	// CanUndo is set on a finished run a Director may take back, so the
+	// drawer offers Undo; Undone says it was.
 	CanUndo bool `json:"canUndo,omitempty"`
 	Undone  bool `json:"undone,omitempty"`
 	// AllowRetry is set on a finished test whose hero waits for the Director
@@ -219,7 +219,8 @@ func withBudget(ctx context.Context) (context.Context, *budget) {
 
 // Fire starts every saved rule whose When the firing meets. A rule timed
 // for now runs at once when the server can do all it says; any other waits
-// in the drawer. Its caller has checked the change was the Director's.
+// in the drawer. v carries a Director's standing even when a player made the
+// move, since the rules are the Director's own; its caller vouches for that.
 func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired) error {
 	if err := requireDirector(v); err != nil {
 		return err

@@ -1,8 +1,8 @@
 package app
 
 // skybox_block_test.go pins renderSkyboxBlock's outcome per
-// GetDefaultCalendarForViewer result (issue #763's "skybox" dashboard/
-// template block): a resolved default calendar renders sky.Mount, a
+// GetDefaultCalendarForViewer result, for the "skybox" dashboard and
+// template block: a resolved default calendar renders sky.Mount, a
 // NotFound (no default calendar yet, or one the viewer may not see) renders
 // sky.Empty, any other error fails safe to an empty slot, and the viewer
 // passed to the service is built from the block's own CampaignContext/UserID

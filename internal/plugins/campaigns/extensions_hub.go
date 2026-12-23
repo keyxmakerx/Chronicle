@@ -50,12 +50,10 @@ func HasExtensionDashboard(slug string) bool {
 }
 
 // ContentPacksCardRenderer is the inversion of the campaigns ↔
-// extensions import direction: the `extensions` plugin already imports
-// `campaigns` (for `GetCampaignContext`), so to embed the per-campaign
-// Content Packs list inside the Extensions hub we let the extensions
-// plugin register a renderer with the campaigns Handler at startup.
-// Mirrors the established interface-injection pattern
-// (`AddonLister`, `MediaUploader`, `SMTPChecker`, ...).
+// extensions import direction: the `extensions` plugin imports `campaigns`
+// (for `GetCampaignContext`), so to embed the per-campaign Content Packs
+// list inside the Extensions hub the extensions plugin registers a renderer
+// with the campaigns Handler at startup.
 //
 // Returning a `templ.Component` rather than rendering directly keeps
 // the extensions plugin oblivious to the hub's chrome — the hub

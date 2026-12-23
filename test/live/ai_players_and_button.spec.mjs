@@ -440,7 +440,7 @@ test('the guide comes in parts: all at once, then one category', async (t) => {
   // person sees, so going over it warns instead of failing the walk: a line
   // in the log, and on GitHub one in the run's summary, since the test
   // runner prefixes child output and so swallows ::warning:: annotations.
-  // TODO(#2785) trim the guide back under it.
+  // TODO(#2646): trim the guide back under it.
   if (whole.out.length >= 24000) {
     const msg = 'the whole AI guide is ' + whole.out.length + ' characters, over its 24 KB budget (#2785)';
     t.diagnostic('warning: ' + msg);

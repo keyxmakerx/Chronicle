@@ -100,10 +100,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	registerCalendarJSONRoutes(cg, h)
 
 	// Real-date anchor preview: read-only, Owner only (moving the anchor
-	// re-dates every session scheduled by in-world date at once, so the
-	// operator gets a preview of the blast radius before committing to it;
-	// the real anchor WRITE this previews is a separate, not-yet-built
-	// endpoint).
+	// re-dates every session scheduled by in-world date at once). No
+	// endpoint writes the anchor.
 	cg.POST("/calendars/:calid/anchor-preview", h.AnchorPreviewAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
 	// Public-capable reads: calendar list/detail and event list/detail, for
@@ -134,7 +132,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	pub.GET("/calendars/:calid/weather/days", h.ListDayWeatherAPI, campaigns.RequireViewAccess())
 	pub.GET("/calendars/:calid/weather/forecast", h.ListWeatherForecastAPI, campaigns.RequireViewAccess())
 
-	// --- Calendar page (V5 part A, #741) ---
+	// --- Calendar page ---
 	// The month grid / day-card / era-card / event / moon page. A real page a
 	// browser navigates to, so it's registered in both groups the same way
 	// GET /calendars/:calid already is above: Player+ for members, and the
@@ -152,7 +150,8 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	g.GET("/calendars/list", h.ListCalendarsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	g.GET("/calendars/:calid", h.GetCalendarAPI, campaigns.RequireRole(campaigns.RolePlayer))
 
-	// Events: view Player, create/edit Scribe, delete + visibility Owner.
+	// Events: view Player, create/edit Scribe, delete Owner; visibility is
+	// CanAuthorDmOnly (below).
 	g.GET("/calendars/:calid/events", h.ListEventsAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	g.GET("/calendars/:calid/events/index", h.ListEventIndexAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// What the calendar asks about after today moves past events: Owner,

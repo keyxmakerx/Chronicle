@@ -29,7 +29,7 @@ func NewTransactionHandler(svc TransactionService) *TransactionHandler {
 }
 
 // SetEntityVisibility injects the entity visibility filter the list endpoints
-// use to hide names of entities the viewer cannot see.
+// use to leave out what the viewer cannot see.
 func (h *TransactionHandler) SetEntityVisibility(v EntityVisibilityFilter) {
 	h.reader = NewTransactionReader(h.svc, v)
 }
@@ -135,7 +135,7 @@ func (h *TransactionHandler) ListShopTransactions(c *echo.Context) error {
 	}
 
 	// Scope to the caller's campaign so a shop id from another campaign returns
-	// no transactions (SEC-IDOR-3).
+	// no transactions.
 	txs, total, err := h.reader.ListShopTransactions(c.Request().Context(), cc.Campaign.ID, entityID, cc.VisibilityRole(), auth.GetUserID(c), opts)
 	if err != nil {
 		return listError(err)

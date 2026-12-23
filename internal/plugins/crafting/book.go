@@ -10,7 +10,7 @@ import (
 
 // How a recipe reads in a player's recipe book: plain sentences from the
 // recipe's parts, in the words the editor's "What players see" preview uses
-// (crafting.js mirrors these), so the book and the preview never disagree.
+// (crafting_lib.js mirrors these), so the book and the preview never disagree.
 
 var numberWords = []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
 

@@ -21,8 +21,8 @@ import (
 
 // FvttVersionsTriggerAttr is the data attribute packages.templ stamps
 // on the foundry-module package's "Versions" button so the auto-pin
-// banner's IIFE can locate it. Exported so packages.templ can
-// reference the constant instead of duplicating the string.
+// banner's IIFE can locate it. packages cannot import this package, so
+// the templ repeats the string; keep the two in step.
 const FvttVersionsTriggerAttr = "data-fvtt-versions-trigger"
 
 // FvttCampaignsTriggerIDPrefix is the prefix packages.templ uses for
@@ -34,7 +34,7 @@ const FvttCampaignsTriggerIDPrefix = "fvtt-campaigns-trigger-"
 // per-version "Campaigns" expand button. The sanitization rule (dots
 // / plus / slash → hyphen) MUST match packages.sanitizeForID; if
 // either drifts, the auto-pin banner's IIFE silently fails to find
-// its target. Cross-tested in onclick_handlers_test.go.
+// its target. Pinned by cfmc9_test.go.
 func FvttCampaignsTriggerID(version string) string {
 	return FvttCampaignsTriggerIDPrefix + sanitizeVersionForDOMID(version)
 }
@@ -114,7 +114,7 @@ func (r *PackageRegistry) Invalidate() {
 
 // sanitizeVersionForDOMID lives in onclick_handlers.go; declared
 // here as a documentation pointer. Both sides MUST stay in lock-step
-// with packages.sanitizeForID — pinned by onclick_handlers_test.go.
+// with packages.sanitizeForID; pinned by cfmc9_test.go.
 var _ = sanitizeVersionForDOMID // ensure the helper stays linked even if all call sites move
 
 var _ = strings.Builder{}

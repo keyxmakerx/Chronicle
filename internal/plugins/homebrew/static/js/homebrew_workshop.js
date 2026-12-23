@@ -435,7 +435,7 @@
     return parts.join(' \u00b7 ');
   }
 
-  // testRetryWords names a retry rule as the inspector offers it.
+  // TEST_RETRY names each retry rule as the inspector offers it.
   var TEST_RETRY = [['manual', 'When you allow it'], ['respite', 'After a respite'], ['any', 'Any time']];
 
   // readsAsTrue says whether a tell sits under a failing result, where the

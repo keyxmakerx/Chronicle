@@ -208,9 +208,8 @@ type authService struct {
 	sessionTTL time.Duration
 	siteNames  SiteNameSource
 
-	// Registration gate (beta lockdown, B-R4). Both are optional: when nil the
-	// service behaves exactly as before — registration is open — so a partial or
-	// absent wiring fails open rather than locking out an instance.
+	// Registration gate. Both are optional: when nil, registration is open, so
+	// a partial or absent wiring can't lock people out of an instance.
 	regPolicy     RegistrationPolicy
 	inviteChecker RegistrationInviteChecker
 
@@ -245,8 +244,7 @@ type authService struct {
 }
 
 // Registration modes. These mirror the settings plugin's canonical constants;
-// duplicated here as local literals so auth does not import the settings plugin
-// (T-B2 plugin isolation).
+// duplicated here as local literals so auth does not import the settings plugin.
 const (
 	registrationOpen   = "open"
 	registrationInvite = "invite"

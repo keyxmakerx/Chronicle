@@ -10,5 +10,5 @@
 // which version is played.
 //
 // Everything is the DM's unless a test is marked shown: then players see its
-// name and the recorded result, and nothing else.
+// name, its kind and the recorded result, and nothing else.
 package pagetests

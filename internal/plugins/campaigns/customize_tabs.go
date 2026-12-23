@@ -1,11 +1,11 @@
-// customize_tabs.go — registry that lets other plugins add a tab to the
-// Customize page without the campaigns plugin knowing they exist.
+// customize_tabs.go — registry that lets other plugins add an area to
+// Customize without the campaigns plugin knowing they exist.
 //
 // Mirrors RegisterSettingsTab (settings_tabs.go): the campaigns plugin owns
-// only the registry and the tab chrome, each plugin owns its own tab body.
+// only the registry and the frame, each plugin owns its own area's body.
 // That is how a look setting that belongs to another plugin (the map frame)
-// sits on the Customize page while its storage, validation and routes stay
-// in that plugin (T-B2).
+// sits in Customize while its storage, validation and routes stay in that
+// plugin.
 
 package campaigns
 
@@ -17,35 +17,36 @@ import (
 	"github.com/a-h/templ"
 )
 
-// CustomizeTab is the declarative description of one plugin-contributed tab on
-// the Customize page.
+// CustomizeTab is the declarative description of one plugin-contributed area
+// of Customize.
 //
-//   - ID: stable slug used as the Alpine tab key; URL-safe and constant.
-//   - Label/Icon: button text / FontAwesome classes.
-//   - SortOrder: order among contributed tabs (they all render after the
-//     built-in Layouts / Content Templates / Appearance tabs).
-//   - Content: the tab body; the factory builds it per request so it can read
-//     live state for cc.Campaign.
+//   - ID: stable slug, the area's address (/customize/x/:id); URL-safe and
+//     constant.
+//   - Label/Icon: the area's name / Font Awesome classes.
+//   - SortOrder: order among contributed areas (they all come after the
+//     built-in ones).
+//   - Content: the area's body; the factory builds it per request so it can
+//     read live state for cc.Campaign.
 //   - Summary: optional. What is chosen now, in a few words ("Atlas frame"),
-//     for the tab's row in the Customize block of Campaign settings and its
-//     card on the Overview. The plugin reads its own storage here, so the
+//     for the area's row on Campaign settings' Campaign tab and its picture's
+//     line on the wall. The plugin reads its own storage here, so the
 //     campaigns plugin never reads another plugin's tables. Nil shows the
-//     tab's name alone.
+//     area's name alone.
 //   - Addon: optional. The add-on the tab belongs to; while it is off for the
-//     campaign the Customize block and the header's brush leave the tab out.
+//     campaign the wall, that row and the header's brush leave the tab out.
 //   - Paths: optional. Campaign-relative path prefixes of the plugin's own
 //     pages ("/maps"); on them the header's brush offers this tab first.
 //   - Here: the words of that brush row ("The frame around maps"); empty
 //     falls back to the tab's label.
-//   - Blurb: optional. What is inside the tab, for its card on the Overview
-//     when it has no summary to show ("The dice everyone rolls, ...").
+//   - Blurb: optional. What is inside the tab, for its picture's line on the
+//     wall when it has no summary to show ("The dice everyone rolls, ...").
 //   - Finds: optional. The named things inside the tab, so Find can open the
 //     tab by what it holds and not only by its name.
 //   - Section: optional. The draft section the tab's changes live in. The tab
-//     then saves with the Customize save bar, so its rail entry shows the
-//     unsaved-changes dot, the bar names it when its section carries no
-//     labels of its own, and its body fills the page instead of sitting under
-//     a "saves by itself" note. Empty for a tab that saves by itself.
+//     then saves with the Customize save bar, so the bar names it when its
+//     section carries no labels of its own, and its body fills the page
+//     instead of sitting under a note that it saves each change by itself.
+//     Empty for a tab that does.
 //
 // The Customize page is Owner-only, so a contributed tab needs no role of its
 // own: every viewer of it is already an Owner.

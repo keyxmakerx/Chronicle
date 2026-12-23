@@ -2118,8 +2118,7 @@ func (h *Handler) ReorderSidebarNodeAPI(c *echo.Context) error {
 	// type, and parent). req.SortOrder is a desired 0-based index among the final
 	// siblings — NOT a raw sort_order value — so renumbering the set 0..N-1 makes
 	// orders dense and unique, closing the (sort_order, name) silent-revert
-	// tiebreak the old raw single-row write left open for folder nodes (the same
-	// bug #477 fixed for entity rows). ListByType returns nodes ordered by
+	// tiebreak a raw single-row write would leave open. ListByType returns nodes ordered by
 	// (sort_order, name) and, because UpdateParent ran just above, already
 	// includes the moved node in its new sibling set.
 	if req.SortOrder != nil {
@@ -2358,7 +2357,7 @@ func (h *Handler) GetPlayerNotes(c *echo.Context) error {
 
 	// Visibility gate: canonical CheckEntityAccess honors custom (grant-based)
 	// visibility, not just legacy is_private — matches GetEntry/GetFieldsAPI so a
-	// player excluded from this entity can't read its player_notes (SEC-IDOR-5).
+	// player excluded from this entity can't read its player_notes.
 	userID := auth.GetUserID(c)
 	// Use VisibilityRole(), not raw MemberRole: it promotes a DM-granted
 	// member to Owner for visibility purposes so a Co-DM can open a dm_only
@@ -3079,7 +3078,7 @@ func (h *Handler) UpdatePopupConfigAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// UpdateMetadataAPI saves entity metadata (name, descriptor, parent, privacy)
+// UpdateMetadataAPI saves entity metadata (name, descriptor, parent)
 // without touching entry content or field values. Used by the inline metadata
 // panel on the entity show page.
 // PUT /campaigns/:id/entities/:eid/metadata
@@ -3594,7 +3593,7 @@ func (h *Handler) DeleteEntityType(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// --- Template Editor ---
+// --- Block palette ---
 
 // BlockTypesAPI returns the available block types for the layout editor,
 // filtered by which addons are enabled for the current campaign and
@@ -3688,8 +3687,8 @@ func (h *Handler) OldCategoryEditor(c *echo.Context) error {
 	return c.Redirect(http.StatusSeeOther, fmt.Sprintf("/campaigns/%s/customize/categories/%d/layout", cc.Campaign.ID, et.ID))
 }
 
-// EntityTypeCustomizeTab returns one of a category's Customize tabs that
-// still use today's editors: GET /campaigns/:id/entity-types/:etid/customize-tab/:tab
+// EntityTypeCustomizeTab returns one of a category's Customize tabs:
+// GET /campaigns/:id/entity-types/:etid/customize-tab/:tab
 // with tab "layout", "home" or "fields". Customize's category workspace
 // loads it under its own header.
 func (h *Handler) EntityTypeCustomizeTab(c *echo.Context) error {
@@ -4301,7 +4300,7 @@ func (h *Handler) invalidateCachePattern(ctx context.Context, pattern string) {
 	}
 }
 
-// --- Player Character Experience (CH2 + CH3) ---
+// --- Player characters ---
 
 // MyCharacters answers the old "My Characters" address. A player's own
 // characters are the Yours band on the Characters page, so old links and

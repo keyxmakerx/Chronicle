@@ -1,33 +1,36 @@
 # Made-item pictures
 
-The Dark painted pictures `static/js/widgets/made_items.js` shows for made
-items and shop goods, and how they are made. Run `./build.sh` (or
-`./build.sh sword candle` for some) to rebuild them into `static/img/made/`.
+The pictures `static/js/widgets/made_items.js` shows for made items and shop goods, in the "Dark
+painted" style, and the tools that make them.
 
-- `src/` builds each item as a solid in three.js: `kit.js` the shape helpers,
-  `mats.js` the materials (each driven by one colour), `stage.js` the picture
-  room, `items/` the items, `items/demo.js` their names and own colours.
-- `render.js` renders jobs in headless Chromium; `jobs.js` writes the jobs.
-- Every item is rendered twice: in neutral greys (`greys.js` picks one grey
-  per colour role, as light as the item's own colour), and as a mask that
-  draws each surface in its role's channel, as strongly as its colour comes
-  from the recipe (`maskItem` in `stage.js`).
-- `pack.py` lays both through the paint pass (`paintm.py`, which moves the
-  mask with the same brush strokes) and writes four-tile atlases: the neutral
-  picture, then the body, trim and detail masks. The browser multiplies the
-  greys by a recipe's colours.
-- Items listed with a 1 at the end of their row in `made_items.js` move: 64
-  frames, periodic, so the strip loops.
-- `internal/madeitems` and `made_items.js` list the same items in the same
-  order with the same colours (`TestKeysMatchTheScript`); `gen.mjs` prints
-  both tables from `items/demo.js` when an item is added.
+`./build.sh` rebuilds them all into `static/img/made/`; `./build.sh sword candle` rebuilds some.
+It needs node, Playwright's Chromium, and python3 with numpy and Pillow. The whole set takes about
+an hour.
 
-`node jobs.js lit out/jl.json <items>` then `node render.js out/jl.json`
-renders an item for the effects engine's lighting instead: once in its own
-colours and once as the way each surface faces (`normalItem` in `stage.js`),
-both with no table under it. `tools/forge/lit_atlas.py` packs those; they are
-not part of `build.sh` and nothing in the app loads them yet.
+## How a picture is made
 
-A part that should keep its own colour whatever the recipe (the orb's wooden
-base, the crossbow's prod) is built with a fixed colour, never one that
-depends on the recipe matching a particular value.
+1. `src/` builds each item as a solid in three.js: `kit.js` has the shape helpers, `mats.js` the
+   materials (each driven by one colour), `stage.js` the picture room, `items/` the items.
+   `items/demo.js` has their names and own colours.
+2. `render.js` renders jobs in headless Chromium; `jobs.js` writes the jobs. Each item is rendered
+   twice: in greys (`greys.js` picks one grey per colour role, as light as the item's own colour),
+   and as a mask that shows how strongly each surface takes a recipe's colour (`maskItem`).
+3. `pack.py` runs both through the paint pass (`paintm.py`, the same brush strokes for each) and
+   writes a four-tile atlas: the grey picture, then the body, trim and detail masks. The browser
+   multiplies the greys by a recipe's colours.
+
+## Rules
+
+- `internal/madeitems` and `made_items.js` list the same items in the same order with the same
+  colours (`TestKeysMatchTheScript`). After adding an item, `node gen.mjs` writes both tables from
+  `items/demo.js` to `gen-js.txt` and `gen-go.txt`, to copy in.
+- An item whose row in `made_items.js` ends in 1 moves: 64 frames that must loop.
+- A part that keeps its own colour whatever the recipe (the orb's wooden base, the crossbow's prod)
+  is built with a fixed colour, never one that depends on the recipe matching a value.
+
+## Pictures for the effects engine
+
+`node jobs.js lit out/jl.json <items>`, then `node render.js out/jl.json`, renders an item once in
+its own colours and once as the way each surface faces (`normalItem`), both with no table under it.
+`tools/forge/lit_atlas.py` packs them. `build.sh` doesn't run this, and nothing in the app loads
+these pictures.
