@@ -369,15 +369,12 @@ templ AttendeeList(cc *campaigns.CampaignContext, sessionID string, attendees []
 		}
 	}
 	<!-- Current user RSVP controls.
-	     THESE RENDER FOR EVERY MEMBER, not only for members who already hold a
-	     session_attendees row. InviteAll runs at session-creation time only and
-	     no route adds an attendee afterwards, so a player who joined the
-	     campaign after a session existed used to see the attendee list, see the
-	     "3 going · 4 invited" line, and find NO RSVP buttons anywhere — with no
-	     Director-side invite action either. They were also inside the
-	     `len(attendees) == 0` else-branch, so a session with no attendees at all
-	     showed nobody any controls. The RSVP endpoint upserts, so a member with
-	     no row is a first-class responder. -->
+	     These render for every member, not only for members who already hold a
+	     session_attendees row: InviteAll runs only when the night is made, so
+	     someone who joined the campaign later has no row. The RSVP endpoint
+	     upserts, so they can still answer. Keep this outside the attendee
+	     list's else-branch, or a night with no attendees shows nobody any
+	     controls. -->
 	if cc.IsMember && currentUserID != "" && open {
 		@rsvpControls(cc, sessionID, csrfToken, myRSVPStatus(attendees, currentUserID))
 	}

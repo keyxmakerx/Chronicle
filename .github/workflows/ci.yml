@@ -1,9 +1,9 @@
 # ============================================================================
 # Chronicle CI/CD Pipeline
 # ============================================================================
-# Triggers on pushes to main and pull requests.
-# 1. Runs Go build, vet, and tests
-# 2. Builds Docker image and pushes to GitHub Container Registry (ghcr.io)
+# Runs on pull requests, pushes to main and version tags.
+# 1. Build, guards, Go and JS tests, database, browser and security checks
+# 2. On pushes and manual runs, never on PRs: builds the image and pushes it to ghcr.io
 #
 # Image URL: ghcr.io/<owner>/chronicle:latest
 # Pull with:  docker pull ghcr.io/<owner>/chronicle:latest
@@ -82,7 +82,7 @@ jobs:
 
       - name: Plugin isolation guard
         # Diff-scoped FAIL: catches NEW plugin-name string literals introduced
-        # outside the owning plugin's directory, across all plugin slugs.
+        # outside the owning plugin's directory, for the slugs the script lists.
         # Existing violations are grandfathered. Needs full git history for
         # the diff (fetch-depth: 0 above).
         run: ./tools/check-plugin-isolation.sh
@@ -124,7 +124,7 @@ jobs:
       - name: Live-check todo budget
         continue-on-error: true
         # Known-bug todo subtests in test/live report without failing, so
-        # their number may only go down (issue #2143 lists them).
+        # their number may only go down. Each says what is wrong in its `todo`.
         run: ./tools/check-live-todos.sh
 
       - name: V2 motion-discipline guard (§B2)
@@ -304,9 +304,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mariadb:
-        # Matches the version docker-compose.yml pins for the dev database, so
-        # a migration that only fails on a different server version cannot slip
-        # through here and land on operators.
+        # Pinned so every run tests the same server. docker-compose.yml uses
+        # mariadb:latest, so an operator's server can be newer than this one.
         image: mariadb:11.4
         env:
           MARIADB_ROOT_PASSWORD: chronicle
@@ -605,7 +604,6 @@ jobs:
         # see static/vendor/, which is copied from node_modules by hand.
         run: npm audit --audit-level=high
 
-  # --- Full compose stack boot ---
   # --- Player-eyes crawl ---
   # Seeds a campaign with marked hidden content (hidden page, Director-only
   # passages, hidden calendar and timeline events, gm map layer, notes and
@@ -680,6 +678,7 @@ jobs:
         env:
           CRAWL_BASE: http://localhost:8080
 
+  # --- Full compose stack boot ---
   # Builds the image from source, starts app + MariaDB + Redis exactly as
   # docker-compose.yml defines them, and waits for /healthz. Catches Dockerfile,
   # entrypoint, empty-database migration and compose breakage that the Go tests
@@ -750,9 +749,8 @@ jobs:
             type=sha,prefix=
           # NOTE: metadata-action compiles every custom label through
           # Handlebars (meta.ts: setGlobalExp -> handlebars.compile), so this
-          # string must contain no {{ }} braces. That rules out spelling the
-          # `docker inspect --format` template inline; docs/deployment.md §6
-          # carries the exact command instead.
+          # string must contain no {{ }} braces, so no `docker inspect --format`
+          # template can be spelled out in it.
           labels: |
             org.opencontainers.image.description=Self-hosted TTRPG worldbuilding platform. These labels describe an IMAGE, not a running container - docker inspect on a tag answers for whichever image holds that tag now, which may not be the image a running container was created from. To identify a RUNNING Chronicle, ask the process - GET /api/version, or Admin > Diagnostics > host.build. See docs/deployment.md section 6.
 

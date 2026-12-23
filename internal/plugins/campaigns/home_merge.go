@@ -9,11 +9,10 @@ import (
 // the Director's own saved home holds that the Everyone home does not.
 //
 // Why a merge and not "the Director's saved home wins": a new campaign saves
-// the Director a copy of the starter front page, and a saved Director layout
-// used to shadow the Everyone home completely, so a widget added for everyone
-// never reached the DM team. Merging at read time fixes that without
-// rewriting any stored layout; the Director's saved home keeps its data and
-// is read as "my extras on top of Everyone".
+// the Director a copy of the starter front page, so if that copy won, a widget
+// added for everyone would never reach the DM team. The merge happens at read
+// time and rewrites no stored layout: the Director's saved home keeps its data
+// and is read as "my extras on top of Everyone".
 //
 // A Director block counts as already on the Everyone home when it shares an
 // id with one there, or has the same type and settings (an older copy whose

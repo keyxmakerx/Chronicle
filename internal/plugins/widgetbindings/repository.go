@@ -24,7 +24,7 @@ type Repository interface {
 	GetForHost(ctx context.Context, campaignID, hostType, hostID, widgetType string) (*WidgetBinding, error)
 	// DeleteForHostWidget removes a host's binding for a widget type (no-op if absent).
 	DeleteForHostWidget(ctx context.Context, campaignID, hostType, hostID, widgetType string) error
-	// ListByCampaign returns all bindings in a campaign (the integrity sweep input).
+	// ListByCampaign returns all bindings in a campaign (Sweep's input).
 	ListByCampaign(ctx context.Context, campaignID string) ([]WidgetBinding, error)
 	// ListForInstance returns bindings pointing at a specific instance (the
 	// delete-hook input when that instance is deleted).

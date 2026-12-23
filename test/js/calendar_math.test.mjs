@@ -85,8 +85,7 @@ test('MoonMath.phase matches Moon.MoonPhase(519)', () => {
 test('CalDate.weekdayCol matches Calendar.WeekdayIndex(15, 2, 10) == 3, several years after the first leap year', () => {
   const { CalDate } = loadCalendarMath();
   // leapYearsBefore(15) == 3 on this fixture (years 3, 7 and 11 have all
-  // elapsed) — this is the case the old constLenDayIndex-based weekdayCol
-  // got wrong, since it never accounted for any elapsed leap year at all.
+  // elapsed), so a day index that skips elapsed leap years gets this wrong.
   assert.equal(CalDate.weekdayCol(cal, 15, 2, 10), 3);
 });
 
@@ -97,8 +96,7 @@ test("CalDate.occursOn matches Event.OccursOn for a weekly recurrence crossing a
   // (3,3,2) is 150 days apart by the leap-aware AbsoluteDay (year 3 is the
   // fixture's own leap year, so Secondmonth gains a day before Thirdmonth is
   // reached) — an exact multiple of the 5-day week. It is only 149 days
-  // apart by the leap-unaware linearDayIndex, which the old
-  // constLenDayIndex-based occursOn used and would have missed this
+  // apart by the leap-unaware linearDayIndex, which would miss this
   // occurrence entirely (149 % 5 != 0).
   assert.equal(CalDate.occursOn(cal, event, 3, 3, 2), true);
 });

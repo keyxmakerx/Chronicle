@@ -28,9 +28,9 @@ func legacyChromeCSS(base string) string {
 }
 
 // TestAccentColorCSS_ChromeByteIdentical pins the trio's fallback guarantee:
-// with only the chrome accent set (or nothing set), output is byte-identical
-// to the pre-trio implementation for every input class the picker and legacy
-// hand-entered values can produce.
+// with only the chrome accent set (or nothing set), the output is exactly
+// legacyChromeCSS for every input class the picker and hand-entered values
+// can produce.
 func TestAccentColorCSS_ChromeByteIdentical(t *testing.T) {
 	cases := []struct {
 		name string

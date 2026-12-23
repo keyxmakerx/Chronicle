@@ -1,9 +1,8 @@
-// Package armory provides a gallery/hub view for item-type entities in a
-// campaign. Items are pages of an item category (entities.IsItemType): a
-// system preset with preset_category "item", or the campaign's own Items
-// category.
-// This plugin is a view layer on top of the entities system — it does not
-// own any database tables beyond the preset_category column on entity_types.
+// Package armory is a campaign's item gallery and everything built on it:
+// collections, stashes, giving and sharing, money, and the shops. Items are
+// pages of an item category (entities.IsItemType): a system preset with
+// preset_category "item", or the campaign's own Items category. What a
+// character carries is its "Has Item" relations.
 package armory
 
 import (

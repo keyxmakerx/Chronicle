@@ -50,8 +50,8 @@ type EntityCreator interface {
 	CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*entities.EffectivePermission, error)
 }
 
-// Committer is the orchestrator. Constructed per request in the
-// handler from the campaigns-wired EntityCreator (entities.EntityService).
+// Committer is the orchestrator, built once in internal/app over
+// entities.EntityService.
 type Committer struct {
 	creator EntityCreator
 	// eras writes `era:` blocks; nil refuses them with a plain reason.
@@ -90,10 +90,8 @@ type RowDecision struct {
 	// category.
 	CategorySpec string
 
-	// Subcategory mirrors ParsedPage.FrontMatter.Subcategory; the
-	// review form doesn't currently let the operator edit it so the
-	// committer pulls it from the parsed FM. Reserved for future
-	// per-row editing.
+	// Subcategory is ParsedPage.FrontMatter.Subcategory; the review form
+	// has no control for it.
 	Subcategory string
 
 	// Visibility is the row's own choice: "private" | "dm_only" | "public",
@@ -736,8 +734,8 @@ func (c *Committer) commitUpdate(
 	}
 
 	// TypeLabel: absent preserves, present-but-empty CLEARS. patch.Of("") is
-	// the clear, so a page whose front matter omits `subcategory:` used to
-	// erase the descriptor off the entity it was updating.
+	// the clear, so front matter that omits `subcategory:` must stay absent
+	// or it would erase the descriptor off the entity it updates.
 	typeLabel := patch.Absent[string]()
 	if dec.Subcategory != "" {
 		typeLabel = patch.Of(dec.Subcategory)

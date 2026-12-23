@@ -533,10 +533,9 @@ func assertIntegrationNotFound(t *testing.T, err error) {
 	}
 }
 
-// TestCalendarService_Integration_CreateCalendarFromImport_EveryPreset (Part
-// B) proves the actual missing link this PR wires up: every shipped preset
-// creates a real, fully-structured calendar through CreateCalendarFromImport
-// — not just a parse (presets_test.go already covers that half).
+// TestCalendarService_Integration_CreateCalendarFromImport_EveryPreset proves
+// that every shipped preset creates a real, fully-structured calendar through
+// CreateCalendarFromImport, not just a parse (presets_test.go covers that half).
 func TestCalendarService_Integration_CreateCalendarFromImport_EveryPreset(t *testing.T) {
 	db := openTestDB(t)
 	fixture := newTestCampaign(t, db, "import-presets")
@@ -640,7 +639,7 @@ func TestCalendarService_Integration_CreateCalendarFromImport_UploadedCalendaria
 }
 
 // TestCalendarService_Integration_CreateCalendarFromImport_ChronicleEventsRoundTrip
-// (#779) is the full-stack version of
+// is the full-stack version of
 // TestChronicleExportImport_EventsRoundTrip: a calendar with real events,
 // exported, then re-imported into a fresh calendar via
 // CreateCalendarFromImport, ends up with the same events in the database —

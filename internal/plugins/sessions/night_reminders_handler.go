@@ -72,8 +72,8 @@ func (h *Handler) RemindNightAPI(c *echo.Context) error {
 
 // sendNightReminderEmails emails each reminded player. A one-off night's
 // email carries the same one-press Going, Maybe and Can't make it answers as
-// the invite; a repeating night's answers are kept per night, which those
-// links can't name, so its email opens the night on the calendar instead.
+// the invite. A repeating night's email carries no answer links and opens
+// the night on the calendar instead.
 // Best-effort and off the request path: the bell already carries it.
 func (h *Handler) sendNightReminderEmails(ctx context.Context, session *Session, night GameNight, mc mailCampaign, asker string, members []campaigns.CampaignMember) {
 	if h.mailer == nil || !h.mailer.IsConfigured(ctx) {

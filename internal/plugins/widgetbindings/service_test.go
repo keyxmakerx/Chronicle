@@ -85,8 +85,8 @@ func (m *memRepo) DeleteByID(_ context.Context, campaignID, id string) error {
 
 // fakeWidget models a widget type over a set of known instances, each tagged
 // with the campaign it belongs to (so InstanceExists can enforce campaign
-// scope exactly like the real calendar type). defaultByCampaign supplies the
-// "today's behavior" default; existsErr forces a transient validation error.
+// scope exactly like the real calendar type). defaultByCamp supplies the
+// type's default; existsErr forces a transient validation error.
 type fakeWidget struct {
 	slug             string
 	instanceCampaign map[string]string // instanceID -> campaignID
@@ -273,7 +273,7 @@ func TestOnInstanceDeleted(t *testing.T) {
 	}
 }
 
-// Periodic sweep removes bindings whose instance no longer validates.
+// Sweep removes bindings whose instance no longer validates.
 func TestSweep(t *testing.T) {
 	fw := &fakeWidget{slug: wt, instanceCampaign: map[string]string{"cal-A": "camp-1", "cal-B": "camp-1"}}
 	svc, repo := newSvc(fw)

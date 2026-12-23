@@ -65,9 +65,8 @@ func (h *Handler) requireViewableEntity(c *echo.Context, cc *campaigns.CampaignC
 		// Fail closed: a missing gate must never serve ungated posts.
 		return apperror.NewInternal(errors.New("posts: entity gate not configured"))
 	}
-	// Use cc.VisibilityRole(), not the raw cc.MemberRole (ADR-057): the
-	// dm_only content check in ListPosts looks at cc.IsDmGranted directly, but
-	// this gate used to 404 a Co-DM before that branch could ever run.
+	// Use cc.VisibilityRole(), not the raw cc.MemberRole (ADR-057): the raw
+	// role would refuse a Co-DM a hidden page whose GM-only posts they may read.
 	campaignID, canView, err := h.entityGate.ResolveViewableEntity(
 		c.Request().Context(), entityID, int(cc.VisibilityRole()), auth.GetUserID(c))
 	if err != nil {

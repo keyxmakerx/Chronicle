@@ -30,7 +30,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService) {
 	bg.GET("/:slug/statblock", h.GetStatblock)
 	bg.GET("/:slug/reviews", h.ListReviews)
 
-	// Publish & manage (rate limited per design doc).
+	// Publish & manage.
 	bg.POST("", h.Create, UserRateLimit(10, time.Hour))
 	bg.PUT("/:id", h.Update, UserRateLimit(20, time.Hour))
 	bg.DELETE("/:id", h.Delete)

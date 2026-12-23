@@ -28,8 +28,8 @@ type Settings struct {
 	Empty string `json:"empty"`
 	// Discard lets players discard from their own hand.
 	Discard bool `json:"discard"`
-	// Notice is how a dealt card announces itself. It is stored and checked
-	// only; nothing reads it yet.
+	// Notice is how loudly a card's moment tells the Director. A quiet deck is
+	// not watched at all.
 	Notice string `json:"notice"`
 	// FightDeal is how many copies of this deck each hero in a fight holds
 	// when it starts: 0 deals none.
@@ -215,7 +215,7 @@ type Back struct {
 	Pattern string `json:"pattern"`
 	// Colour is a palette key, or "" for the campaign's accent.
 	Colour string `json:"colour"`
-	// Picture is "" for now.
+	// Picture is always "": a card back has no picture.
 	Picture string `json:"picture"`
 	Words   string `json:"words"`
 	Sign    string `json:"sign"`
@@ -398,7 +398,7 @@ func applyLook(cur Look, in *LookInput) (Look, error) {
 			out.Back.Colour = *b.Colour
 		}
 		if b.Picture != nil {
-			// TODO(#2575): card backs take a picture once the workshop can upload one.
+			// A card back has no picture, so only "" is accepted.
 			if *b.Picture != "" {
 				return Look{}, errInvalid("a card back can't have a picture yet")
 			}

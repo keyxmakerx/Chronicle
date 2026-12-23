@@ -173,9 +173,10 @@ func (s *addonService) GetSetupState(ctx context.Context, campaignID, addonSlug 
 }
 
 // SaveSetupState persists the setup state for an addon, merging it into the
-// existing config_json so other config keys are preserved. No-ops silently if
-// the addon has no campaign_addons row yet (i.e. not enabled) — setup only runs
-// on enabled addons, which always have a row.
+// existing config_json so other config keys are preserved. An addon that isn't
+// active is a not-found error. A campaign with no campaign_addons row for it
+// saves nothing, without an error; setup only runs on enabled addons, which
+// always have one.
 func (s *addonService) SaveSetupState(ctx context.Context, campaignID, addonSlug string, state SetupState) error {
 	ca, err := s.campaignAddonBySlug(ctx, campaignID, addonSlug)
 	if err != nil {

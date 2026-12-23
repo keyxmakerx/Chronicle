@@ -550,7 +550,8 @@ func (h *Handler) DeleteStandaloneEventAPI(c *echo.Context) error {
 	return c.NoContent(http.StatusOK)
 }
 
-// TimelineDataAPI returns JSON data for the D3.js timeline visualization.
+// TimelineDataAPI returns a timeline's JSON for the River page
+// (timeline_river.js) and the D3 chart (timeline_viz.js).
 // GET /campaigns/:id/timelines/:tid/data
 func (h *Handler) TimelineDataAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -559,7 +560,7 @@ func (h *Handler) TimelineDataAPI(c *echo.Context) error {
 	role := effectiveRole(c, cc)
 	userID := auth.GetUserID(c)
 
-	// Public JSON data endpoint the D3 visualization polls, reachable
+	// Public JSON data endpoint both timeline widgets read, reachable
 	// without an account on a public campaign; must check visibility here
 	// too, same as Show.
 	t, err := h.svc.GetTimelineForViewer(ctx, timelineID, cc.Campaign.ID, permissions.RequestViewer(role, userID))

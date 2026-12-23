@@ -27,16 +27,15 @@ const (
 	NotifProposalResponse  = "proposal_response"
 	NotifProposalConfirmed = "proposal_confirmed" // winner picked, session created.
 	// NotifAvailabilityNudge is the Director asking a member who has never
-	// answered to set their availability. Sent only on an explicit press —
-	// there is no scheduled-job runner, so a timer-fired reminder would need
-	// separate consent.
+	// answered to set their availability. Sent only on an explicit press:
+	// the timed bells (night_bells.go) never ask for availability.
 	NotifAvailabilityNudge = "availability_nudge"
 	// NotifAvailabilityConfirm is the Director asking everyone to confirm
 	// their times are still right. The newest one is also the ask's time,
 	// which a member's confirmation has to come after.
 	NotifAvailabilityConfirm = "availability_confirm"
 
-	// Game-night lifecycle notifications (issue #741). Each fires only
+	// Game-night lifecycle notifications. Each fires only
 	// to members who had already RESPONDED before the change — an untouched
 	// invite carries no expectation to notify anyone of. The event itself
 	// (needs_recheck) always fires; whether a member reads it as urgent is a

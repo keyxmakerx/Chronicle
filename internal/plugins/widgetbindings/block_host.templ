@@ -1,8 +1,7 @@
 // The generic re-render seam UI: the stable swap-target wrapper + the shared
-// Scribe+ "Change…" affordance. Both are widget-type-agnostic so all four
-// widgets (calendar/worldstate/timeline/maps) reuse them — the per-widget
-// block templ just embeds BindingAffordance and the widget type's
-// RenderBlock wraps its block in BlockHost.
+// Scribe+ "Change…" affordance. Both are widget-type-agnostic: every widget
+// type's RenderBlock wraps its block in BlockHost, and the maps and timeline
+// blocks embed BindingAffordance.
 package widgetbindings
 
 import "fmt"
@@ -31,9 +30,9 @@ templ BlockHost(widgetType, hostID string, inner templ.Component) {
 // the generic create-or-pick picker into an inline slot. Callers gate it on
 // Scribe+ (players never render it).
 //
-// Signature is frozen: four widget blocks (calendar, worldstate, timeline,
-// maps) embed this exact call, so widening it ripples into all four. It
-// delegates to BindingAffordanceFor with the entity host type hardcoded.
+// The maps and timeline blocks embed this exact call, so widening it ripples
+// into both. It delegates to BindingAffordanceFor with the entity host type
+// hardcoded.
 templ BindingAffordance(campaignID, widgetType, hostID, widgetLabel, source string) {
 	@BindingAffordanceFor(campaignID, HostTypeEntity, widgetType, hostID, widgetLabel, source)
 }

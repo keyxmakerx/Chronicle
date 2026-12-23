@@ -1,7 +1,8 @@
 // Package rolltables stores each campaign's own rolling tables: named lists of
 // weighted entries a DM rolls on at the table. A campaign has one document
-// holding all its tables, replaced as a unit; Chronicle validates and stores
-// it but never rolls it, so the dice logic stays in the client.
+// holding all its tables, replaced as a unit. A hand roll in the browser
+// happens in the client; the server rolls a table too, for the sync API
+// (roll.go) and for calendar event rolls.
 package rolltables
 
 import "embed"

@@ -41,7 +41,7 @@ type Story interface {
 }
 
 // WithStory sets who is told of draws, deals and plays. Without it, or with
-// nil, nothing is told and moves behave exactly as before.
+// nil, nothing is told and moves work the same.
 func WithStory(st Story) Option { return func(s *service) { s.story = st } }
 
 // tell hands one event to the story. A panic in the listener is caught and

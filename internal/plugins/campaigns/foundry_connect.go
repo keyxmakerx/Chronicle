@@ -66,7 +66,8 @@ const (
 	FoundryNeverSeen    FoundryStatusLevel = "never"
 )
 
-// foundryFreshWindow is how long after the last contact the dot stays green.
+// foundryFreshWindow is how long after the last contact the dot stays grey
+// ("seen recently") before it turns amber. Green is only for connected now.
 const foundryFreshWindow = 24 * time.Hour
 
 // FoundryStatus is the computed status line.

@@ -128,8 +128,7 @@ func Normalize(in Scene) (Scene, error) {
 	case EndingTap:
 		out.Ending = Ending{Kind: EndingTap}
 		if end.Wait != nil {
-			// Stored only when it differs from the default, so an older
-			// scene is stored and played exactly as it was.
+			// Stored only when it differs from the default, which nil means.
 			if w := clamp(*end.Wait, 0, MaxWait, DefaultWait); w != DefaultWait {
 				out.Ending.Wait = &w
 			}
@@ -148,7 +147,7 @@ func Normalize(in Scene) (Scene, error) {
 
 // checkMoments checks each moment: a question is needed, ways are known kinds
 // (none means writing it), and the note stays within its limit. A scene
-// with no moments keeps a nil list, so an older scene is stored unchanged.
+// with no moments keeps a nil list, stored as NULL.
 func checkMoments(in []Moment) ([]Moment, error) {
 	if len(in) == 0 {
 		return nil, nil

@@ -71,9 +71,9 @@ the handler. Return `internal/apperror` errors, never raw DB errors.
 ## Wire it in
 
 1. **Migrations**: add `cmd/server/plugin_schema_hello.go` with
-   `func init() { addPluginSchema(310, hello.PluginSlug, hello.MigrationsFS) }`.
-   The rank sets the run order (lower first); give it a higher rank than any
-   plugin whose tables yours points at. Plugin migrations run after core ones;
+   `func init() { addPluginSchema(340, hello.PluginSlug, hello.MigrationsFS) }`.
+   The rank sets the run order (lower first); pick a free one higher than that of
+   any plugin whose tables yours points at. Plugin migrations run after core ones;
    a failed one marks the plugin unhealthy.
 2. **Routes**: in `internal/app/routes.go`, build repo → service → handler and
    register only when healthy:

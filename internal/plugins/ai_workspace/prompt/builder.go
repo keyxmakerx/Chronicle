@@ -1,11 +1,11 @@
-// Package prompt builds the "Copy AI Prompt" output for the AI
-// Workspace settings tab. Operator picks schema bits + content bits +
-// a custom instruction; this package assembles them into a single
-// markdown document via the template in template.go.
+// Package prompt builds the "Copy AI Prompt" output for the Your AI page.
+// Operator picks schema bits + content bits + a custom instruction; this
+// package assembles them into a single markdown document via the template
+// in template.go.
 //
 // Reuses internal/plugins/ai_workspace/aiexport.Service.Generate for
 // the optional "Existing world context" section — same renderer that
-// powers the AI Export tab, same privacy modes, same SEC-6 egress
+// powers the AI export, same privacy modes, same SEC-6 egress
 // sanitization. Don't duplicate privacy logic.
 //
 // The prompt template is a Go text/template (not html/template) — AI
@@ -35,9 +35,8 @@ type EntityLister interface {
 	List(ctx context.Context, campaignID string, typeID int, role int, userID string, opts entities.ListOptions) ([]entities.Entity, int, error)
 }
 
-// TagLister is the narrow contract for the Tags vocabulary section.
-// Kept in the interface for future-proofing; BuildPrompt doesn't call
-// it yet.
+// TagLister is the narrow contract for a tag vocabulary section. Build
+// doesn't call it: the prompt has no such section.
 type TagLister interface {
 	ListByCampaign(ctx context.Context, campaignID string, includeDmOnly bool) ([]tags.Tag, error)
 }
@@ -71,7 +70,7 @@ const (
 // with the same plugin Services that back the aiexport renderer.
 type Service struct {
 	Entities EntityLister
-	Tags     TagLister // optional; unused for now
+	Tags     TagLister // optional; unused
 	Exporter Exporter
 	// Notes adds the game system's word on a category's fields; optional.
 	Notes FieldNotes
@@ -110,8 +109,8 @@ type Input struct {
 	IncludeCategoriesInUse    bool
 	IncludeFrontMatterExample bool
 
-	// IncludeSampleEntity + IncludeTagsVocabulary are template-
-	// supported but not yet exposed by the picker UI.
+	// IncludeSampleEntity and IncludeTagsVocabulary do nothing useful: the
+	// picker has no toggle for them and Build fills neither section.
 	IncludeSampleEntity   bool
 	IncludeTagsVocabulary bool
 
@@ -156,7 +155,7 @@ type Input struct {
 }
 
 // Build assembles the prompt markdown by combining the schema fetch
-// (Entities + optional Tags), the content fetch (via Exporter, only
+// (Entities), the content fetch (via Exporter, only
 // when ContentMode != "none"), and the operator instruction, then
 // rendering through the template.
 //
@@ -265,8 +264,8 @@ func (s *Service) Build(
 }
 
 // mapEntityTypes adapts the entities.EntityType slice to the slim
-// template-shape (Name / Slug / PresetCategory string). Sort stable
-// by entity-type SortOrder + Name for deterministic prompt output.
+// template-shape (Name / Slug / PresetCategory string), leaving out
+// disabled types and sorted by name for deterministic prompt output.
 func mapEntityTypes(types []entities.EntityType, notes func(entities.EntityType) map[string]string) []entityTypeView {
 	out := make([]entityTypeView, 0, len(types))
 	names := make(map[int]string, len(types))

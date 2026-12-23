@@ -141,8 +141,8 @@ type Calendar struct {
 	// shifts the weekdays that follow it (a Harptos-style calendar: ten-day
 	// "tendays" that reset every month, with 1-day festivals between months
 	// belonging to no week at all). WeekdayIndex is the single reader of this
-	// switch — every weekday placement (recurrence display, a future grid
-	// column) goes through it, so the two can never disagree.
+	// switch for placing a day in its week; week-based repeats follow the
+	// same weeks (occursOnGridWeek), so the two can never disagree.
 	MonthStartsNewWeek bool `json:"month_starts_new_week"`
 	// AskWhenDayPasses opens the sheet that asks what became of the events
 	// on the days the Director moves today past (event_outcome.go). On by
@@ -168,12 +168,9 @@ type Calendar struct {
 	// The real-date anchor: one in-world date and the Gregorian date it
 	// equals, from which every other day follows by AbsoluteDay arithmetic.
 	//
-	// All four or none — a partial anchor maps nothing, so HasRealAnchor()
-	// requires the set and the service refuses to write a subset.
-	//
-	// Serialized, unlike the real-time pair above: the Foundry module and the
-	// export both need to know which real date a session lands on. It carries
-	// no zone and no time.
+	// All four or none: a partial anchor maps nothing, so HasRealAnchor()
+	// requires the set. No code sets them; PreviewAnchorMove only reads them.
+	// The real date carries no zone and no time.
 	AnchorYear     *int       `json:"anchor_year,omitempty"`
 	AnchorMonth    *int       `json:"anchor_month,omitempty"`
 	AnchorDay      *int       `json:"anchor_day,omitempty"`
@@ -508,9 +505,8 @@ func (c *Calendar) weekdayAt(month, day, abs int) int {
 //
 // Multi-day events are not expanded here — OccursOn answers only "does the
 // rule put an instance here", not "is this day inside the stored window";
-// each consumer decides that separately.
-// TODO(keyxmakerx/Chronicle#741): render a multi-day event's span as one
-// continuous bar (currently only its start date gets marked).
+// each consumer decides that separately. The calendar page marks every day
+// of the window (_occurringOn, calendar_view.js).
 func (e Event) OccursOn(cal *Calendar, year, month, day int) bool {
 	onBase := e.Year == year && e.Month == month && e.Day == day
 	if !e.IsRecurring || e.RecurrenceType == nil || cal == nil {
@@ -949,9 +945,8 @@ type Weekday struct {
 
 // Moon is a celestial body with a phase cycle used for moon phase display.
 //
-// BaseDesign / Tint / PhaseSource / Size / OrbitSpeed are the moon-library
-// render params, mirroring the showcase's MOON_DESIGNS parameters so a
-// moon's appearance can be authored rather than hardcoded in JS.
+// BaseDesign / Tint / PhaseSource / Size / OrbitSpeed are render params, kept
+// per moon so its appearance can be authored rather than hardcoded in JS.
 type Moon struct {
 	ID          int     `json:"id"`
 	CalendarID  string  `json:"calendar_id"`
@@ -1272,8 +1267,8 @@ type Event struct {
 	RecurrenceMaxOccurrences *int    `json:"recurrence_max_occurrences,omitempty"`
 	RecurrenceDayOfWeek      *int    `json:"recurrence_day_of_week,omitempty"`
 	// RecurrenceRule is the rule a RecurrenceByRule event repeats by; nil for
-	// every other event. Kept (but unused) if the type later changes, so
-	// switching back restores it.
+	// every other event. An edit that changes the type away from "rule"
+	// drops it.
 	RecurrenceRule  *RecurrenceRule `json:"recurrence_rule,omitempty"`
 	Visibility      string          `json:"visibility"`
 	VisibilityRules *string         `json:"visibility_rules,omitempty"`
@@ -1459,9 +1454,9 @@ func IsMoonNightType(t string) bool {
 
 // ParsePayload parses Event.Payload as a MoonNightPayload. Returns nil when
 // there is no payload, it isn't valid JSON, or its type is not one of the
-// MoonNight* constants (a future non-moon-night payload, or JSON "null",
-// which unmarshals into a zero-value, untyped struct) — callers that need to
-// tell those apart should parse e.Payload themselves instead.
+// MoonNight* constants (any other sky event type, or JSON "null", which
+// unmarshals into a zero-value, untyped struct) — callers that need to tell
+// those apart should parse e.Payload themselves instead.
 func (e *Event) ParsePayload() *MoonNightPayload {
 	if e.Payload == nil || *e.Payload == "" {
 		return nil
@@ -1576,12 +1571,11 @@ type UpdateCalendarInput struct {
 	// MonthStartsNewWeek onto the row directly after CreateCalendar.
 	ForecastsEnabled   patch.Field[bool]
 	MonthStartsNewWeek patch.Field[bool]
-	// SetRealTime is nil for every caller that does not manage the flag (e.g.
-	// PutDate, worldstate advance/time, seed/create), so their update
-	// preserves the stored TracksRealTime/RealTimeZone — a *bool so "absent"
-	// (leave unchanged) is distinct from "false" (disable). RealTimeZone is
-	// the IANA anchor, required and validated when enabling; ignored and
-	// cleared when disabling.
+	// SetRealTime is nil for every caller that does not manage the flag, so
+	// their update preserves the stored TracksRealTime/RealTimeZone — a *bool
+	// so "absent" (leave unchanged) is distinct from "false" (disable).
+	// RealTimeZone is the IANA anchor, required and validated when enabling;
+	// ignored and cleared when disabling.
 	SetRealTime  *bool
 	RealTimeZone *string
 }
@@ -1825,8 +1819,8 @@ type EraLookEra struct {
 // EventKind is a campaign-defined event kind (category) for calendar events.
 // Kinds are shared by every calendar in a campaign — keyed by CampaignID, not
 // a single calendar — and carry a slug (referenced by events), display name,
-// emoji icon, color, and the default Announced setting new events of this
-// kind get unless overridden (see Event.EffectiveAnnounced).
+// icon (a Font Awesome class name), color, and the default Announced setting
+// new events of this kind get unless overridden (see Event.EffectiveAnnounced).
 type EventKind struct {
 	ID               int    `json:"id"`
 	CampaignID       string `json:"campaign_id"`
@@ -2003,15 +1997,9 @@ type DayDate struct {
 }
 
 // WeatherZone is a per-calendar climate region definition (e.g.
-// "temperate", "tropical", "arctic"). The zone's payload carries the
-// active presets + per-season overrides as opaque JSON — the structural
-// shape is owned by Calendaria/Foundry sync (presets array,
-// season_overrides map) and Chronicle stores it verbatim with a small
-// validation helper (see service.go validateWeatherZonePayload).
-//
-// Zones are calendar-scoped: each calendar has its own zones. The
-// active-zone reference lives on calendar_weather.zone_id + zone_name; the
-// zone definitions live in this table.
+// "temperate", "tropical", "arctic"), with its presets and per-season
+// overrides as opaque JSON. Nothing reads or writes it: a place's climate is
+// a page field (see .ai.md "Weather by place").
 type WeatherZone struct {
 	CalendarID string         `json:"calendar_id"`
 	ZoneID     string         `json:"zone_id"`

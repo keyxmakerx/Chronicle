@@ -6,8 +6,8 @@
 # When running as non-root (e.g. Cosmos Cloud sets user: chronicle), it
 # creates subdirectories if writable and runs the server directly.
 #
-# For bind mounts with non-root user, ensure the host directory is owned by
-# the container's UID:  chown -R $(id -u chronicle):$(id -g chronicle) /path/to/data
+# A bind mount for a non-root user must belong to the container's UID, which the
+# host does not know by name:  sudo chown -R 1000:1000 /path/to/data
 
 set -e
 

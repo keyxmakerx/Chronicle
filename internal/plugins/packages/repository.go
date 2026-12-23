@@ -180,7 +180,6 @@ func (r *packageRepository) CreatePackage(ctx context.Context, pkg *Package) err
 	return nil
 }
 
-// UpdatePackage updates an existing package record.
 // SetInstalled records the version now installed and where it lives.
 func (r *packageRepository) SetInstalled(ctx context.Context, id, version, installPath string, at time.Time) error {
 	_, err := r.db.ExecContext(ctx,

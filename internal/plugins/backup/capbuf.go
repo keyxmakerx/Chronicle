@@ -3,9 +3,8 @@ package backup
 // capBuf is a write-capped byte buffer. We pipe the script's stdout/stderr
 // through one of these so a runaway backup script (e.g. mysqldump dumping
 // gigabytes of warnings to stderr) cannot OOM the chronicle process.
-// Once the cap is hit, additional writes are silently dropped — the
-// admin UI will show what we captured plus an "(output truncated)"
-// marker that the handler appends.
+// Once the cap is hit, additional writes are silently dropped: the admin
+// page shows what was captured, with nothing to say it was cut.
 type capBuf struct {
 	max int
 	buf []byte

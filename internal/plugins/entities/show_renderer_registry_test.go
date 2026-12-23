@@ -204,7 +204,7 @@ func (b *bytesBufferLike) Write(p []byte) (int, error) {
 func (b *bytesBufferLike) String() string { return string(b.b) }
 
 // TestMakeWidgetMountRenderer_EmitsBootJSMountPoint pins the contract
-// CH4.5 promises to manifest authors: a renderer built from
+// manifest authors rely on: a renderer built from
 // MakeWidgetMountRenderer renders one <div> with three data-* attributes
 // that boot.js can find and mount the widget against.
 func TestMakeWidgetMountRenderer_EmitsBootJSMountPoint(t *testing.T) {
@@ -232,7 +232,7 @@ func TestMakeWidgetMountRenderer_EmitsBootJSMountPoint(t *testing.T) {
 	}
 }
 
-// TestMakeWidgetMountRenderer_EmitsOwnerFlag pins C-FIELDS-OWNER-FILTER's
+// TestMakeWidgetMountRenderer_EmitsOwnerFlag pins the owner-only fields'
 // widget-UI gate: the mount div's data-is-owner attribute reflects whether
 // ctx.UserID matches the entity's claimed owner, independent of data-is-gm.
 func TestMakeWidgetMountRenderer_EmitsOwnerFlag(t *testing.T) {

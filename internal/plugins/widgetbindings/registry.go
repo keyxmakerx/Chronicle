@@ -15,8 +15,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// ErrNotImplemented is returned by P1 stubs (ListInstances/CreateInstance) that
-// P4 (the create-or-pick UI) fills in.
+// ErrNotImplemented is returned by a widget type that has no picker listing or
+// cannot create an instance from a name alone (a calendar).
 var ErrNotImplemented = errors.New("widgetbindings: not implemented in this wave")
 
 // InstanceRef is a lightweight instance summary for the picker.
@@ -68,15 +68,14 @@ type WidgetType interface {
 	// vector) — it must return false for a missing OR cross-campaign instance.
 	InstanceExists(ctx context.Context, campaignID, instanceID string) (bool, error)
 
-	// DefaultInstance returns the unbound default instance for a host — i.e.
-	// today's behavior (calendar → the campaign's default calendar). ok=false
-	// when there is no default. MUST equal pre-framework behavior so unbound
-	// hosts render identically (zero churn for #411–#420).
+	// DefaultInstance returns the instance an unbound host shows (calendar →
+	// the campaign's default calendar). ok=false when the type has no default
+	// (timeline, map); its block then draws its own unbound state.
 	DefaultInstance(ctx context.Context, host HostRef) (instanceID string, ok bool, err error)
 
-	// ListInstances powers the P4 picker (campaign's instances of this type).
+	// ListInstances powers the picker (campaign's instances of this type).
 	ListInstances(ctx context.Context, campaignID string, role int) ([]InstanceRef, error)
-	// CreateInstance powers the P4 "create new" flow.
+	// CreateInstance powers the picker's "create new" form.
 	CreateInstance(ctx context.Context, campaignID string, input any) (instanceID string, err error)
 
 	// RenderBlock re-renders this widget's entity block for the resolved

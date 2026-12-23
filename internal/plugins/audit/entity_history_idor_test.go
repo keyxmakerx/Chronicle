@@ -1,10 +1,9 @@
-// entity_history_idor_test.go — SEC-IDOR-2 cross-campaign + visibility guard for
-// the per-entity audit history endpoint. EntityHistory returned an entity's full
-// change log (campaign id, entity name, editor display names, timestamps) for
-// any entity id, with no ownership or visibility check. It now (a) resolves the
-// entity through the injected guard and 404s a foreign-campaign or non-viewable
-// id, and (b) always scopes the history query to the caller's campaign as an
-// unconditional backstop. These tests pin both layers.
+// entity_history_idor_test.go — the cross-campaign and visibility guard for the
+// per-entity history endpoint. A page's change log holds its name, who edited it
+// and when, so EntityHistory (a) resolves the entity through the injected guard
+// and 404s an id from another campaign or one the viewer may not see, and (b)
+// always scopes the history query to the caller's campaign as an unconditional
+// backstop. These tests pin both layers.
 package audit
 
 import (

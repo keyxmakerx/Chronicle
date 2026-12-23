@@ -1,7 +1,7 @@
-// Package websocket provides a campaign-scoped WebSocket hub for real-time
-// bidirectional communication between Chronicle and external clients (Foundry VTT).
-// The hub broadcasts domain events (entity changes, map updates, calendar advances)
-// to all connections in a campaign, enabling live sync without polling.
+// Package websocket provides a campaign-scoped WebSocket hub that pushes domain
+// events (entity changes, map updates, calendar advances) from the server to
+// browsers and external clients (Foundry VTT), so they stay live without
+// polling. It is one-way: a client's own messages are read and discarded.
 package websocket
 
 import "encoding/json"
@@ -41,11 +41,9 @@ const (
 	MsgMarkerCreated  MessageType = "marker.created"
 	MsgMarkerUpdated  MessageType = "marker.updated"
 	MsgMarkerDeleted  MessageType = "marker.deleted"
-	// Fog and layer messages split into per-lifecycle types so clients
-	// can discriminate create / update / delete without re-fetching the
-	// full sub-resource list. The original MsgFogUpdated / MsgLayerUpdated
-	// constants stay valid for actual updates; the *Created / *Deleted
-	// types are added alongside.
+	// Fog and layer messages have a type per lifecycle step so clients can
+	// tell create, update and delete apart without re-fetching the full
+	// sub-resource list.
 	MsgFogCreated   MessageType = "fog.created"
 	MsgFogUpdated   MessageType = "fog.updated"
 	MsgFogDeleted   MessageType = "fog.deleted"
@@ -58,16 +56,17 @@ const (
 // is {map_id, version, party_path?} and never cell contents: clients refetch
 // the role-filtered read, so who may see what is decided in one place.
 // party_path rides along only when every hex on it is explored. Not a
-// change-feed type: the filtered read is the source of truth.
+// change-feed type: the filtered read is the source of truth. Like every map
+// message it reaches only those Players the map was given to.
 const MsgHexChanged MessageType = "hex.changed"
 
-// MsgMapItemsChanged tells map viewers that a map's pins, drawings, tokens or
-// shadows changed. The payload is {map_id, kind} with kind one of "markers",
-// "drawings", "tokens" or "shadows", and never any item content: a viewer
-// refetches the role-filtered read, so a player only ever learns what their
-// own refetch returns. It goes to every client of the campaign, like
-// hex.changed, because it tells a viewer who may not see the item nothing. Not
-// a change-feed type: the filtered read is the source of truth.
+// MsgMapItemsChanged tells map viewers that a map's pins, drawings or shadows
+// changed. The payload is {map_id, kind} with kind one of "markers",
+// "drawings" or "shadows", and never any item content: a viewer refetches the
+// role-filtered read, so a player only ever learns what their own refetch
+// returns. Making or deleting a hidden pin or drawing goes only to that item's
+// audience, so players are not told that a hidden thing came or went. Not a
+// change-feed type: the filtered read is the source of truth.
 const MsgMapItemsChanged MessageType = "map.items.changed"
 
 // Calendar sync messages.
@@ -306,8 +305,7 @@ const (
 	MsgSyncConflict MessageType = "sync.conflict"
 )
 
-// Message is the envelope for all WebSocket communication.
-// Clients and servers exchange these JSON messages over the WS connection.
+// Message is the JSON envelope of every event the server pushes.
 type Message struct {
 	Type       MessageType     `json:"type"`
 	CampaignID string          `json:"campaignId"`
@@ -366,8 +364,8 @@ type Message struct {
 	// Sources narrows delivery to sockets of these kinds (BrowserSource,
 	// foundry_vtt.ModuleSource, ...): a cut scene is for a person's open
 	// page, and its Foundry relay is for the module alone. Empty means every
-	// kind, as before. It narrows only; the audience gates above still
-	// apply. `json:"-"`: server-side routing, never sent.
+	// kind. It narrows only; the audience gates above still apply.
+	// `json:"-"`: server-side routing, never sent.
 	Sources []string `json:"-"`
 
 	// OnlyPlayers, when non-nil, admits only these users among clients below

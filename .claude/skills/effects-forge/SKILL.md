@@ -5,10 +5,10 @@ description: Making, changing or reviewing a visual effect on Chronicle's effect
 
 # Making an effect with the forge
 
-The engine is `static/js/fx/`; its guide, `static/js/fx/fx.ai.md`, is the
-rule book. The tools are in `tools/forge/` (`README.md` lists every switch).
-This skill is the order to work in. `ui-and-motion` still applies to
-anything around the effect (buttons, panels, text).
+This skill is the order to work in. The engine is `static/js/fx/`; its guide,
+`static/js/fx/fx.ai.md`, holds the rules. The tools are in `tools/forge/`
+(`README.md` lists every switch). `ui-and-motion` still applies to anything
+around the effect (buttons, panels, text).
 
 ## 1. Say what it is before drawing
 
@@ -44,13 +44,17 @@ Add the recipe as one file in `tools/forge/lab/` and a line in
 target, `fx.finish` once and last, time only from `t`, chance from a seed.
 
 Write the timing as a score (`FXScore`), not as arithmetic on `t` spread
-through the shader. The shader shows what the notes say; the notes are what
-a later thread edits.
+through the shader. The shader shows what the notes say, so a later change to
+the timing edits only the notes.
 
 ## 4. Record it, measure it, look at it
 
     node tools/forge/forge.cjs frames "tools/forge/lab/index.html?demo=<name>" --n 150 --fps 30 --every 5 --out out/<name>
     python3 tools/forge/check.py out/<name> --fps 6 --sheet out/<name>.png
+
+Saving every 5th frame of 30 a second makes a 6 frames a second clip, hence
+`--fps 6`. Leave `--every` out (and pass `--fps 30`) to count flashes: skipped
+frames can hide one.
 
 Then open the contact sheet and at least three single frames: the first
 frame of the hit, the brightest frame, and one from the fade. Numbers do not
@@ -77,8 +81,13 @@ until someone measures it.
 
 ## 6. Move it into the app
 
-A recipe moves from the lab into `static/js/fx/` when a feature first uses
-it, with a test beside the others (`test/js/fx_*.test.mjs`). The feature
-asks `FX.can()` and `FX.mode()` first and plays the stand-in when it must.
-Anything left for later goes on the checklist in the engine's tracking
-issue (#3064), not in a new issue.
+A recipe moves from the lab into `static/js/fx/` when a feature first uses it,
+with a test beside the others (`test/js/fx_*.test.mjs`).
+
+- The feature asks `FX.can()` and `FX.mode()` first and plays the stand-in
+  when it must.
+- The Foundry module copies the scripts in `static/js/fx/`. A new or changed
+  one needs its hash updated and the module's copy refreshed (see "Foundry" in
+  the guide).
+- Anything left for later goes on the checklist in the engine's tracking issue
+  (#3064), not in a new issue.

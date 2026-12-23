@@ -3,7 +3,7 @@
 //
 // FK-free polymorphism (see package doc, ADR-038) means integrity is
 // enforced here by two mechanisms:
-//   - per-plugin DELETE HOOK     → OnInstanceDeleted (owning plugins call it)
+//   - per-plugin DELETE HOOK     → OnInstanceDeleted (maps and timeline call it)
 //   - always-on RENDER-TIME GUARD → Resolve validates each candidate via
 //     WidgetType.InstanceExists, skips dead ones and deletes them
 //
@@ -29,7 +29,7 @@ var (
 	ErrInstanceNotInCampaign = errors.New("widgetbindings: instance not found in campaign")
 )
 
-// Service is the binding API consumed by widget blocks + (P4) the assign UI.
+// Service is the binding API consumed by widget blocks and the picker.
 type Service interface {
 	// Bind upserts a host's binding to an instance, after validating the
 	// instance belongs to the host's campaign (security). host.CampaignID is
@@ -40,9 +40,10 @@ type Service interface {
 	// Resolve runs the precedence chain (own → entity-type template → default)
 	// with a render-time orphan guard, returning the winning instance + source.
 	Resolve(ctx context.Context, host HostRef, widgetType string) (Resolution, error)
-	// OnInstanceDeleted is the per-plugin delete hook: owning plugins call it
-	// when an instance is deleted so its bindings are removed promptly. Returns
-	// the number of bindings cleaned.
+	// OnInstanceDeleted is the per-plugin delete hook: maps and timeline call it
+	// when an instance is deleted so its bindings are removed promptly. The
+	// calendar plugin does not; Resolve's guard drops its orphans. Returns the
+	// number of bindings cleaned.
 	OnInstanceDeleted(ctx context.Context, campaignID, widgetType, instanceID string) (int, error)
 	// Sweep removes bindings whose instance no longer validates, campaign-wide.
 	// It has no production caller: Chronicle has no job runner to run it from,
@@ -118,15 +119,15 @@ func (s *service) Resolve(ctx context.Context, host HostRef, widgetType string) 
 	}
 
 	// 2) Inheritance: for an ENTITY host, its entity-type's template binding.
-	//    Built + tested now (P1); surfaced as data in P4. A type-template must
-	//    NEVER override an entity's own binding — that's why this rung is second.
+	//    No screen writes one yet. A type-template must NEVER override an
+	//    entity's own binding — that's why this rung is second.
 	if host.Type == HostTypeEntity && host.EntityTypeID != "" {
 		if id, won := s.tryHostBinding(ctx, wt, host.CampaignID, HostTypeEntityType, host.EntityTypeID, widgetType); won {
 			return Resolution{InstanceID: id, Source: SourceEntityType, WidgetType: widgetType}, nil
 		}
 	}
 
-	// 3) Default = today's behavior (e.g. calendar → campaign default calendar).
+	// 3) The widget type's default (e.g. calendar → campaign default calendar).
 	if id, ok, err := wt.DefaultInstance(ctx, host); err == nil && ok && id != "" {
 		return Resolution{InstanceID: id, Source: SourceDefault, WidgetType: widgetType}, nil
 	}

@@ -2,9 +2,9 @@
  * editor_mention.js -- Chronicle @Mention Extension for TipTap
  *
  * Typing `@` opens a dropdown of matching campaign entities (via GET
- * /campaigns/:id/entities/search?q=...); selecting one inserts a mention
- * node rendered as an <a data-mention-id>. Degrades gracefully: API
- * failures close the dropdown, deleted entities render as plain text.
+ * /campaigns/:id/entities/search?q=...); selecting one inserts a link
+ * carrying data-mention-id (the MentionLink mark). An API failure closes the
+ * dropdown.
  *
  * Self-contained module exporting window.Chronicle.MentionExtension,
  * which editor.js includes in its TipTap extensions array when present.
@@ -24,20 +24,10 @@
   // --- Mention Node Extension ---
 
   /**
-   * Creates the TipTap Mention Node extension. This is a custom inline node
-   * that stores entity ID, name, and URL as attributes, and renders as an
-   * anchor tag in the editor.
+   * Describes a mention as an inline node with the page's id, name and URL.
+   * Nothing calls it: a mention is a link carrying the MentionLink mark.
    */
   function createMentionNode() {
-    // Access ProseMirror Node type creator from the TipTap bundle internals.
-    // TipTap's Node.create is available on the Editor's extensionManager,
-    // but we can define a custom node using the Plugin approach from the
-    // TipTap bundle's exported primitives.
-    //
-    // Since we only have StarterKit/Editor/etc. exported, we create the
-    // mention node via the Editor extension API using inputRules and
-    // a ProseMirror plugin for the suggestion popup.
-
     return {
       name: 'mention',
       group: 'inline',

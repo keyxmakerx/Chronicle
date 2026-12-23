@@ -1,67 +1,70 @@
-# System Plugin Marketplace - Architecture & Specification
+# System packages: manifest reference and install flow
 
-## 1. Summary
+A game system lives in its own GitHub repository and reaches Chronicle as a
+package. Core holds no game's rules, field names or numbers: it reads them all
+from the package's `manifest.json` and data files. No Go code is needed for any
+system.
 
-Game systems are developed, submitted, reviewed, installed and activated per
-campaign independently of Chronicle core. Core provides a generic runtime
-(system loader, tooltip renderer, entity presets, Foundry sync); all
-system-specific behavior lives in the package, driven by its manifest. No
-custom Go code is needed for any system.
+To build your first package, start with
+[build/game-system.md](build/game-system.md). This file is the reference for the
+manifest keys, then for how a package is submitted, installed and turned on.
 
-Packages are GitHub repositories with tagged releases. Admins install them via
-the package manager, campaign owners enable them as addons, and the Foundry
-module detects the active system and syncs characters from the manifest's field
-annotations.
+Related: [system-package-rendering.md](system-package-rendering.md) (sheets and
+panels), [system-rulebook-book.md](system-rulebook-book.md) (the `book/`
+folder), [system-card-borders.md](system-card-borders.md) (hero creator cards).
 
-## 2. System Package Format
+## Rules and footguns
 
-A system package is a directory (or ZIP archive) containing:
+- A bad part is handled in one of two ways. A bad `play`, `creator`,
+  `foundry_entry_*`, `designs` or `companion_follows_hero` part is dropped and
+  the system still loads. Anything else that fails validation refuses the whole
+  manifest.
+- Dropped `play`, `foundry_entry_*` and `designs` parts are listed on
+  `/campaigns/:id/systems/status`; dropped `creator` parts only in the server
+  log.
+- Unknown keys are ignored, so a package can carry a key an older Chronicle does
+  not know. A known key with a value an older Chronicle refuses still fails there.
+- Manifest text is stored as written and escaped wherever it is shown. Do not
+  escape it yourself.
+- `/campaigns/:id/systems/:mod/data/<file>.json` serves any data file to anyone
+  who may view the campaign. Mark Director content with `director` or
+  `director_data`.
 
-```
-<system-id>/
-  manifest.json          # Required: system metadata, categories, entity presets
-  data/
-    <category-slug>.json # One file per category (array of ReferenceItem objects)
-  widgets/
-    <widget-slug>.js     # Optional: custom JS widgets
-```
+## Manifest keys
 
-### manifest.json Schema
+`ValidateManifest` in `internal/systems/manifest.go` is the authority. The JSON
+Schema in `docs/repo-templates/chronicle-systems/schema/` lags behind it and
+refuses some keys below.
 
-See `docs/repo-templates/chronicle-systems/schema/manifest.schema.json` for the full JSON Schema.
+| Key | Meaning |
+|---|---|
+| `id` (required) | Unique id: `^[a-z0-9][a-z0-9_-]*$`. Every slug below follows the same pattern |
+| `name` (required) | Display name |
+| `api_version` (required) | `"1"` |
+| `status` | `available` or `coming_soon`. Missing means `coming_soon`, which is listed but never loaded |
+| `version` | Leave it out: installing sets it from the release tag. Missing loads as `0.0.0` |
+| `description`, `author`, `license`, `icon` | Shown in pickers; `icon` is a Font Awesome class |
+| `foundry_system_id` | Foundry's `game.system.id`, so the module can find this system |
+| `categories` | Up to 40 kinds of reference content (see "Categories and data files") |
+| `director_data` | Data files with no category, such as `"role-templates.json"`, that only Directors may read raw |
+| `entity_presets` | Up to 10 page types with fields (see "Entity presets") |
+| `relation_presets` | Up to 20. Read, but no relation types are made from them, so leave the key out |
+| `widgets`, `text_renderers` | Up to 10 and 5 scripts (see "Widgets") |
+| `renderers`, `entity_panels` | Up to 10 each: which widget draws a page type, or adds a panel to NPC or monster pages (`system-package-rendering.md`) |
+| `terms` | `{"gm": "Director"}`: the game's word for the game master, up to 24 letters |
+| `dm_screen` | What the DM Screen shows for each hero (`internal/systems/manifest_dm_screen.go`) |
+| `rules`, `crafting`, `crits` | The game's rolls (own sections below) |
+| `shop_tests`, `goods`, `designs` | Shop dice, what shops stock, shipped designs ([build/game-system.md](build/game-system.md)) |
+| `creator_features` | `{file, field, class_field, subclass_field, kinds}`: the data file listing class features by level, the sheet field they are written to, the sheet fields (and item properties) naming class and subclass, and which `kind` values are written. An incomplete one is ignored |
+| `companion_follows_hero` | Rules that make a tied companion page show its hero's numbers (below) |
 
-**Required fields:**
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | string | Unique identifier (lowercase, no spaces) |
-| `name` | string | Display name |
-| `api_version` | string | Must be "1" |
+`companion_follows_hero` is a list of `{hero_class_field, hero_class_value,
+copies: [{hero_field, companion_field, half?}]}`. When the hero's class field
+equals the value (any case), the companion is served each `companion_field`
+from the hero's `hero_field`; `half` halves it, rounded down. The stored page is
+never changed.
 
-**Optional fields:**
-| Field | Type | Description |
-|-------|------|-------------|
-| `version` | string | Leave it out: the package manager sets it from the GitHub release tag on install (a manifest without one loads as "0.0.0") |
-| `description` | string | Short summary |
-| `author` | string | Creator name |
-| `license` | string | Content license (OGL-1.0a, CC-BY-4.0, ORC, etc.) |
-| `icon` | string | Font Awesome icon class |
-| `status` | string | "available" or "coming_soon" |
-| `foundry_system_id` | string | Foundry VTT game.system.id for auto-detection |
-| `tooltip_template` | string | Custom Go text/template for tooltips |
-| `categories` | array | Reference content types with field schemas |
-| `entity_presets` | array | Entity type templates |
-| `relation_presets` | array | Relation type templates |
-| `widgets` | array | JS widgets the package ships (`slug`, `name`, `script_file`) |
-| `text_renderers` | array | JS text renderers the package ships |
-| `renderers` | array | Binds one of this manifest's widgets to one of its entity presets (see `docs/system-package-rendering.md`) |
-| `dm_screen` | object | Which character fields the DM Screen shows for each hero |
-| `companion_follows_hero` | array | Rules that make a tied companion page's served numbers follow its hero's: `{hero_class_field, hero_class_value, copies: [{hero_field, companion_field, half?}]}`. A companion whose hero's class field equals the value (case-insensitive) is served each `companion_field` from the hero's `hero_field` (`half` serves it halved, rounded down). Only served values change; the stored page is untouched. Bad entries are ignored, not rejected |
-| `entity_panels` | array | Extra panels one of this manifest's widgets adds to NPC pages |
-| `director_data` | array | Data file names with no category (for example `"role-templates.json"`) that the raw data route keeps to the campaign's Directors |
-
-### Category Fields
-
-Category fields control tooltip rendering and reference page display:
+### Categories and data files
 
 ```json
 {
@@ -75,50 +78,131 @@ Category fields control tooltip rendering and reference page display:
 }
 ```
 
-Valid field types: `string`, `number`, `boolean`, `list`, `markdown`, `enum`, `url`.
+- Each field needs `key`, `label` and `type`: `string`, `number`, `boolean`,
+  `list`, `markdown`, `enum` or `url`. At most 100 fields per category.
+- The fields decide what the item page and hover card show, in this order.
+- `"director": true` keeps the category to Directors: its pages, search hits,
+  hover cards and raw data file answer 404 to everyone else.
 
-A category with `"director": true` is Director-only: its reference pages, search hits, tooltips and raw `data/<slug>.json` answer 404 below Director. Use it for content the system's book keeps in a Director-only chapter.
-
-### Entity Preset Fields with Foundry Annotations
-
-Character presets can include `foundry_path` for automatic VTT sync:
+The category's items are in `data/<slug>.json`:
 
 ```json
-{
-  "slug": "dnd5e-character",
-  "foundry_actor_type": "character",
-  "fields": [
-    {
-      "key": "str",
-      "label": "Strength",
-      "type": "number",
-      "foundry_path": "system.abilities.str.value",
-      "foundry_writable": true
-    }
-  ]
-}
+[
+  {
+    "id": "fireball",
+    "name": "Fireball",
+    "summary": "20-foot radius sphere of flame.",
+    "description": "Full markdown description...",
+    "properties": { "level": 3, "school": "Evocation" },
+    "tags": ["evocation", "damage", "fire"],
+    "source": "SRD 5.1"
+  }
+]
 ```
 
-- `foundry_path`: Dot-notation path in Foundry Actor system data
-- `foundry_writable`: Whether Chronicle can write this field back (default: true)
-- A `gm_only` field is never mapped to Foundry, whatever its `foundry_path` says: Foundry shows a document's fields to every player who can open it. The `character-fields`, `creature-fields` and `item-fields` endpoints send it with `gm_only: true` and no mapping; its declared path goes out as `foundry_clear_path`, which the module empties when it still holds the GM-only value. An `owner_only` field keeps its mapping and is sent with `owner_only: true`. A field the campaign's own category (or a sub-category) marks GM-only or owner-only is sent the same way, even when the manifest leaves it open; if the categories can't be read, the endpoint answers an error rather than the manifest's marks alone
-- `foundry_entry_fields` (optional, a single-item field: `foundry_collection: "items"` with `foundry_item_single`): when a hero picks a campaign's own entry, which has no Foundry item to copy, which of the entry's properties fill which fields of the item sync makes for it. Each key is an entry property and each value is `{"path": "system.…", "format": "number" | "text" | "tiers"}`. `number` writes a number (text such as `"+2"` is read as one; anything else is left out), `text` writes plain text, and `tiers` splits `"+2/+2/+4"` (or one number for all three) into `path.tier1`, `path.tier2` and `path.tier3`. The path must be under the item's `system` data, at most eight parts after `system`, each starting with a letter; `constructor` and `prototype` are refused. A bad mapping, or one on a field that is not a single item or is GM-only, is dropped at load with a warning on the system's diagnostics; the item is then made with its description only. A mapping may add `"once": true` to write its value only when the item is made, never when the entry changes later: for a value the game system counts into the hero when the item arrives and takes back when it goes (Draw Steel adds a career's renown and wealth to the hero on create and subtracts them on delete), since a rewrite would take back a different amount than it gave. Example: `"stamina_bonus": {"path": "system.bonuses.stamina", "format": "number"}`
-- `foundry_entry_effects` (optional, on the same kind of field): which of a campaign's own entry's properties change the hero who has its item. The module puts them on one Active Effect carried by the item sync makes, so taking the item off takes the changes with it, and rebuilds that effect when the entry changes. Each key is an entry property and each value is `{"path": "system.…", "type": "override" | "add" | "upgrade", "format": "number" | "size"}`. The path is under the hero's `system` data, with the same rules as `foundry_entry_fields`. `type` is the Active Effect change: `upgrade` raises the value to at least the entry's, `add` adds to it, `override` replaces it. `number` reads a number as `foundry_entry_fields` does; `size` reads a size such as `"1M"` or `"2"`, writing the number to `path.value` and a size-1 letter to `path.letter`, and is only an `override`. A bad mapping is dropped at load with a warning, as above. Example: `"speed": {"path": "system.movement.value", "type": "upgrade", "format": "number"}`
-- `foundry_entry_items` (optional, on the same kind of field): which list properties of a campaign's own entry become Foundry items of their own beside its item. Each key is a list property and each value is `{"type": "<Foundry item type>"}`; each named object in the list (`{"name", "description"}`) becomes one item of that type with its description, rebuilt when it changes and removed when the entry's item is swapped away or the object leaves the list. The type is a plain identifier (letters and digits, starting with a letter, at most 32), and the module also requires it to be one the game system defines. It may not be a type any single-item field syncs (an ancestry, a kit), since a second one would be read as the hero's own. A bad mapping is dropped at load with a warning, as above. Example: `"signature_traits": {"type": "ancestryTrait"}`
-- `format` (optional, any preset field): how the value is written when it is not plain text or a number, such as the shape of one entry in a JSON list. AI Import's brief shows it beside the field
-- `min` / `max` (optional, number preset fields): the lowest and highest value AI Import accepts. Absent means no bound; a number must always be finite. A hand-typed sheet value is not checked
-- `json_list` (optional, text preset fields): the field holds a JSON list; AI Import flags text that does not parse as one
-- `formula` (optional, number preset fields): the system works this number out from other fields. AI Import's review may add it to a page whose AI left it out, with the figure the system's sheet check proposes (see `Chronicle.sheetChecks` in `system-package-rendering.md`). No other key the AI left out is ever added
+An item needs an `id` or a `slug`; a missing `id` is taken from the `slug`. A
+field reads `properties[key]`.
+
+## Entity presets
+
+A preset is a page type a campaign gets with your system. Up to 100 fields.
+
+| Key | Meaning |
+|---|---|
+| `slug`, `name` (required), `name_plural`, `icon`, `color` | The type itself |
+| `category` | What the page is: `character`, `creature` or `item` |
+| `foundry_actor_type` | The Foundry actor type (`hero`). Missing means `character` |
+| `foundry_item_type` | The Foundry item type an item page becomes when a hero carries it |
+| `foundry_pull_fields` | The only fields Foundry may send back. Missing means every mapped field syncs both ways |
+| `switch` | `{label, summary?, set_aside?, reuse?}` for a category every campaign already has, such as Items: the preset's fields reach it only when the Owner accepts. `set_aside` fields come off the pages with their values kept for the GM; `reuse` lists shared keys whose old value is set aside when it is not one of the new field's options |
+| `creator_order`, `creator_numbers` | The hero creator (below) |
+
+The character preset needs `"category": "character"` and a slug ending in
+`-character`. Foundry sync and level-ups look for the slug, the character page
+and the hero creator for the category.
+
+### Field keys
+
+| Key | Meaning |
+|---|---|
+| `gm_only` | Only Directors get the value. It is never mapped to Foundry |
+| `owner_only` | Only Directors and the page's claimed owner get the value |
+| `choices` | Data file the value is picked from, without `.json`. Missing: the plural of the key (`ancestry` reads `ancestries.json`) |
+| `options` | The values an `enum` field offers |
+| `section` | Groups the field on the page |
+| `format` | How the value is written when it is not plain text or a number. AI Import shows it beside the field |
+| `min`, `max` | The lowest and highest number AI Import accepts. A value typed by hand is not checked |
+| `json_list` | The text holds a JSON list; AI Import flags text that is not one |
+| `formula` | The system works this number out. AI Import's review may add it to a page whose AI left it out, with the figure your sheet check proposes (`Chronicle.sheetChecks` in `system-package-rendering.md`). It never adds any other key |
+| `play` | Who may change it during play (below) |
+| `creator` | How the hero creator asks it (below) |
+
+### Foundry mapping
+
+```json
+{ "key": "str", "label": "Strength", "type": "number",
+  "foundry_path": "system.abilities.str.value", "foundry_writable": true }
+```
+
+| Key | Meaning |
+|---|---|
+| `foundry_path` | Dotted path on the Foundry actor |
+| `foundry_writable` | Whether Chronicle may write it. Missing means yes, except for a list of items, which needs an explicit `true`. Set `false` for values Foundry works out |
+| `foundry_choices` | A list in the game system's `CONFIG` whose keys Foundry stores |
+| `foundry_format` | How the module converts the value, such as `set`, `integer` or `size`. The module skips a format it does not know |
+| `foundry_collection`, `foundry_item_type` | Read the actor's `items` (or `effects`) of these types instead of a path |
+| `foundry_item_fields` | Which item paths fill each entry: `{"name": "name", "keywords": "system.keywords"}` |
+| `foundry_item_single` | Take the first matching item's name instead of a list (a class, a kit) |
+| `foundry_item_join` | With `foundry_item_single`, take every matching item's name, joined with `", "` |
+
+Who sees what in Foundry:
+
+- Foundry shows a document's fields to every player who can open it, so a
+  `gm_only` field is sent with `gm_only: true` and no mapping. Its declared path
+  goes out as `foundry_clear_path`, which the module empties when it still holds
+  the GM-only value.
+- An `owner_only` field keeps its mapping and is sent with `owner_only: true`.
+- A field the campaign's own category (or a sub-category) marks GM-only or
+  owner-only is sent the same way, even when the manifest leaves it open. If the
+  categories cannot be read, the endpoint answers an error.
+
+### A campaign's own entry on a Foundry hero
+
+A hero may pick an entry the campaign wrote, which has no Foundry item to copy.
+These three maps, on a single-item field (`foundry_collection: "items"` with
+`foundry_item_single`), say what the item sync makes carries. Each key is an
+entry property, at most 32 per map.
+
+| Key | Value | Effect |
+|---|---|---|
+| `foundry_entry_fields` | `{"path", "format", "once"?}` | Fills the item's own data. `number` writes a number (`"+2"` reads as 2, other text is left out), `text` writes plain text, `tiers` splits `"+2/+2/+4"` into `path.tier1` to `path.tier3` |
+| `foundry_entry_effects` | `{"path", "type", "format"}` | Changes the hero through one Active Effect on the item, so removing the item removes it. `type` is `upgrade` (raise to at least), `add` or `override`. `format` is `number`, or `size`, which writes `"1M"` to `path.value` and `path.letter` and is only an `override` |
+| `foundry_entry_items` | `{"type"}` | Makes each named object of a list property its own Foundry item of that type, removed with the entry's item |
+
+- Paths are `system.` plus at most eight parts, each starting with a letter.
+- `"once": true` writes the value only when the item is made. Use it for a value
+  the game adds to the hero when the item arrives and takes back when it goes
+  (Draw Steel's career renown): a rewrite would take back a different amount.
+- An item type may not be one that a single-item field syncs (an ancestry, a
+  kit), since the second one would be read as the hero's own. The module also
+  requires the type to exist in the game system.
+- A bad mapping, or one on a GM-only field, is dropped with a warning. The item
+  is then made with its description only.
+
+```json
+"foundry_entry_fields": { "stamina_bonus": {"path": "system.bonuses.stamina", "format": "number"} },
+"foundry_entry_effects": { "speed": {"path": "system.movement.value", "type": "upgrade", "format": "number"} },
+"foundry_entry_items": { "signature_traits": {"type": "ancestryTrait"} }
+```
 
 ### Play Controls (`play`)
 
-An entity preset field may carry a `play` object declaring it can be changed during play, so core never needs a system's field names. It applies to preset fields only (category fields are reference data) and is copied onto the entity type's stored field definition, like `gm_only`.
+A `play` object on a preset field says it can be changed during play, and by
+whom. The page's write check and the sheet's controls read it.
 
 ```json
 {
-  "key": "stamina_current",
-  "label": "Stamina",
-  "type": "number",
+  "key": "stamina_current", "label": "Stamina", "type": "number",
   "play": { "edit": "owner", "kind": "counter", "min": 0, "max_field": "stamina_max", "step": 1 }
 }
 ```
@@ -128,44 +212,89 @@ An entity preset field may carry a `play` object declaring it can be changed dur
 | `edit` (required) | Who may change it: `owner` (the claimed owner, or Scribe and above), `gm` (Scribe and above), `none` (nobody through play) |
 | `kind` (required) | `counter`, `resource`, `conditions`, `choice` or `text` |
 | `min`, `max` | Bounds for `counter` and `resource` |
-| `max_field` | Key of another `number` field in the same preset whose value is the upper bound; wins over `max` |
+| `max_field` | Another `number` field of the preset whose value is the upper bound; wins over `max` |
 | `step` | Size of one +/- nudge |
-| `options` | Allowed values, at most 50, each 1 to 64 characters; required and non-empty for `conditions` and `choice` |
+| `options` | Allowed values, at most 50 of 1 to 64 characters; required for `conditions` and `choice` |
 | `max_length` | Length bound for `text` and `choice` |
-| `to_foundry` | Whether a play edit is written to Foundry; absent means follow the field's `foundry_writable` |
-| `combat_authority` | `foundry` or `chronicle`: which side wins during combat; absent leaves it undecided |
-| `bell` | `true` rings the campaign Directors' bell when the hero's player changes the value ("Victories: 2 → 3"), from the sheet or from Foundry; for numbers a table awards, not ones that move every turn |
+| `to_foundry` | Whether a play edit is written to Foundry. Missing follows `foundry_writable` |
+| `combat_authority` | `foundry` or `chronicle`: which side wins during combat. Missing leaves it undecided |
+| `bell` | `true` rings the Directors' bell when the hero's player changes the value, here or in Foundry. For numbers a table awards, such as Victories |
 
-The claimed owner may write a `counter` or `resource` field with `edit: owner` through the page's fields route: a whole number (or null to clear it) within `min`, and `max_field`'s current value or `max`. The same write's `max_field` value counts only when the owner may set that field too and it passes its own check, so a write the door holds back in part can't lift the bound; anything else is refused with the field's name. A `conditions` field with `edit: owner` takes a JSON list (as text, as the sheet stores it, or as a list) of its `options`, each once and in any case, or empty or null to clear it; any other value is refused whole. Other kinds keep their own checks (identity text, builder picks).
+What the claimed owner may write with `edit: owner`:
 
-A `play` block is dropped at load, leaving an ordinary field, when: `edit`, `kind` or `combat_authority` is unknown; `max_field` names a missing field, the field itself or a non-number field; `options` is empty for `conditions`/`choice`, has over 50 entries, or holds an empty or over-64-character value; `min` > `max`; `step` or `max_length` is negative; or the field is `gm_only` with `edit: owner`. The rest of the system still loads. Each drop is logged and listed in the system's validation warnings (diagnostics page, install preview).
+- `counter` and `resource`: a whole number, or null to clear it, within `min`
+  and the bound. A new `max_field` value in the same write counts only when the
+  owner may set that field too and it passes its own check.
+- `conditions`: a list of its `options`, each once and in any case, or empty to
+  clear it. Any other value is refused whole.
+- Other kinds keep their own checks.
 
-Entity types do not record their source system, so when two installed systems declare the same category and field key with different `play` blocks, neither is copied onto existing types.
+A `play` block is dropped, leaving an ordinary field, when:
 
-`play` is only a declaration; the play-edit guard and sheet controls read it.
+- `edit`, `kind` or `combat_authority` is unknown, or `options` breaks its rules;
+- `max_field` names the field itself, a missing field or one that is not a number;
+- `min` is above `max`, or `step` or `max_length` is negative;
+- the field is `gm_only` with `edit: owner`, which would let a player write
+  blind over a secret.
+
+A page type does not record its system. When two installed systems declare the
+same category and field key with different `play` blocks, neither is copied onto
+existing types.
 
 ### Hero Creator Steps (`creator_order`, `creator`)
 
-The hero creator, the builder sentence on the Characters page, practice heroes and the try-out ask one step per text field of the character preset that has a list of entries. By default they come in field order and every step is optional. A system shapes them with manifest declarations; core holds none of a system's field names. A system that declares nothing behaves as before.
+The hero creator, the builder sentence on the Characters page, practice heroes
+and the try-out ask one step per text field of the character preset that has a
+list of entries, up to 12. By default they come in field order and every step is
+optional. `creator_order` on the preset names the steps asked first; the rest
+follow, and unknown keys are ignored.
 
-On the preset, `creator_order` names the step keys asked first, in order; any other step follows in field order, and unknown keys are ignored.
-
-On a preset field, `creator` may carry:
+On a field, `creator` may carry:
 
 | Key | Meaning |
 |---|---|
-| `needed` | The rules expect this pick. The step does not read "Optional", has no Skip, and the review lists it under "Still to choose". A hero without it is still accepted; only a Director's hero-choice rule refuses. |
-| `from` `{step, property}` | The step's entries are the items in `property` of the entry chosen at `step`: names, or objects with a `name` (plus optional `summary`, `description`, and other keys that become the entry's properties). The step offers nothing until the parent is chosen, is cleared when the parent changes, and is not asked when the chosen parent lists none. |
-| `count_from` `[{step, property, note}]` | How many of this step the chosen entry allows, read from a number in `property`. A later list item whose chosen entry defines the number overrides an earlier one. `note` names a text property on the same entry, shown in the step. `0` means the step is not asked (the creator says so with the note, the builder leaves the blank out, and the server refuses a new hero that sends a pick there); `1` or more makes it needed. Only one pick is stored unless `multi` is set. No chosen entry defining the number leaves the step as it was. |
-| `multi` `true` | The step takes as many picks as `count_from` gives (one when nothing gives a number): a pick toggles, the creator and builder keep the step open until it is full, and the field stores the names joined with `", "` ("Life, War"). The server refuses more than the count, a name twice, or an Ask first entry beside others. Pair it with the field's `foundry_item_join` so a Foundry push carries every matching item. |
-| `levels` `{max, stats, lists}` | The step's entries may carry a level table (the entry detail `levels`), with levels 1 to `max`. `stats` names the number fields a level may raise, in the order the level editor offers them; leave it out to offer every number field but `level`. A name that is not one of the preset's number fields is dropped. Saving a table whose increase names any other stat is refused, because levelling up would skip it. `lists` names, per kind of word a level asks the hero to choose (`skill`, `language`, `perk`), the data file that holds the system's own, by base name (`{"skill": "skills", "perk": "perks"}`): the level editor then names any typed word the file lacks, and a picked skill is saved as the file's id and a picked perk under the file's name with its description. A word the file lacks is still allowed and is saved as typed. Without `lists`, skills are read from a file called `skills` and perks are saved by name only. |
-| `grants` `{property, field, fields}` | The step's entries say what they give, in `property`: a list of `{label, kind, short, gives: [{name, value}]}` for what is given outright, or `{label, kind, short, count, options: [{name, value, group, description, ability}]}` for a choice. `kind` is `skill` (the default), `language`, `perk` or `ability`. A skill lands in `field`; each other kind lands in the field `fields` names for it (`{"language": "languages_json", "ability": "abilities_json"}`), and a kind with no field there is neither asked nor stored. Each choice is asked as a step of its own right after the pick, named "Choose a <short> <kind>" (`short` falls back to `label`); an option's `group` shows on its card's top line and an `ability` object shows as the ability's parts. What is given outright shows in "Your hero so far". Something the hero already holds from another pick can't be chosen again. These steps read as needed: the review names any left open and says the hero can be made now and finished later. On create, the server adds every `value` given and chosen to its field, a string field holding a JSON list, once each by name (an ability as `{"name": value}`). An answer must hold exactly `count` names from its own list, or the hero is refused; a choice left unanswered stays for the sheet. An entry waiting on a Director gives nothing yet. A hint whose `field` is not one of the preset's string fields is dropped. |
+| `needed` | The rules expect this pick: no "Optional", no Skip, and the review lists it under "Still to choose". A hero without it is still accepted; only a Director's hero-choice rule refuses |
+| `from` `{step, property}` | The entries are the items in `property` of the entry chosen at `step`: names, or objects with a `name`. The step waits for its parent, is cleared when the parent changes, and is not asked when the parent lists none |
+| `count_from` `[{step, property, note}]` | How many of this step the chosen entry allows, read from a number. A later list item with a number overrides an earlier one. `note` names a text property shown in the step. `0` means not asked, and the server refuses a new hero that sends a pick; `1` or more makes it needed |
+| `multi` | The step takes as many picks as `count_from` gives, stored joined with `", "`. The server refuses too many, a name twice, or an Ask first entry beside others. Pair it with `foundry_item_join` |
+| `levels` `{max, stats, lists}` | Entries may carry a level table under `levels`, for levels 1 to `max` |
+| `grants` `{property, field, fields}` | Entries say which skills, languages, perks and abilities they give |
 
-A part is dropped at load, with a log line and the field kept, when `from` or `count_from` names a step that is not another string field of the same preset, a property or note is not a plain identifier, or `from` steps depend on each other in a loop.
+`levels`:
+
+- `stats` names the number fields a level may raise, in the order offered.
+  Missing offers every number field but `level`. A name that is not a number
+  field is dropped, and a table that raises any other stat is refused.
+- `lists` names the data file for each kind of word a level asks for:
+  `{"skill": "skills", "perk": "perks"}`. A picked skill is saved as the file's
+  id, a picked perk under the file's name with its description. A word the file
+  lacks is allowed and saved as typed. Without `lists`, skills come from `skills`
+  and perks are saved by name only.
+
+`grants`:
+
+- `property` holds a list of `{label, kind, short, gives: [{name, value}]}` for
+  what is given outright, or `{label, kind, short, count, options: [{name, value,
+  group, description, ability}]}` for a choice. `kind` is `skill` (the default),
+  `language`, `perk` or `ability`.
+- A skill lands in `field`; each other kind in the field `fields` names for it. A
+  kind with no field is neither asked nor stored. `field` must be a string field
+  of the preset, or the hint is dropped.
+- Each choice is its own step after the pick. An answer must hold exactly `count`
+  names from its list or the hero is refused. An unanswered choice stays for the
+  sheet. Something the hero already holds cannot be chosen again.
+- On create, the server adds each `value` to its field, a text field holding a
+  JSON list. An entry still waiting on a Director gives nothing yet.
+
+`from` or `count_from` is dropped, and the field kept, when it names a step that
+is not another string field of the preset, when a property is not a plain
+identifier, or when `from` steps depend on each other in a loop.
 
 ### Hero Starting Numbers (`creator_numbers`)
 
-On the character preset, `creator_numbers` lets the hero creator fill in a new hero's numbers from the entries picked at its steps. Core keeps none of a system's field or property names; a system that declares nothing leaves every number for the sheet. Only the preset's own `number` fields are written; any other key is dropped when the plan is built. A number never overwrites a field a pick already wrote.
+On the character preset, `creator_numbers` fills a new hero's numbers from the
+picked entries. Only the preset's own `number` fields are written, and never over
+a field a pick already wrote. Without it every number is left for the sheet.
 
 ```json
 "creator_numbers": {
@@ -192,17 +321,36 @@ On the character preset, `creator_numbers` lets the hero creator fill in a new h
 }
 ```
 
-| Key | Meaning |
-|---|---|
-| `characteristics` | Adds a creator step after the pick steps. The entry picked at `step` fixes the fields its `fixed_property` names (by field key or label, any case) at `fixed_value`, and its `arrays_property` lists arrays as text (`"2, 1, 0, −1"`; a minus sign, en dash or hyphen for negatives) for the rest. Only arrays as long as the rest are offered. The player chooses an array, which is placed in field order, swaps any two numbers, or deals one at random. The server takes every characteristic or none, and refuses a fixed one off its value or numbers that are not one of the entry's arrays. Practice heroes and the try-out are not asked. |
-| `sums` | Sets each of `fields` to the total of `parts`, each a number property of the entry picked at a step (a JSON number or numeric text). A part with no pick, or no number, adds nothing; a sum with no part found sets nothing. `half` sets half the total, rounded down. An Ask first pick isn't the hero's yet, so it adds nothing. |
-| `levels` | What a hero's numbers gain at each level up to `max`, for a level-up in Chronicle and for a hero made above level 1. `parts` add a number property of a pick to `field`, at the levels in `at` or at every level from `from`; several picks at one step count once, at the highest. `feature_kinds` are the kinds of `creator_features` items every hero of the class has; an item of another kind counts only when the hero's own feature list names it. `traits` are the lists a hero buys from, read for the ones they bought. `follow` fields move by the same amount as another, or sit at half of it. A hero synced to a Foundry actor is left alone, since Foundry works its numbers out, and a stat the sheet holds no number for is never started. |
+- **`characteristics`** adds a step after the picks. The entry picked at `step`
+  fixes the fields its `fixed_property` names (key or label, any case) at
+  `fixed_value`. Its `arrays_property` lists arrays as text (`"2, 1, 0, −1"`) for
+  the rest; only arrays as long as the rest are offered. Practice heroes and the
+  try-out are not asked.
+- The server takes every characteristic or none, and refuses a changed fixed value
+  or numbers that are not one of the arrays.
+- **`sums`** sets each of `fields` to the total of `parts`. A part with no pick or
+  no number adds nothing, and a sum with no part found sets nothing. `half`
+  halves the total, rounded down. An Ask first pick adds nothing.
+- **`levels`** says what each level up to `max` adds, for a level-up and for a
+  hero made above level 1:
+  - `parts` add a number property of a pick at the levels in `at`, or at every
+    level from `from`. Several picks at one step count once, at the highest.
+  - `feature_kinds` are the kinds of `creator_features` items every hero of the
+    class has. Another kind counts only when the hero's own list names it.
+  - `traits` are the lists a hero buys from, read for the ones they bought.
+  - `follow` fields move by the same amount as another, or sit at half of it.
+  - A hero synced to a Foundry actor is left alone, since Foundry works its
+    numbers out. A stat the sheet holds no number for is never started.
 
-A feature item (in its `properties`) or a bought trait may carry `increases`, a list of `{fields, by, to, max, choose, from, at}`: raise each of `fields` by `by` (to at most `max`) or to `to`, at the levels in `at`, at every level from `from`, or else at the feature's own level. With `choose`, the player picks that many of `fields`.
+A feature (in its `properties`) or a bought trait may carry `increases`: a list
+of `{fields, by, to, max, choose, from, at}`. It raises each of `fields` by `by`
+(to at most `max`) or to `to`, at the levels in `at`, at every level from `from`,
+or else at the feature's own level. With `choose` the player picks that many.
 
-### Rules (`rules`)
+## Rules (`rules`)
 
-An optional top-level block that is the single home of a game's core roll numbers, so no copy of them lives in Chronicle or in a widget. It is generic: Chronicle reads dice, bands, a natural-total crit, edge and bane and a list of characteristics, and knows no game's numbers itself.
+The one home of a game's core roll. State it here and no widget or Chronicle
+feature needs its own copy.
 
 ```json
 "rules": {
@@ -210,9 +358,7 @@ An optional top-level block that is the single home of a game's core roll number
     "dice": "2d10",
     "tiers": [{"tier": 1, "max": 11}, {"tier": 2, "min": 12, "max": 16}, {"tier": 3, "min": 17}],
     "crit": {"natural_min": 19, "tier": 3},
-    "edge": 2,
-    "bane": -2,
-    "double_shifts_tier": true
+    "edge": 2, "bane": -2, "double_shifts_tier": true
   },
   "characteristics": [{"key": "might", "label": "Might"}, {"key": "agility", "label": "Agility"}]
 }
@@ -220,18 +366,22 @@ An optional top-level block that is the single home of a game's core roll number
 
 | Key | Meaning |
 |-----|---------|
-| `roll.dice` | The core roll, written like `2d10` |
-| `roll.tiers` | 2 to 6 bands of the total, numbered from 1, lowest first. The lowest has no `min`, the highest no `max`, and each `min` is the one below's `max` plus 1 |
-| `roll.crit` | `natural_min`: the dice's own total, before modifiers, at or above which the roll is a critical hit (within the dice's range). Optional `tier`: the band such a total always lands on |
-| `roll.edge`, `roll.bane` | What one edge (0 to 10) and one bane (0 to -10) add to the total |
-| `roll.double_shifts_tier` | Two edges (or two banes) add nothing but move the outcome one band |
-| `characteristics` | Up to 12 sheet fields a roll may add, each a field `key` and the `label` shown |
+| `roll.dice` | One to four d4, d6, d8, d10, d12 or d20, written like `2d10` |
+| `roll.tiers` | 2 to 6 bands of the total, numbered from 1, lowest first. The lowest has no `min`, the highest no `max`, and each `min` is the `max` below plus 1 |
+| `roll.crit` | `natural_min`: the dice's own total at or above which the roll is a critical hit. Optional `tier`: the band it always lands on |
+| `roll.edge`, `roll.bane` | What one edge (0 to 10) and one bane (0 to -10) add |
+| `roll.double_shifts_tier` | Two edges or two banes add nothing but move the outcome one band |
+| `characteristics` | Up to 12 sheet fields a roll may add, each a `key` and a `label` |
 
-Where the `crafting` block is silent, Chronicle's crafting, the Table's power roll line and shop tests take their dice, characteristics, edge and bane from here, and their two tier breaks from a three-band `tiers` (the highest total of bands 1 and 2). What a `crafting` block says wins, so a package written before this block keeps its numbers. A widget reads the block, with `{}` for a system that has none, from `GET /campaigns/:id/systems/:mod/rules-block`. A block that breaks these rules fails manifest validation, so the system does not load; a Chronicle older than this block ignores the key.
+What a `crafting` block leaves out is taken from here. Its two tier breaks come
+only from a roll with exactly three bands. A widget reads the block from
+`GET /campaigns/:id/systems/:mod/rules-block`, which answers `{}` when there is
+none.
 
-### Crafting (`crafting`)
+## Crafting (`crafting`)
 
-An optional top-level block saying how the game rolls and counts a crafting project in the Crafting app. Recipes, benches and steps are each campaign's own and work under any system; this is only the arithmetic and the words.
+How the game rolls a crafting project. Recipes, benches and steps are each
+campaign's own.
 
 ```json
 "crafting": {
@@ -241,24 +391,31 @@ An optional top-level block saying how the game rolls and counts a crafting proj
   "bane": -2,
   "tiers": [11, 16],
   "labels": {"goal": "Project goal", "prerequisite": "Item prerequisite", "source": "Project source"},
-  "goals": [{"echelon": 1, "for": "consumable", "goal": 45}, {"echelon": 1, "goal": 90}]
+  "goals": [{"echelon": 1, "for": "consumable", "goal": 45}, {"echelon": 1, "goal": 90}],
+  "tests": {"skill": 2, "critical": [19, 20], "difficulties": [
+    {"key": "easy", "label": "Easy", "outcomes": ["success_cost", "success", "success_reward"]}
+  ]}
 }
 ```
 
 | Key | Meaning |
 |-----|---------|
-| `dice` | The project roll: one to four d4, d6, d8, d10, d12 or d20, like `2d10` |
-| `characteristics` | Up to 12 sheet fields a recipe may add to the roll, each a field `key` and the `label` the editor shows. None means the Director writes one in |
-| `edge`, `bane` | What clean and botched work add to the roll, -10 to 10 |
-| `tiers` | The highest totals of the first and second outcome of a tiered test such as harvesting, rising: `[11, 16]` makes 11 or less the first tier, 12 to 16 the second, 17 or more the third |
-| `labels` | The game's words for a project's `goal`, the item it needs first (`prerequisite`) and where the knowledge comes from (`source`), each up to 40 plain characters |
-| `goals` | The project goals the game publishes, up to 64, each an `echelon` (1 to 4), a `goal` (1 to 999) and optionally `for`, what is made (`consumable`, `weapon`, `gear`). The recipe generator uses them, the entry for what it makes first, then the one with no `for`; with none it leaves goals to the Director |
+| `dice` | The project roll. Default `2d10` |
+| `characteristics` | Up to 12 sheet fields a recipe may add. With none the Director writes one in |
+| `edge`, `bane` | What clean and botched work add, -10 to 10. A block that leaves both out takes them from `rules`, else 0 |
+| `tiers` | The highest totals of the first and second outcome of a tiered test, rising. Default `[11, 16]` |
+| `labels` | The game's words for a project's `goal`, the item needed first (`prerequisite`) and where the knowledge comes from (`source`), each up to 40 plain characters |
+| `goals` | Up to 64 published project goals: `echelon` 1 to 4, `goal` 1 to 999 and optional `for` (what is made). The recipe generator uses the entry for what it makes, then the one with no `for`; with none it leaves goals to the Director |
+| `tests` | How a test to study or work something out is judged: `skill` (0 to 10) is what a skill that applies adds, `critical` (up to 6) the dice totals that always succeed with a reward, and `difficulties` (up to 6) what each of the three tiers comes to, lowest first: `fail_cost`, `fail`, `success_cost`, `success` or `success_reward`. Without it the lowest tier fails and the others succeed |
 
-Every key is optional; a missing one, or a system with no block, takes the default (2d10, no characteristic, +2 and -2, `[11, 16]`, "Goal", "Item prerequisite", "Project source"). A block that breaks these rules fails manifest validation, so the system does not load.
+A system with neither `crafting` nor `rules` rolls 2d10 with +2 and -2. The
+Table's power roll line shows only for a system that names characteristics and
+rolls 2d10.
 
-### Crits (`crits`)
+## Crits (`crits`)
 
-An optional top-level list saying which dice results the game counts as a critical success or failure. Chronicle's server applies it to every roll it records, so the Table's dice (both looks), the log and Foundry's rolls agree; a browser never decides a crit.
+Which dice results are a critical success or failure. The server applies the
+rules to every roll it records, so the Table, the log and Foundry's rolls agree.
 
 ```json
 "crits": [
@@ -268,75 +425,21 @@ An optional top-level list saying which dice results the game counts as a critic
 
 | Key | Meaning |
 |-----|---------|
-| `dice` | The dice the rule covers: `d4`, `d6`, `d8`, `d10`, `d12` or `d20` (every such die), or with a count of one to four, like `2d10` |
-| `judge` | `each` (default): every die by its own face. `total`: a group of exactly `dice`'s count is judged by its sum, and every die of the group is a crit of that kind. A `total` rule needs the count written |
-| `succ`, `fail` | The faces (for `each`) or sums (for `total`) that count, at most 20 values each, each one the dice can show; a rule lists at least one of them |
-| `when` | Optional crit tag (lowercase letters, digits and dashes, starting with a letter, at most 32 characters). The rule only covers a roll whose request carried this tag in `critTags` (at most four tags); on any other roll the rule is skipped, so a later rule or no crit decides. Without `when` the rule covers every roll |
+| `dice` | `d20` (every such die) or, with a count of one to four, `2d10` |
+| `judge` | `each` (default): every die by its own face. `total`: a group of exactly that many dice is judged by its sum, so the count must be written |
+| `succ`, `fail` | The faces or sums that count, at most 20 each and at least one in all |
+| `when` | A crit tag (lowercase letters, digits and dashes, at most 32). The rule covers only a roll sent with this tag in `critTags`, which holds at most four. Without it the rule covers every roll |
 
-Up to 8 rules; the first rule that covers a die decides it, so a die no rule covers is never a crit. A roll made at the Table groups dice by the terms of its formula (the `2d10` in `2d10+1d20` is one group). A roll another app reports has no terms, so consecutive dice of one size are taken as a group.
+- At most 8 rules. The first rule that covers a die decides it; a die no rule
+  covers is never a crit.
+- A roll made at the Table groups dice by the terms of its formula. A roll from
+  another app has no terms, so consecutive dice of one size are one group.
+- With no `crits` block, a natural 20 on a d20 is a success and a natural 1 a
+  failure. `"crits": []` means the game has no crits.
 
-With no `crits` block, or no system, a natural 20 on a d20 is a success and a natural 1 a failure. `"crits": []` means the game has no crits at all. Draw Steel's power roll is the example above: a total of 19 or 20 on 2d10, no failure, and only on a roll tagged `main-action`. A block that breaks these rules fails manifest validation, so the system does not load.
+## Widgets
 
-Each person can turn crit animations off for themselves in the Table's My dice leaf; the dice stay marked, only the effects stop.
-
-### Data Files
-
-Each category has a `data/<slug>.json` file. Items are keyed by `id` or `slug` (the loader fills `id` from `slug`):
-
-```json
-[
-  {
-    "id": "fireball",
-    "name": "Fireball",
-    "summary": "20-foot radius sphere of flame.",
-    "description": "Full markdown description...",
-    "properties": { "level": 3, "school": "Evocation" },
-    "tags": ["evocation", "damage", "fire"],
-    "source": "SRD 5.1"
-  }
-]
-```
-
-### Validation Rules
-
-`ValidateManifest` in `internal/systems/manifest.go`:
-
-- `id`, `name` and `api_version` are required. `id`, category, preset, widget and text-renderer slugs match `^[a-z0-9][a-z0-9_-]*$`. `status` is `available` or `coming_soon` (default `coming_soon`).
-- Limits: 40 categories, 100 fields per category, 10 entity presets, 100 fields per preset, 20 relation presets, 10 widgets, 5 text renderers, 10 renderers, 10 entity panels.
-- `script_file` and text-renderer `file` end in `.js` and contain no path traversal. Field types are limited to the list above.
-- Warnings, not errors: no categories, no entity presets, no preset slug ending in `-character` (Foundry character sync won't work), no `foundry_system_id`, no field with `foundry_path`.
-
-## 3. Installation & Loading Flow
-
-1. Submit a GitHub repo URL: `PackageService.SubmitPackage()` in `internal/plugins/packages/service.go`.
-2. Admin approves or rejects with notes: `ReviewPackage()`.
-3. `CheckForUpdates()` polls the GitHub Releases API.
-4. `InstallVersion()` downloads the ZIP, extracts it to `media/packages/systems/<slug>/<version>/` and validates the manifest.
-5. `systems.LoadAdditionalDir()` (`internal/systems/registry.go`) discovers the manifest and instantiates a `GenericSystem`.
-6. `systems.AddonInfos()` returns every discovered system so it registers as an addon.
-7. A campaign owner enables the addon.
-
-## 4. Per-Campaign Activation
-
-Systems are exposed to campaigns through the addon system:
-
-1. **Auto-registration**: at startup the addons plugin calls `RegisterSystemAddon()` for each system from `AddonInfos()`, so each has an addon row.
-2. **Campaign toggle**: Campaign owners turn a system on or off under **Game & features** (`/campaigns/:id/extensions`).
-3. **Middleware gating**: `requireSystemAddon()` middleware checks that the system addon is enabled before serving system routes.
-4. **Entity presets**: once enabled, the manifest's entity type templates are available for new entities.
-
-## 5. Character Sheet Rendering
-
-Character sheets use the entity system:
-
-1. System manifest declares `entity_presets` with field definitions
-2. When a campaign enables the system, entity types are created from presets
-3. Fields render on entity pages via existing widgets (attributes, title, tags, etc.)
-4. Custom widgets can be declared in the manifest's `widgets` array for richer rendering
-
-### Custom Widgets
-
-System packages can provide custom JS widgets:
+[build/widget.md](build/widget.md) shows how to write one.
 
 ```json
 "widgets": [
@@ -350,206 +453,66 @@ System packages can provide custom JS widgets:
 ]
 ```
 
-`script_file` is the canonical key (`file` is accepted as an alias).
-`tile_sizes` lists the `WxH` sizes the widget fits in a tile section, the first
-being its default; without it the widget cannot be a tile. `host_mounted: true`
-marks a widget Chronicle mounts itself outside entity pages, which the
-Customizer never offers as a block. Widgets are served from `/campaigns/:id/systems/:mod/widgets/:slug` and auto-mounted by `boot.js` via `data-widget` attributes.
+- `script_file` ends in `.js` and may not contain `..`. `file` is an older name
+  for the same key.
+- `tile_sizes` lists the sizes the widget fits in a tile section, its default
+  first. Without it the widget cannot be a tile.
+- `host_mounted: true` marks a widget Chronicle mounts itself, which the
+  Customizer never offers.
+- `on_sight`, `needs` and `loads_with` say when the script loads (see
+  [build/game-system.md](build/game-system.md)).
+- A `text_renderers` entry has `slug`, `name` and `file`, and loads before the
+  widgets. `entry_point` names the global it sets, for readers only.
 
-## 6. Card Popup / Stat Block System
+## How a package is submitted and installed
 
-Reference items support hover tooltips and card popups:
+1. An Admin adds a repository at `/admin/packages`, or a user submits one at
+   `/systems/submit`. A submission always waits for an Admin to approve it.
+2. Chronicle reads the repository's GitHub releases. The version is the release
+   tag without a leading `v`. Package rules may allow other git hosts, but only a
+   GitHub repository can be installed.
+3. Installing downloads the release's ZIP, unpacks it under
+   `<MEDIA_PATH>/packages/systems/<slug>/<version>/` and checks it.
+4. The installed folder replaces the loaded system at once, and every page
+   renderer is rebuilt. No restart is needed.
+5. The system appears in every campaign's **Game & features**
+   (`/campaigns/:id/extensions`). It does nothing in a campaign until the Owner
+   turns it on, and its routes answer only where it is on.
 
-### Tooltip Rendering
+What an install refuses, set under Site admin > Package rules:
 
-`GenericTooltipRenderer` (`internal/systems/generic_tooltip.go`) renders tooltip HTML from the manifest's category field definitions.
+- A ZIP entry that would unpack outside its folder (always).
+- With **Scan the files** on, the default: executables, shell and similar
+  scripts, symlinks, and any file over the size limit.
+- A repository address the policy does not allow: GitHub only, known git hosts,
+  or any HTTPS address. An address that resolves to a private or loopback IP is
+  refused under every policy.
 
-1. User hovers over an @mention referencing a system item
-2. Handler calls `TooltipRenderer().RenderTooltip(item)`
-3. GenericTooltipRenderer reads field definitions from the manifest's category
-4. Renders: header (name + category badge), property rows, summary, source
+One campaign can also hold its own system, sent as a ZIP by its Owner to
+`POST /campaigns/:id/systems/upload`, unless Package rules say **Not allowed**. It
+is data only: no `.js`, no widgets, no text renderers. No page opens the upload
+form, so publish a release instead.
 
-### Custom Tooltip Templates
+A package's status is `pending`, `approved`, `rejected`, `deprecated` or
+`archived`. Server side of all this: `internal/plugins/packages/.ai.md`.
 
-Systems can override the default tooltip with a Go `text/template` string:
+## Foundry sync
 
-```json
-"tooltip_template": "<div class=\"tooltip\">{{.Name}} ({{.Properties.level}})</div>"
-```
+The Foundry module holds no game's field names. It asks Chronicle for them:
 
-For interactive stat-block popups, mount a custom widget in the entity sidebar or as an overlay card (§5) instead.
+1. The module compares each system's `foundry_system_id` with Foundry's own and
+   takes the one that matches and is on in the campaign.
+2. It reads the field list from `character-fields`, `creature-fields` and
+   `item-fields`, under `/api/v1/campaigns/:id/systems/:systemId/`.
+3. It copies each mapped field, honouring `foundry_writable` and the GM-only
+   rules above.
 
-## 7. VTT Sync Integration
+For hero sync a package needs `foundry_system_id`, a character preset with the
+right `foundry_actor_type`, and `foundry_path` (or a collection) on each field.
+The same API serves `rules-glossary` and `data/:file`; a Director-only file
+answers 404 unless the key's user is the Owner or a Co-DM.
 
-The Foundry module uses one generic adapter for all systems.
+## Code-running extensions
 
-### Detection Flow
-1. On module load, `SyncManager._detectSystem()` queries `/systems` API
-2. Each system's `foundry_system_id` is compared against `game.system.id`
-3. Matched system stored in `detectedSystem` setting
-
-### Field Sync Flow
-1. `ActorSync._loadAdapter()` creates a generic adapter via `createGenericAdapter()`
-2. The adapter fetches field definitions from the `character-fields` endpoint (§10)
-3. Fields with `foundry_path` annotations are auto-mapped
-4. `toChronicleFields(actor)` reads actor data at each `foundry_path` into Chronicle field keys.
-5. `fromChronicleFields(entity)` writes Chronicle values to the actor at each `foundry_path`, respecting `foundry_writable`.
-
-### Requirements for VTT Sync
-- System manifest must include `foundry_system_id`
-- Character entity preset must include `foundry_actor_type`
-- Character fields must include `foundry_path` annotations
-- Fields that are derived in Foundry should set `foundry_writable: false`
-
-## 8. Rules Engine (WASM Extensions)
-
-WASM extensions give a sandboxed environment for computed fields, validation and dice rolling.
-
-### Architecture
-- `PluginManager` (`internal/extensions/wasm_manager.go`) manages WASM lifecycles.
-- Plugins declare capabilities upfront; the host exposes only matching functions.
-- Memory limits and execution timeouts are enforced per plugin.
-
-### Capabilities
-Each unlocks a group of host functions:
-- `log` — `chronicle_log`
-- `entity_read` — `get_entity`, `search_entities`, `list_entity_types`
-- `entity_write` — `update_entity_fields`
-- `calendar_read` — `get_calendar`, `list_events`
-- `calendar_write` — `create_event` (the calendar functions always error until the rebuild lands, #778)
-- `tag_read` — `list_tags`
-- `tag_write` — `set_entity_tags`, `get_entity_tags`
-- `relation_write` — `create_relation`
-- `kv_store` — `kv_get`, `kv_set`, `kv_delete` (per-plugin storage)
-- `message` — `send_message` (plugin-to-plugin)
-
-### WASM plugin manifest
-```json
-"contributes": {
-  "wasm_plugins": [{
-    "slug": "ac-calculator",
-    "name": "AC calculator",
-    "file": "plugins/ac-calculator.wasm",
-    "capabilities": ["entity_read", "log"],
-    "memory_limit_mb": 16,
-    "timeout_secs": 5
-  }]
-}
-```
-
-## 9. Security Model
-
-### Content Scanning
-- ZIP extraction rejects path traversal.
-- System packages: with **Scan the files** on (Site admin > Package rules, on by
-  default), executables, scripts other than `.js` and symlinks are refused, and
-  every file is held to the size limit set there.
-- Content extensions: only JSON, CSS, SVG, PNG, WebP, JPEG, TXT, Markdown, JS
-  and WASM files are accepted, with per-file and total size limits. SVG and CSS
-  are sanitized.
-
-### Manifest Validation
-- Required fields, slug format and content limits (see Validation Rules).
-- Manifest strings are HTML-sanitized.
-
-### WASM Sandboxing
-- Host functions are limited to the declared capabilities.
-- Memory limits and execution timeouts.
-- No direct filesystem or network access.
-
-### Approval Workflow
-- `owner_upload_policy`: auto_approve, require_approval, or disabled
-- `repository_policy`: github_only, any_git, or allow_all
-- Admin review with approve/reject and notes
-- Package lifecycle: `pending`, `approved`, `rejected`, `deprecated`, `archived`
-
-## 10. API Endpoints
-
-### System Reference
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/campaigns/:id/systems/status` | Diagnostics for the campaign's enabled system |
-| GET | `/campaigns/:id/systems/:mod` | System reference home |
-| GET | `/campaigns/:id/systems/:mod/search` | Full-text search |
-| GET | `/campaigns/:id/systems/:mod/:cat` | Category listing |
-| GET | `/campaigns/:id/systems/:mod/:cat/:item` | Item detail |
-| GET | `/campaigns/:id/systems/:mod/:cat/:item/tooltip` | Tooltip HTML |
-| GET | `/campaigns/:id/systems/:mod/widgets/:slug` | Widget JS file |
-| GET | `/campaigns/:id/systems/:mod/rules-glossary` | Raw rules glossary, for client-side reference renderers |
-| GET | `/campaigns/:id/systems/:mod/data/:file` | A bundled `data/<file>.json`, served verbatim for widgets |
-
-### Rulebook book
-Every route sits under `/campaigns/:id/systems/:mod`, behind the same campaign
-access and system addon checks as the reference routes. Reads are sliced to the
-viewer's own book; every editing route checks the editor rule itself (campaign
-owner or co-Director). Format: `docs/system-rulebook-book.md`.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/book` | The book, filtered for this viewer |
-| GET | `/book/index/:cat`, `/book/find` | Rules-index pages and book search |
-| GET | `/book/library`, `/book/library/:cat/:slug` | The rules library: each glossary rule and where the data uses it |
-| GET | `/book/edit` | The book editor page (editors only) |
-| GET | `/book/source` | The editor's starting state: the campaign's edition with each page's state (editors only) |
-| GET | `/book/export` | Download the campaign's edition in the package's own book format (editors only) |
-| POST, PUT, DELETE | `/book/chapters[/:chapter]` | Add, change or remove a chapter (editors only) |
-| POST, PUT, DELETE | `/book/chapters/:chapter/pages[/:key]` | Add, save or remove a page (editors only) |
-| POST | `/book/chapters/:chapter/pages/:key/keep` | Keep the campaign's copy of a page the package changed after it was edited (editors only) |
-
-### System Management (Campaign Owner)
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/campaigns/:id/systems/status` | System status |
-| POST | `/campaigns/:id/systems/upload` | Upload custom system ZIP |
-| POST | `/campaigns/:id/systems/preview` | Preview before install |
-| DELETE | `/campaigns/:id/systems/custom` | Remove custom system |
-
-### Character Fields API (Foundry module)
-Registered in `internal/plugins/syncapi/routes.go` under `/api/v1/campaigns/:id`, with read permission. Paths below are relative to that.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/systems/:systemId/character-fields` | Character field definitions with foundry_path |
-| GET | `/systems/:systemId/item-fields` | Item field definitions |
-| GET | `/systems/:systemId/creature-fields` | Creature field definitions, with the fields Foundry may send back |
-| GET | `/systems/:systemId/rules-glossary` | The system's rules glossary as shipped, for rule help on Foundry sheets |
-| GET | `/systems/:systemId/data/:file` | A system's raw data file for Foundry; Director-only files answer 404 unless the key's user is the owner or a Co-DM |
-
-### Package Management (Admin)
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/admin/packages` | List all packages |
-| POST | `/admin/packages` | Register new repo |
-| DELETE | `/admin/packages/:id` | Remove package |
-| PUT | `/admin/packages/:id/version` | Install specific version |
-| PUT | `/admin/packages/:id/auto-update` | Set update policy |
-| POST | `/admin/packages/:id/check` | Check for updates |
-| GET | `/admin/packages/pending` | List pending submissions |
-| POST | `/admin/packages/:id/review` | Approve/reject submission |
-
-Other `/admin/packages` routes (versions, pin, retention, usage, per-campaign hold/move, prune, deprecate, archive, settings) are in `internal/plugins/packages/routes.go`.
-
-### Owner Submission
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/systems/browse` | Browse available systems |
-| POST | `/systems/submit` | Submit repo for review |
-| GET | `/systems/my-submissions` | View own submissions |
-
-## 11. System Independence
-
-No system-specific Go code lives in core. D&D 5e and Draw Steel are standalone
-repos; the Foundry module uses the generic adapter only, and system detection is
-API-driven. Open work: #740.
-
-### Adding a New Game System
-
-No core changes required:
-
-1. Create a GitHub repo with `manifest.json` + `data/*.json`
-2. Tag a release (e.g., `v1.0.0`)
-3. Submit the repo URL through Chronicle's package submission flow
-4. Admin approves, package manager downloads and installs
-5. Campaign owners enable the system addon
-
-See `docs/repo-templates/chronicle-systems/.ai/creating-a-system.md` for the step-by-step guide.
+A package cannot run code on the server. A WASM extension can: see
+[build/wasm-plugin.md](build/wasm-plugin.md) and `.ai/plugin-development.md`.

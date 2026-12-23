@@ -5,8 +5,8 @@
  * the open event docks beside it, and the calendar's own month folds down
  * under it (that part keeps calendar-view.css's signed look).
  * Colours come from the theme tokens; corners and edge weight come from the
- * --tlr-k-* values below so a style kit can swap them. TODO(#1447): point
- * these at the shared style kit tokens once they exist. */
+ * --tlr-k-* values below. No style kit sets them, so the River keeps its own
+ * corners in every kit. */
 .tlr {
   --tlr-k-r-ctl: 8px; --tlr-k-r-sheet: 12px; --tlr-k-r-tag: 4px; --tlr-k-edge: 1px;
   --tlr-bg: var(--color-bg-primary); --tlr-panel: var(--color-card-bg); --tlr-tint: var(--color-bg-tertiary);

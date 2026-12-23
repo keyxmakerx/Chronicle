@@ -77,8 +77,8 @@ var (
 	AppearanceTypeScales   = []string{"standard", "compact", "roomy"}
 	AppearanceButtonStyles = []string{"lift", "press", "glow", "ink", "keystone"}
 	// AppearanceIconAmounts: "few" is the site's rule as written; "names" draws
-	// a category's icon before a page's name in lists; "all" is "names" plus,
-	// later, icons on buttons and menu rows.
+	// a category's icon before a page's name in lists; "all" is "names" plus
+	// icons on buttons and menu rows (.word-ic).
 	AppearanceIconAmounts = []string{"few", "names", "all"}
 	AppearanceIconColours = []string{"ink", "accent", "category"}
 	AppearanceElevations  = []string{"standard", "flat", "dramatic", "ambient"}

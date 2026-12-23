@@ -103,7 +103,7 @@ type SessionRepository interface {
 	PurgeDeletedBefore(ctx context.Context, cutoff time.Time) (int, error)
 
 	// Per-occurrence RSVPs for a RECURRING session (session_occurrence_rsvps).
-	// See occurrence_rsvp_repository.go.
+	// See game_night_repository.go.
 	UpsertOccurrenceRSVP(ctx context.Context, sessionID, userID, occurrenceDate, status string, note *string) error
 	ListOccurrenceRSVPs(ctx context.Context, sessionID, occurrenceDate string) ([]OccurrenceRSVP, error)
 	SetOccurrenceExcluded(ctx context.Context, sessionID, userID, occurrenceDate string, excluded bool) error
@@ -126,7 +126,7 @@ type SessionRepository interface {
 	CreateRescheduleSuggestion(ctx context.Context, s *RescheduleSuggestion) error
 
 	// Calendar feed credentials + the campaign-wide kill switch (see
-	// feed_repository.go).
+	// game_night_repository.go).
 	GetOrCreateFeedToken(ctx context.Context, campaignID, userID string) (*CalendarFeedToken, error)
 	ReplaceFeedToken(ctx context.Context, campaignID, userID string) (*CalendarFeedToken, error)
 	FindFeedToken(ctx context.Context, token string) (*CalendarFeedToken, error)
@@ -258,12 +258,9 @@ func (r *sessionRepository) Create(ctx context.Context, campaignID string, s *Se
 
 // FindByID retrieves a session by its UUID.
 func (r *sessionRepository) FindByID(ctx context.Context, id string) (*Session, error) {
-	// deleted_at IS NULL: a soft-deleted session must vanish from FindByID the
-	// same way a hard-deleted one used to. SoftDeleteSession/RestoreSession
-	// themselves operate by id alone (plain UPDATE) and never need to SELECT
-	// a deleted row — but confirming a soft-deleted session's campaign before
-	// restoring it does, which is exactly what FindByIDIncludingDeleted below
-	// is for; do not use this method for that check, it will always 404.
+	// deleted_at IS NULL: a soft-deleted session reads as gone here. To check
+	// a deleted session's campaign before restoring it, use
+	// FindByIDIncludingDeleted; this method always answers 404 for one.
 	query := `SELECT s.id, s.campaign_id, s.name, s.summary, s.notes, s.notes_html,
 	                 s.recap, s.recap_html,
 	                 s.scheduled_date, s.scheduled_time, s.scheduled_tz, s.calendar_id, s.calendar_year, s.calendar_month, s.calendar_day,

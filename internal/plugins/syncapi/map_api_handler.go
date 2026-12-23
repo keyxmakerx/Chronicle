@@ -880,7 +880,7 @@ func (h *MapAPIHandler) DeleteFog(c *echo.Context) error {
 		return err
 	}
 	// Pass the campaign-verified map ID so the service rejects a fog id that
-	// belongs to another map (SEC-IDOR-4).
+	// belongs to another map.
 	if err := h.drawingSvc.DeleteFog(c.Request().Context(), c.Param("fogID"), m.ID); err != nil {
 		return err
 	}

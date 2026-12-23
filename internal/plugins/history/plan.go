@@ -77,19 +77,20 @@ var notSaved = map[string]bool{
 	"media_files": true,
 }
 
-// keptAsIs are saved with everything else but never put back: what people
-// write for themselves. Saving them means the "Before going back" copy still
-// holds them; never putting them back means going back cannot erase them.
+// keptAsIs are neither copied nor put back: what people write for
+// themselves. A save point holds no one's own notes, and going back cannot
+// erase them.
 var keptAsIs = map[string]bool{
 	"notes": true, "note_attachments": true, "note_pictures": true,
 	"entity_notes": true, "armory_hero_notes": true,
 }
 
-// keptColumns are columns that stay as they are now on every row that exists
-// both now and in the save point: who may see the row, and what players
-// wrote on it. Going back returns a page's words, not a secret the Director
-// has since hidden again, and never erases a player's notes. A row deleted
-// since comes back as it was; a row made since goes.
+// keptColumns are columns going back does not simply replace on a row that
+// exists both now and in the save point: who may see the row, and what
+// players wrote on it. mergeRow keeps the stricter audience of the two, so
+// going back never returns a secret the Director has since hidden again, and
+// keeps today's owners, share links and players' notes. A row deleted since
+// comes back as it was; a row made since goes.
 var keptColumns = map[string]bool{
 	"visibility": true, "visibility_rules": true, "visibility_override": true,
 	"prior_visibility": true, "is_private": true, "dm_only": true, "hidden": true,
@@ -162,7 +163,7 @@ type tablePlan struct {
 	Columns []string
 	Where   string
 	Args    int
-	// Kept tables are saved but never put back.
+	// Kept tables are planned but neither copied nor put back.
 	Kept bool
 	// Depth is how many tables away from a campaign_id column the rows are
 	// found: 0 for a table with its own. Children are emptied before parents.

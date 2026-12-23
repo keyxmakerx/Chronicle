@@ -34,8 +34,7 @@ func ctxForNotes(authed bool, campaignID string, notesEnabled bool, activePath s
 
 // TestTopbarInlineStyle pins the contract that the helper emits the correct
 // background CSS for each mode — in particular that gradient mode produces a
-// linear-gradient and image mode produces a background-image url(), the two
-// modes that previously rendered nothing on the topbar.
+// linear-gradient and image mode produces a background-image url().
 func TestTopbarInlineStyle(t *testing.T) {
 	tests := []struct {
 		name      string

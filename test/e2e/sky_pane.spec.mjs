@@ -34,8 +34,7 @@
 //
 // RUN: NODE_PATH="$(npm root -g)" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
 //        node --test test/e2e/sky_pane.spec.mjs
-// (playwright is a globally-installed tool in this environment, not a repo
-// devDependency — see the environment notes in the PR description for why.)
+// (playwright is installed globally, not as a repo devDependency.)
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -324,11 +323,10 @@ test('sky pane: the canvas actually paints a non-blank frame once opened', { tim
   });
 });
 
-// Regression for the resize-blanks-the-canvas finding: setting
-// canvas.width/height (inside resizeCanvas, whenever the backing size
-// actually changes) clears the canvas per the HTML canvas spec, and before
-// the fix nothing redrew it afterward unless the shared animation loop
-// happened to already be running.
+// Resizing must not blank the canvas: setting canvas.width/height (inside
+// resizeCanvas, whenever the backing size actually changes) clears the canvas
+// per the HTML canvas spec, so it is redrawn even when the shared animation
+// loop is not running.
 test('sky pane: resizing repaints instead of leaving the canvas blank', { timeout: 20000 }, async () => {
   await withPage({ viewport: { width: 1280, height: 800 } }, async (page) => {
     await page.locator('.skychip').click();
@@ -347,8 +345,8 @@ test('sky pane: resizing repaints instead of leaving the canvas blank', { timeou
   });
 });
 
-// Regression for the client-side hidden_from_players re-filter finding: the
-// server already strips hidden moons for a Player viewer, so this widget
+// The widget must not re-filter on hidden_from_players: the server already
+// strips hidden moons for a Player viewer, so this widget
 // must render whatever moons the response actually contains rather than
 // re-filtering on hidden_from_players itself — that second filter is
 // redundant for a Player (server already did it) and actively wrong for a

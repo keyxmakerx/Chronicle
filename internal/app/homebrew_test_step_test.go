@@ -57,8 +57,9 @@ func (m *memTries) Allow(_ context.Context, k homebrew.TryKey) (bool, error) {
 	return ok, nil
 }
 
-// drawSteelRules is a system that declares the tests block the way the
-// Draw Steel package will: skill +2, three difficulties, naturals 19 and 20.
+// drawSteelRules is a system with a tests block like the Draw Steel package's:
+// skill +2, three difficulties, naturals 19 and 20. The outcomes are this
+// test's own.
 func drawSteelRules() systems.CraftingRules {
 	r := systems.DefaultCraftingRules()
 	r.Tests = &systems.TestRules{Skill: 2, Critical: []int{19, 20}, Difficulties: []systems.TestDifficulty{

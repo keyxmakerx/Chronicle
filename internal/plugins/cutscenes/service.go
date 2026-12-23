@@ -530,7 +530,7 @@ func (s *service) MemberShowings(ctx context.Context, campaignID, userID string)
 }
 
 // playerShowing is the showing as it may leave for screens: its scene
-// without the Director's notes.
+// without the Director's notes and the lines a roll's tiers read.
 func playerShowing(sh Showing) Showing {
 	sh.Scene = PlayerScene(sh.Scene)
 	return sh

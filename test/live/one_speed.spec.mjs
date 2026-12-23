@@ -125,7 +125,7 @@ test('an unsaved edit is never swapped away in place', async () => {
 test('a page does not move after it shows', async () => {
   const { owner, cid, from, target } = w;
   const { page } = owner;
-  // A tag and a connection, the two parts that used to arrive late.
+  // A tag and a connection, the two parts that would arrive late if fetched.
   const tag = await owner.api(`/campaigns/${cid}/tags`, { method: 'POST', body: { name: 'Haunted', color: '#7c3aed' } });
   assert.ok(tag.ok, `making a tag answered ${tag.status}`);
   const tagged = await owner.api(`/campaigns/${cid}/entities/${from}/tags`, { method: 'PUT', body: { tagIds: [tag.body.id] } });

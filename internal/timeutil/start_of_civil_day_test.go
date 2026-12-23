@@ -86,8 +86,8 @@ func TestStartOfCivilDay_StrictlyIncreasing(t *testing.T) {
 }
 
 // TestStartOfCivilDay_NaiveExpressionIsWrong states, in code, WHY this function
-// exists. It asserts against the naive expression the codebase used to inline
-// so nobody "simplifies" StartOfCivilDay back into it.
+// exists. It asserts against the naive time.Date expression so nobody
+// "simplifies" StartOfCivilDay into it.
 func TestStartOfCivilDay_NaiveExpressionIsWrong(t *testing.T) {
 	loc, err := time.LoadLocation("America/Havana")
 	if err != nil {

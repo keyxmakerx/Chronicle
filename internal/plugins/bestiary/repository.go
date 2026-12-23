@@ -474,7 +474,7 @@ func (r *bestiaryRepo) SearchPublications(ctx context.Context, filters SearchFil
 	case "most_imported":
 		orderBy = "downloads DESC"
 	case "trending":
-		// Time-decayed score: higher weight for recent activity.
+		// Most downloads first, then most ratings; age only breaks ties.
 		orderBy = "downloads DESC, rating_count DESC, created_at DESC"
 	}
 

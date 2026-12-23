@@ -8,9 +8,9 @@
 // These tests drive Handler.Show and Handler.BacklinksFragment directly with
 // a campaign context set the way other handler tests do
 // (c.Set("campaign_context", ...)), so no router/session middleware is
-// needed. The stub CheckEntityAccess mirrors the real service's
-// default-visibility "dm_only" rule (Scribe+, role>=2) so the test exercises
-// the actual promotion threshold.
+// needed. The stub CheckEntityAccess also lets a Scribe through, which the
+// real service does not (only the owner and Co-DMs open a dm_only page). A raw
+// Player role still fails it, and that is the promotion these tests pin.
 package entities
 
 import (
@@ -28,9 +28,8 @@ import (
 
 // dmGrantEntitySvc is a minimal EntityService stub for a single dm_only
 // (IsPrivate=true, default visibility) entity, plus one backlink entry that
-// mentions it. CheckEntityAccess reproduces the real service's legacy
-// default-mode rule so the Scribe+ (role>=2) threshold is genuine, not just
-// an assertion on which constant got passed.
+// mentions it. CheckEntityAccess answers by role, so the promotion is tested
+// by its effect, not just by which constant got passed.
 type dmGrantEntitySvc struct {
 	EntityService
 	entity   *Entity
@@ -55,10 +54,9 @@ func (s *dmGrantEntitySvc) GetAncestors(_ context.Context, _ string, _ int, _ st
 	return nil, nil
 }
 
-// GetChildren mirrors the real repository's visibilityFilter default-mode
-// rule (entities/repository.go: role>=RoleScribe sees dm_only), so it
-// exercises the actual promotion threshold Show's GetChildren call must
-// clear for a Co-DM.
+// GetChildren hides private pages below Scribe, so Show's GetChildren call
+// must promote a Co-DM who is a Player. The real visibilityFilter is stricter:
+// it hides them from a Scribe too.
 func (s *dmGrantEntitySvc) GetChildren(_ context.Context, _ string, role int, _ string) ([]Entity, error) {
 	if role >= int(campaigns.RoleScribe) {
 		return s.children, nil
@@ -72,9 +70,9 @@ func (s *dmGrantEntitySvc) GetChildren(_ context.Context, _ string, role int, _ 
 	return visible, nil
 }
 
-// CheckEntityAccess mirrors entityService.CheckEntityAccess's legacy
-// default-mode branch: a private (dm_only) entity needs role>=RoleScribe,
-// the threshold VisibilityRole()'s Owner promotion must clear for a Co-DM.
+// CheckEntityAccess refuses a private (dm_only) entity below Scribe, the
+// threshold VisibilityRole()'s Owner promotion must clear for a Co-DM who is a
+// Player. The real entityService.CheckEntityAccess refuses a Scribe too.
 func (s *dmGrantEntitySvc) CheckEntityAccess(_ context.Context, _ string, role int, _ string) (*EffectivePermission, error) {
 	if s.entity.IsPrivate && role < int(campaigns.RoleScribe) {
 		return &EffectivePermission{CanView: false}, nil

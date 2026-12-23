@@ -1,13 +1,14 @@
 // Package records lets AI Import reach the campaign features that are not
-// pages: calendar events, day weather, rolling tables, shop stock, carried
-// items, map pins, house rules, the operator's own notes, and Chronicle's
-// generators. A page whose front matter carries `kind:` (anything but
-// "page") is a Record; each Kind validates it at review time (Plan) and
-// writes it at commit time (Apply) through the owning plugin's service.
+// pages, such as rolling tables, shop stock, maps, layouts and notes. A
+// block whose front matter carries `kind:` (anything but "page") is a
+// Record; each Kind validates it at review time (Plan) and writes it at
+// commit time (Apply) through the owning plugin's service. The package also
+// answers `kind: lookup` blocks and the connector's tools (Lookups).
 //
 // Every Kind gets the operator as an Actor and acts with exactly what the
-// normal UI would allow that operator: the import routes are owner-gated,
-// and notes are narrowed further to the operator's own (see notes.go).
+// normal UI would allow that operator. The import routes are owner-gated.
+// Notes are narrowed further: the operator's own, plus the ones shared with
+// them that the owner switched on (see notes.go).
 package records
 
 import (

@@ -3,8 +3,7 @@
 A pointer. Do not add to it.
 
 - **Open work, bugs, plans:** GitHub Issues. Start with `needs-operator`,
-  #741 (Calendar V5), #739 (header and navigation), #733 (media renovation),
-  #740 (unplanned ideas).
+  #741 (Calendar V5), #733 (media renovation), #740 (unplanned ideas).
 - **Unfixed security weaknesses:** the private Cordinator repo, never public issues.
 - **How it works:** `.ai/architecture.md`, `.ai/conventions.md`, each plugin's
   `.ai.md`, `docs/`.

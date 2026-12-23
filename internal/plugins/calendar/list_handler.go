@@ -41,9 +41,6 @@ type CalendarsListData struct {
 }
 
 // Index renders the campaign's calendar list (GET /campaigns/:id/calendars).
-// Replaces the "calendar is being rebuilt" placeholder: app/routes.go no
-// longer registers a handler for this exact path (see its own comment on
-// the removed line).
 func (h *Handler) Index(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	ctx := c.Request().Context()

@@ -259,8 +259,8 @@ func (h *Handler) RescanExtensions(c *echo.Context) error {
 
 // --- Campaign Endpoints ---
 
-// ListCampaignExtensions returns extensions available for a campaign.
-// GET /campaigns/:id/extensions
+// ListCampaignExtensions returns extensions available for a campaign. No route
+// uses it: GET /campaigns/:id/extensions is the campaigns plugin's hub page.
 func (h *Handler) ListCampaignExtensions(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -496,7 +496,7 @@ type WidgetBlockInfo struct {
 }
 
 // GetWidgetBlockInfos returns metadata for all enabled extension widgets
-// in a campaign, suitable for populating the template editor's block palette.
+// in a campaign, for the Customizer's block palette.
 func (h *Handler) GetWidgetBlockInfos(ctx context.Context, campaignID string) []WidgetBlockInfo {
 	exts, err := h.svc.ListForCampaign(ctx, campaignID)
 	if err != nil {

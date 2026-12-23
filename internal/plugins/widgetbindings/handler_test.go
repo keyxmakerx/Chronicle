@@ -1,6 +1,6 @@
 // Pins the binding HTTP surface: picker render (resolved source + instance
 // cards + current highlight), bind / create+bind / unbind mutations
-// (campaign from the route not the body, reload signalled), and the
+// (campaign from the route not the body, block re-rendered), and the
 // registry/host-type validation guard.
 //
 // Role gating (Scribe+) is middleware-enforced at the route layer
@@ -28,7 +28,7 @@ import (
 // --- fakes ---
 
 // fakeWT is a registry widget type with a real picker (ListInstances /
-// CreateInstance) so the handler can exercise the P4a flows.
+// CreateInstance) so the handler can exercise the pick and create flows.
 type fakeWT struct {
 	slug      string
 	instances []InstanceRef
@@ -223,7 +223,7 @@ func TestPickerAPI_RejectsUnknownTypes(t *testing.T) {
 }
 
 // BindAPI binds the host to an instance using the ROUTE campaign (never the
-// body) and returns the re-rendered block fragment for an in-place swap (P4b).
+// body) and returns the re-rendered block fragment for an in-place swap.
 func TestBindAPI_UsesRouteCampaignAndSwaps(t *testing.T) {
 	svc := &stubSvc{resolution: Resolution{InstanceID: "cal-B", Source: SourceOwn}}
 	h := testHandler(svc, &fakeWT{slug: "calendar", instances: []InstanceRef{{ID: "cal-B"}}})
@@ -255,7 +255,7 @@ func TestBindAPI_UsesRouteCampaignAndSwaps(t *testing.T) {
 	if got.widgetType != "calendar" || got.instanceID != "cal-B" {
 		t.Errorf("bind args = %+v", got)
 	}
-	// P4b: returns the re-rendered block fragment (NOT HX-Refresh), wrapped in
+	// Returns the re-rendered block fragment (NOT HX-Refresh), wrapped in
 	// the stable BlockHost id and carrying the freshly-resolved instance.
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d want 200", rec.Code)

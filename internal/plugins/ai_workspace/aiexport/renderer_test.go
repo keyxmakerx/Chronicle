@@ -516,8 +516,8 @@ func TestEstimateTokens_RoughHeuristic(t *testing.T) {
 	}
 }
 
-// jsonRoundtrip is a smoke helper confirming the rendered markdown survives
-// JSON encoding, since the handler returns it in a JSON response payload.
+// TestRenderEntities_MarkdownJSONSafe confirms the rendered markdown survives
+// JSON encoding.
 func TestRenderEntities_MarkdownJSONSafe(t *testing.T) {
 	got, err := RenderEntities(context.Background(),
 		[]entities.Entity{{ID: "e1", Name: "X", EntityTypeID: 1, EntryHTML: sp("<p>hi</p>")}},

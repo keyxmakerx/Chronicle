@@ -1,9 +1,6 @@
-// Package ai_workspace owns Chronicle's AI co-pilot surface area:
-// the Prompt builder, the AI Export feature, and the AI Import
-// surface (parse, review, commit).
-//
-// The /campaigns/:id/ai-export/generate URL is preserved
-// byte-for-byte from its original campaigns-plugin implementation.
+// Package ai_workspace owns Chronicle's AI surface: the prompt builder, the
+// AI export, AI Import (parse, review, commit), the Your AI page and the
+// review of what a connected AI asked for (connector/).
 
 package ai_workspace
 
@@ -35,12 +32,10 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
-// Handler is the HTTP boundary for the AI Workspace plugin. Holds
-// references to the cross-cutting renderer + the audit logger
-// the campaigns handler used pre-migration. Per Chronicle's thin-
-// handler convention: parse request, call service, render response.
+// Handler is the HTTP boundary for the AI Workspace plugin. Per Chronicle's
+// thin-handler convention: parse request, call service, render response.
 type Handler struct {
-	// renderer is the internal/aiexport orchestrator, constructed in
+	// renderer is the aiexport orchestrator, constructed in
 	// app/routes.go from every plugin's lister Service.
 	renderer *aiexport.Service
 
@@ -59,9 +54,8 @@ type Handler struct {
 	// renders an explanatory failure summary instead of crashing.
 	importCommitter *importer.Committer
 
-	// audit is invoked once per successful Generate. Narrow
-	// single-method surface rather than the concrete audit package,
-	// to avoid pulling in unused machinery.
+	// audit records what the owner and their AI did. Optional, see
+	// AuditLogger.
 	audit AuditLogger
 
 	// records writes the non-page blocks (calendar events, tables, pins…).
@@ -723,9 +717,8 @@ func (h *Handler) CommitImport(c *echo.Context) error {
 	bulkCategory := strings.TrimSpace(c.FormValue("bulk_default_category"))
 	// Empty means "no bulk override" — left for each row to resolve
 	// against its own front matter, and ultimately the campaign default
-	// (see Committer.commitRow). This used to default to "private",
-	// hardcoding a choice nobody made and fighting public-default
-	// campaigns (#729).
+	// (see Committer.commitRow). It must not default to a value here: that
+	// would be a choice nobody made, against the campaign's own (#729).
 	bulkVisibility := strings.TrimSpace(c.FormValue("bulk_default_visibility"))
 	bulkConflict := strings.TrimSpace(c.FormValue("bulk_default_conflict"))
 	if bulkConflict == "" {
@@ -1097,11 +1090,12 @@ func recordError(err error) string {
 	return "Could not be saved; try again in a moment"
 }
 
-// readImportBody concatenates the textarea + every uploaded .md
-// file's content. Caps total input at 5 MB to prevent a single
-// import from chewing memory.
+// ImportBodyCap caps one import's text at 5 MB, so a single import can't
+// chew memory.
 const ImportBodyCap = 5 * 1024 * 1024
 
+// readImportBody concatenates the textarea + every uploaded .md
+// file's content, up to ImportBodyCap.
 func readImportBody(c *echo.Context) (string, error) {
 	var b strings.Builder
 	pasted := strings.TrimSpace(c.FormValue("markdown_paste"))

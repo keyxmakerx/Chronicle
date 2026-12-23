@@ -1,5 +1,5 @@
-// Package calendar — import.go imports calendars from three formats,
-// auto-detected from the JSON shape:
+// Package calendar — import.go imports calendars from four formats,
+// auto-detected from the JSON shape (detectFormat):
 //
 //   - Chronicle native (chronicle-calendar-v1): round-trips perfectly.
 //   - Simple Calendar (Foundry VTT): top-level "calendar" key with
@@ -9,6 +9,7 @@
 //   - Calendaria (Foundry VTT): top-level "months" as an object, or
 //     "days.hoursPerDay" present; days/leapDays, cycleLength/referenceDate,
 //     eras and festivals.
+//   - Fantasy-Calendar: top-level "static_data" and "dynamic_data".
 //
 // Calendaria seasons appear in two shapes (day-of-year span, or a month
 // range with 0- or 1-based indices), and which shape/base a file uses is
@@ -96,11 +97,9 @@ type ImportResult struct {
 	// never refuse, when a structural oddity is found") — an out-of-range
 	// season date, a non-positive month length, a blank name, an event whose
 	// kind slug doesn't exist in the target campaign. Populated at parse
-	// time by clampCalendarStructure for Calendaria/Simple Calendar (real
-	// exports in the wild carry values Chronicle's own schema can't store
-	// as-is; Chronicle's own export and Fantasy-Calendar's computed ranges
-	// never produce these shapes) and appended to at apply time by
-	// CreateCalendarFromImport (an unresolved event kind slug).
+	// time by clampCalendarStructure, which every parser runs, and appended
+	// to at apply time by CreateCalendarFromImport (an unresolved event kind
+	// slug).
 	Warnings []string `json:"warnings,omitempty"`
 }
 
@@ -261,10 +260,8 @@ func parseChronicle(data []byte) (*ImportResult, error) {
 			EraLook:            normalizeEraLook(export.Calendar.EraLook),
 			Sun:                export.Calendar.Sun,
 		},
-		// export.Events is already the top-level "events" array (ExportEvent's
-		// own json tag lives on ChronicleExport, not nested under "calendar") —
-		// json.Unmarshal above populated it directly; #779's bug was only ever
-		// that ImportResult had nowhere to carry it onward from here.
+		// export.Events is the file's top-level "events" array, not nested
+		// under "calendar".
 		Events: export.Events,
 		Today: ImportedToday{
 			Year:  export.Calendar.CurrentYear,
@@ -320,7 +317,7 @@ func parseChronicle(data []byte) (*ImportResult, error) {
 		result.SeasonRefs = append(result.SeasonRefs, s.Ref)
 	}
 
-	// Copy eras. A pre-V5 export has no start_month/start_day keys at all,
+	// Copy eras. An older export has no start_month/start_day keys at all,
 	// which unmarshal to the Go zero value 0; normalizeEraStart treats that
 	// the same as any other era missing day-level bounds.
 	for _, e := range export.Calendar.Eras {

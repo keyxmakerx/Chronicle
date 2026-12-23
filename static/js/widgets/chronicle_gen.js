@@ -1,5 +1,5 @@
 /*
- * Chronicle calendar generators (Calendar V5 mockup engine).
+ * Chronicle calendar generators.
  *
  * Plain JavaScript, no dependencies. Load it with a <script> tag, paste it inline, or require() it in Node:
  * it defines one global, ChronicleGen (and module.exports when there is a module system).
@@ -929,7 +929,7 @@ function generatorList() {
 
 /* ── Name themes ────────────────────────────────────────────────────────────────────────────────────
    Each theme has two voices: a TONGUE (syllable inventories for invented words, like the elven preset's
-   Aevel and Sithrel) and WORDS (English compounds from curated banks, like the mockup's Seedtide and
+   Aevel and Sithrel) and WORDS (English compounds from curated banks, like Seedtide and
    Driftfall). Month parts are sorted by season so a month's name fits the time of year it falls in.
    Token lists are "item:weight" strings; a bare item weighs 1. Everything here was written to be read
    aloud at the table: nothing borrowed from a published setting, nothing that is a real calendar. */
@@ -1780,7 +1780,7 @@ function runNames(opts) {
 
 /* ── Moons ──────────────────────────────────────────────────────────────────────────────────────────
    Phase maths mirrors Moon.MoonPhase in model.go (0 new, 0.5 full, over AbsoluteDay). A full or new moon
-   belongs to the one day nearest the instant the phase crosses it, as the moon-graph mockup draws it, so
+   belongs to the one day nearest the instant the phase crosses it, so
    each cycle marks exactly one full moon. */
 
 function moonPhaseAt(m, abs) {
@@ -1873,7 +1873,7 @@ function jitterHex(hex, rng, amount) {
   var c = hexToRgb(hex);
   return rgbToHex(c[0] + rng.range(-amount, amount), c[1] + rng.range(-amount, amount), c[2] + rng.range(-amount, amount));
 }
-/* A surface in the v5 mockup's SURF shape, so its moon renderer can draw it. */
+/* A surface in the shape of sky_moon.js's library entries. */
 function makeSurface(rng, preset, color, tint) {
   function sea(rMin, rMax, shade) {
     var a = rng.range(0, Math.PI * 2), d = Math.sqrt(rng.next()) * 0.7;
@@ -2024,7 +2024,7 @@ function runHiddenMoon(opts) {
    the features the engine reasons with: how cloudy, wet and energetic it is (neighbouring presets are
    likelier successors, so weather changes gradually), how long it tends to persist, its precipitation
    in Calendaria's type vocabulary, and how it shifts the day's temperature in winter and summer.
-   glyph is the calendar mockup's six-icon vocabulary (clear, cloud, rain, snow, storm, fog).
+   glyph is one of six icons (clear, cloud, rain, snow, storm, fog).
    Fields: [label, category, glyph, colour, cloud, wet, energy, persistence, precipType, intensity,
             dT winter, dT summer, diurnal factor, wind add kph, forced kph, switch, effect]. effect is the
             preset's id in the sky-effect vocabulary (the EFFECTS list, under "Your own weather" below), so
@@ -2965,7 +2965,7 @@ function phaseFor(id, T, C) {
 }
 
 /* ── Weather in words ───────────────────────────────────────────────────────────────────────────────
-   One short reading per day, the way the mockup writes it ("Sleet by evening", "Hard frost, still air").
+   One short reading per day ("Sleet by evening", "Hard frost, still air").
    The words must agree with the numbers: nothing is "warm" at 4 C, and "by evening" is only said when the
    next day really is wet. Each candidate is a phrase plus a weight; the weather generator walks a spell
    through them so neighbouring days read differently, the same however long the range. */

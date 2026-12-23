@@ -8,10 +8,9 @@ import (
 )
 
 // RegisterRoutes sets up all entity post routes on the given Echo instance.
-// Posts are scoped to a campaign and require campaign membership.
 //
 // Permissions:
-//   - Player (read): list posts for an entity
+//   - Anyone who may view the campaign (read): list posts, read one
 //   - Scribe (write): create, update, delete, and reorder posts
 func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {
 	// Write routes: Scribe or above can manage posts.

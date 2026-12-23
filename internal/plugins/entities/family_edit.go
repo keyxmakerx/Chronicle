@@ -204,8 +204,8 @@ type FamilyEditService interface {
 	// add as family of pageID.
 	Candidates(ctx context.Context, campaignID, pageID string, actor FamilyActor, query string) (*FamilyCandidates, error)
 	// Apply creates the requested pages, then applies the edits as one save.
-	// newPagePrivate is the campaign's default for a new page (the value a
-	// normal "new page" takes), resolved by the caller from the campaign.
+	// newPagePrivate is the campaign's default for a new page. The category's
+	// own setting decides instead (resolveNewPageHidden), as for any new page.
 	Apply(ctx context.Context, campaignID, pageID string, actor FamilyActor, newPagePrivate bool, req FamilyEditRequest) (*FamilyEditResult, error)
 }
 
@@ -239,7 +239,7 @@ func (s *familyEditService) require(ctx context.Context, campaignID, pageID stri
 	return nil
 }
 
-// familyKinTypes returns every relation type that reads as the given side from
+// familyTypesOfSide returns every relation type that reads as the given side from
 // the reading page: parent edge from the child's side is what the child holds.
 func familyTypesOfSide(side familySide) []string {
 	var out []string
@@ -456,8 +456,8 @@ func (s *familyEditService) Apply(ctx context.Context, campaignID, pageID string
 		return res, nil
 	}
 
-	// New pages first, through the same create path (and the campaign's default
-	// visibility) a normal new page takes. A page is never deleted afterwards:
+	// New pages first, through the same create path (and the category's own
+	// starting visibility) a normal new page takes. A page is never deleted afterwards:
 	// if the links fail, the page stays and the caller reuses it on the retry.
 	refTo := map[string]string{}
 	if len(req.NewPages) > 0 {

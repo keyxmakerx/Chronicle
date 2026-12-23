@@ -123,7 +123,7 @@ func (h *Handler) SaveMyAvailabilityAPI(c *echo.Context) error {
 
 // GetOverlayAPI returns the DM heatmap payload for a week. All members receive
 // the anonymous density; per-member identity is included only for the owner /
-// DM-granted (enforced here by role, not by route — design §5 / Q1).
+// DM-granted (enforced here by role, not by route).
 // GET /campaigns/:id/availability/overlay?week=YYYY-MM-DD&tz=IANA
 func (h *Handler) GetOverlayAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -525,7 +525,7 @@ func (h *Handler) viewerDays(ctx context.Context, userID string, now time.Time) 
 // storedTZ returns a member's stored IANA zone, or "" when they have not set a
 // valid one. UNLIKE resolveViewerTZ IT DOES NOT FALL BACK TO UTC: an empty
 // string is the honest answer and the callers that print a per-member clock
-// depend on being able to tell "no zone" from "UTC" (§5).
+// depend on being able to tell "no zone" from "UTC".
 func (h *Handler) storedTZ(ctx context.Context, userID string) string {
 	if h.userDir == nil || userID == "" {
 		return ""

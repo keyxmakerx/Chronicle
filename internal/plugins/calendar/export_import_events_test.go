@@ -1,8 +1,6 @@
-// export_import_events_test.go pins #779: a Chronicle export that includes
+// export_import_events_test.go pins that a Chronicle export that includes
 // events, re-imported through the same DetectAndParse path an upload or a
-// preset goes through, must carry those events back — parseChronicle's own
-// doc comment already promised "round-trips perfectly", which was only true
-// of calendar structure before this fix.
+// preset goes through, carries those events back.
 package calendar
 
 import (
@@ -71,11 +69,9 @@ func TestChronicleExportImport_EventsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestChronicleImport_ModeRoundTrips pins a related gap this PR closes
-// alongside #779: ImportedSettings previously carried no Mode field at all,
-// so CreateCalendarFromImport's CreateCalendar call always defaulted to
-// ModeFantasy — a Chronicle export of a REALLIFE calendar would silently
-// become a fantasy one on re-import. External formats (Simple Calendar,
+// TestChronicleImport_ModeRoundTrips pins that a Chronicle export carries its
+// Mode: without it CreateCalendarFromImport would default to ModeFantasy and
+// turn a REALLIFE calendar into a fantasy one. External formats (Simple Calendar,
 // Calendaria, Fantasy-Calendar) have no Gregorian/real-time concept, so
 // they correctly leave Settings.Mode empty (defaulting to fantasy); only
 // Chronicle's own export carries a real Mode to round-trip.

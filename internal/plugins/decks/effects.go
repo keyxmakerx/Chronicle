@@ -408,8 +408,8 @@ func splitEffects(all []Effect) (stored, ruled []Effect) {
 
 // withRuleEffects adds the effects each card's Homebrew rule gives to the
 // cards a deck is read with, so every view of a card (the editor, a face that
-// is shown) says what it does as it did when the deck stored it. A rule store
-// that cannot be read leaves the cards without them: the deck still opens.
+// is shown) says what it does. A rule store that cannot be read leaves the
+// cards without them: the deck still opens.
 func (s *service) withRuleEffects(ctx context.Context, campaignID string, cards []Card) []Card {
 	if s.rules == nil || len(cards) == 0 {
 		return cards

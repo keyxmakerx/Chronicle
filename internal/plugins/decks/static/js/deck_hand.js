@@ -32,7 +32,7 @@
   var REFRESH_FAIL = 'Your hand could not be refreshed.';
   var HEADERS = { 'HX-Request': 'true', 'Accept': 'text/html, application/json' };
 
-  // ---- Pure helpers (unit-tested in test/js/deck_hand.test.mjs) ----
+  // ---- Pure helpers (tested in test/js/deck_hand_browser.test.mjs) ----
 
   /** urls: every address the widget calls, built from the widget's base. */
   function urls(base, deckID, copyID) {

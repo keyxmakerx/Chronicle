@@ -1,64 +1,79 @@
 # Technology Stack
 
+Exact versions live in `go.mod`, `package.json` and the files named here. This
+page says what each thing is for and where it is pinned.
+
 ## Core
 
-| Technology | Version | Role | Why |
+| Technology | Version | Where it is pinned | Role |
 |---|---|---|---|
-| Go | `go.mod` | Backend language | Fast, single binary, strong typing |
-| Echo | v4 | HTTP framework | Mature middleware, validation, Templ-friendly |
-| Templ | version in `go.mod` (CI installs the same) | HTML templating | Type-safe, compiles to Go, component model |
-| HTMX | 2.x | Frontend interactivity | Server-driven partials, no SPA, no Node |
-| Alpine.js | 3.x | Client-side reactivity | Dropdowns, modals, toggles |
-| MariaDB | latest (Docker image tag) | Primary database | User infrastructure requirement |
-| Redis | latest/alpine (Docker image tag) | Sessions & cache | Session storage, rate limiting, caching |
-| Tailwind CSS | 3.x (standalone CLI) | CSS framework | Utility-first, no Node needed |
+| Go | `go.mod` | `go.mod`, `Dockerfile`, CI | Server language |
+| Echo | v5 | `go.mod` | HTTP framework |
+| Templ | `go.mod` (library); the generator separately | generator: `Dockerfile`, `ci.yml`, `live-checks.yml`, `.claude/hooks/session-start.sh`, `CONTRIBUTING.md` | HTML templates compiled to Go |
+| HTMX | 2.0 | `static/vendor/htmx.min.js` | Server-driven page updates |
+| Alpine.js | 3.14 | `static/vendor/alpine.min.js`, with the collapse add-on | Menus, dialogs, toggles |
+| MariaDB | `latest` in compose, 11.4 in CI; 10.11 or later needed | `docker-compose.yml`, `ci.yml` | Database |
+| Redis | `alpine` tag in compose, 7 in CI | `docker-compose.yml`, `ci.yml` | Sign-ins, caches |
+| Tailwind CSS | 3.4 (standalone binary, no Node) | `tools/tailwind.sh`, `Dockerfile` | CSS |
 
-## Frontend (vendored; Node only to rebuild bundles)
+Rate limits are kept in the server's memory (`internal/middleware/ratelimit.go`),
+so they start again after a restart.
+
+## Browser libraries
+
+All are files in `static/vendor/`, committed to the repository. Node is needed
+only to rebuild a bundle and to run the JS tests.
 
 | Library | Version | Role |
 |---------|---------|------|
-| TipTap | 3.x | Rich text editor widget, bundled via esbuild from `static/vendor/tiptap-bundle.src.js` |
-| Mermaid | `package.json` | Diagrams; `static/vendor/mermaid.min.js`, loaded only when a diagram is drawn; `make mermaid-vendor` |
-| three.js | `package.json` | 3D dice (`static/js/dice.js`, `static/js/dice/`); bundled with its post-processing add-ons as `static/vendor/three-dice.min.js` (source `three-dice.src.js`), loaded on the first throw; `make dice-vendor` |
-| cannon-es | `package.json` | Dice physics; `static/vendor/cannon-es.js`; `make dice-vendor` |
-| Leaflet.js | 1.9.x | Interactive maps |
+| TipTap | `package.json` (3.x) | Page editor; `tiptap-bundle.min.js`, built from `tiptap-bundle.src.js` |
+| Mermaid | `package.json` | Diagrams; loaded only when one is drawn; `make mermaid-vendor` |
+| three.js | `package.json` | 3D dice; `three-dice.min.js`, built from `three-dice.src.js`, loaded on the first throw; `make dice-vendor` |
+| cannon-es | `package.json` | Dice physics; `make dice-vendor` |
+| Leaflet + markercluster | 1.9 | Maps |
 | D3 | 7.9 | Timeline, relation graph, database explorer |
-| Font Awesome | 6 Free | UI icons (loaded from cdnjs in `base.templ`) |
-| Inter, Spectral | Google Fonts | UI fonts, loaded in `base.templ` |
 
-## Go Dependencies
+Loaded from other sites in `base.templ`: Font Awesome 6.5 Free (cdnjs, with an
+integrity hash) and the fonts Inter and Spectral (Google Fonts).
+
+## Go packages
 
 | Package | Role |
 |---------|------|
-| `github.com/labstack/echo/v5` | HTTP framework |
-| `github.com/a-h/templ` | Template engine |
+| `github.com/labstack/echo/v5` | HTTP |
+| `github.com/a-h/templ` | Templates |
 | `github.com/go-sql-driver/mysql` | MariaDB driver |
-| `github.com/redis/go-redis/v9` | Redis client |
-| `github.com/google/uuid` | UUID generation |
-| `github.com/golang-migrate/migrate/v4` | DB migrations (the `migrate` CLI in `make migrate-*`) |
-| `golang.org/x/crypto/argon2` | Password hashing (argon2id) |
-| `github.com/microcosm-cc/bluemonday` | HTML sanitization |
-| `github.com/extism/go-sdk` + `github.com/tetratelabs/wazero` | WASM plugin runtime (Extism host SDK on the wazero engine) |
+| `github.com/redis/go-redis/v9` | Redis client; `github.com/alicebob/miniredis/v2` stands in for it in tests |
+| `github.com/golang-migrate/migrate/v4` | Core migrations, and the `migrate` program behind `make migrate-*` |
+| `golang.org/x/crypto` | Password hashing (argon2id) |
+| `github.com/pquerna/otp` | Two-factor codes |
+| `github.com/coreos/go-oidc/v3`, `golang.org/x/oauth2` | Sign-in provider |
+| `github.com/microcosm-cc/bluemonday` | HTML cleaning |
+| `github.com/yuin/goldmark`, `github.com/JohannesKaufmann/html-to-markdown`, `github.com/PuerkitoBio/goquery` | Markdown to HTML and back, reading HTML |
+| `github.com/gorilla/websocket` | Live updates |
+| `golang.org/x/image` | Picture formats and resizing |
+| `github.com/extism/go-sdk` + `github.com/tetratelabs/wazero` | WASM extensions |
+| `github.com/google/uuid` | Ids |
 
-## Dev Tools
+## Developer tools
 
-| Tool | Purpose |
+| Tool | For |
 |------|---------|
-| `air` | Hot reload for Go dev server |
-| `templ` | Generate Go from .templ files |
-| `tailwindcss` | Generate CSS (standalone binary pinned in `tools/tailwind.sh`, fetched into `bin/` by `make tailwind`) |
-| `golangci-lint` | Linting |
-| `gosec` | Security static analysis |
-| `migrate` | CLI behind `make migrate-up/down/create` |
+| `air` | `make dev`, hot reload |
+| `templ` | `make templ` |
+| `tailwindcss` | `make tailwind`; the binary is fetched into `bin/` |
+| `golangci-lint`, `gosec`, `govulncheck` | Lint and security checks |
+| `migrate` | `make migrate-up`, `migrate-down`, `migrate-create` |
 
-## Docker Services
+## Containers
 
-| Service | Image | Role |
+| Service | Image | Notes |
 |---------|-------|------|
-| `chronicle` | Custom multi-stage | Go binary serves HTTP directly |
-| `chronicle-db` | `mariadb:latest` | Database (persistent volume) |
-| `chronicle-redis` | `redis:alpine` | Cache/sessions (128MB, allkeys-lru) |
+| `chronicle` | `ghcr.io/keyxmakerx/chronicle`, or `chronicle:local` from source | Serves HTTP itself, no nginx |
+| `chronicle-db` | `mariadb:latest` | |
+| `chronicle-redis` | `redis:alpine` | 128 MB, drops the least used keys, append-only file on |
 
-## Environment Variables
+## Settings
 
-See `internal/config/config.go` (`Load()`) for the authoritative list and `docs/deployment.md` for the variables an operator sets, with defaults.
+`internal/config/config.go` (`Load()`) reads them. `docs/deployment.md` §5 lists
+each with its default; a test fails when one is missing there.

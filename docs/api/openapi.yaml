@@ -829,7 +829,7 @@ paths:
       tags: [Calendar]
       summary: Confirm the applied date
       operationId: confirmCalendarDate
-      description: Requires the calendar addon. The Foundry module reports the date it applied. Needs a real API key (403 on the session door).
+      description: Requires the calendar addon. The Foundry module reports the date it applied. Needs the write permission and a real API key (403 on the session door).
       parameters:
         - $ref: "#/components/parameters/campaignId"
       requestBody:
@@ -1458,8 +1458,10 @@ paths:
       summary: Upload media file
       operationId: uploadMedia
       description: >-
-        Max file size 10 MB. usage_type token_loop is refused on this route;
-        moving tokens upload through the web route POST /media/upload.
+        Max file size 10 MB. usage_type is attachment or entity_image; any other
+        value is refused with 400. Moving tokens (token_loop) upload through the
+        web route POST /media/upload, and avatars and backdrops through their own
+        pages.
       parameters:
         - $ref: "#/components/parameters/campaignId"
       requestBody:
@@ -5267,7 +5269,7 @@ components:
           type: string
         chronicle_type:
           type: string
-          description: "entity, map, calendar_event, marker, drawing, token"
+          description: "entity, map, calendar_event, marker, drawing, token, layer, fog"
         chronicle_id:
           type: string
         external_system:

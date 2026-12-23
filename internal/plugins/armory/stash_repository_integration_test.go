@@ -88,7 +88,7 @@ func seedStashCampaign(t *testing.T, db *sql.DB) string {
 	return cid
 }
 
-// seedEntity inserts a minimal entity (and a type) and returns its id.
+// seedStashEntity inserts a minimal entity (and a type) and returns its id.
 func seedStashEntity(t *testing.T, db *sql.DB, campaignID, name string) string {
 	t.Helper()
 	id := stashUUID(t)
