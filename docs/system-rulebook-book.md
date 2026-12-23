@@ -1,9 +1,8 @@
 # Writing a system's Rulebook book
 
-A system package can ship a **book**: the Rules page then opens as a
-full-screen, page-turning rulebook instead of the category browser. Chronicle
-draws it (pages, turns, contents, hover cards, Player and Director views); the
-package supplies only YAML files saying what is on each page. No programming.
+A system package can ship a **book**. The Rules page then opens as a page-turning
+rulebook. The package supplies YAML files that say what is on each page, and
+Chronicle draws them. No programming.
 
 ## Where the files go
 
@@ -27,10 +26,9 @@ A package has a book when `book/book.yaml` exists. Files are
 multi-line text indented underneath. Quote a value that is a bare `Null`,
 `true` or `false`, or starts with `*`, `[` or `{`.
 
-`book/` is never served as-is: Chronicle reads and checks it, strips what the
-reader may not see, and sends the rest. The exception is the cover and font
-files `book.yaml` names: exactly those are sent to readers who may open the
-book.
+`book/` is never served as it is: Chronicle checks it, strips what the reader may
+not see, and sends the rest. Only the cover and font files `book.yaml` names are
+served, to readers who may open the book.
 
 ## book.yaml
 
@@ -66,65 +64,45 @@ terms:                   # optional: extra hover definitions
   edge: A bonus on a power roll.
 parts:
   - title: Player's book
-    chapters: [basics, making-a-hero, combat]
+    chapters: [players-screen, how-to-play, basics, making-a-hero, combat]
   - title: Director's book
     director: true       # only Directors see this part
     chapters: [running-the-game, monsters]
 ```
 
-- `chapters` names files in `book/chapters/` without the `.yaml` ending.
-  Names use lower-case letters, digits and `-`.
+Every key above is optional except `parts`. A key Chronicle does not know is a
+mistake and is reported.
+
+- `chapters` names files in `book/chapters/` without the `.yaml` ending. Names
+  use lower-case letters, digits and `-`.
 - Colours are `#` hex values. Fonts are font names separated by commas.
-- `glossary` names a file in the package's `data/` folder: a list of entries
-  with `name` and `summary`. Each becomes a hover definition.
-- `look: paper` draws pages as paper inside a cover with a crease between
-  them; set the paper colours in `theme` (light `paper`, dark `ink`).
-- `look: bold` draws a poster-style book: dark chapter banners, heavy headings,
-  coloured result tiers, coloured from `theme` (`accent` colours banner edges
-  and tiers). A book is `paper` or `bold`, not both. Navigation is the Sections
-  ribbon and the bar under the book, so a bold book has no contents drawer or
-  tabs. A reader who followed a link from another Chronicle page to a chapter
-  (`…/systems/<id>#<chapter-id>`) also gets a link back to that page, in either
-  look. Each chapter gets a colour from a fixed set, in book order, for its
-  banner edge, page numbers and the intro's first letter. A chapter that is a
-  single `wide` contents page takes the left page, with the next chapter
-  opening beside it.
-- The campaign home shows each house-rules chapter's pages in place: opening
-  a rule shows the chapter's page torn out of the book, in the book's own look,
-  with Previous and Next among the chapter's pages and a link that opens the
-  book at the chapter.
-- A book's `look`, colours and fonts belong to its system; the Customizer's
-  **Look** settings never change them.
-- `cover` is a drawn cover. On first open in a visit the book shows closed; a
-  click, Enter or Space opens it, and **Close the book** in the top bar closes
-  it. Draw the whole cover, title lettering included; Chronicle adds only an
-  "Open" label. SVG at 400 by 516, cropped to fill, shown as a picture (scripts
-  never run), path `art/<name>.svg`. With reduced motion it is a still that a
-  click dismisses.
-- `fonts` loads font files the book ships. Each entry has `family`, a `file`
-  of the form `fonts/<name>.woff2`, and optionally `weight` and `style`; list
-  one entry per weight or style. Use faces whose licence allows
-  redistribution (SIL OFL does). Reference the family in `theme`'s
-  `heading-font`, `body-font` or `ui-font`.
-- Cover and font file names use lower-case letters, digits and `-`. Files must
-  be in the package, at most 1 MB each. A missing or oversized file, or a name
-  outside these folders, is reported like any other `book.yaml` mistake.
-- `tabs` puts a row of tabs above a paper book, one per named chapter in that
-  order (at most 12). A House rules tab is appended when the campaign has
-  house rules.
-- The book opens on `start`; a first-time reader opens on `first`; a link
-  ending in `#<chapter>` (e.g. `#making-a-hero`) opens that chapter. Without
-  `start` the book reopens where the reader left it.
-- `screen` names a chapter of quick-reference pages (e.g. a player screen),
-  left out of the page order and tabs. A ribbon hangs from the top bar on every
-  page (or press P); its pages drop down side by side over the book, and Escape,
-  the ribbon or a click on the book folds them away. Contents entries, links
-  and search results for that chapter open it the same way. If `start` names it,
-  the book opens with the screen down. Eight or more cards on a screen page
-  get a find-by-name box.
+- `glossary` names a file in `data/`: a list of entries with `name` and
+  `summary`. Each becomes a hover definition, and the book gets a **Library**
+  that lists every rule and which data entries use it through
+  `{@category term}` markup.
+- `look: paper` draws pages as paper inside a cover; give it a light `paper` and a
+  dark `ink`. `look: bold` is a poster style with dark chapter banners, coloured
+  from `accent`. It has no tabs and no contents drawer.
+- A book's look, colours and fonts belong to its system. The Customizer never
+  changes them.
+- `cover` is a drawn cover, `art/<name>.svg`, 400 by 516, cropped to fill. The
+  book shows closed on the first open of a visit. Draw the whole cover, title
+  included. Scripts in the SVG never run.
+- `fonts` lists one entry per weight or style: `family`, `file`
+  (`fonts/<name>.woff2`), optional `weight` and `style`. At most 8. Name the family
+  in `heading-font`, `body-font` or `ui-font`. Use faces whose licence allows
+  redistribution (SIL OFL does).
+- Cover and font files are at most 1 MB each. Their names use lower-case letters,
+  digits and `-`.
+- `tabs` puts one tab per named chapter above a paper book, at most 12. A House
+  rules tab is added when the campaign has house rules.
+- The book opens on `start`, or on `first` for a first-time reader, or where the
+  reader left it. A link ending in `#<chapter>` opens that chapter.
+- `screen` names a chapter of quick-reference pages. It is left out of the page
+  order and tabs, and drops over any page from a ribbon (or P). A screen page with
+  eight or more cards gets a find-by-name box.
 - `tabs`, `start`, `first` and `screen` must name chapters listed in `parts`. A
-  player never receives a tab, start, screen or link to a Director-only
-  chapter.
+  player never receives one that points at a Director-only chapter.
 
 ## A chapter file
 
@@ -151,33 +129,26 @@ pages:
 Chapters, pages and blocks can all carry `director: true` to show them to
 Directors only.
 
-A chapter about one rules entry (a class's own chapter) names it with
-`entry: <category>/<slug>`, like a card does. A reader whose campaign left
-that entry out never gets the chapter, and links to it are left out too; one
-who reads it rewritten gets a single page with the campaign's text in its
-place. A page with `wide: true` spans both pages of the spread, and
-`columns: true` flows its blocks into two columns (useful for a reference
-screen).
+A page with `wide: true` spans both pages of the spread, and `columns: true`
+flows its blocks into two columns.
 
-A `cards` or `flaps` item that names `entry: <category>/<slug>` and has no
-`text:` takes its text from the package's data, so a rule is written once in
-`data/*.json` and the book shows it. Any category in `manifest.json`
-`categories` works, the rules glossary included. The item's `title:` is the
-entry's name when the item has none, its text is the entry's `description`
-(or its `summary` when there is no description), and a card with no `summary:`
-takes the entry's summary. Paragraph breaks stay, and the data's
-`{@category term|shown}` markup becomes the reader's `[[term|shown]]`. A
-campaign's rewritten version of the entry, where the category is a character
-choice, still replaces it. If the category or entry is not found, the Director
-sees the item with a short problem line and players do not get the item. Only
-the entry's name, summary and description are used, never its properties.
+**Tying content to a rules entry.** `entry: <category>/<slug>` names an entry of
+your data, so each campaign's readers see their own version of it.
+
+- On a chapter (a class's own chapter): a reader whose campaign left the entry out
+  never gets the chapter or links to it. One who reads it rewritten gets a single
+  page with the campaign's text.
+- On a `cards` or `flaps` item with no `text:`: the item takes its text from the
+  package's data, so a rule is written once in `data/*.json`. Any category in the
+  manifest works. The title is the entry's name, the text its `description` (or
+  `summary`), and a card's summary the entry's summary. Properties are never used.
+- An entry that is not found shows Directors the item with a problem line. Players
+  do not get the item.
 
 ### A rules-index chapter
 
-Instead of pages, a chapter can name one of the system's reference data
-categories (a `categories` entry in `manifest.json`). Chronicle then makes the
-pages itself from the data file, so the book lists every entry and stays in
-step when the data changes:
+A chapter can name a manifest category instead of pages. Chronicle makes the pages
+from the data file, so the book always lists every entry:
 
 ```yaml
 title: Abilities
@@ -191,47 +162,33 @@ index:
   tiers: [tier1_display, tier2_display, tier3_display]  # optional
 ```
 
-- With `group`, each value gets its own page, in order (numbers count up, so
-  a `level` group reads Level 1, Level 2, Level 10). Without it, the entries
-  run A to Z, `per-page` to a page (40 unless set, at most 100).
-- Each entry folds down to show the category's manifest fields (the same
-  columns the category list shows) and its description. Rule markup such as
-  `{@condition taunted|taunts}` becomes a hover word.
-- `filters` (up to 6 properties) puts a tab over each page's list for each
-  property; a tab opens the values found on that page, each with how many
-  entries it leaves, and choices narrow the list together with the word box.
-  A property may hold one value or a list (keywords). A tab with fewer than
-  two values on a page is left out, and each entry's one-value choices show
-  on a line under its name. Each tab is named by the manifest field's label,
-  or its `_display` twin's.
-- `sections` sorts each page by a property and heads each run of entries
-  with its value ("Level 2").
-- `tiers` (up to 4 properties) draws those fields as a power roll's result
-  tiles instead of plain rows.
-- None of the three may name a `gm_only` field: its values would reach
-  players as choices.
-- A field marked `gm_only` in the manifest is shown to Directors only.
+- With `group`, each value gets its own page, in order (a `level` group reads
+  Level 1, Level 2, Level 10). Without it the entries run A to Z, `per-page` to a
+  page (40 unless set, at most 100).
+- Each entry folds down to show the category's manifest fields and its
+  description.
+- `filters` (up to 6) puts a tab over the list for each property, listing the
+  values on that page. A property may hold one value or a list. A tab with fewer
+  than two values is left out.
+- `sections` sorts each page by a property and heads each run with its value.
+- `tiers` (up to 4) draws those fields as a power roll's result tiles.
+- `filters`, `sections` and `tiers` may not name a `gm_only` field, since its values
+  would reach players. Elsewhere a `gm_only` field shows to Directors only.
 - `director: true` on the chapter keeps the whole index for Directors.
-- A chapter has `index` or `pages`, never both. Generated chapters can't be
-  changed in a campaign's book editor; they follow the package.
-- The book's search box searches written pages and every rules-index entry.
-- For a category that is a character choice (ancestries, kits...), the index
-  lists what each reader has in their campaign: its own entries, a rewritten
-  entry once marked "Rewritten", no left-out entries, and at the end a line
-  for each left-out entry the Director gave a sentence.
+- A chapter has `index` or `pages`, never both. An index chapter cannot be changed
+  in a campaign's book editor; it follows the package.
+- For a category that is a character choice (ancestries, kits), the index lists
+  what each reader has in their campaign: its own entries, rewritten entries, and
+  no left-out ones.
 
 ### Writing text
 
 - `**bold**` and `*italic*`.
 - `[[term]]` underlines a word and shows its definition on hover, tap or
   keyboard focus. `[[term|what to show]]` shows different wording.
-- `[[@category/id|what to show]]` names one rules-index entry by its data
-  slug (`[[@abilities/conduit-reap-5-piety|Reap]]`). It opens the whole entry
-  in a card on the page. A rule word inside the card opens in the same card,
-  with a way back; Hold keeps the entry at the edge of the book while pages
-  turn (three at most), and Turn to its page opens it in its index. It works
-  only when a rules-index chapter of the reader's book lists that entry;
-  otherwise the card does not open.
+- `[[@category/slug|what to show]]` names one rules-index entry
+  (`[[@abilities/conduit-reap-5-piety|Reap]]`) and opens it in a card on the page.
+  It works only when a rules-index chapter in the reader's book lists that entry.
 - A blank line starts a new paragraph; a line starting with `- ` is a list item.
 
 ## Blocks
@@ -243,13 +200,13 @@ Every block is one item under `blocks:`. Plain text needs no `type`.
 | text | Paragraphs | `text:` |
 | callout | A highlighted box | `title:`, `text:` |
 | roll | Dice they can roll, with the result's band highlighted | `dice:` (`NdM`, 1-10 dice of 2-100 sides, like `2d10`), `label:`, `modifier: true` to offer a bonus picker, `bands:` |
-| cards | A row of cards that unfold for detail | `items:` each with `title:`, `summary:`, `text:`, and optionally `entry: <category>/<slug>` naming the rules entry the card describes, so each campaign's readers see its version (rewritten, left out or added). An item with an `entry:` may leave out `title:` and `text:`, and then takes them from the package's data (see below) |
-| flaps | Headings that open to explain | `items:` each with `title:`, `text:`, or `entry: <category>/<slug>` alone to take the title and text from the package's data (see below) |
+| cards | A row of cards that unfold for detail | `items:` each with `title:`, `summary:`, `text:`, and optionally `entry:` (see "Tying content to a rules entry"), which may stand in for the title and text |
+| flaps | Headings that open to explain | `items:` each with `title:` and `text:`, or `entry:` alone |
 | example | A worked example, stepped through line by line | `title:`, `steps:` (a list of text) |
 | creature | A creature as heroes see it; Directors also see its numbers | `name:`, `tagline:`, `look:`, `notice:` (list), `stats:` (list of `label:`/`value:`), `note:` |
 | note | A Director's note | `text:` (always Director-only) |
 | links | Buttons that turn to other chapters | `title:`, `items:` each with `title:`, `summary:`, `chapter:` (a chapter name), and optionally `entry:` as on cards: a rewritten entry's button shows the campaign's name and summary, a left-out one's goes, and the campaign's own entries follow the links as cards |
-| contents | Every chapter the reader can see except the one it is on, numbered, with the page each starts on; a pick turns to it. On a `wide` page it runs in two columns | `title:` (optional) |
+| contents | Every chapter the reader can see, with its page; a pick turns to it | `title:` (optional) |
 | widget | One of the package's own widgets, for things no block covers | `widget:` (a slug from `manifest.json`'s `widgets`) |
 
 A roll's `bands` go lowest first. Every band but the last has `max:`, the
@@ -274,21 +231,10 @@ highest total it covers:
 A creature's `stats` and `note` are Director-only: players see the creature's
 look and what they notice, and a `?` where the numbers would be.
 
-A widget block that wants the book to turn to a chapter dispatches a
-bubbling, cancelable `rulebook:goto` event from inside its page, with
-`detail: { chapter: '<chapter name>' }`. The turn is a jump, so the reader
-gets "Back to p. N". The book cancels the event when it turns; when it is
-not cancelled (an unknown chapter, or a Chronicle without the event), the
-widget should carry on with its own link.
-
-## The Sections bookmark
-
-Every book has a **Sections** bookmark at the top of the right-hand page. It
-drops a list of the book's chapters grouped by part, with a multi-page
-chapter's pages beneath it; picking one turns to that page, and Escape or a
-click elsewhere closes it. Directors see Director-only parts and chapters;
-players do not. The `screen` chapter is left out. The list is built from
-`parts`; nothing to write.
+A widget block that wants the book to turn to a chapter dispatches a bubbling,
+cancelable `rulebook:goto` event from inside its page, with
+`detail: { chapter: '<chapter name>' }`. The book cancels the event when it turns.
+When it is not cancelled, the widget should follow its own link.
 
 ## Player and Director
 
@@ -299,22 +245,16 @@ numbers and notes never leave the server.
 
 ## Editing a campaign's copy
 
-Directors see an **Edit** button on the Rules page to change their campaign's
-copy: rewrite a page, add pages to a chapter, add a house-rules chapter. The
-package files are never touched, so a package update does not overwrite
-campaign edits; a page edited by the campaign and since changed by the package
-is flagged so the Director picks which text to keep.
+Directors change their campaign's copy with **Edit** on the Rules page: rewrite a
+page, add pages, add a house-rules chapter. Package files are never touched, so an
+update never overwrites a campaign's edits. A page edited by the campaign and since
+changed by the package is flagged, so the Director picks which text to keep. The
+campaign's AI can write house rules too; the owner reads them before anything is
+saved.
 
-The owner can also have an AI write house rules: on the campaign's Your AI
-page, ask for something with **House rules** as its content. The AI answers
-with `kind: house-rule` blocks whose front matter is a chapter file (`intro`,
-`director`, `pages`); the owner reads the pages, drawn in the Handbook's look,
-before anything is saved.
-
-The editor downloads the campaign's copy as a zip of these same files
-(`book/book.yaml`, `book/chapters/*.yaml`), house-rules chapters as
-`house-<name>` files in a "House rules" part, so an author can fold changes
-back into the package.
+The editor downloads the campaign's copy as a zip of these same files, with
+house-rules chapters as `house-<name>` files in a "House rules" part, so an author
+can fold changes back into the package.
 
 ## When something is wrong
 

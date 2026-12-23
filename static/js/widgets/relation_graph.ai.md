@@ -1,57 +1,37 @@
 # relation_graph.js
 
-## Purpose
-
-D3 force-directed graph of entity relationships in a campaign: nodes are
-entities (coloured by entity type), edges are relations including @mentions.
-Used full-page (with filters) and as small embeds, including a local
-"ego graph" centred on one entity.
+The force-directed graph of a campaign's pages. Nodes are pages, coloured by category.
+Edges are relations and @mentions. It draws the full page with filters, two dashboard
+blocks, and the small graph around one page.
 
 ## Mount
 
-`data-widget="relation-graph"`, loaded on sight from
-`coreWidgets` in `internal/app/routes.go` (ADR-063). Mounted from `widgets/relations/graph.templ` (full page,
-filters on), `plugins/entities/show.templ` (`blockLocalGraph`, focus mode) and
-`plugins/campaigns/dashboard_blocks.templ` (two dashboard blocks).
+`data-widget="relation-graph"`, loaded on sight. Mounted by
+`internal/widgets/relations/graph.templ` (full page), `blockLocalGraph` in the entities
+plugin's `show.templ`, and `dashboard_blocks.templ` in the campaigns plugin.
 
 | Attribute | Meaning |
 |---|---|
-| `data-campaign-id` | Campaign ID; used for node links |
-| `data-api-url` | Graph endpoint, `/campaigns/:id/relations-graph` |
-| `data-height` | Pixel height, default 500 |
-| `data-entity-types` | JSON array (`slug`, `name`, `icon`, `color`) for the Types filter |
-| `data-show-filters` | `"true"` renders the filter toolbar |
-| `data-focus-entity`, `data-hops` | Ego-graph mode; hops default 2 |
-
-## Data fetched
-
-`GET <api-url>` with query params `types`, `search`, `include_mentions=false`,
-`include_orphans=true`, `focus`, `hops`. The route and its `/page` sibling are
-in `routes_snapshot.txt`. The response is `{nodes, edges}`. Filter changes
-refetch (search is debounced 300 ms).
-
-## D3 loading
-
-D3 is not in `base.templ`; the widget injects `/static/vendor/d3.min.js` on
-first mount and polls for it if another instance is already loading it. The
-file header still says "loads from CDN"; the code loads the vendored copy.
+| `data-campaign-id`, `data-api-url` | The campaign; `/campaigns/:id/relations-graph` |
+| `data-height` | Pixels, 500 by default |
+| `data-show-filters` | `"true"` draws the filter bar |
+| `data-entity-types` | JSON (`slug`, `name`, `icon`, `color`) for the Types filter |
+| `data-focus-entity`, `data-hops` | Only the pages within `hops` steps of one page, 2 by default |
 
 ## Behaviour
 
-- Clicking a node navigates to `/campaigns/:id/entities/:nodeId`.
-- Zoom in/out/reset buttons and PNG export (canvas) are built into the SVG
-  overlay; export failure shows a `Chronicle.notify` error toast.
-- A gentle per-type cluster force groups nodes of the same type.
+- It asks the graph route again on every filter change, 300 ms after typing in the
+  search. What the viewer may not see is left out by the server
+  (`internal/widgets/relations/.ai.md`).
+- D3 is not on every page. The first mount loads `/static/vendor/d3.min.js`, and other
+  mounts wait for it.
+- Clicking a node opens its page. Zoom, reset and PNG export are built in.
+- Under Calm, Off or the device's reduce-motion setting the graph is drawn already
+  settled.
 
-## Events
+## Footguns
 
-None emitted or listened to; only DOM and `Chronicle.notify` on load errors.
-
-## Gotchas
-
-- Marker ids `arrowhead` and `arrowhead-mention` are global SVG ids; two
-  graphs on one page share them.
-- The filter dropdown registers a document click handler stored on the
-  element; `destroy()` removes it.
-- Filter reloads rebuild the toolbar from its saved HTML, so listeners are
-  re-attached after each load.
+- The marker ids `arrowhead` and `arrowhead-mention` are shared by every graph on the
+  page.
+- A filter change rebuilds the toolbar from its saved HTML, so its listeners are
+  attached again after each load.

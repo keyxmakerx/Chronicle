@@ -1,5 +1,5 @@
 // Package addons manages the extension framework — installable addons
-// (modules, widgets, integrations) with per-campaign enable/disable controls.
+// (plugins, systems, widgets, integrations) with per-campaign enable/disable controls.
 package addons
 
 import (
@@ -160,7 +160,7 @@ func (s *addonService) CountAddons(ctx context.Context) (int, error) {
 }
 
 // CountFeatures returns the number of feature addons visible on the admin
-// Features page. Excludes module-category game systems (Content Packs page)
+// Features page. Excludes game systems (Content Packs page)
 // and planned addons without backing code (future work, not actionable).
 func (s *addonService) CountFeatures(ctx context.Context) (int, error) {
 	addons, err := s.repo.List(ctx)
@@ -521,9 +521,9 @@ func (s *addonService) ListForCampaign(ctx context.Context, campaignID string) (
 	return addons, nil
 }
 
-// EnableForCampaign enables an addon for a campaign. Game systems (module
-// category) are mutually exclusive — enabling one auto-disables any other
-// active game system for that campaign.
+// EnableForCampaign enables an addon for a campaign. Game systems are
+// mutually exclusive: enabling one auto-disables any other active game
+// system for that campaign.
 func (s *addonService) EnableForCampaign(ctx context.Context, campaignID string, addonID int, userID string) error {
 	// Verify addon exists, is active, and has backing code.
 	addon, err := s.repo.FindByID(ctx, addonID)
@@ -537,7 +537,7 @@ func (s *addonService) EnableForCampaign(ctx context.Context, campaignID string,
 		return apperror.NewBadRequest("cannot enable: extension code is not installed")
 	}
 
-	// Game systems are mutually exclusive — disable any other enabled module.
+	// Game systems are mutually exclusive — disable any other enabled one.
 	if addon.Category == CategorySystem {
 		campaignAddons, err := s.repo.ListForCampaign(ctx, campaignID)
 		if err != nil {

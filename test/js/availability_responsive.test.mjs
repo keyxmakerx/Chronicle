@@ -15,7 +15,7 @@ test('injects a phone-width media query (not just reduced-motion)', () => {
   const { doc } = boot();
   const c = css(doc);
   assert.match(c, /@media \(max-width:640px\)/, 'a max-width phone breakpoint is present');
-  // Sanity: the pre-fix file had exactly one @media (reduced-motion). Require >= 2.
+  // The reduced-motion block is one @media, so the phone breakpoint makes two.
   const count = (c.match(/@media/g) || []).length;
   assert.ok(count >= 2, `expected >=2 @media blocks, got ${count}`);
 });

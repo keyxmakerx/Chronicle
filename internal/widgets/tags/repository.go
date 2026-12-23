@@ -23,7 +23,8 @@ type TagRepository interface {
 	// dm_only tags are excluded (for player-visible queries).
 	ListByCampaign(ctx context.Context, campaignID string, includeDmOnly bool) ([]Tag, error)
 
-	// Update modifies an existing tag's name, slug, and color.
+	// Update modifies an existing tag's name, slug, color, dm_only flag and
+	// picture.
 	Update(ctx context.Context, tag *Tag) error
 
 	// Delete removes a tag by ID. Cascade deletes remove entity_tags rows.
@@ -135,7 +136,7 @@ func (r *tagRepository) ListByCampaign(ctx context.Context, campaignID string, i
 	return tags, nil
 }
 
-// Update modifies an existing tag's name, slug, color, and dm_only flag.
+// Update modifies an existing tag's name, slug, color, dm_only flag and picture.
 func (r *tagRepository) Update(ctx context.Context, tag *Tag) error {
 	query := `UPDATE tags SET name = ?, slug = ?, color = ?, dm_only = ?, image_path = ?
 	           WHERE id = ?`

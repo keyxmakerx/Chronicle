@@ -1,8 +1,7 @@
 // backlinks_gm_wiring_test.go pins that BacklinksFragment computes canSeeGM
-// from the viewer's raw MemberRole (the same Scribe+ bar GetEntry and
-// GetFieldsAPI use for GM secrets/field values), not a hard-coded value and
-// not cc.VisibilityRole() — which promotes a DM-granted Co-DM to Owner for
-// dm_only CONTENT visibility, a different axis from seeing GM secrets.
+// with cc.CanAuthorDmOnly (the owner and Co-DMs), the same bar GetEntry and
+// GetFieldsAPI use for GM secrets and field values: a Scribe sees what players
+// see.
 package entities
 
 import (

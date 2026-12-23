@@ -12,10 +12,9 @@ import (
 // records it. A trusted-proxy list that doesn't cover the real reverse
 // proxy's address collapses all of these onto one shared bucket/address.
 
-// TestParseTrustedProxies_RejectsWhatItCannotParse pins the change from silent
-// skip to startup error. The old loop dropped an unparseable entry and carried
-// on, so a typo in the deployment environment quietly stopped client IPs
-// resolving and nothing anywhere said so.
+// TestParseTrustedProxies_RejectsWhatItCannotParse pins that an unparseable
+// entry is a startup error. Skipping it would let a typo in the deployment
+// environment quietly stop client IPs resolving.
 func TestParseTrustedProxies_RejectsWhatItCannotParse(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -112,8 +111,7 @@ func TestIPExtractor_TrustsOnlyTheNamedProxy(t *testing.T) {
 			want:    proxy,
 		},
 		{
-			// IPv4 loopback was trusted and IPv6 loopback was not, while ::1 was
-			// the single largest source in the measured logs.
+			// A proxy on the same host may connect over ::1 as well as 127.0.0.1.
 			name:    "IPv6 loopback is trusted by the default, like its IPv4 twin",
 			trusted: DefaultTrustedProxies,
 			peer:    "::1", realIP: client,

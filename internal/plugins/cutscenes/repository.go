@@ -107,8 +107,7 @@ func scanScene(row scanner) (Scene, error) {
 	return s, nil
 }
 
-// momentsColumn is the moments column: NULL for a scene without any, so a scene
-// saved before moments existed and one saved after without them read alike.
+// momentsColumn is the moments column: NULL for a scene without any.
 func momentsColumn(s Scene) (any, error) {
 	if len(s.Moments) == 0 {
 		return nil, nil

@@ -13,7 +13,7 @@ import (
 // roll, so no host code or widget keeps its own copy of them. It is generic:
 // Chronicle reads dice, tiers, a natural-total crit, edge and bane and a list
 // of characteristics, and carries no game's numbers itself. A system with no
-// block behaves as before, from its crafting block or the host's defaults.
+// block falls back to its crafting block, then to the host's defaults.
 type RulesBlock struct {
 	Roll *RollRules `json:"roll,omitempty"`
 	// Characteristics are the sheet fields a roll may add, in the order the

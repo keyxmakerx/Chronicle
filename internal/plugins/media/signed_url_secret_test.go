@@ -65,9 +65,8 @@ func TestLoadOrInitSigningSecret_GeneratesAndPersistsOnFirstBoot(t *testing.T) {
 	}
 }
 
-// This is the load-bearing test for Issue #17: the secret returned
-// from the first call MUST equal the secret returned from a second
-// call on the same path. If this fails, every Chronicle restart
+// The secret returned from the first call MUST equal the secret returned
+// from a second call on the same path. If this fails, every Chronicle restart
 // silently invalidates every outstanding Foundry manifest token.
 func TestLoadOrInitSigningSecret_RestartReusesPersistedSecret(t *testing.T) {
 	dir := t.TempDir()

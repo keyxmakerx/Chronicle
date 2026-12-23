@@ -3,8 +3,8 @@ html,body{margin:0;background:#000}#stage{position:relative;width:960px;height:5
 #stage .cs-cut-x,#stage .cs-cut-end{display:none!important}
 </style></head><body><div id="stage"></div>
 <!-- ?scene=<name>&fx=off|redraw plays one scene through Chronicle's real
-     scene engine. fx=off leaves the effects engine out, which is today. Record it
-     with forge.cjs --clock. -->
+     scene engine. fx=off leaves the effects engine out. Record it with
+     forge.cjs --clock. -->
 <script>
 var qs = new URLSearchParams(location.search), FXSTYLE = qs.get('fx') === 'off' ? 'off' : 'redraw';
 var SCENES = {

@@ -1,4 +1,4 @@
-// import_clamp_test.go covers #741's "warn, never refuse, when a structural
+// import_clamp_test.go covers "warn, never refuse, when a structural
 // oddity is found": a Simple Calendar or Calendaria file carrying a bad
 // value (an out-of-range season reference, a non-positive month length, a
 // blank name) must still import successfully, with the bad value clamped
@@ -12,9 +12,9 @@ import (
 )
 
 // TestClampCalendarStructure_ClampsAndWarns is a direct, table-driven test
-// of the shared normalization pass parseCalendaria and parseSimpleCalendar
-// both run their output through. It is deliberately independent of either
-// parser's own internal clamping (calendariaSeasonRange/dayOfYearToMonthDay
+// of the shared normalization pass every parser runs its output through. It is
+// deliberately independent of any parser's own internal clamping
+// (calendariaSeasonRange/dayOfYearToMonthDay
 // already bound Calendaria's OWN computed season ranges before this pass
 // ever runs — see clampCalendarStructure's doc comment) — this proves the
 // shared pass itself, regardless of which parser feeds it.
@@ -82,11 +82,9 @@ func TestClampCalendarStructure_ClampsAndWarns(t *testing.T) {
 // TestParseSimpleCalendar_OutOfRangeSeasonIsClampedNotFailed is the
 // end-to-end case: parseSimpleCalendarInner computes a season's start/end
 // month+day directly from the file's own (unchecked) startingMonth/
-// startingDay with no bound against the calendar's actual month count —
-// before this fix a season naming a month past the end of the calendar
-// silently produced a StartMonth/EndMonth no month grid could render,
-// never an error and never a warning. It must now still succeed, but with
-// the value clamped and reported.
+// startingDay with no bound against the calendar's actual month count. A
+// season naming a month past the end of the calendar must still import, with
+// the value clamped and reported, since no month grid could draw it.
 func TestParseSimpleCalendar_OutOfRangeSeasonIsClampedNotFailed(t *testing.T) {
 	raw := []byte(`{
 		"calendar": {

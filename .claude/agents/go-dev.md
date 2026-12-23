@@ -38,9 +38,9 @@ stale and re-arms the endpoint for the next writer.
 
 Every interactive element inside an HTMX-loaded fragment uses an inline IIFE
 `onclick`, built Go-side. Never `templ script` helpers, never delegated
-`document.addEventListener`. Templ scripts emit a `<script>` sibling that
-browsers do not reliably execute on an innerHTML swap — this produced
-`ReferenceError` in production across four PRs.
+`document.addEventListener`. A templ script emits a `<script>` sibling that
+browsers do not reliably run on an innerHTML swap, so the click throws
+`ReferenceError`.
 
 ## Production safety
 

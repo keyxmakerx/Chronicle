@@ -8,8 +8,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// CheckCategoryDashboardLayout is the rules a category home's save meets, size
-// included, without a write.
+// TestCheckCategoryDashboardLayout pins that CheckCategoryDashboardLayout
+// applies the rules a category home's save meets, size included, without a write.
 func TestCheckCategoryDashboardLayout(t *testing.T) {
 	svc := newTestService(&mockEntityRepo{}, &mockEntityTypeRepo{})
 	block := func(typ string) campaigns.DashboardBlock { return campaigns.DashboardBlock{ID: "b", Type: typ} }

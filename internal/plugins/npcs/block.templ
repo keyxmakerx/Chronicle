@@ -8,7 +8,7 @@ import (
 )
 
 // BlockNPCGallery renders a compact NPC gallery block for entity page layouts.
-// Shows up to `limit` revealed NPCs with portraits and names.
+// Shows up to `limit` NPCs the viewer may see, with portraits and names.
 templ BlockNPCGallery(cc *campaigns.CampaignContext, cards []NPCCard, limit int) {
 	<div class="npc-gallery-block">
 		<div class="flex items-center justify-between mb-3">

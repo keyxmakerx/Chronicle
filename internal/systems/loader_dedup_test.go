@@ -8,7 +8,7 @@ import (
 )
 
 // writeTestManifestVer is writeTestManifest with an explicit version, for the
-// duplicate-resolution tests (WS-6). status "coming_soon" keeps discovery from
+// duplicate-resolution tests. status "coming_soon" keeps discovery from
 // attempting instantiation (no data dir in these temp trees) — registration into
 // the modules map, which is what these tests assert on, happens regardless.
 func writeTestManifestVer(t *testing.T, dir, id, name, version string) {

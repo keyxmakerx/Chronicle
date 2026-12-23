@@ -34,10 +34,9 @@ type Repository interface {
 	// CampaignsWithEmptyPin returns every campaign whose
 	// foundry_module_pin is NULL, missing from settings JSON, or "" —
 	// the auto-tracking campaigns that silently follow whatever
-	// foundry-module version is currently installed. Used by the
-	// auto-pin install hook and the one-time migration, which pin
-	// these campaigns explicitly so future installs surface the
-	// version spread to the admin instead of silently bumping.
+	// foundry-module version is currently installed. The auto-pin
+	// install hook reads it and pins those in "preserve" mode; the
+	// one-time migration pins them all.
 	CampaignsWithEmptyPin(ctx context.Context) ([]CampaignUsage, error)
 }
 

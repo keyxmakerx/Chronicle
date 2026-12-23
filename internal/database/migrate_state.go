@@ -5,7 +5,7 @@ package database
 // only when a migration is actually pending, and it tolerates a database
 // that is AHEAD of this build's migration set (a rollback, or an
 // accidentally-deleted-but-applied migration) by logging and continuing
-// instead of crash-looping. See ADR-044.
+// instead of crash-looping. See ADR-045.
 
 import (
 	"database/sql"
@@ -88,9 +88,10 @@ func DBMigrationVersion(db *sql.DB) (version uint, dirty bool, err error) {
 //     nothing pending, nothing to protect.
 //   - Pending (or dirty): runs the pre-migration backup, then RunMigrations.
 //
-// The bool reports whether a backup was actually captured on this call, so
-// the plugin-migration backup gate in main.go can skip a redundant second
-// snapshot when the core path already took one this boot.
+// The bool reports whether the backup step ran without an error on this call,
+// so the plugin-migration backup gate in main.go can skip a second snapshot.
+// It is also true when PreMigrationBackup had nothing to do (backups off, or
+// no mysqldump in default mode); a second try would do nothing either.
 func MigrateWithBackup(db *sql.DB, dsn, migrationsPath string, cfg HealthCheckConfig) (bool, error) {
 	dbVer, dbDirty, verErr := DBMigrationVersion(db)
 	if verErr != nil {

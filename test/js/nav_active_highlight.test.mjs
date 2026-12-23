@@ -141,10 +141,9 @@ test('boosted nav moves the FULL active vocabulary from the old link to the new 
     assert.ok(!membersEl.classList.contains(c), `members link should not keep "${c}"`);
   }
 
-  // The old (now-inactive) link must have EVERY active-only class removed —
-  // this is exactly what the pre-fix code got wrong (it never removed
-  // sidebar-nav-active / border-accent, leaving the previous item still
-  // looking active: the "doubled" symptom).
+  // The link just left must lose EVERY active-only class. One that keeps
+  // sidebar-nav-active / border-accent still looks active, so two items show
+  // as the current page.
   for (const c of SERVER_ACTIVE) {
     assert.ok(!dashboardEl.classList.contains(c), `dashboard link must lose "${c}"`);
   }
@@ -219,8 +218,8 @@ test('falls back to the hardcoded vocabulary when #sidebar has no data attribute
 
   navigateTo('/campaigns/camp1/members');
 
-  // The fallback vocabulary must be the CURRENT server vocabulary, not the
-  // stale pre-fix one (bg-sidebar-hover / hover:bg-sidebar-hover).
+  // The fallback vocabulary must match the server's, which does not use
+  // bg-sidebar-hover / hover:bg-sidebar-hover.
   for (const c of SERVER_ACTIVE) assert.ok(membersEl.classList.contains(c));
   for (const c of SERVER_ACTIVE) assert.ok(!dashboardEl.classList.contains(c));
   assert.ok(!membersEl.classList.contains('bg-sidebar-hover'),

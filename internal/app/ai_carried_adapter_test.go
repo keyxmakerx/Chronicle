@@ -62,8 +62,8 @@ func TestAICarriedAdapterCounts(t *testing.T) {
 	}
 }
 
-// copiesWords says each remembered copy as the pack does and leaves plain
-// copies out.
+// TestCopiesWords pins that each remembered copy is worded as the pack words
+// it, and that plain copies are left out.
 func TestCopiesWords(t *testing.T) {
 	tests := []struct {
 		name   string

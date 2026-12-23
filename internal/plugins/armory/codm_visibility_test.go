@@ -56,7 +56,7 @@ func (f *fakeRoleCapturingService) GetItemTypes(ctx context.Context, campaignID 
 	return nil, nil
 }
 
-// errStopAfterCapture is a sentinel error used only to short-circuit Index
+// stopAfterCaptureErr is a sentinel error used only to short-circuit Index
 // right after it calls ListItems, before rendering.
 type stopAfterCaptureErr struct{}
 

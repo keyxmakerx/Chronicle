@@ -1,26 +1,26 @@
-# header_sky.js -- the header's Sky background
+# header_sky.js: the header's Sky background
 
-Mounts on `data-widget="header-sky"` (rendered by `Topbar()` in
-`internal/templates/layouts/app.templ` when the header background is "sky"
-and the viewer can see a campaign calendar). It reads that calendar, the
-day's events and the day's own weather, and paints the same sky the
-calendar shows over the month, using `SkyPane.Scene` from `sky_pane.js`
-(the painted sky where the device can, the basic sky otherwise). It loads,
-with the sky's scripts, only on pages that show it (ADR-063). The painter's
-canvas is shown behind this one's own, and lent to a sky pane that is on the
-same page (`glYields`). The
-canvas fades in over the still night colours the server puts behind it;
-with no calendar, or when a read fails, those colours are all there is.
+Mounts on `data-widget="header-sky"`, rendered by `Topbar()` in
+`internal/templates/layouts/app.templ` when the header background is "sky" and
+the viewer may see a campaign calendar. It loads with the sky's scripts, only on
+pages that show it (ADR-063).
 
-Time is the shared `MotionRest` clock: 30 frames a second while something visibly
-moves, 12 a second while only clouds drift and stars twinkle, nothing once
-the page is at rest, and again on wake. Under prefers-reduced-motion,
-`html[data-cz-reduce]` or `html[data-view-motion="calm"]` it paints once and
-holds. The header outlives boosted navigation, so the calendar is read
-again after five minutes on the next wake.
-
-`Chronicle.headerSky.mount(el, {campaignId, calendarId, still})` is the
-same sky for the Customize page's example header, and for a shop's window,
-where the picture is copied in. The Customize page
-re-renders `#topbar-bg` after a Save and re-mounts the widget, so `destroy`
-stops its frames and its wake hook. Tests: `test/js/header_sky.test.mjs`.
+- It reads that calendar, the day's events and the day's own weather, then paints
+  with `SkyPane.Scene` (`sky_pane.js`), so it matches the sky over the calendar's
+  month. Slow devices get the basic sky.
+- The canvas fades in over still night colours the server puts behind it. With no
+  calendar, or when a read fails, those colours are all there is.
+- The painter's canvas sits behind this one's own and is lent to a sky pane on the
+  same page (`glYields`).
+- Time is the shared `MotionRest` clock: full rate while something visibly moves,
+  12 frames a second while only clouds drift, none while still, hidden or out of
+  sight.
+- Under prefers-reduced-motion, `html[data-cz-reduce]` or
+  `html[data-view-motion="calm"]` it paints once and holds.
+- The header outlives boosted navigation, so on a wake it reads the calendar again
+  once the last read is over five minutes old.
+- `Chronicle.headerSky.mount(el, {campaignId, calendarId, still})` draws the same
+  sky in the Customize page's example header and a shop's window. Inside an SVG the
+  picture is copied in, because browsers place stacked elements there unreliably.
+- The Customize page mounts it again after a Save, so `destroy` must stop its
+  frames and remove its wake hook.

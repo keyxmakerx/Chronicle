@@ -59,9 +59,9 @@ func HasSecretMarkerText(s string) bool {
 // the visibility role, which already folds a co-DM grant into the owner tier.
 func secretWriter(v Viewer) bool { return v.Role >= int(campaigns.RoleOwner) }
 
-// blockTags end any open GM-only passage: the editor's secret is inline, so a
-// passage can never straddle a block boundary. An unclosed marker therefore
-// hides the rest of its block and no more (failing closed).
+// blockTags are where a passage must already be closed: the editor's secret is
+// inline, so it can never straddle a block boundary. A marker still open at one
+// refuses the whole body (ErrSecretUnbalanced) rather than publish its tail.
 var blockTags = map[string]bool{
 	"p": true, "li": true, "ul": true, "ol": true, "blockquote": true,
 	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,

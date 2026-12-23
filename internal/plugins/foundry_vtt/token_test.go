@@ -1,6 +1,4 @@
-// Tests for the per-campaign token signer. Ported from
-// foundry_modules/token_test.go with the domain-prefix change as
-// the only assertion difference.
+// Tests for the per-campaign token signer.
 package foundry_vtt
 
 import (

@@ -2,7 +2,7 @@
 // Owner shares them: a share code, a link, or named owners on this instance.
 //
 // A design is data only, a list of choices from known parts. Each kind
-// (room-theme, crafting-circle, ...) is validated by the feature that owns it
+// (room-theme, homebrew-recipe, ...) is validated by the feature that owns it
 // through a KindRegistry that app wiring fills, so this package imports no
 // other plugin and a design that names an unknown part is refused by the
 // feature that knows the parts.

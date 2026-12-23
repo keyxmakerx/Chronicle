@@ -38,9 +38,9 @@ func RegisterOwnerRoutes(cg *echo.Group, h *Handler, requireOwner echo.Middlewar
 	// lazy-loaded by maps/maps.templ. Campaign-member access.
 	cg.GET("/foundry-vtt/presence-pill-fragment", h.CampaignShowPresencePillHandler)
 
-	// Kept at the campaigns-prefix URL (not under /foundry-vtt/) since
-	// it has shipped at this path since PR #298; renaming would break
-	// callers. Member access is enforced by the parent group.
+	// At the campaigns-prefix URL (not under /foundry-vtt/) because
+	// outside callers use this path; renaming would break them. Member
+	// access is enforced by the parent group.
 	cg.GET("/foundry-presence", h.GetFoundryPresenceAPI)
 }
 

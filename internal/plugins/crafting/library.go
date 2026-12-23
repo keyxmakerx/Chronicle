@@ -3,7 +3,7 @@ package crafting
 // The fixed library a recipe is built from. Every list here is also sent to
 // the editor (Library), so the editor and the checks on save read the same
 // words. A step kind exists only when the bench engine (craft_scene.js) can
-// play it; the forge's and the kitchen's steps arrive with their benches.
+// play it, so every step here belongs to the apothecary's bench.
 
 // Tag is a crafting tag on an Armory item: what kind of material it is.
 // Picture and Tint are the kind's picture: the default here, the campaign's
@@ -221,8 +221,8 @@ type Choice struct {
 	Label string `json:"label"`
 }
 
-// Skins are the two looks a bench plays in; the campaign picks one for every
-// player.
+// Skins are the two looks a bench plays in. On a wide screen a player starts
+// with the campaign's pick; each may switch their own.
 var Skins = []Choice{{"desk", "The desk"}, {"journal", "The journal"}}
 
 // Difficulties set how tight the bench's timing is (craft_scene.js DIFF).

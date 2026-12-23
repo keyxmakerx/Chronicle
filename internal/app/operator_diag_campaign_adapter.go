@@ -14,7 +14,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/systems"
 )
 
-// operator_diag_campaign_adapter.go injects the PER-CAMPAIGN read window into
+// campaignDiagAdapter injects the PER-CAMPAIGN read window into
 // the operator diagnostics: the checks that answer "why does MY campaign look
 // like this?" (`campaign.surfaces`, `campaign.config`).
 //
@@ -44,14 +44,11 @@ type campaignDiagAdapter struct {
 	sidebarCalendarPath string
 }
 
-// calendarAddonSlug is the addon the campaign-page calendar routes used to
-// gate on. Kept as an alias of the plugin's own identifier, never a re-typed
-// literal — tools/check-plugin-isolation.sh (T-B2) enforces this. Still read
-// by SurfaceFacts below to report the addon's state; it is NOT load-bearing
-// for the three campaign.surfaces PAGE routes (see the note SurfaceFacts
-// writes — no calendar page UI exists yet, calendar-v5 seams, #778), but it
-// IS load-bearing for the calendar plugin's own JSON API and its own
-// diagnostic (see calendar.stats, internal/systems/operator_diag_calendar.go).
+// calendarAddonSlug is the addon that gates the calendar plugin's pages and
+// JSON API; the /apps/calendar and /calendar redirects are not gated on it. It
+// is an alias of the plugin's own identifier because
+// tools/check-plugin-isolation.sh refuses a re-typed literal (T-B2).
+// SurfaceFacts below and calendar.stats report whether it is on.
 const calendarAddonSlug = calendar.PluginSlug
 
 // ── campaign.surfaces ───────────────────────────────────────────────────────

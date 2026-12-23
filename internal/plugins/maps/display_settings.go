@@ -97,7 +97,7 @@ func IsValidPinStyle(id string) bool {
 
 // PinFinishes is the closed set of pin finishes, in the order the Map
 // settings sheet offers them. Tiny pieces are first because they are the
-// default; flat is today's plain pin, the only finish that uses PinStyles.
+// default; flat is the plain pin, the only finish that uses PinStyles.
 var PinFinishes = []PinStyle{
 	{PinFinishPiece, "Tiny pieces"},
 	{PinFinishEnamel, "Enamel"},
@@ -172,8 +172,7 @@ const (
 	OpenSpot  = "spot"
 
 	// DrawWhoOwners limits drawing to campaign owners; DrawWhoScribes (the
-	// default, and the behaviour before this setting existed) also lets
-	// scribes draw.
+	// default) also lets scribes draw.
 	DrawWhoOwners  = "owners"
 	DrawWhoScribes = "scribes"
 
@@ -736,9 +735,9 @@ func (d *DisplaySettings) IsEmpty() bool {
 // at a time and sends only the groups the person touched; replacing a whole
 // group is exact, while merging inside one would make "back to the default"
 // impossible to say. The one exception is "hexes", which merges per field
-// (absent keeps, null or the default clears, a value replaces): its two
+// (absent keeps, null or the default clears, a value replaces): its
 // settings are written from different places by different people, so a save
-// of one must never carry a stale copy of the other. Unknown top-level keys
+// of one must never carry a stale copy of another. Unknown top-level keys
 // are dropped. The result is nil when nothing is left, so the column goes
 // back to NULL.
 func MergeDisplaySettings(current *DisplaySettings, incoming json.RawMessage) (*DisplaySettings, error) {

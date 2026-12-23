@@ -415,8 +415,8 @@ func nightKey(n *NightView) string {
 
 // Note reads the screen's note for the GM side.
 func (s *service) Note(ctx context.Context, campaignID string, v Viewer) (*NotesView, error) {
-	// Scribes may open the screen but the note holds GM-only text, so the
-	// gate is the same one the notes widget uses for GM-shared notes.
+	// The note holds GM-only text, so the gate is the same one the notes
+	// widget uses for GM-shared notes.
 	if !v.IsOwner() {
 		return nil, apperror.NewForbidden("the DM notes are for the campaign owner and co-DMs")
 	}
@@ -431,8 +431,8 @@ func (s *service) Note(ctx context.Context, campaignID string, v Viewer) (*Notes
 // the night's title. It refuses a note holding formatting and a note that
 // changed since version was read.
 func (s *service) SaveNote(ctx context.Context, campaignID string, v Viewer, text, version string) (*NotesView, error) {
-	// Scribes may open the screen but the note holds GM-only text, so the
-	// gate is the same one the notes widget uses for GM-shared notes.
+	// The note holds GM-only text, so the gate is the same one the notes
+	// widget uses for GM-shared notes.
 	if !v.IsOwner() {
 		return nil, apperror.NewForbidden("the DM notes are for the campaign owner and co-DMs")
 	}

@@ -3,7 +3,7 @@ package packages
 
 // addPackageDisclosure is a <details> popover, not a dialog: it needs no
 // script, closes with the page reload that follows a successful add, and the
-// form inside is the same POST /admin/packages as before (behind password
+// form inside is the POST /admin/packages form (behind password
 // re-confirmation).
 templ addPackageDisclosure(csrfToken string) {
 	<details class="relative">

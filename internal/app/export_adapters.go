@@ -428,9 +428,6 @@ func (a *calendarExportAdapter) ExportCalendar(ctx context.Context, campaignID s
 	return data, nil
 }
 
-// exportOne walks a single calendar. Event kinds are campaign-scoped, so only
-// the primary calendar (withKinds) carries them; repeating them on every
-// calendar would make the import create each kind once per calendar.
 // exportPageVersions lists the pages' versions for one era.
 func (a *calendarExportAdapter) exportPageVersions(ctx context.Context, eraID int, entitySlugLookup func(string) string) ([]campaigns.ExportEraPageVersion, error) {
 	if a.versions == nil {
@@ -453,6 +450,9 @@ func (a *calendarExportAdapter) exportPageVersions(ctx context.Context, eraID in
 	return out, nil
 }
 
+// exportOne walks a single calendar. Event kinds are campaign-scoped, so only
+// the primary calendar (withKinds) carries them; repeating them on every
+// calendar would make the import create each kind once per calendar.
 func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Calendar, campaignID string, systemViewer permissions.Viewer, entitySlugLookup func(string) string, withKinds bool) (*campaigns.ExportCalendarData, error) {
 	events, err := a.svc.ListAllEventsForCalendar(ctx, cal.ID, campaignID, systemViewer)
 	if err != nil {
@@ -1141,11 +1141,10 @@ func exportHexLayer(b *maps.HexBackup) *campaigns.ExportHexLayer {
 
 // noteExportAdapter implements campaigns.NoteExporter.
 //
-// Shared notes are campaign content — session recaps, party inventories,
-// shared checklists — but export shipped without an exporter for them, so
-// every campaign backup silently omitted the lot. Personal (unshared) notes
-// stay out on purpose: they belong to a user, not to the campaign, and an
-// export is handed to whoever imports it.
+// Shared notes are campaign content (session recaps, party inventories,
+// shared checklists), so a campaign backup carries them. Personal (unshared)
+// notes stay out on purpose: they belong to a user, not to the campaign, and
+// an export is handed to whoever imports it.
 type noteExportAdapter struct {
 	svc notes.NoteService
 }
@@ -3055,7 +3054,7 @@ func importCalendarVisibility(v string) string {
 
 // importMoonHidden resolves an imported moon's HiddenFromPlayers, mirroring
 // importCalendarVisibility's reasoning one field down: a nil pointer means
-// the backup predates ExportCalendarMoon.HiddenFromPlayers (V5, #778) and
+// the backup predates ExportCalendarMoon.HiddenFromPlayers and
 // never recorded whether the Director had hidden this moon, so it must fail
 // toward privacy rather than toward exposure — an unknown value imports as
 // hidden, never visible, so restoring an old backup can never un-hide a moon

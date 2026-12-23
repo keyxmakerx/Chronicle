@@ -53,7 +53,7 @@ type PageUndo interface {
 // SetPageUndo wires Undo for pages. Optional.
 func (h *Handler) SetPageUndo(p PageUndo) { h.pageUndo = p }
 
-// pageBefore is a page's kept title and text.
+// pageBeforeJSON is a page's kept title and text.
 type pageBeforeJSON struct {
 	Name      string  `json:"name"`
 	Entry     *string `json:"entry"`

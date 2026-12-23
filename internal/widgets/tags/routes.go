@@ -8,10 +8,9 @@ import (
 )
 
 // RegisterRoutes sets up all tag-related routes on the given Echo instance.
-// Tag routes are scoped to a campaign and require campaign membership.
 //
 // Permissions:
-//   - Player (read): list campaign tags, get entity tags
+//   - Anyone who may view the campaign (read): list campaign tags, get entity tags
 //   - Scribe (write): create/update/delete tags, set entity tags
 //   - Owner (grants): manage a tag's visibility grants (a power — see below)
 func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {

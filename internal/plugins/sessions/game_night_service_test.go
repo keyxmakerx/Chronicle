@@ -1,7 +1,7 @@
 package sessions
 
-// Tests for the two most novel-and-risky pieces of game-night RSVP (issue
-// #741): that a repeating game night keeps one answer PER NIGHT rather than
+// Tests for the two riskiest pieces of game-night RSVP: that a repeating
+// game night keeps one answer PER NIGHT rather than
 // one shared answer for the whole series, and that the "suggest another
 // time" email link validates the suggestion BEFORE consuming its single-use
 // token, so a rejected submission never burns the link with nothing to show
@@ -375,11 +375,10 @@ func TestDB_SuggestionTokenCannotBeSpentTwiceConcurrently(t *testing.T) {
 	}
 }
 
-// TestValidateAndRecordSuggestion_TrimsTimeBeforeStoring pins a fix: the
-// value validated and the value STORED must be the same (trimmed) string. A
-// raw " 19:00 " used to pass validation (which trimmed its own copy) and
-// then fail the VARCHAR(5) column write with the untrimmed original —
-// AFTER the single-use token had already been consumed.
+// TestValidateAndRecordSuggestion_TrimsTimeBeforeStoring pins that the value
+// validated and the value STORED are the same (trimmed) string. Otherwise a
+// raw " 19:00 " passes validation and then fails the VARCHAR(5) column write,
+// after the single-use token has already been consumed.
 func TestValidateAndRecordSuggestion_TrimsTimeBeforeStoring(t *testing.T) {
 	var stored *RescheduleSuggestion
 	future := time.Now().UTC().Add(time.Hour)

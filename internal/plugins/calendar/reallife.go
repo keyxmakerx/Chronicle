@@ -89,6 +89,10 @@ func gregorianMoon() MoonInput {
 	}
 }
 
+// realWorldDefaultHemisphere is the hemisphere a new real-world calendar's
+// seasons are named for.
+func realWorldDefaultHemisphere() string { return HemisphereNorth }
+
 // GregorianImportResult builds the "Real-world calendar" tile's fixed
 // definition: twelve real months, seven real weekdays (Monday first) and the
 // real Moon, as an ImportResult ready for CreateCalendarFromImport — the
@@ -105,11 +109,7 @@ func gregorianMoon() MoonInput {
 // Seasons/Hemisphere default to the northern set: the four reference dates
 // are hemisphere-neutral and only the names flip, so this is a starting
 // guess. A later hemisphere flip via UpdateCalendar only auto-reseeds when
-// the calendar has no seasons, so a southern owner must redo them by hand;
-// whether a new real-world calendar should start with seasons is an open
-// question on #741.
-func realWorldDefaultHemisphere() string { return HemisphereNorth }
-
+// the calendar has no seasons, so a southern owner must redo them by hand.
 func GregorianImportResult() (*ImportResult, error) {
 	hemisphere := realWorldDefaultHemisphere()
 	result := &ImportResult{

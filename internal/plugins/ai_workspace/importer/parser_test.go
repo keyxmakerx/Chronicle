@@ -216,8 +216,8 @@ func TestParse_RenameTo(t *testing.T) {
 	}
 }
 
-// TestParse_NoH1NoName_WarnsWhenFMPresent flags the operator that
-// the H1 wasn't usable + the name fell back to FM `name:`.
+// TestParse_NoFMNameButHasH1_WarnsAboutFallback: front matter without
+// `name:` takes the name from the H1 and warns the operator.
 func TestParse_NoFMNameButHasH1_WarnsAboutFallback(t *testing.T) {
 	input := `---
 type: character

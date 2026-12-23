@@ -14,9 +14,10 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
-// EntityTypeFinder resolves which of a campaign's entity types hold NPCs and
-// monsters. Implemented by an adapter over entities.EntityService (injected to
-// avoid circular imports). An empty result means the campaign has none.
+// EntityTypeFinder resolves which of a campaign's entity types the owner
+// listed as NPCs. Implemented by an adapter over the entities plugin's
+// character lists (injected to avoid circular imports). An empty result means
+// the campaign has none.
 type EntityTypeFinder interface {
 	FindCharacterTypeIDs(ctx context.Context, campaignID string) ([]int, error)
 }
@@ -33,7 +34,7 @@ type EntityVisibilityFilter interface {
 }
 
 // TagLister fetches tags for a set of entity IDs in batch.
-// Implemented by tags.TagService — injected to decorate NPC cards with tags.
+// Implemented by an adapter over tags.TagService, to decorate NPC cards.
 type TagLister interface {
 	// includeDmOnly is false for player-facing lists so GM-only tags never decorate or filter them.
 	ListTagsForEntities(ctx context.Context, entityIDs []string, includeDmOnly bool) (map[string][]TagInfo, error)
@@ -66,7 +67,7 @@ type TagInfo struct {
 
 // NPCService handles business logic for the NPC gallery.
 type NPCService interface {
-	// ListNPCs returns revealed character entities for the NPC gallery.
+	// ListNPCs returns one page of the NPCs the viewer may see, and their total.
 	ListNPCs(ctx context.Context, campaignID string, role int, userID string, opts NPCListOptions) ([]NPCCard, int, error)
 
 	// ListTags returns the distinct tags on the NPCs this viewer can see, for
@@ -231,7 +232,7 @@ func (s *npcService) ListTags(ctx context.Context, campaignID string, role int, 
 	return out, nil
 }
 
-// characterTypeIDs resolves the campaign's NPC/monster entity types. A 404
+// characterTypeIDs resolves the campaign's NPC entity types. A 404
 // from the finder means none exist yet: an empty gallery, not an error.
 func (s *npcService) characterTypeIDs(ctx context.Context, campaignID string) ([]int, error) {
 	ids, err := s.typeFinder.FindCharacterTypeIDs(ctx, campaignID)

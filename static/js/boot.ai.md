@@ -1,79 +1,77 @@
-# boot.js -- Widget Auto-Mounter & Chronicle Namespace
+# boot.js
 
-## Purpose
+Creates `window.Chronicle`, mounts widgets, and holds what every page needs: CSRF,
+htmx settings and guards, unsaved changes, and the shared helpers. The comments in
+the file explain each part; this is the map.
 
-Global initialization script that creates the `window.Chronicle` namespace,
-provides the widget registration/lifecycle system, and handles cross-cutting
-concerns: CSRF token injection, HTMX integration, unsaved changes tracking,
-sidebar active link highlighting, and shared utilities.
+## Widgets
 
-## How It Works
+- `Chronicle.register(name, {init(el, config), destroy(el), update})` registers one.
+  Only `init` is required. `page_live.js` calls `update` when a live refresh brings
+  the same mount again.
+- Every `[data-widget]` element is mounted once: at load, after
+  `htmx:afterSettle`, and on `htmx:historyRestore`. `destroy` runs on
+  `htmx:beforeSwap`, and for widgets Back or Forward removed.
+- **Config comes from the mount's `data-*` attributes**, in camelCase. `"true"`,
+  `"false"` and anything that reads as a number are converted, so an id made only of
+  digits arrives as a number.
+- **Scripts load on sight (ADR-063).** A mount whose widget is not registered gets
+  its scripts from `#chronicle-widget-scripts`, built by `buildWidgetManifest`
+  (`internal/app/plugins.go`). Only `/static/` files and the installed game system's
+  own may load this way. A mount no list knows logs one console warning.
+- `Chronicle.widgetReady(name)` waits for another widget's scripts,
+  `Chronicle.widgetExtras(name)` for what a game system adds to one.
+- `Chronicle.firstPaint(el)` hands over the content the page sent with a mount (once,
+  then it is gone). A widget that draws it calls `Chronicle.drawn(el)`, or its frame
+  stays unseen until the 1.5 s wait runs out.
+- A mount holding Alpine markup renders with `x-data x-ignore`, and its `init` calls
+  `Chronicle.startAlpine(el)`.
+- `Chronicle.dice`, `Chronicle.tokenMaker` and `Chronicle.heroStage` are stubs that
+  load their files on first use.
 
-1. **Widget registration:** `Chronicle.register(name, impl)` registers a widget
-   with `init(el, config)` and optional `destroy(el)` methods.
-2. **Auto-mounting:** On `DOMContentLoaded`, scans DOM for `[data-widget]`
-   elements and calls the matching widget's `init()`. Uses a `WeakMap` to
-   prevent double-initialization.
-3. **HTMX integration:** After `htmx:afterSettle`, re-scans the swapped target
-   for new widgets (and after `htmx:historyRestore`, scans the whole body). Before `htmx:beforeSwap`, destroys outgoing widgets.
-4. **Config parsing:** Collects `data-*` attributes from mount elements,
-   converts kebab-case to camelCase, auto-parses booleans and numbers.
-5. **Loading on sight:** a `[data-widget]` mount whose widget isn't registered
-   yet gets its scripts from the page's `#chronicle-widget-scripts` map (built
-   by `buildWidgetManifest` in `internal/app/plugins.go` from each plugin's
-   `Widgets`; ADR-063), appended to `<head>` once per URL per page, then
-   mounts when they register.
+## htmx
 
-## Cross-Cutting Features
+- **Hardened:** same-origin requests only, no `<script>` in swapped content, no
+  `eval` (so no `hx-on`), no pages cached in `localStorage`.
+- The CSRF token goes on every htmx request. The cookie is
+  `__Host-chronicle_csrf` over HTTPS and `chronicle_csrf` over HTTP.
+- `body.is-loading` drives the progress bar while a request is out.
+- A 403 with `HX-Trigger: reauth-required` opens the password box and is sent again
+  once confirmed. `hx-confirm` asks at the button (`Chronicle.askHere`).
+- A page from another build (`X-Chronicle-Build`) loads in full, so new markup never
+  runs on old scripts. So does a boosted answer with no `#main-content`.
+- The page scrolls inside `#main-content`. A boosted page opens at the top, and Back
+  restores the offset kept in `sessionStorage`.
+- A lazy slot marked `data-drop-if-empty` removes its whole `[data-block]` when the
+  answer is empty.
 
-| Feature | Mechanism |
-|---------|-----------|
-| CSRF tokens | Reads the `__Host-chronicle_csrf` cookie (HTTPS), falling back to `chronicle_csrf` (HTTP dev), and attaches `X-CSRF-Token` on all HTMX requests |
-| Loading indicator | Tracks active HTMX requests, toggles `body.htmx-request` class |
-| Unsaved changes | `Chronicle.markDirty(id)` / `Chronicle.markClean(id)` with `beforeunload` prompt; a boosted GET link or form is held on `htmx:confirm` while dirty and asked about with `Chronicle.askSlip` on the dirty form (a full page load, so the browser asks, when no such form is on screen); `Chronicle.discardChanges()` after the person chose to leave without saving |
-| Where you were | A boosted swap into `#main-content` scrolls it to the top; each page's `#main-content` offset is kept by address (sessionStorage) and put back on Back |
-| Back closes a sheet | `Chronicle.backCloses(name, close)` returns `release()`; on phones and touch tablets it pushes a same-address history step so Back closes the sheet. Used by the page peek and the phone sidebar drawer. A boosted link followed from inside an open sheet first steps back off the sheet's step (closing the sheet) and then goes, so the new page takes that step |
-| Form tracking | Forms with `data-track-changes="<id>"` auto-mark dirty on input |
-| Sidebar highlighting | After `htmx:pushedIntoHistory`, updates sidebar `.active` via longest-prefix-match |
-| Form validation | Inline error hints below invalid `.input` fields |
+## Unsaved changes
 
-## Shared Utilities
+- `Chronicle.markDirty(id, {carried})`, `markClean(id)`, `isDirty({refresh})` and
+  `discardChanges()`. `carried` means the source brings its words through a refresh
+  itself, so only closing or reloading asks.
+- A form with `data-track-changes="<id>"` marks itself.
+- A boosted link or GET form is held while something is unsaved, and asks on the
+  dirty form (`Chronicle.askSlip`). With no such form on screen the page loads in
+  full, so the browser's own prompt asks.
 
-| Function | Description |
-|----------|-------------|
-| `Chronicle.escapeHtml(str)` | HTML entity escaping |
-| `Chronicle.escapeAttr(str)` | Attribute value escaping (`Chronicle.escapeHtml` is the same function) |
-| `Chronicle.getCsrf()` | Returns current CSRF token string |
-| `Chronicle.apiFetch(url, opts)` | Fetch wrapper with CSRF header injection. Inside an outside app's frame (`Chronicle.embed` set by `notes_embed.js`) a `/campaigns/...` URL is rewritten to `/api/notes-app/campaigns/...` with the embed's bearer token |
-| `Chronicle.embed` | Set by `notes_embed.js` in an outside app's frame: `{ token, go }`; absent on the site |
-| `Chronicle.go(url)` | Navigates to a Chronicle address; in an embed frame `Chronicle.embed.go` decides (page in a new tab, Journal note in the app's notebook) |
-| `Chronicle.openJournalNote(id)` | Set by the Journal widget while mounted; opens a note in it and returns whether it did. The Journal loads on sight, so it fires `chronicle:journal-ready` (window) once mounted for callers holding a note |
-| `Chronicle.cameFrom()` | The address of the page the reader was on before this one. A boosted link leaves `document.referrer` on the last page loaded in full, so boot.js records the address just before htmx pushes the new one; a page loaded in full answers the referrer, and one restored by Back or Forward answers `''`. The book's way back reads it. Test: `test/js/boot_came_from_browser.test.mjs` |
-| `Chronicle.isReauthResponse(xhr)` | True for a 403 carrying `HX-Trigger: reauth-required` (the password re-confirm flow) |
-| `Chronicle.tokenMaker.open(o)` | A stub that loads the token maker (`token_maker.js`, from `#chronicle-token-maker-src`) on its first open; a click on any `[data-token-maker]` control opens it for that page. See `token_maker.ai.md` |
+## Helpers
 
-## DOM Events
+| Function | What it does |
+|----------|--------------|
+| `escapeHtml(str)`, `escapeAttr(str)` | The same function: escapes for text or an attribute |
+| `apiFetch(url, opts)` | `fetch` with JSON, CSRF and cookies. In an outside app's frame a `/campaigns/…` address goes to `/api/notes-app/campaigns/…` with the frame's token |
+| `apiAction(url, opts)` | `apiFetch` for a button: resolves with the JSON, rejects with the server's message, handles the password box |
+| `getCsrf()`, `gmTerm()` | The token; the campaign's word for its GM, escaped |
+| `go(url)` | Goes to a Chronicle address; in an outside app's frame `Chronicle.embed.go` decides |
+| `backCloses(name, close)` | On phones and touch tablets, makes Back close an open sheet. Returns `release()`, to call when it closes by itself |
+| `cameFrom()` | The page this one was reached from. Boosted links leave `document.referrer` behind |
+| `sameReader()` | Whether the browser is still signed in as the page's reader. `chronicle:reader-changed` fires on `document` when not |
+| `localWords(campaignId, entityId)`, `localName(words, text)` | A page's local names for words |
 
-| Event | Direction | Description |
-|-------|-----------|-------------|
-| `chronicle:navigated` | Emits (window) | Fired after `htmx:pushedIntoHistory`; listened to by several scripts (sidebar filters and peek, command palette, quick capture, search) |
-| `DOMContentLoaded` | Listens | Initial widget mount scan |
-| `htmx:afterSettle` | Listens | Re-scan for new widgets after swap |
-| `htmx:beforeSwap` | Listens | Destroy outgoing widgets |
-| `htmx:historyRestore` | Listens | Back/Forward swaps in a whole body with no afterSettle, so mount widgets across `document.body` |
-| `htmx:pushedIntoHistory` | Listens | Sidebar highlight + navigation event |
-| `htmx:configRequest` | Listens | CSRF token injection |
+`Chronicle.embed` (`{token, go}`) is set by `notes_embed.js` and absent on the site.
+`chronicle:navigated` fires on `window` when a boosted link has pushed its address,
+after the sidebar's active row is updated. Validation messages show as
+`.field-error` below an invalid field.
 
-## Widget Lifecycle
-
-```
-Load:     unregistered mount → its scripts from #chronicle-widget-scripts
-     ↓
-Register: Chronicle.register('my-widget', { init, destroy })
-     ↓
-Mount:    boot.js finds <div data-widget="my-widget"> → calls init(el, config)
-     ↓
-Re-mount: htmx:afterSettle → scan new content → init() for uninitialized elements
-     ↓
-Destroy:  htmx:beforeSwap → calls destroy(el) for elements being removed
-```
+Tests: `test/js/boot_*_browser.test.mjs`.

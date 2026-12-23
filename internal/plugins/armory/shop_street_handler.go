@@ -24,7 +24,7 @@ func NewShopStreetHandler(svc ShopStreetService) *ShopStreetHandler {
 }
 
 // Street handles GET /campaigns/:id/armory/shops/street. With ?shop=<page id>
-// it answers with that shop alone.
+// it answers with that shop and the dealers standing beside it.
 func (h *ShopStreetHandler) Street(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {

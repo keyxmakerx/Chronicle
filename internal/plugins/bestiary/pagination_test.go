@@ -1,6 +1,5 @@
-// pagination_test.go — per_page clamping at the handler boundary
-// (audit-R2 Finding 3, unbounded pagination). A hostile `per_page` must be
-// capped at maxPerPage before it reaches the service/query layer.
+// per_page clamping at the handler boundary. A hostile `per_page` must be
+// capped at maxPerPage before it reaches the service and the query.
 package bestiary
 
 import (

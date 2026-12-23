@@ -2,10 +2,8 @@
 // requires Owner, matching its web twin (media/routes.go: DELETE
 // /campaigns/:id/media/:mid requires RoleOwner — "The media browser
 // (browse/delete) is Owner-only" per that file's doc comment).
-// RequirePermission(PermWrite) alone — the only gate before this fix —
-// also admits a Scribe, whether via a Foundry Bearer key or the Scribe's
-// own session cookie (this route group's RequireAuthOrAPIKey accepts
-// both), so a Scribe could delete media the web UI itself refuses them.
+// RequirePermission(PermWrite) alone also admits a Scribe's session cookie,
+// which would let a Scribe delete media the web UI refuses them.
 package syncapi
 
 import (

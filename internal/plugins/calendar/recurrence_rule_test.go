@@ -534,7 +534,7 @@ func TestDayCursor_WalksBothWays(t *testing.T) {
 
 // A phase moment exactly between two days belongs to exactly one of them:
 // with a 31.4-day cycle and a 12-day offset the full moon sits between days
-// 66 and 67 to the last decimal, and float noise used to drop it from both.
+// 66 and 67 to the last decimal, and float noise must not drop it from both.
 func TestMoonPhaseFalls_HalfDayTieBelongsToOneDay(t *testing.T) {
 	m := &Moon{CycleDays: 31.4, PhaseOffset: 12}
 	n := 0

@@ -1,7 +1,6 @@
 // new_page_truth_test.go pins that the sentence Create page shows about who
-// will see the new page is true to what Create then saves. The form used to
-// say "Everyone" while a campaign whose pages start hidden saved the page
-// hidden, and an explicit "show it to players" was lost on the way.
+// will see the new page is true to what Create then saves, both when the
+// category's own setting decides and when someone chose explicitly.
 package entities
 
 import (

@@ -25,7 +25,7 @@ import (
 const errNoKindsInAdventures = "Adventures is for the DM team only, so it cannot have kinds of its own"
 
 // PresetCategoryAdventures marks the Adventures category. Anything carrying it
-// is invisible to a viewer below Scribe, in every read path.
+// is invisible to everyone but the owner and Co-DMs, in every read path.
 const PresetCategoryAdventures = "adventures"
 
 // SlugAdventures is the slug the seeded category gets.
@@ -86,8 +86,8 @@ func withAdventures(types []EntityType) []EntityType {
 	return append(types, adventuresType(max+1))
 }
 
-// adventuresType is the category as seeded for a new campaign or added with
-// the one-click button for an existing one.
+// adventuresType is the category as seeded for a new campaign or added by
+// EnsureAdventures.
 func adventuresType(sortOrder int) EntityType {
 	preset := PresetCategoryAdventures
 	return EntityType{
@@ -105,9 +105,8 @@ func adventuresType(sortOrder int) EntityType {
 }
 
 // EnsureAdventures adds the Adventures category to a campaign that has none,
-// and returns the one it has otherwise. Existing campaigns get it through the
-// owner's button in Customize rather than by a migration: it is a data change,
-// and the owner decides whether the category appears in their sidebar.
+// and returns the one it has otherwise. A campaign import that carries
+// the category calls it, because CreateEntityType refuses the reserved marker.
 func (s *entityService) EnsureAdventures(ctx context.Context, campaignID string) (*EntityType, bool, error) {
 	found, err := s.types.ListByPresetCategory(ctx, campaignID, PresetCategoryAdventures)
 	if err != nil {
@@ -130,7 +129,7 @@ func (s *entityService) EnsureAdventures(ctx context.Context, campaignID string)
 	et.CampaignID, et.Slug = campaignID, slug
 
 	if err := s.types.Create(ctx, &et); err != nil {
-		// Two presses at once: the slug's unique key refuses the second, and
+		// Two calls at once: the slug's unique key refuses the second, and
 		// the category the first made is the answer.
 		if again, lerr := s.types.ListByPresetCategory(ctx, campaignID, PresetCategoryAdventures); lerr == nil && len(again) > 0 {
 			return &again[0], false, nil

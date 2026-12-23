@@ -1,6 +1,6 @@
 # Chronicle
 
-Chronicle is a self-hosted TTRPG worldbuilding platform. Go backend with Echo v5 framework, Templ templates, HTMX for interactivity, MariaDB for persistence, Redis for caching/sessions. Frontend uses a **three-tier extension architecture** (Plugins, Systems, Widgets) — see "Architecture at a Glance" below.
+Chronicle is a self-hosted TTRPG worldbuilding platform. Go backend with Echo v5 framework, Templ templates, HTMX for interactivity, MariaDB for persistence, Redis for caching/sessions. Everything beyond the core is one of three tiers: Plugins, Systems, Widgets (see "Architecture at a Glance").
 
 ## Quick Commands
 
@@ -12,7 +12,7 @@ make tailwind       # Regen Tailwind CSS
 make tailwind-watch # Watch mode
 make test           # All tests
 make test-unit      # Unit tests only
-make test-int       # Integration tests (needs running DB)
+make test-int       # Integration tests (needs CHRONICLE_TEST_DB_DSN; fails if none ran)
 make test-js        # JS runtime tests (node --test)
 make test-e2e       # Playwright browser tests (global playwright + chromium)
 make test-live      # Live checks: real binary on a scratch DB, driven in a browser
@@ -40,10 +40,10 @@ Everything beyond core infrastructure is a Plugin, System, or Widget:
 | Tier | Location | What It Is | Examples |
 |------|----------|-----------|---------|
 | **Plugin** | `internal/plugins/<name>/` | Feature app with handler/service/repo/templates | auth, campaigns, entities, maps, sessions, calendar (rebuilt in parts, #741) |
-| **System** | External repos via package manager | Game system content pack (reference data, tooltips) | Installed via Admin > Packages |
+| **System** | External repos via package manager | Game system content pack (reference data, tooltips) | Installed under Site admin > Game systems & modules |
 | **Widget** | `internal/widgets/<name>/` | Reusable UI building block (mounts to DOM) | editor, title, tags, attributes, mentions |
 
-**Request flow:** Router -> Middleware -> Handler -> Service -> Repository -> MariaDB. Handler calls a Templ component, returning a full page or an HTMX fragment (`middleware.IsHTMX(c)`, also checks `HX-Boosted`). Widgets are self-contained JS modules that mount via `data-widget` attributes, fetch their own data from the API, and render themselves; `boot.js` auto-mounts them.
+**Request flow:** Router -> Middleware -> Handler -> Service -> Repository -> MariaDB. Handler calls a Templ component, returning a full page or an HTMX fragment (`middleware.IsHTMX(c)`: false for boosted navigation and for Back/Forward restores, which need the whole page). Widgets are self-contained JS modules that mount via `data-widget` attributes, fetch their own data from the API, and render themselves; `boot.js` auto-mounts them.
 
 See `.ai/architecture.md` for the full document.
 
@@ -69,7 +69,7 @@ Work is tracked in **GitHub Issues**, not markdown files. Every session starts f
 
 | What you have | Where it goes | Never |
 |---|---|---|
-| A bug, feature, follow-up or tech debt | An issue in the repo whose code changes | a backlog file, a new `.md`, a TODO comment |
+| A bug, feature, follow-up or tech debt | An issue in the repo whose code changes | a backlog file, a new `.md`, a TODO without an issue number |
 | An operator-only action or decision | A `needs-operator` issue titled `Decide:`/`Check:`/`Do: …`, with your recommendation | chat only, a handoff doc |
 | A multi-step effort | A parent issue with sub-issues | a "master plan" doc |
 | How the system works | `.ai/architecture.md`, `conventions.md`, `data-model.md`, each plugin's `.ai.md`, `docs/` | dates, "recent work" sections |

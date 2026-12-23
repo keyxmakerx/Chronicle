@@ -374,9 +374,9 @@ func seedAttr(seed string) string {
 
 // lookupEntityShowRenderer is the templ-callable helper that
 // EntityShowPage uses to dispatch. Returns the registered renderer
-// applied to the supplied context, or nil if none is registered for the
-// entity type's slug — the templ branches on nil to fall through to
-// block-dispatch.
+// applied to the supplied context, or nil if the page wears a named layout or
+// no renderer is registered for the entity type's slug or preset category —
+// the templ branches on nil to fall through to block-dispatch.
 func lookupEntityShowRenderer(ctx EntityShowRenderContext) templ.Component {
 	if ctx.EntityType == nil || ctx.NamedLayout {
 		return nil

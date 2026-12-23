@@ -329,7 +329,7 @@ func TestExportPlaces(t *testing.T) {
 	}
 }
 
-// TestReorderEntity_RefusesCycleThroughListing: moving a page for real under a
+// TestReorderEntity_PlaceGuard: moving a page for real under a
 // page that is listed below it is refused, and moving it under a page it was
 // also listed under drops the now-redundant listing.
 func TestReorderEntity_PlaceGuard(t *testing.T) {

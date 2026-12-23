@@ -1,7 +1,6 @@
-// Package npcs provides a gallery/hub view for revealed NPCs in a campaign.
-// NPCs are character-type entities that the DM has made visible to players
-// ("revealed"). This plugin is a view layer on top of the entities system —
-// it does not own any database tables.
+// Package npcs lists a campaign's NPCs: unclaimed pages of the entity types
+// the owner listed as NPCs, narrowed to what the viewer may see. This plugin
+// is a view layer on top of the entities system and owns no database tables.
 package npcs
 
 import (
@@ -17,7 +16,7 @@ type NPCListOptions struct {
 	Page    int    // 1-indexed page number.
 	PerPage int    // Items per page (default 24).
 	Sort    string // "name" (default), "updated", "created".
-	Search  string // Optional name search (prefix match).
+	Search  string // Optional name search (matches anywhere in the name).
 	Tag     string // Optional tag slug filter.
 
 	// IncludeDmOnlyTags lets GM-only tags decorate cards. Off by default so a

@@ -82,8 +82,9 @@ func init() {
 	// rolltables: one per-campaign document; its only foreign key points at
 	// the core campaigns table.
 	addPluginSchema(80, rolltables.PluginSlug, rolltables.MigrationsFS)
-	// armory: its own tables beyond the core ones (item shares). Foreign
-	// keys point at core campaigns and entities only.
+	// armory: item, shop and hero-log tables. Foreign keys point at core
+	// tables, at its own, and at the maps plugin's maps, so it ranks after
+	// maps.
 	addPluginSchema(90, armory.AddonSlug, armory.MigrationsFS)
 	// quests: foreign keys point at core tables (entities, campaigns) and at
 	// its own boards table; no reference to any other plugin's tables.
@@ -99,9 +100,10 @@ func init() {
 	// tables (campaigns, entities) only.
 	addPluginSchema(130, fieldrules.PluginSlug, fieldrules.MigrationsFS)
 	// trackers: kinds, trackers and their log. Foreign keys point at core
-	// tables (entities, campaigns) and at its own tables only.
+	// tables and at its own tables only.
 	addPluginSchema(140, trackers.PluginSlug, trackers.MigrationsFS)
-	// homebrew: Workshop recipes. Its one foreign key points at campaigns.
+	// homebrew: Workshop recipes, runs and test tries. Foreign keys point at
+	// core campaigns only.
 	addPluginSchema(150, homebrew.PluginSlug, homebrew.MigrationsFS)
 	// encounters: fights planned on a page; foreign keys point at core
 	// tables (entities, campaigns) only.
@@ -112,9 +114,9 @@ func init() {
 	// questions: the Open question block's table; foreign keys point at core
 	// tables (entities, campaigns) only.
 	addPluginSchema(175, questions.PluginSlug, questions.MigrationsFS)
-	// dmscreen: the Adventures tab's pins and loose notes, and each
-	// person's screen layouts. Foreign keys point at core campaigns,
-	// entities and users only.
+	// dmscreen: the Adventures tab's pins and loose notes, each person's
+	// screen layouts, and the level-up nights. Foreign keys point at core
+	// tables and at its own tables only.
 	addPluginSchema(180, dmscreen.PluginSlug, dmscreen.MigrationsFS)
 	// entity_standing: the Standing block's tables (how a page feels about
 	// the party, and why). Foreign keys point at core campaigns and

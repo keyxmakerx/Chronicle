@@ -23,9 +23,9 @@ var slugPattern = regexp.MustCompile(`[^a-z0-9]+`)
 // TagService defines the business logic contract for tag operations.
 // Handlers call these methods -- they never touch the repository directly.
 //
-// The includeDmOnly parameter controls visibility filtering. Pass true for
-// Scribes/Owners (who can see all tags) and false for Players (who should
-// not see dm_only tags).
+// The includeDmOnly parameter controls visibility filtering. Pass true only
+// for callers who may see dm_only tags (the Owner, a site admin, members with
+// DM access) and false for everyone else, Scribes included.
 type TagService interface {
 	// Create validates input and creates a new tag in the campaign.
 	Create(ctx context.Context, campaignID string, name, color string, dmOnly bool) (*Tag, error)

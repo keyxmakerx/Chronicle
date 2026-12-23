@@ -16,9 +16,9 @@ import (
 )
 
 // Zone is one curated timezone option: the IANA identifier consumers store
-// and send back, plus the label shown in the picker. The two are identical
-// today (no surface has ever shown a friendlier name) — kept as separate
-// fields so a future display-name pass doesn't have to touch every consumer.
+// and send back, plus the label shown in the picker. The two are identical;
+// they are separate fields so a friendlier label needs no change in the
+// pickers.
 type Zone struct {
 	Value string
 	Label string

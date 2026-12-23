@@ -155,13 +155,13 @@ smoke: ## Crawl a running scratch instance for server errors and page crashes
 
 # --- Linting & Security ---
 # --- Local CI ---
-# `make verify` runs the same sequence, in the same order, as the CI "Build &
-# Test" job — so a green run here is the strongest local signal a PR will land
-# green.
+# `make verify` runs the same checks as the CI "Build & Test" and "JS tests"
+# jobs, so a green run here is the strongest local signal a PR will land green.
 #
-# NOT included: golangci-lint (its own CI job; `make lint`), govulncheck
-# (`make vuln`), and tools/test-restore-drill.sh (spins real MariaDB
-# containers — too heavy for an inner-loop check; CI still runs it).
+# NOT included, each a CI job of its own: golangci-lint (`make lint`),
+# govulncheck (`make vuln`), and whatever needs a database, a running server or
+# Docker (`make test-int-local`, `test-e2e`, `player-crawl`, `full-stack-check`,
+# tools/test-restore-drill.sh).
 #
 # The diff-scoped guards resolve their base as origin/main and need real git
 # history; in a shallow clone they silently report OK. Override with
@@ -277,13 +277,13 @@ docker-all: ## Start full stack from the PUBLISHED image (pulls first)
 docker-all-local: ## Start full stack from a LOCAL source build (chronicle:local)
 	docker compose -f $(DOCKER_COMP) -f $(DOCKER_COMP_BUILD) up -d --build
 
-# Same script CI runs. Uses its own compose project and throwaway secrets, and
-# deletes what it created; refuses to run beside a stack that uses the fixed
-# container names.
 .PHONY: player-crawl
 player-crawl: ## Seed hidden content in a scratch instance, walk it as player, scribe and stranger (CRAWL_BASE=url)
 	CRAWL_BASE="$(or $(CRAWL_BASE),http://localhost:8080)" node tools/player-crawl/run.mjs
 
+# Same script CI runs. Uses its own compose project and throwaway secrets, and
+# deletes what it created; refuses to run beside a stack that uses the fixed
+# container names.
 .PHONY: full-stack-check
 full-stack-check: ## Build from source, boot the full compose stack, wait for /healthz, tear down
 	./tools/full-stack-check.sh

@@ -152,8 +152,8 @@ func (s *bestiaryService) Publish(ctx context.Context, creatorID string, input C
 	validateOptionalText(&input.FlavorText, 5000)
 
 	// Text is stored as written; every renderer escapes on output. Rewriting
-	// it here lost real content (Draw Steel's "M < 1" potency tests) and put
-	// entity codes in page names.
+	// it here would lose real content (Draw Steel's "M < 1" potency tests) and
+	// put entity codes in page names.
 	// Extract denormalized fields from the statblock for filtering.
 	org, role, level := extractStatblockFields(input.StatblockJSON)
 
@@ -556,9 +556,9 @@ func (s *bestiaryService) Fork(ctx context.Context, userID, publicationID, campa
 //
 // Only an Import is recorded in bestiary_imports: that table's unique key
 // (publication, campaign) is what stops one creature being imported twice, and
-// a fork is an editable copy that may be made any number of times. Recording
-// forks there made a second fork fail after its page existed and blocked a
-// plain Import for good.
+// a fork is an editable copy that may be made any number of times. A fork
+// recorded there would make the second one fail after its page exists, and
+// block a plain Import.
 func (s *bestiaryService) importOrFork(ctx context.Context, userID, publicationID, campaignID string, isFork bool) (*ImportResult, error) {
 	if s.entities == nil {
 		return nil, apperror.NewInternal(fmt.Errorf("entity creator not configured"))

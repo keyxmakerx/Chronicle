@@ -265,8 +265,8 @@ func TestGetEntityHistory_Success(t *testing.T) {
 	if capturedLimit != 100 {
 		t.Errorf("expected limit 100, got %d", capturedLimit)
 	}
-	// The campaign must be threaded to the query — it is the cross-tenant scope
-	// (SEC-IDOR-2). A repo that ignored it would leak other campaigns' history.
+	// The campaign must be threaded to the query. A repo that ignored it
+	// would leak other campaigns' history.
 	if capturedCampaign != "camp-1" {
 		t.Errorf("expected campaign scope %q passed to repo, got %q", "camp-1", capturedCampaign)
 	}

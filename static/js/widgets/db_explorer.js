@@ -9,7 +9,7 @@
  * Config (from data-* attributes):
  *   data-api-url  - Schema API endpoint (GET /admin/database/schema)
  *
- * Requires D3.js v7. If not loaded, dynamically fetches from CDN.
+ * Needs D3.js v7; loads Chronicle's own copy (D3_SRC) if it is not here yet.
  */
 (function () {
   'use strict';

@@ -60,7 +60,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	pub.GET("/maps/:mid/viewer", h.Viewer, campaigns.RequireViewAccess())
 	// The picture for viewers who must not get the original of a shadowed map.
 	pub.GET("/maps/:mid/player-image", h.PlayerImage, campaigns.RequireViewAccess())
-	// Read-only map data for the embeddable map-widget / entity-map blocks on
+	// Read-only map data for the map-widget block and the map viewer on
 	// public campaigns. meta = image + dimensions + visibility-filtered
 	// markers; markers also exposed standalone. Both reuse the existing
 	// role/visibility filtering and are empty-userID safe. Drawings/tokens
@@ -71,8 +71,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 }
 
 // RegisterDrawingRoutes sets up API routes for drawings, tokens, layers, and fog.
-// These are the real-time map collaboration endpoints used by both the Chronicle
-// web UI and the Foundry VTT sync module.
+// The web UI uses them; the Foundry module has its own under /api/v1
+// (internal/plugins/syncapi/map_api_handler.go).
 func RegisterDrawingRoutes(e *echo.Echo, dh *DrawingHandler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService, addonSvc addons.AddonService) {
 	// All drawing/token/layer/fog routes require authentication and campaign access.
 	cg := e.Group("/campaigns/:id",
@@ -111,10 +111,10 @@ func RegisterDrawingRoutes(e *echo.Echo, dh *DrawingHandler, campaignSvc campaig
 	cg.DELETE("/maps/:mid/fog/:fid", dh.DeleteFog, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.POST("/maps/:mid/fog/reset", dh.ResetFog, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Public-capable READ-ONLY drawings + tokens, so the embeddable map-widget /
-	// entity-map blocks render on public campaigns. Both list handlers already
-	// filter by role (GM-only items hidden from players) and need no userID,
-	// so anonymous public visitors are safe. Writes stay in cg above; FOG and
+	// Public-capable READ-ONLY drawings + tokens, so the map-widget block
+	// and the map viewer work on public campaigns. Both list handlers filter
+	// for the viewer, who may be a visitor with no account, so anonymous public
+	// visitors are safe. Writes stay in cg above; FOG and
 	// LAYERS are intentionally NOT exposed (GM tools).
 	pub := e.Group("/campaigns/:id",
 		auth.OptionalAuth(authSvc),

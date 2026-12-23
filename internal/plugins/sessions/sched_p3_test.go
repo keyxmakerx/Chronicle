@@ -248,7 +248,7 @@ func TestGenerateNextOccurrence_CarriesScheduledTime(t *testing.T) {
 	}
 }
 
-// --- 0b: proposal token GET renders a confirm page (no apply); POST applies ---
+// --- proposal token GET renders a confirm page (no apply); POST applies ---
 
 func proposalTokenHandler(applied *bool, members []campaigns.CampaignMember) *Handler {
 	future := time.Now().UTC().Add(time.Hour)
@@ -311,7 +311,7 @@ func TestProposalToken_GetConfirmsPost_Applies(t *testing.T) {
 	}
 }
 
-// --- 0a: proposal token rejects a user who is no longer a member ---
+// --- proposal token rejects a user who is no longer a member ---
 
 func TestProposalToken_NonMemberRejected(t *testing.T) {
 	applied := false
@@ -328,7 +328,7 @@ func TestProposalToken_NonMemberRejected(t *testing.T) {
 	}
 }
 
-// --- 0b: RSVP token GET renders a confirm page (no apply) ---
+// --- RSVP token GET renders a confirm page (no apply) ---
 
 func TestRSVPToken_GetDoesNotApply(t *testing.T) {
 	future := time.Now().UTC().Add(time.Hour)
@@ -379,7 +379,7 @@ func TestRSVPToken_GetDoesNotApply(t *testing.T) {
 	}
 }
 
-// --- 0c: email HTML escapes operator-authored strings ---
+// --- email HTML escapes operator-authored strings ---
 
 func TestProposalEmail_EscapesTitleAndCampaign(t *testing.T) {
 	mailer := &captureMailer{}
@@ -425,9 +425,8 @@ func TestRSVPEmail_EscapesSessionName(t *testing.T) {
 // TestRSVPEmail_IncludesSuggestLink pins that "Suggest another time" is
 // actually reachable from the invite email: a token with RSVPActionSuggest
 // must be minted alongside accept/decline, and its /suggest link must appear
-// in both the plain-text and HTML bodies (previously CreateRSVPTokens only
-// minted accept/decline, so RedeemSuggestToken/ApplySuggestToken could never
-// be reached from an emailed invite).
+// in both the plain-text and HTML bodies. Without the token,
+// RedeemSuggestToken/ApplySuggestToken cannot be reached from an email.
 func TestRSVPEmail_IncludesSuggestLink(t *testing.T) {
 	mailer := &captureMailer{}
 	var suggestToken string

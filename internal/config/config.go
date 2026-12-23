@@ -1,6 +1,8 @@
-// Package config handles loading application configuration from environment
-// variables. All config is centralized here so no other package reads env
-// vars directly. Sensible defaults are provided for development.
+// Package config loads application configuration from environment variables,
+// with defaults for development. A few settings are read where they are used
+// instead: BACKUP_REQUIRED and BOOT_FAIL_BACKOFF in cmd/server,
+// CHRONICLE_VERSION in hostinfo, and GITHUB_TOKEN by the code that calls
+// GitHub.
 package config
 
 import (
@@ -28,7 +30,8 @@ type Config struct {
 	// BaseURL is the public-facing URL used for links and redirects.
 	BaseURL string
 
-	// LogLevel controls log verbosity: "debug", "info", "warn", "error".
+	// LogLevel holds LOG_LEVEL. Nothing reads it: the server logs at debug
+	// level in development and at info level otherwise.
 	LogLevel string
 
 	// Database holds MariaDB connection settings.

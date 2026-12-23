@@ -77,9 +77,8 @@ func TestParseCalendaria_MoonPhaseOffsetFromReferenceDate(t *testing.T) {
 	}
 
 	// Rebuild the same absolute-day arithmetic the parser used and confirm
-	// the reference date itself reads as a New Moon (phase 0) — the actual
-	// invariant this fix exists to establish, rather than pinning one
-	// specific offset number.
+	// the reference date itself reads as a New Moon (phase 0), rather than
+	// pinning one specific offset number.
 	tmp := &Calendar{Months: []Month{{Days: 30}}}
 	refDay := tmp.AbsoluteDay(0, 1, 1)
 	moon := Moon{CycleDays: got.CycleDays, PhaseOffset: got.PhaseOffset}

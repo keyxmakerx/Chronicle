@@ -1,5 +1,5 @@
-// registration_gate_test.go — the beta registration gate (B-R4): the auth
-// service enforces open / invite-only / closed, and the first-user-admin
+// registration_gate_test.go — the registration gate: the auth service enforces
+// open / invite-only / closed, and the first-user-admin
 // bootstrap always works regardless of mode.
 package auth
 

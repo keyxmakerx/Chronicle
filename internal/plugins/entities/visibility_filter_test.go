@@ -27,7 +27,7 @@ func TestVisibilityFilter(t *testing.T) {
 		}
 	})
 
-	// RoleNone is the anonymous / public-visitor identity (C-PERM-ANON-IDENTITY)
+	// RoleNone is the anonymous / public-visitor identity
 	// and must be filtered exactly like any other non-owner — same token set,
 	// same arg shape — with role=0 fed into every role comparison.
 	for _, role := range []int{permissions.RoleNone, permissions.RolePlayer, permissions.RoleScribe} {
