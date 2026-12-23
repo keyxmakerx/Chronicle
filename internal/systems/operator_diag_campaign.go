@@ -169,21 +169,15 @@ type surfaceRow struct {
 	Note    string
 }
 
-// statusCurrent is the only status calendarSurfaceMap uses today — its
-// LEGACY-PRESERVED / LEGACY-REDIRECT siblings went with the routes they
-// described. CALV5-PLACEHOLDER: re-add them if V5's calendar routes need a
-// legacy or redirect row again. Still accurate as of calendar-v5 seams
-// (#778): that pass restored the plugin's service, JSON API and a
-// dashboard-embed fragment, not a calendar PAGE, so the three rows below are
-// unchanged. TODO(#778)
+// statusCurrent is the only status calendarSurfaceMap uses.
 const statusCurrent = "CURRENT"
 
 // calendarSurfaceMap is the declared map.
 //
-// The v4 Bench, builder wizard, settings editor, V1 legacy pages and every
-// redirect between them were deleted with the pre-V5 calendar plugin; these
-// three GETs are what is left. /calendars is the calendars list page, and
-// /apps/calendar and /calendar redirect (302) to it. They stay redirects,
+// It holds the three addresses a person starts from. Every other calendar
+// route, a calendar's own page included, is printed as unclassified.
+// /calendars is the calendars list page, and /apps/calendar and /calendar
+// redirect (302) to it. They stay redirects,
 // not linked directly from the sidebar or dashboard, because the
 // plugin-isolation guard won't let a literal "calendars" path live in
 // app.templ's addonURLMap (see internal/app/routes.go).
@@ -207,12 +201,8 @@ func calendarSurfaceMap() []surfaceRow {
 }
 
 // handlerSurfaces classifies routes this file DISCOVERS by handler rather
-// than declares by path (see writeSurfaceUnclassified). Empty: the one
-// route this used to cover, the frozen V2 calendar shell, was deleted
-// outright with the pre-V5 plugin — not merely unreachable, gone — so there
-// is no live handler left to discover. CALV5-PLACEHOLDER: if V5 preserves an
-// old page under a stable handler name the way the V2 shell once was, its
-// entry belongs here rather than in calendarSurfaceMap. TODO(#778)
+// than declares by path (see writeSurfaceUnclassified). Empty: no calendar
+// page is kept only for old links.
 func handlerSurfaces() map[string]surfaceRow {
 	return map[string]surfaceRow{}
 }
@@ -251,7 +241,6 @@ func renderCampaignSurfaces(arg string) string {
 
 // writeSurfaceGate prints the calendar addon's enabled state.
 //
-// Before the rebuild this state gated every calendar route. Now
 // /apps/calendar and /calendar ride RequireCampaignAccess only and redirect
 // regardless of it, while /calendars and the calendar JSON API sit in
 // calendar.RegisterRoutes' group, which gates on addons.RequireAddon: a
@@ -489,19 +478,11 @@ func writeConfigLayouts(b *strings.Builder, f CampaignConfigFacts) {
 	}
 
 	interesting := map[string]string{
-		// CALV5-PLACEHOLDER: "skybox", "entity_worldstate" and
-		// "entity_calendar" describe rebuild-era behavior for OTHER
-		// placements (the skybox widget-binding pipeline and the
-		// entity_calendar/entity_worldstate widget-type bindings) that are
-		// out of scope for this pass — see #778's own priority list. Left
-		// as-is; do not assume they are still accurate without checking
-		// their own restoration status first. TODO(#778)
+		// The words shown beside a placed block, saying what it draws.
 		"skybox":            "the sky pane placement (issue #763) — renders the real sky (moons/weather/events for the resolved default calendar). (Historically this was the surface that rendered the synthesized real Moon — distinct from the v4 sky band on the Bench, which was server-rendered with no JavaScript.)",
 		"entity_worldstate": "the world-state band placement — its pipeline was deleted in the CALV5 clean slate; renders the rebuilding notice until it is rebuilt (#778).",
 		"entity_calendar":   "a calendar Block embedded on an entity page — renders the rebuilding notice until it is rebuilt (#778).",
-		// calendar_full/calendar_preview now render the real "Upcoming
-		// Events" card (calendar-v5 seams, #778) via the calendar plugin's
-		// own /calendars/upcoming embed fragment, not the rebuilding notice.
+		// Both draw the calendar plugin's /calendars/upcoming fragment.
 		"calendar_full":    "a full calendar block — now renders real upcoming-events data via the calendar plugin's embed fragment (calendar-v5 seams, #778), not the rebuilding notice.",
 		"calendar_preview": "an upcoming-events preview block — renders real data via the calendar plugin's embed fragment (calendar-v5 seams, #778), not the rebuilding notice.",
 		blockTypeCalendar:  "a calendar block — renders the rebuilding notice until it is rebuilt (#778).",
@@ -561,14 +542,14 @@ func codeList(xs []string) string {
 	return strings.Join(out, ", ")
 }
 
-// countedInOrder collapses duplicates while preserving first-appearance order,
-// so a layout with two skybox blocks reports "×2" rather than two lines or one
-// silently deduplicated one.
 type namedCount struct {
 	name  string
 	count int
 }
 
+// countedInOrder collapses duplicates while preserving first-appearance order,
+// so a layout with two skybox blocks reports "×2" rather than two lines or one
+// silently deduplicated one.
 func countedInOrder(xs []string) []namedCount {
 	var out []namedCount
 	idx := map[string]int{}

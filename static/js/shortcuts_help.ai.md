@@ -1,47 +1,23 @@
 # shortcuts_help.js
 
-## Purpose
+The "?" overlay that lists the app's keyboard shortcuts. It binds none of them, so
+**when a shortcut is added, removed or changed, edit the `shortcuts` array here
+too.** Nothing derives it.
 
-The "?" keyboard-shortcuts overlay: a modal card listing the app's shortcuts.
-It is a static list; it binds none of the shortcuts it documents.
-
-## Loading
-
-A `<script defer>` tag in `layouts/base.templ`, after `command_palette.js`.
-No `data-widget`; it self-initialises as an IIFE and exposes no API.
-
-## Behaviour
-
-- `?` (without Ctrl or Cmd) toggles the overlay, unless focus is in an
-  `input`, `textarea`, `select` or contenteditable element.
-- `Escape`, the Close button, or a click on the backdrop closes it.
-- The command palette's "Keyboard Shortcuts" entry opens it by dispatching a
-  synthetic `keydown` with `key: '?'` on `document`, so the keydown path must
-  keep working for that entry.
-- The modifier label is `⌘` on Mac-like platforms, `Ctrl` elsewhere
-  (`navigator.platform`).
-
-## The listed shortcuts and where each is bound
+- `?` toggles it, except while typing in a field. Escape, Close or a click on the
+  backdrop closes it.
+- The command palette opens it by sending a `keydown` with `key: '?'` to `document`,
+  so that path must keep working.
 
 | Shown | Bound in |
 |---|---|
-| Mod+K | `search_modal.js` (the key), which toggles `Chronicle.toggleSearch`: the top bar's search from `topbar_search.js` in a campaign, the modal elsewhere |
+| Mod+K | `search_modal.js`, which opens the top bar's search in a campaign and the modal elsewhere |
 | Mod+Shift+P | `command_palette.js` |
 | Mod+N, Mod+E, Mod+S | `keyboard_shortcuts.js` |
-| Mod+Shift+N | `quick_capture.js` (also offered by the palette) |
-| `/` slash commands | `widgets/editor_slash.js` |
-| `?` | this file |
+| Mod+Shift+N | `quick_capture.js` |
+| T, R | `internal/plugins/rolls/static/js/table.js` |
+| `/` in the editor | `widgets/editor_slash.js` |
+| Mod+Shift+S | `widgets/editor_secret.js` |
 
-When a shortcut is added, removed or rebound in those files, edit the
-`shortcuts` array here too; nothing derives it.
-
-## Events
-
-Listens to `keydown` on `document`; emits nothing.
-
-## Gotchas
-
-- The overlay uses inline styles for its backdrop (`z-index: 9999`) and the
-  `card` and `btn-secondary` classes for the panel.
-- It has no focus trap and does not restore focus on close.
-- Text is hard-coded English, not localised.
+`/` on a Manage page presses its Find button (`keyboard_shortcuts.js`); the overlay
+does not list it. The overlay does not hold focus and does not give it back on close.

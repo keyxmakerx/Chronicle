@@ -51,11 +51,10 @@ type Doc struct {
 	// "p:<part key>", "r<rule>" for a rule's When, "r<rule>.<step>" for one
 	// of its Thens (both counted from 0). Only the Workshop reads it.
 	Layout map[string]Pos `json:"layout,omitempty"`
-	// Off keeps a recipe that arrived from the Store from running until a
-	// Director has pointed its unlinked parts at this campaign's own records.
-	// Only the Store's add sets it; any save through the Workshop clears it
-	// (and refuses while a part is still unlinked), so a Director's own
-	// recipes are never off.
+	// Off keeps a recipe from running until a Director has looked at it: one
+	// from the Store, or rules an owner set aside (SetAside). Any save through
+	// the Workshop clears it, and is refused while a part is still unlinked,
+	// so a Director's own recipes are never off.
 	Off bool `json:"off,omitempty"`
 	// Marker names the owner that keeps this recipe in step with its own
 	// records, so it is found without relying on its name (a Director may
@@ -146,7 +145,7 @@ type RecipeSummary struct {
 	// PartKinds are the kinds of part the recipe has, sorted, so a caller
 	// can tell what a recipe can put on a page without loading it.
 	PartKinds []string `json:"partKinds"`
-	// Off is true for a recipe from the Store that has not been switched on.
+	// Off is Doc.Off: the recipe has not been switched on.
 	Off bool `json:"off"`
 	// Marker is the owner that keeps the recipe, "" for a Director's own.
 	Marker    string    `json:"marker,omitempty"`

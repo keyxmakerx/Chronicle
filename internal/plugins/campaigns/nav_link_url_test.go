@@ -1,5 +1,5 @@
 // nav_link_url_test.go — ingress scheme allowlisting for owner-supplied
-// topbar/sidebar link URLs (audit-R2 Finding 1, stored XSS / open redirect).
+// topbar/sidebar link URLs, against stored XSS and open redirects.
 package campaigns
 
 import (
@@ -25,8 +25,7 @@ func TestUpdateSidebarConfig_RejectsDangerousURLs(t *testing.T) {
 			updateSidebarConfigFn: func(_ context.Context, _, cfg string) error { *saved = cfg; return nil },
 		}}
 	}
-	// Sidebar link items (Items[type=link]) are guarded — the single
-	// unified model, replacing the legacy CustomLinks field.
+	// Sidebar link items (Items[type=link]) are guarded.
 	for _, u := range dangerousURLs {
 		var saved string
 		items := []SidebarItem{{Type: "link", Label: "Evil", URL: u}}

@@ -369,7 +369,7 @@ func TestADR058_PlainPlayer_NotPromoted(t *testing.T) {
 
 // TestADR058_Unreferenced_MembershipStillApplies confirms a file NO entity
 // references (avatar, backdrop, freshly uploaded) keeps working via plain
-// campaign membership, exactly as before this ADR — even for a Player,
+// campaign membership — even for a Player,
 // even though the visibility filter would deny everything if it were
 // consulted (proven by vis.callCount staying 0).
 func TestADR058_Unreferenced_MembershipStillApplies(t *testing.T) {

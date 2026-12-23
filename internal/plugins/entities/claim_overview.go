@@ -3,7 +3,7 @@ package entities
 import "github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 
 // claim_overview.go holds the small, pure helpers that back the Player
-// Character Claiming UI (PC-CLAIM-3): resolving owner display names for the
+// Character Claiming UI: resolving owner display names for the
 // show-page banner and the GM owner-overview roster. Kept out of the (large)
 // handler file so the transformations are unit-testable in isolation.
 

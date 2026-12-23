@@ -30,8 +30,7 @@ const (
 	OpSet = "set"
 )
 
-// Where a log line came from. Only "hand" is written today; the others are
-// reserved for the rules, item use and AI Import that write the same lines.
+// Where a log line came from: a person, or a Homebrew rule.
 const (
 	SourceHand = "hand"
 	SourceRule = "rule"

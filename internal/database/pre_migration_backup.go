@@ -12,10 +12,9 @@
 // roll forward or back the same way it handles operator-triggered backups;
 // a `chronicle_pre_migrate=1` line marks it as an automatic capture.
 //
-// Two control knobs: BackupDir empty disables the whole subsystem (required
-// for any artifact to be written); BackupRequired true makes any artifact
-// failure return an error that main() surfaces as a startup failure
-// (default false keeps best-effort, never-block-boot).
+// Two control knobs: BackupDir empty disables the whole subsystem;
+// BackupRequired true makes any artifact failure return an error that main()
+// surfaces as a startup failure. When false, a failure never blocks the boot.
 //
 // Each artifact's sha256 + size is verified in-process; the manifest is not
 // finalized if any artifact is zero-byte or fails checksum. Output files are
@@ -61,12 +60,15 @@ type artifact struct {
 // tree, and Redis dataset before migrations apply.
 //
 // Returns nil when:
-//   - BackupDir is empty (subsystem disabled, legacy behavior).
-//   - All requested artifacts succeeded and the manifest is committed.
+//   - BackupDir is empty (subsystem disabled).
+//   - mysqldump is not on PATH and BackupRequired is false.
+//   - The manifest is committed. In default mode a failed media or Redis
+//     snapshot is only logged and left out of it.
 //
 // Returns an error when:
-//   - Any required artifact (DB always required if BackupDir set) fails.
-//   - BackupRequired is true and ANY optional artifact fails too.
+//   - The database dump fails.
+//   - BackupRequired is true and mysqldump is missing or a media or Redis
+//     snapshot fails.
 //   - Manifest writing fails after artifacts succeeded (half-state).
 //
 // The caller (cmd/server/main.go) decides whether to abort startup
@@ -369,9 +371,9 @@ func snapshotMedia(cfg HealthCheckConfig, timestamp string) (*artifact, error) {
 }
 
 // snapshotRedis invokes `redis-cli -u <url> --rdb <out>` to dump the
-// keyspace as an RDB file. Returns nil + nil if redis-cli is missing
-// (best-effort: chronicle's only redis state is sessions, and a
-// session reset is recoverable).
+// keyspace as an RDB file. Returns nil + nil if redis-cli is missing,
+// even when BackupRequired is set: Redis holds sign-ins and caches, and
+// losing them only means signing in again.
 func snapshotRedis(cfg HealthCheckConfig, timestamp string) (*artifact, error) {
 	if _, err := exec.LookPath("redis-cli"); err != nil {
 		slog.Debug("redis snapshot skipped: redis-cli not on PATH")
@@ -470,7 +472,8 @@ func sha256AndSize(path string) (string, int64, error) {
 }
 
 // splitHostPort parses "host:port" or "host" into separate values,
-// defaulting the port if absent. Tolerates IPv6 brackets via net.SplitHostPort.
+// defaulting the port if absent. A bracketed IPv6 address without a port is
+// returned whole, brackets included.
 func splitHostPort(addr, defaultPort string) (string, string) {
 	if i := strings.LastIndex(addr, ":"); i > 0 {
 		// Don't split an IPv6 bracketed address that ends with `]`.
@@ -482,9 +485,9 @@ func splitHostPort(addr, defaultPort string) (string, string) {
 }
 
 // rotatePreMigrationBackups removes pre-migration artifacts older than
-// BackupMaxAge. Globs all four artifact families plus the legacy
-// `chronicle_pre_migrate_<TS>.sql.gz` (no `_db_` infix) for backwards
-// compatibility with snapshots from earlier versions.
+// BackupMaxAge. Globs all four artifact families plus the older
+// `chronicle_pre_migrate_<TS>.sql.gz` name (no `_db_` infix), so files
+// written by earlier versions are cleaned up too.
 func rotatePreMigrationBackups(cfg HealthCheckConfig) {
 	maxAge := cfg.BackupMaxAge
 	if maxAge == 0 {
@@ -502,8 +505,7 @@ func rotatePreMigrationBackups(cfg HealthCheckConfig) {
 		{"chronicle_pre_migrate_media_*.tar.gz", "chronicle_pre_migrate_media_", ".tar.gz"},
 		{"chronicle_pre_migrate_redis_*.rdb", "chronicle_pre_migrate_redis_", ".rdb"},
 		{"chronicle_pre_migrate_manifest_*.txt", "chronicle_pre_migrate_manifest_", ".txt"},
-		// Legacy: pre-symmetry snapshots produced
-		// chronicle_pre_migrate_<TS>.sql.gz with no infix.
+		// Older versions wrote chronicle_pre_migrate_<TS>.sql.gz, no infix.
 		{"chronicle_pre_migrate_2*.sql.gz", "chronicle_pre_migrate_", ".sql.gz"},
 	}
 

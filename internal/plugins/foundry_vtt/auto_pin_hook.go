@@ -9,8 +9,8 @@ import (
 // AutoPinHook implements packages.PostInstallHook, pinning DB state
 // (auto-tracking campaigns) alongside the separate on-disk
 // version-rewrite hook. The two hooks are independent; either
-// failing fails the install. Running order is registration order —
-// see routes.go.
+// failing fails the install. Running order is registration order
+// (internal/app/routes.go).
 type AutoPinHook struct {
 	svc Service
 }
@@ -26,10 +26,10 @@ func (h *AutoPinHook) PackageType() packages.PackageType {
 	return packages.PackageTypeFoundryModule
 }
 
-// AfterInstall pins every auto-tracking campaign to previousVersion so
-// they stay on the version they were effectively running before this
-// install changed InstalledVersion; the admin sees the version spread
-// in the "Campaigns Using v0.X.Y" admin UI and can bump per campaign.
+// AfterInstall runs AutoPinOnInstall: each campaign with no pin and the
+// "preserve" pin mode is pinned to previousVersion, so it stays on the
+// version it was running. The admin sees the spread in the "Campaigns
+// Using" card and can move campaigns from there.
 //
 // Errors fail the install loudly: a post-install failure leaves the
 // catalog state pristine (destDir cleaned by packages.InstallVersion)

@@ -44,9 +44,8 @@ func TestCheckStatementApplicable_ClassifiesTheUnrecoverableShapes(t *testing.T)
 			wantNow: nil,
 		},
 		{
-			// The exact shape of data/fvtt-fresh-db-rename: an upgrade-path
-			// RENAME meeting a database that was never in the state it
-			// upgrades from.
+			// An upgrade-path RENAME meeting a database that was never in
+			// the state it upgrades from.
 			name:    "RENAME with no source table is refused, and says why",
 			have:    nil,
 			stmt:    "RENAME TABLE old_name TO new_name",

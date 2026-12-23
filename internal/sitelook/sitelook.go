@@ -28,7 +28,7 @@ const (
 // Sign-in background choices. A string enum rather than a bool so a further
 // choice can be added later without reshaping the stored value.
 const (
-	BackgroundPlain   = "plain"   // The page colour, as before any look was set.
+	BackgroundPlain   = "plain"   // The page colour.
 	BackgroundLook    = "look"    // A gradient from the chosen look's header colours.
 	BackgroundPicture = "picture" // An uploaded wide picture.
 )
@@ -73,7 +73,7 @@ func Find(id string) (Look, bool) {
 }
 
 // Settings is the saved site look. The zero value means "never saved": every
-// page renders exactly as it did before this feature existed.
+// page keeps Chronicle's own name, mark and colours.
 type Settings struct {
 	// Configured is true once an admin has saved; it separates "Chronicle's
 	// own mark" (never saved) from a saved default name with the letter mark.

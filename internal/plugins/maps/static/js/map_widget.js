@@ -12,7 +12,7 @@
  * Mount: data-widget="map-widget"
  * Config:
  *   data-campaign-id  - Campaign UUID (required)
- *   data-map-id       - Specific map UUID (optional; shows map picker if empty)
+ *   data-map-id       - Specific map UUID (optional; empty shows a link to the maps page)
  */
 (function () {
   'use strict';
@@ -36,9 +36,8 @@
 
     /**
      * Fetch the map (with markers) from the JSON API and render Leaflet.
-     * Uses the same endpoint Foundry sync hits, so role-filtering and
-     * per-player marker visibility are applied server-side without
-     * duplicating the logic here.
+     * Role filtering and per-player marker visibility are applied by the
+     * server, so nothing here decides who sees a pin.
      */
     _fetchMapData: function (mapId) {
       var self = this;
@@ -172,7 +171,7 @@
         // Markers are stored as percentages (0-100). Convert to pixel coords
         // for Leaflet's CRS.Simple, with Y flipped because the simple CRS
         // origin is bottom-left while marker coordinates are top-left.
-        // Mirrors the conversion the full map page does in maps.templ.
+        // Mirrors the conversion the full map page does in map_viewer.js.
         var lat = imageH - (mk.y / 100) * imageH;
         var lng = (mk.x / 100) * imageW;
         var marker = L.marker([lat, lng], { icon: icon }).addTo(markerTarget);
@@ -190,7 +189,7 @@
         map.addLayer(markerTarget);
       }
 
-      // Load Phase 2 objects (drawings and tokens) if enabled.
+      // Load drawings and tokens if enabled.
       if (self.showDrawings || self.showTokens) {
         self._loadPhase2Objects(map, imageW, imageH, mapId);
       }
@@ -243,14 +242,14 @@
     },
 
     /**
-     * Show a map picker when no map_id is configured.
+     * Show a prompt linking to the maps page when no map is configured. The
+     * map list is fetched only to tell a failure from an unset map.
      */
     _loadMapPicker: function () {
       var self = this;
       var container = this.el.querySelector('.card') || this.el;
       var url = '/campaigns/' + encodeURIComponent(this.campaignId) + '/maps';
 
-      // Fetch map list to show a picker.
       Chronicle.apiFetch(url, {
         headers: { 'Accept': 'application/json' }
       })
@@ -259,7 +258,6 @@
           return res.text();
         })
         .then(function (html) {
-          // For now, show a message linking to the maps page.
           container.innerHTML =
             '<div class="flex flex-col items-center justify-center py-8 text-fg-muted">' +
               '<i class="fa-solid fa-map text-2xl mb-2"></i>' +
@@ -344,7 +342,7 @@
     },
 
     /**
-     * Load Phase 2 map objects (drawings and tokens) from the API.
+     * Load drawings and tokens from the API.
      */
     _loadPhase2Objects: function (map, imageW, imageH, mapId) {
       var self = this;
@@ -385,7 +383,7 @@
         if (!Array.isArray(points)) return;
 
         // Arrows, highlighter strokes, steps and bubbles come from the shared
-        // annotation module (loaded on every page beside this widget); without
+        // annotation module (loaded with this widget); without
         // it they are left out rather than drawn as plain lines.
         var A = window.ChronicleMapAnnotations;
         if (A && A.TYPES.indexOf(d.drawing_type) !== -1) {

@@ -20,9 +20,9 @@ const (
 	// serving. Operator must consciously bump from there.
 	PinModePreserve = "preserve"
 
-	// PinModePromote: when admin installs a new module version,
-	// AutoPinOnInstall sets the campaign's pin to the *new* version.
-	// The default for new campaigns.
+	// PinModePromote: AutoPinOnInstall leaves the pin empty, so the
+	// campaign follows the installed version. The default when no mode is
+	// stored.
 	PinModePromote = "promote"
 
 	// PinModePinned is set implicitly when the campaign has a

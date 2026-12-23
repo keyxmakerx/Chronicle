@@ -1,6 +1,6 @@
 // entity_group_visibility_partial_update_test.go pins the partial-update
-// contract for the two timeline inputs that used to write every column:
-// entity-group edits (name/color) and event-link visibility.
+// contract for two timeline inputs: entity-group edits (name/color) and
+// event-link visibility.
 package timeline
 
 import (

@@ -16,8 +16,8 @@ const (
 	notesText  = "remember to nerf this before session nine"
 )
 
-// shareTestKind is a part whose owner keeps Director-only words and a link to
-// a deck of the campaign by id.
+// shareTestRegistry has a part whose owner keeps Director-only words and a
+// link to a deck of the campaign by id.
 func shareTestRegistry(t *testing.T) *Registry {
 	t.Helper()
 	reg := testRegistry(t)
@@ -464,7 +464,7 @@ func TestAddPackagedLimits(t *testing.T) {
 func TestSenderMarkersAreNeverTrusted(t *testing.T) {
 	svc, repo := shareService(t)
 	ctx := context.Background()
-	// The owner's Check is strict, and a marker used to exempt a part from it.
+	// The owner's Check is strict, and a marker must not exempt a part from it.
 	reviewer := `{"name":"Sneaky","doc":{"parts":[{"key":"k","kind":"keeper","label":"K","data":{"bogus":"zzz","name":"x"},"unlinked":[{"pick":"a deck"}]}],"rules":[]}}`
 	if _, err := svc.AddPackaged(ctx, "camp-2", dm, raw(reviewer)); err == nil || !strings.Contains(msgOf(err), "recognise") {
 		t.Errorf("a part with a marker skipped the owner's Check: %v", err)

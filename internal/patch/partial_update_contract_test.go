@@ -35,8 +35,7 @@ var contractGoverned = map[string]string{
 	"entities.UpdateEntityInput":           "PUT /entities/:eid and the syncapi twin — every sync push un-parented the entity; {name} alone un-privated it",
 	"timeline.UpdateTimelineEventInput":    "PUT .../standalone-events/:eid — a rename cleared eight fields, including per-player visibility rules",
 	"maps.UpdateMarkerInput":               "PUT .../markers/:mkid — an edit or a drag cleared pin_category, visibility_rules and the Foundry pairing key",
-	// CALV5 SALVAGE: restored with the domain layer, already presence-aware,
-	// so it stays on the governed list rather than the allowlist.
+	// Foundry pushes only the event keys it knows.
 	"calendar.UpdateEventInput": "PUT .../calendar/events/:eid — Foundry's five-key push turned off recurrence, all-day and the entity link",
 	// PUT .../calendars/:calid is a settings save covering thirteen fields
 	// (hours-per-day, leap-year rules, the current date/time, real-time

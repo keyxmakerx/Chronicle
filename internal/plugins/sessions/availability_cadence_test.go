@@ -57,9 +57,8 @@ func TestCadence_AlternatesAndReturns(t *testing.T) {
 }
 
 // Dates before the epoch must not swap the two tracks. Go's / truncates toward
-// zero, so a naive weekIndex would flip sign and hand 1969 the wrong track —
-// and a bug that only shows up on one side of one date is exactly the kind that
-// survives review.
+// zero, so plain integer division would flip sign and hand 1969 the wrong
+// track.
 func TestCadence_DoesNotFlipBeforeTheEpoch(t *testing.T) {
 	// 1970-01-04 is the epoch Sunday; 1969-12-28 is the Sunday before it.
 	epochWeek := WeekCadenceFor(cd(1970, time.January, 4))
@@ -75,8 +74,8 @@ func TestCadence_DoesNotFlipBeforeTheEpoch(t *testing.T) {
 }
 
 // cadenceApplies is the projection's gate. Every-week and unrecognised values
-// must apply ALWAYS — that is what keeps every row written before this feature
-// existed meaning what it meant.
+// must apply ALWAYS, so a stored value nobody recognises never hides a member's
+// hours.
 func TestCadenceApplies_EveryWeekAndUnknownAlwaysApply(t *testing.T) {
 	for _, d := range []timeutil.CivilDate{
 		cd(2026, time.August, 16), cd(2026, time.August, 23), cd(2026, time.August, 30),
@@ -452,7 +451,7 @@ func TestNudge_IsAllowedToTheOwnerAndToACoDM(t *testing.T) {
 		t.Fatal("the owner was refused their own nudge")
 	}
 	// A co-DM is a capability laid over a role, not a role — gating on role
-	// alone would refuse them (the WG-4 mistake, in the other direction).
+	// alone would refuse them.
 	if code := nudgeRequest(t, h, campaigns.RolePlayer, true); code == http.StatusForbidden {
 		t.Fatal("a co-DM was refused; IsDmGranted is not being consulted")
 	}

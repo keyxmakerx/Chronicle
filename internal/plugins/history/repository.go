@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Save point kinds. Yours and before-going-back are kept for good; game-night
-// ones are pruned to the newest few.
+// Save point kinds. Yours are kept until someone deletes them; game-night and
+// before-going-back ones are pruned to the newest few.
 const (
 	KindYours           = "yours"
 	KindGameNight       = "game_night"

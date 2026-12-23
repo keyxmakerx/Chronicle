@@ -37,13 +37,13 @@ const (
 // as the calendar names them.
 var dayParts = map[string]bool{"dawn": true, "day": true, "dusk": true, "night": true}
 
-// Rule works out a field's value from another field: the first row that
-// matches the followed field's value gives the result.
+// Rule works out a field's value from what it follows: the first row that
+// matches gives the result.
 type Rule struct {
 	ID         int       `json:"id"`
 	CampaignID string    `json:"-"`
 	Name       string    `json:"name"`
-	Follows    string    `json:"follows"` // the followed field's key
+	Follows    string    `json:"follows"` // a field key, or one of the Follow forms above
 	Rows       []RuleRow `json:"rows"`
 	// Adjust changes a number the rows gave, each step whose test holds in
 	// order: "1 lower while Hunger is 1 or more, never below 1".

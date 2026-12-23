@@ -1,6 +1,6 @@
 // registration.go exposes the plugin's canonical slug for the App's
-// plugin registry: own settings tab via campaigns.RegisterSettingsTab,
-// own routes via RegisterOwnerRoutes.
+// plugin registry. The routes are mounted by RegisterOwnerRoutes and
+// RegisterPlayerRoutes.
 //
 // There is intentionally no Registration() function exported from
 // this file — PluginRegistration lives in internal/app, which already

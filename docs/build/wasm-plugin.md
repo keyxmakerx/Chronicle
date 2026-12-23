@@ -74,9 +74,8 @@ GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o dist/hello.wasm .
 ```
 
 Without `-buildmode=c-shared` the plugin loads but every call fails with
-`runtime.notInitialized`. This example was built with Go 1.27 and called
-through Chronicle's plugin manager. `extensions/example-wasm-go` is a fuller
-one (hooks and the KV store) checked the same way.
+`runtime.notInitialized`. `extensions/example-wasm-go` is a fuller example, with
+hooks and the key-value store.
 
 `chronicle_log` takes JSON `{"level", "message"}`. Every other host function
 takes a pointer to JSON and returns a pointer to JSON
@@ -96,7 +95,7 @@ takes a pointer to JSON and returns a pointer to JSON
 | `relation_write` | `create_relation` |
 | `kv_store` | `kv_get`, `kv_set`, `kv_delete` (scoped to the campaign and extension) |
 | `message` | `send_message` (calls another plugin's `on_message`) |
-| `calendar_read`, `calendar_write` | `get_calendar`, `list_events`, `create_event`: always error until the calendar rebuild lands (#778) |
+| `calendar_read`, `calendar_write` | `get_calendar`, `list_events`, `create_event`: always return an error, because plugins cannot use the calendar |
 
 Input and output shapes per function: [`.ai/plugin-development.md`](../../.ai/plugin-development.md).
 
@@ -104,8 +103,8 @@ Input and output shapes per function: [`.ai/plugin-development.md`](../../.ai/pl
 
 List event names in `hooks` and export `on_hook`; it receives
 `{"type", "campaign_id", "payload", "timestamp"}`. `entity.*` and `tag.*` fire
-on every page and tag change, `campaign.deleted` when a campaign goes;
-`calendar.*` waits for the calendar rebuild (#778). A write the plugin makes
+on every page and tag change, `campaign.deleted` when a campaign is deleted for
+good. `calendar.*` names are accepted but never sent. A write the plugin makes
 itself through a host function is not sent back to it, or to any plugin.
 Payloads: [`.ai/plugin-development.md`](../../.ai/plugin-development.md#hooks).
 

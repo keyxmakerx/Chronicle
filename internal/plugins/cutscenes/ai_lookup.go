@@ -106,8 +106,7 @@ func SceneBlock(s Scene) string {
 				optField("layout", t.Layout), optField("in", t.In), optField("out", t.Out))
 		}
 	}
-	// Moments only when there are some, so an older scene's block reads as
-	// it always did.
+	// Moments only when there are some: a scene without them has no such key.
 	if len(s.Moments) > 0 {
 		b.WriteString("moments:\n")
 		for _, m := range s.Moments {

@@ -40,8 +40,8 @@ type Asks interface {
 	Ask(ctx context.Context, campaignID string, a PlayAsk) error
 	// Answer answers the ask waiting for a copy, as the Director v; the ask
 	// then comes back through AnswerAsk. found is false when no ask waits
-	// for it (a play from before asks went this way, or one made while they
-	// couldn't), and the deck answers it itself.
+	// for it (Ask failed or was not wired when it was played), and the deck
+	// answers it itself.
 	Answer(ctx context.Context, campaignID, deckID, copyID string, v Viewer, yes bool) (found bool, err error)
 	// Close ends the ask waiting for a copy that left its wait some other
 	// way (a Director played, discarded, took back, kept or gathered it, or

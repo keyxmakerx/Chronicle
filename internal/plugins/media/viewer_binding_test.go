@@ -107,10 +107,8 @@ func TestSignedURL_OldFormat_InvalidatedImmediately(t *testing.T) {
 	}
 }
 
-// TestSignedURLTTL_ShorterThanTheOldOneHour pins the audit's "shorten the
-// TTL" item: every Sign/SignThumb call site used to hardcode a 1-hour TTL;
-// SignedURLTTL must be a real, positive, meaningfully shorter reduction,
-// not a cosmetic rename of the same hour.
+// TestSignedURLTTL_ShorterThanTheOldOneHour pins that a signed link lives
+// well under an hour, since it keeps working for its viewer until it expires.
 func TestSignedURLTTL_ShorterThanTheOldOneHour(t *testing.T) {
 	if SignedURLTTL <= 0 {
 		t.Fatalf("SignedURLTTL = %v, must be positive", SignedURLTTL)

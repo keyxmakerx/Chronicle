@@ -11,14 +11,13 @@ import (
 	"testing"
 )
 
-// CALV5-PLACEHOLDER: this file exists to guard migration 019 and is deleted
-// when V5's own migrations replace it.
+// This file guards migration 019, which every fresh database still runs.
 
-// cleanSlateMigration is the CALV5 wipe both guards in this file read, and
+// cleanSlateMigration is the wipe both guards in this file read, and
 // cleanSlateVersion bounds which migrations count as "the chain 019 undoes":
-// only versions BELOW it. Without the bound, V5's first 020+ CREATE TABLE
-// would make the completeness guard demand that 019 — an applied, immutable
-// migration by then — grow a new DROP, which is advice nobody may follow.
+// only versions BELOW it. Without the bound, a CREATE TABLE in 020 or later
+// would make the completeness guard demand that 019, an applied and
+// immutable migration, grow a new DROP.
 const (
 	cleanSlateMigration = "019_calv5_clean_slate.up.sql"
 	cleanSlateVersion   = 19
@@ -243,13 +242,13 @@ func TestCleanSlateKeepsForeignKeyParentsOtherPluginsStillReference(t *testing.T
 }
 
 // TestCleanSlateDropsEveryTableTheChainCreated is the completeness check on the
-// CALV5 wipe: every table migrations 001-018 create must be dropped by 019 —
+// wipe: every table migrations 001-018 create must be dropped by 019 —
 // or, when a sibling plugin's live foreign key forbids the drop, emptied.
 //
 // The failure it exists for is silent and permanent. A table left out is not an
-// error at boot and not a failing query — it is an orphan sitting in the
-// operator's live database forever, holding player data nobody can see, that
-// V5 will later collide with when it creates a table by the same name.
+// error at boot and not a failing query. It is an orphan in the operator's live
+// database, holding player data nobody can see, that a later migration
+// collides with when it creates a table by the same name.
 func TestCleanSlateDropsEveryTableTheChainCreated(t *testing.T) {
 	created := tablesCreatedBeforeCleanSlate(t)
 	cleanSlate := readMigration(t, cleanSlateMigration)

@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// EnsureShopGood reuses a shop good of the same name and never takes over an
+// TestEnsureShopGood pins that EnsureShopGood reuses a shop good of the same
+// name and never takes over an
 // ordinary page; a good sold to players never sits on a page hidden from them.
 func TestEnsureShopGood(t *testing.T) {
 	type call struct {

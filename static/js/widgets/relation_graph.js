@@ -7,7 +7,7 @@
  * height (default 500), entity-types (JSON array for filter dropdown),
  * show-filters, focus-entity + hops (local/ego graph mode, default hops 2).
  *
- * Requires D3.js v7; loads from CDN if not already present.
+ * Needs D3.js v7; loads Chronicle's own copy (D3_SRC) if it is not here yet.
  */
 (function () {
   'use strict';

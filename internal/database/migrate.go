@@ -20,7 +20,7 @@ import (
 // Opens a separate connection with multiStatements=true (required by
 // golang-migrate for migration files containing multiple SQL statements)
 // so the main app connection stays secure without multi-statement support.
-// Handles dirty database state by forcing the version and retrying.
+// A dirty database returns an error; it is never forced and retried.
 // Safe to call on every startup — already-applied migrations are skipped.
 func RunMigrations(appDB *sql.DB, dsn string, migrationsPath string) error {
 	// Open a dedicated connection for migrations with multiStatements enabled.

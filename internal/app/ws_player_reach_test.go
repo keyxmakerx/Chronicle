@@ -14,10 +14,6 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/widgets/relations"
 )
 
-// TestPublishers_PlayerReach pins, through the hub's own delivery gate, which
-// live updates a plain player's socket receives. The hub treats a message with
-// no chosen audience as DM-only, so every publisher of player-visible content
-// has to say so; this is where a publisher that forgets shows up.
 // fixedHolders names who was given each map.
 type fixedHolders map[string][]string
 
@@ -25,6 +21,10 @@ func (f fixedHolders) MapAudience(_ context.Context, _, mapID string) ([]string,
 	return f[mapID], nil
 }
 
+// TestPublishers_PlayerReach pins, through the hub's own delivery gate, which
+// live updates a plain player's socket receives. The hub treats a message with
+// no chosen audience as DM-only, so every publisher of player-visible content
+// has to say so; this is where a publisher that forgets shows up.
 func TestPublishers_PlayerReach(t *testing.T) {
 	adv := entities.PresetCategoryAdventures
 	newMaps := func(bus ws.EventBus) *mapEventPublisherAdapter {

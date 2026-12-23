@@ -273,8 +273,7 @@ func proposalResponseMessage(latest, title string, responses []SlotProposalRespo
 
 // NotifyProposalConfirmed writes a "session confirmed" notification to every
 // distinct member who responded to the proposal, linking to the newly-created
-// session. Reuses the same notification store — no new infra, no time-based
-// reminder jobs (none exist in this product).
+// session.
 func (s *sessionService) NotifyProposalConfirmed(ctx context.Context, campaignID, proposalID, sessionID string) error {
 	p, _, err := s.repo.GetProposal(ctx, campaignID, proposalID)
 	if err != nil {

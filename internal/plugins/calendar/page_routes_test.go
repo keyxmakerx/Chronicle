@@ -156,8 +156,8 @@ func TestCalendarsListPage_FullPageVsHTMXFragment(t *testing.T) {
 
 // TestCalendarsListPage_CardsLinkToTheCalendarAndPeek: each card is a plain
 // link to its calendar's own page (calendar_open.js animates following it;
-// without script it is ordinary navigation) with its month's peek beside it.
-// The old in-place preview route is gone.
+// without script it is ordinary navigation) with its month's peek beside it,
+// and there is no in-place preview route.
 func TestCalendarsListPage_CardsLinkToTheCalendarAndPeek(t *testing.T) {
 	roles := map[string]campaigns.Role{"u-player": campaigns.RolePlayer, "u-owner": campaigns.RoleOwner}
 	e, _ := newAccessTestRouter(false, true, roles)

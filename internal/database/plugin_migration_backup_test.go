@@ -9,9 +9,9 @@ import (
 // pre-plugin-migration backup gate against a real MariaDB, in the same
 // harness as the recovery tests (scratch schema per test, SKIP when no
 // server answers, skipped under -short). Named TestPluginMigration_* so the
-// Fresh-DB Migration Replay CI job runs it — the gate exists for the CALV5
-// wipe, and a detection helper that only ever ran against a mock would be
-// the exact class of false confidence this branch was built to end.
+// Fresh-DB Migration Replay CI job runs it. The gate takes a backup before a
+// plugin migration that can delete data, so its detection is tested against a
+// real database rather than a mock.
 func TestPluginMigration_PendingDetectionForBackupGate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("pending-detection test requires a database; skipped under -short")
@@ -26,8 +26,8 @@ func TestPluginMigration_PendingDetectionForBackupGate(t *testing.T) {
 	schema := PluginSchema{Slug: slug, MigrationsFS: v1}
 
 	// A fresh database has no tracking rows: everything with migrations is
-	// pending, and the helper must say so — this is the state in which the
-	// wipe would run, so "pending" here is what triggers the backup.
+	// pending, and the helper must say so: "pending" is what triggers the
+	// backup.
 	pending, err := PendingPluginMigrations(db, []PluginSchema{schema})
 	if err != nil {
 		t.Fatalf("pending on fresh schema: %v", err)
@@ -50,9 +50,8 @@ func TestPluginMigration_PendingDetectionForBackupGate(t *testing.T) {
 		t.Fatalf("after apply: pending = %v, want none", pending)
 	}
 
-	// Shipping a NEW migration for an existing plugin — the CALV5 shape:
-	// calendar was at version 18 everywhere, and the wipe is version 19 —
-	// must flip the plugin back to pending.
+	// Shipping a new migration for an existing plugin must flip the plugin
+	// back to pending.
 	v2 := fstest.MapFS{
 		"001_first.up.sql":   v1["001_first.up.sql"],
 		"001_first.down.sql": v1["001_first.down.sql"],

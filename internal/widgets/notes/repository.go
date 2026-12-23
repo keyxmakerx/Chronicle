@@ -739,7 +739,7 @@ func (r *noteRepository) PruneVersions(ctx context.Context, noteID string, keep 
 	return nil
 }
 
-// scanNote scans a single note row including all new columns.
+// scanNote scans a single note row.
 func (r *noteRepository) scanNote(row *sql.Row) (*Note, error) {
 	n := &Note{}
 	var contentRaw []byte
@@ -932,8 +932,10 @@ func (r *noteRepository) ReassignUser(ctx context.Context, campaignID, fromUserI
 	return res.RowsAffected()
 }
 
-// DeletePrivateByUser removes a deleted account's unshared notes. Folders
-// stay: deleting one cascades to the notes inside, which may be shared.
+// DeletePrivateByUser removes a deleted account's notes that are not shared
+// with the whole party, those shared only with the GM or named people
+// included. Folders stay: deleting one cascades to the notes inside, which
+// may be shared.
 func (r *noteRepository) DeletePrivateByUser(ctx context.Context, userID string) (int64, error) {
 	res, err := r.db.ExecContext(ctx,
 		`DELETE FROM notes WHERE user_id = ? AND is_shared = FALSE AND is_folder = FALSE`, userID)

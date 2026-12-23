@@ -322,8 +322,8 @@ func (p *pageSafetyService) RestoreText(ctx context.Context, entityID, name stri
 }
 
 // restoreVersion writes a version's title and text back to the page. It
-// writes the stored HTML rather than going through Update, whose entry
-// input is the edit form's and would re-derive entry_html from it.
+// writes the stored HTML rather than going through Update, which would
+// re-derive entry_html from its entry input.
 func (s *entityService) restoreVersion(ctx context.Context, entityID string, v *EntityVersion) (*Entity, error) {
 	entity, err := s.entities.FindByID(ctx, entityID)
 	if err != nil {

@@ -12,10 +12,10 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/systems"
 )
 
-// operator_diag_calendar_adapter.go injects the calendar plugin's own
-// per-campaign read window into calendar.stats (calendar-v5 seams, #778) — a
-// SEPARATE provider from campaignDiagAdapter in operator_diag_campaign_adapter.go,
-// mirroring how entity.* has its own EntityDiagProvider/entityDiagAdapter.
+// calendarDiagAdapter injects the calendar plugin's own per-campaign read
+// window into calendar.stats. It is a separate provider from
+// campaignDiagAdapter in operator_diag_campaign_adapter.go, as entity.* has its
+// own EntityDiagProvider/entityDiagAdapter.
 //
 // It lives here, not in internal/systems, for the same dependency-inversion
 // reason campaignDiagAdapter does (that package must not import plugins).

@@ -19,7 +19,8 @@ type userRateLimitEntry struct {
 
 // UserRateLimit returns middleware that limits requests per authenticated user
 // to maxRequests within the given window duration. Returns 429 with a
-// Retry-After header when exceeded. Unauthenticated requests are rejected.
+// Retry-After header when exceeded. A request with no user passes through, so
+// put it behind auth.RequireAuth.
 func UserRateLimit(maxRequests int, window time.Duration) echo.MiddlewareFunc {
 	var mu sync.Mutex
 	entries := make(map[string]*userRateLimitEntry)

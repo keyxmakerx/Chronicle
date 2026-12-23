@@ -115,7 +115,8 @@ func TestCompanionReconcile_Integration(t *testing.T) {
 	}
 }
 
-// HeroFieldsOf reads every given companion's hero fields in one statement,
+// TestCompanionHeroFieldsOf_Integration pins that HeroFieldsOf reads every
+// given companion's hero fields in one statement,
 // and skips a companion with no tie or whose hero is in the Trash.
 func TestCompanionHeroFieldsOf_Integration(t *testing.T) {
 	if testing.Short() {

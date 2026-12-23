@@ -21,7 +21,7 @@ type AuditRepository interface {
 
 	// ListByEntity returns the most recent audit entries for a specific entity,
 	// scoped to campaignID so a foreign entity id can't read another campaign's
-	// change history (SEC-IDOR-2).
+	// change history.
 	ListByEntity(ctx context.Context, entityID, campaignID string, limit int) ([]AuditEntry, error)
 
 	// CountByCampaign returns the total number of audit entries for a campaign.
@@ -115,7 +115,7 @@ func (r *auditRepository) ListByCampaign(ctx context.Context, campaignID string,
 
 // ListByEntity returns the most recent audit entries for a specific entity,
 // scoped to campaignID. Joins users table for display names. The campaign
-// predicate is the cross-tenant guard (SEC-IDOR-2): audit rows for an entity in
+// predicate is the cross-campaign guard: audit rows for an entity in
 // another campaign carry that campaign's id, so they never match here.
 func (r *auditRepository) ListByEntity(ctx context.Context, entityID, campaignID string, limit int) ([]AuditEntry, error) {
 	query := `SELECT a.id, a.campaign_id, a.user_id, a.action,

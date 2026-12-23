@@ -11,7 +11,7 @@ import (
 )
 
 // fakePCEntitySvc is a minimal entities.EntityService for provider tests. It
-// embeds the interface so only the four methods the PC provider calls need
+// embeds the interface so only the methods the PC provider calls need
 // implementations; any other call would nil-panic (and would be a test bug).
 type fakePCEntitySvc struct {
 	entities.EntityService

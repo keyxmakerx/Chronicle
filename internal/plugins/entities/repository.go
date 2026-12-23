@@ -1477,17 +1477,16 @@ func tagFilterClause(tagSlugs []string, role int) (string, []any) {
 // (empty string).
 //
 // For non-owners:
-//   - "default" mode: legacy is_private flag (Scribe+ sees all, Player
-//     sees public only).
+//   - "default" mode: the is_private flag. Only the owner and Co-DMs see a
+//     private page; a Scribe sees what players see.
 //   - "custom" mode: entity_permissions grants to the user, their role
 //     tier, or 'public'.
 //   - tag grants (additive, OR'd in): an otherwise-hidden entity becomes
 //     visible if a tag it bears carries a matching tag_permissions grant.
 //
-// Below Owner, a private page and a page of a DM-only category (Adventures)
-// are never visible, whatever tag grants say: hidden pages are for the owner
-// and Co-DMs, and a Scribe sees what players see. dmOnlyTypeClause sits in
-// front of the modes above and no grant can widen past it.
+// Below Owner, a page of a DM-only category (Adventures) is never visible,
+// whatever any grant says: dmOnlyTypeClause sits in front of the modes above
+// and no grant can widen past it.
 //
 // Role-tier matching uses subject_id <= role, so a grant to RolePlayer (1)
 // excludes anonymous (role 0); 'public' matches every viewer including
@@ -1497,8 +1496,8 @@ func tagFilterClause(tagSlugs []string, role int) (string, []any) {
 // importing this repo: redactHiddenEntityLinks (calendar/service.go) blanks
 // the entity link fields for a viewer this filter would exclude, failing
 // closed if its entity gate is unwired. The two read separate sources (this
-// SQL vs. an injected EntityVisibilityGate) and no sync test pins them
-// (#778); change both together.
+// SQL vs. an injected EntityVisibilityGate) and no test compares them, so
+// change both together.
 func visibilityFilter(role int, userID string) (string, []any) {
 	if role >= permissions.RoleOwner {
 		return liveOnly, nil

@@ -36,7 +36,8 @@ func TestItemLookChoicesMatchService(t *testing.T) {
 	}
 }
 
-// lookValue and lookJSON carry every field both ways.
+// TestItemLookAdapterRoundTrip pins that lookValue and lookJSON carry every
+// field both ways.
 func TestItemLookAdapterRoundTrip(t *testing.T) {
 	in := records.ItemLookValue{Look: "ember", Tint: "#ffd66b", Sound: "none", Words: "6 fire", MadeFromID: "abc",
 		Spots: map[string]records.ItemLookSpot{"impact": {Look: "storm", Tint: "#8fd8ff"}}}

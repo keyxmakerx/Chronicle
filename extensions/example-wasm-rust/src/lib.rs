@@ -7,6 +7,10 @@
 //! 2. Exports a `roll` function that rolls dice (e.g., input "2d6+3").
 //! 3. Exports an `on_message` handler for plugin-to-plugin messaging.
 //!
+//! It does not build with the current `extism-pdk`, and its hook input and host
+//! answers do not match the server. Copy the data shapes from
+//! `extensions/example-wasm-go`; `.ai.md` lists the differences.
+//!
 //! Build: `cargo build --release`
 //! Output: `target/wasm32-unknown-unknown/release/chronicle_auto_tagger.wasm`
 //! Copy to: `dist/auto_tagger.wasm`
@@ -42,7 +46,7 @@ extern "ExtismHost" {
 // Data types
 // ---------------------------------------------------------------------------
 
-/// Hook event payload from Chronicle (entity.created).
+/// Hook event. The server puts `entity_id` inside `payload`, which this misses.
 #[derive(Deserialize)]
 struct HookEvent {
     #[serde(rename = "type")]
@@ -57,7 +61,7 @@ struct GetEntityInput {
     entity_id: String,
 }
 
-/// Partial entity response (we only need the type slug).
+/// Partial entity response. The server's page JSON has no `type` field.
 #[derive(Deserialize)]
 struct EntityInfo {
     #[serde(rename = "type")]

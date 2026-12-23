@@ -176,9 +176,9 @@ func minimalEnvelope() *CampaignExport {
 	}
 }
 
-// TestImportCampaign_PartialImportIsSurfaced is the regression: when the
-// import drops objects, the operator must be told, in the response, how many
-// of what were lost — not silently redirected to the new campaign.
+// TestImportCampaign_PartialImportIsSurfaced: when the import drops objects,
+// the operator must be told, in the response, how many of what were lost, not
+// silently redirected to the new campaign.
 func TestImportCampaign_PartialImportIsSurfaced(t *testing.T) {
 	svc := NewExportImportService(importStubCampaignSvc{})
 	svc.SetNoteImporter(losingNoteImporter{})

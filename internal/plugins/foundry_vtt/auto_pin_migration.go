@@ -22,9 +22,8 @@ type SettingsKVStore interface {
 
 // AutoPinMigrate runs a one-time migration: every campaign with an
 // empty foundry_module_pin is pinned to the currently-installed
-// foundry-module version, so the next install triggers the
-// AutoPinHook flow (preserves state, notifies admin) instead of
-// silently bumping them.
+// foundry-module version, so the next install does not silently
+// move them.
 //
 // Idempotent via AutoPinMigrationSettingKey; clearing that key
 // manually re-runs the migration. Must run after plugin migrations
@@ -32,8 +31,8 @@ type SettingsKVStore interface {
 //
 // Returns nil without setting the flag (retries next boot) if no
 // foundry-module package is registered or it has no installed
-// version. Returns an error (aborts startup) on settings or query
-// failure. Per-campaign pin failures are logged and skipped; the
+// version. Returns an error on settings or query failure; the caller
+// logs it and the next boot retries. Per-campaign pin failures are logged and skipped; the
 // flag is still set on completion since the migration is best-effort
 // and missed campaigns can be re-pinned via the admin UI.
 func AutoPinMigrate(ctx context.Context, svc Service, settings SettingsKVStore) error {

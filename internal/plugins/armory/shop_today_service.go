@@ -215,8 +215,8 @@ func (s *shopTodayService) shelfDay(ctx context.Context, campaignID string, a Ac
 }
 
 // onlyViewable drops goods the viewer cannot see, so the response names no
-// listing of a hidden good. The pick itself is made over the whole pool, so
-// the shelf stays the same for everyone.
+// listing of a hidden good. The pick itself is made before this, from every
+// good in stock, so the shelf is the same for everyone.
 func (s *shopTodayService) onlyViewable(ctx context.Context, campaignID string, a Actor, v *TodayView, pool map[int]string) error {
 	if len(v.Pool) == 0 {
 		return nil

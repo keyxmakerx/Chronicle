@@ -1,5 +1,5 @@
 // Package historyschema holds the migrations for campaign save points: whole
-// copies of a campaign that the Director team can go back to. It is its own
+// copies of a campaign that the owner can go back to. It is its own
 // package so the tables run under their own slug: a failed migration leaves
 // only save points out and the rest of Chronicle keeps working.
 package historyschema

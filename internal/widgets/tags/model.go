@@ -12,7 +12,8 @@ import "time"
 
 // Tag represents a campaign-scoped label that can be attached to entities.
 // Tags have a unique slug within their campaign for URL-safe references.
-// DmOnly tags are only visible to Scribes and Owners — Players cannot see them.
+// A DmOnly tag is served only to the Owner, a site admin and members with DM
+// access; Scribes and Players never see one.
 //
 // A tag stores its own hex, or "" to follow the campaign's Tags and marks
 // colour. Every tag the service returns has Color filled in with a real hex

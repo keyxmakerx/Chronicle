@@ -16,8 +16,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/widgets/tags"
 )
 
-// Service is the top-level entry point. The campaigns handler constructs
-// one of these per request and calls Generate. Dependencies are narrow
+// Service is the top-level entry point. The app builds one at startup and
+// the ai_workspace handler calls Generate on it. Dependencies are narrow
 // interfaces (see interfaces.go) so the orchestrator is testable without a
 // database.
 type Service struct {
@@ -122,13 +122,9 @@ func (s *Service) dropHiddenLinked(ctx context.Context, campaignID string, role 
 	}
 }
 
-// NewService constructs a Service. Every dependency is required for
-// v1; a nil dependency for a Category the owner has enabled produces
-// a clear error at Generate time rather than a panic. Calendar is the one
-// exception (see the CategoryCalendarEvents case below): a nil CalendarLister
-// degrades that one section to "unavailable" rather than failing the whole
-// export, since a campaign export must still succeed when the calendar addon
-// is disabled or the calendar plugin adapter isn't wired.
+// NewService constructs a Service. A nil dependency for a Category the owner
+// has enabled never panics or fails the export: that one section becomes the
+// "could not be exported" note.
 func NewService(
 	ents EntityLister,
 	notes NoteLister,
@@ -159,8 +155,8 @@ func NewService(
 // (Per-field conversion failures are absorbed lower down, in bodyOrSkip.)
 //
 // ownerID and campaignID are the operator's authenticated identity; this
-// method trusts them — the owner-gate check happens in the campaigns
-// handler before this is called.
+// method trusts them: the ai_workspace route's owner gate runs before this
+// is called.
 func (s *Service) Generate(ctx context.Context, campaignName, ownerID, campaignID string, opts Options) (string, error) {
 	if campaignID == "" {
 		return "", fmt.Errorf("aiexport: campaignID required")
@@ -321,12 +317,6 @@ func (s *Service) renderCategory(
 		return RenderNotes(ctx, own, opts)
 
 	case CategoryCalendarEvents:
-		// TODO(#778): this export is read-only. Issue #778 also asks for
-		// AI-WRITTEN calendar content (new/edited events) to flow back
-		// through the ai_workspace importer, reviewed on the existing
-		// import-review screen the way entity pages already are. That needs
-		// a signed mockup first (the review screen's change is UI work) and
-		// is deliberately not built here — see the calendar-v5 seams PR.
 		if s.Calendar == nil {
 			return "", fmt.Errorf("calendar lister not wired")
 		}

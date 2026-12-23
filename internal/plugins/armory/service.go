@@ -21,11 +21,10 @@ type ItemTypeFinder interface {
 // EntityVisibilityFilter resolves which of a set of entity IDs a viewer
 // (role + userID) may see, applying the entities plugin's own canonical
 // visibility policy (default is_private, custom per-subject grants, tag
-// grants). Wraps entities.EntityService.FilterViewableEntityIDs — the SAME
-// method sessions and the relations widget use — so the Armory gallery
-// never hand-rolls its own copy of that predicate, which used to miss
-// visibility='custom' items (is_private untouched by SetEntityPermissions)
-// and leave them listed to Players and anonymous visitors.
+// grants). Wraps entities.EntityService.FilterViewableEntityIDs, the same
+// method sessions and the relations widget use. Never write a second copy of
+// that predicate here: is_private alone misses visibility='custom' items and
+// would list them to Players and anonymous visitors.
 type EntityVisibilityFilter interface {
 	FilterViewableEntityIDs(ctx context.Context, campaignID string, entityIDs []string, role int, userID string) (map[string]bool, error)
 }
@@ -60,7 +59,7 @@ type ArmoryService interface {
 
 	// ListTagOptions returns the distinct tags on the items the viewer may
 	// see, for the gallery's tag filter. GM-only tags are excluded below
-	// Scribe, so the filter can never reveal a hidden tag's existence.
+	// Owner visibility, so the filter can never reveal a hidden tag's existence.
 	ListTagOptions(ctx context.Context, campaignID string, role int, userID string) ([]ItemTagInfo, error)
 
 	// SetTagLister injects the tag batch fetcher that decorates item cards.
@@ -103,8 +102,8 @@ func (s *armoryService) ListItems(ctx context.Context, campaignID string, role i
 		return nil, 0, nil
 	}
 
-	// Below Scribe a tag slug is honoured only if it is one the viewer is
-	// offered, so a GM-only or nonexistent slug yields the same empty result
+	// Below Owner visibility a tag slug is honoured only if the viewer is
+	// offered it, so a GM-only or nonexistent slug yields the same empty result
 	// and cannot be used to probe for hidden tags.
 	if opts.Tag != "" && role < permissions.RoleOwner {
 		offered, err := s.ListTagOptions(ctx, campaignID, role, userID)

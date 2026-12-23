@@ -218,7 +218,7 @@ func TestSectionFragment_Access(t *testing.T) {
 }
 
 // The tag filter is as wide as its words: the shared input class alone is
-// full width, which put the filter on a line of its own under the search box.
+// full width, which puts the filter on a line of its own under the search box.
 // The search box gives way instead of holding a fixed width, so the two share
 // a row down to a phone.
 func TestNPCControls_TagFilterSitsBesideTheSearchBox(t *testing.T) {

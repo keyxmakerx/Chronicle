@@ -7,13 +7,13 @@
  * Mount: <div data-widget="timeline-viz" data-campaign-id data-timeline-id
  *             data-timeline-color data-api-url>
  *
- * Requires D3.js v7; loads from CDN if not already present. Registration is
+ * Requires D3.js v7; loads the vendored copy if not already present. Registration is
  * deferred until DOMContentLoaded if boot.js hasn't run yet (Chronicle
  * undefined).
  */
 (function() {
 var _impl = {
-  /** CDN URL used to dynamically load D3 when it's not already available. */
+  /** The vendored D3, loaded when it's not already available. */
   _d3Src: '/static/vendor/d3.min.js',
 
   /**
@@ -90,7 +90,7 @@ var _impl = {
   },
 
   /**
-   * Dynamically load D3.js from the CDN if it hasn't been loaded yet.
+   * Dynamically load the vendored D3.js if it hasn't been loaded yet.
    * Shows a loading indicator while waiting, and an error if it fails.
    * @param {Function} cb - Callback invoked once D3 is available.
    */
@@ -712,7 +712,6 @@ var _impl = {
 
   /**
    * Draw the center ruler with multi-tier ticks.
-   * Replaces the old _drawAxis() method.
    */
   _drawRulerTicks: function() {
     var self = this;

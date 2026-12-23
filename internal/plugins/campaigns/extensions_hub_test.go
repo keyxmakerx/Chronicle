@@ -202,9 +202,8 @@ func extractCardHTML(t *testing.T, html, slug string) string {
 	return html[start:end]
 }
 
-// TestPluginHubRedirect_LandsOnExtensionsHub pins the redirect change:
-// the legacy /plugins URL must redirect to the new top-level
-// Extensions hub, not the retired Settings>Features tab.
+// TestPluginHubRedirect_LandsOnExtensionsHub pins that the older /plugins
+// address leads to Game & features (/extensions).
 func TestPluginHubRedirect_LandsOnExtensionsHub(t *testing.T) {
 	h := &Handler{}
 	e := echo.New()

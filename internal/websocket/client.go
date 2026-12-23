@@ -40,7 +40,8 @@ type Client struct {
 	// UserID is the authenticated user (from session or API key owner).
 	UserID string
 
-	// Source identifies the client type ("browser" or "foundry").
+	// Source identifies the client type: BrowserSource, NotesAppSource,
+	// foundry_vtt.ModuleSource, or "foundry" for any other API key client.
 	Source string
 
 	// Role is the user's campaign role (for permission filtering).

@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Start a local MariaDB for integration tests WITHOUT Docker.
 #
-# Integration tests skip when no DB answers, and the skip message says "run
-# `make docker-up`" — a dead end without a Docker daemon. mariadbd is
-# installed regardless (/usr/sbin/mariadbd) and runs directly against a
-# scratch datadir; it refuses to start as root without --user=root, and a
-# long scratch path can silently exceed the ~107-char Unix socket path
-# limit — both handled below.
+# Integration tests skip when no DB answers. Where there is no Docker daemon,
+# this runs mariadbd itself against a scratch datadir; the MariaDB server must
+# be installed. mariadbd refuses to start as root without --user=root, and a
+# long scratch path can exceed the ~107-char Unix socket path limit; both are
+# handled below.
 #
 # USAGE
 #   tools/start-test-db.sh          # start (idempotent); prints the DSN to export
@@ -80,14 +79,9 @@ else
     --pid-file="${PIDFILE}" \
     >"${ERRLOG}" 2>&1 &
 
-  # The wait budget is 120s, not 20s: a cold InnoDB start can take ~24s, and a
-  # timeout that expires before the server is ready fails non-zero even though
-  # mariadbd is happily listening. That failure mode is worse than a slow
-  # start — every integration test in this repo SKIPS when it cannot reach a
-  # database, and a skipped test reports as a passing package, so a false
-  # "did not come up" silently converts the whole integration suite into green
-  # nothing. The budget is generous on purpose: being slow costs seconds,
-  # being wrong costs a suite.
+  # The wait budget is 120s because a cold InnoDB start can take ~24s. Giving up
+  # too early is worse than waiting: integration tests SKIP when they cannot
+  # reach a database, and a skipped test reports as a passing package.
   # NOT `local` — this block runs at top level, not inside a function, and `local`
   # there is a RUNTIME error that `bash -n` does not catch.
   waited=0

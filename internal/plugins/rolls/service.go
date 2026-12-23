@@ -38,7 +38,7 @@ type Publisher interface {
 //     the roller's. A blind roll is the Directors'; its roller is told only
 //     that it was made. A self roll is the roller's alone, Directors included.
 //   - The log a viewer reads and the live messages they receive follow the
-//     same rule (the repository's visibleTo and audienceOf below).
+//     same rule (the repository's visibleTo, visible and publish below).
 type Service interface {
 	// Table makes a roll asked for at the Table tab.
 	Table(ctx context.Context, campaignID string, v Viewer, in TableInput) (*View, error)
@@ -635,7 +635,7 @@ func (s *service) publish(r Roll, rollerIsDirector bool) {
 	}
 }
 
-// limiter counts recent actions per key in a fixed window.
+// limiter counts recent actions per key in a sliding window.
 type limiter struct {
 	mu     sync.Mutex
 	burst  int

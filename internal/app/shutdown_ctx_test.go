@@ -10,10 +10,9 @@ import (
 
 // TestNew_ShutdownContextCancelsOnShutdown pins the contract that App
 // exposes a shutdown context background work can select on, and that
-// ShutdownCancel actually cancels it. Before this existed, startup
-// background jobs (e.g. the media content-hash backfill) were wired to
-// context.Background() and had no way to stop when the server shut down,
-// keeping them working against a closing database (#711).
+// ShutdownCancel actually cancels it. Without it, startup background jobs
+// (e.g. the media content-hash backfill) would keep working against a closing
+// database.
 func TestNew_ShutdownContextCancelsOnShutdown(t *testing.T) {
 	a, err := New(&config.Config{}, nil, nil, nil, nil)
 	if err != nil {

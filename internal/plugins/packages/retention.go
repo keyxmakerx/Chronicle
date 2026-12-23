@@ -2,7 +2,7 @@
 // the pure "which folders go" selection, and the service entry points.
 //
 // The default is manual: nothing is removed unless an admin clicks Clean up,
-// so an install that never opens the new settings behaves exactly as before.
+// so nothing is removed on an install that never opens the settings.
 // Automatic runs and the manual card share one deletion path (prune.go) so
 // there is a single protected set; this file only decides WHICH folders a
 // rule nominates, never whether a protected one may go.

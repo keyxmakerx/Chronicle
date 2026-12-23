@@ -65,10 +65,9 @@ func newCalRoundTripEntity(t *testing.T, db *sql.DB, campaignID, userID, name, s
 	return entityID
 }
 
-// TestCalendarCampaignExportImport_DBRoundTrip is the DB-backed regression
-// the task calls for: export a campaign's calendar, import it into a NEW
-// campaign, and compare — proving the adapters work against real SQL, not
-// just the in-memory fakes in export_calendar_roundtrip_test.go.
+// TestCalendarCampaignExportImport_DBRoundTrip exports a campaign's calendar,
+// imports it into a new campaign and compares the two against real SQL, where
+// export_calendar_roundtrip_test.go uses in-memory fakes.
 func TestCalendarCampaignExportImport_DBRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test requires a database; skipped under -short")

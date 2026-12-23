@@ -161,7 +161,7 @@ func TestClaimBanner_UnclaimedGating(t *testing.T) {
 	}
 }
 
-// --- EntityTypeCard claim toggle (Part 3) ----------------------------------
+// --- EntityTypeCard claim toggle -------------------------------------------
 
 func renderEntityTypeCard(t *testing.T, claimingEnabled bool) string {
 	t.Helper()

@@ -39,7 +39,7 @@ import (
 
 // funcSource returns the raw source text of the named top-level function in
 // filename (relative to this package dir — the same convention the calendar
-// package's event_scan_contract_test.go already relies on for `go test`'s
+// package's scan_contract_test.go relies on for `go test`'s
 // working directory).
 func funcSource(t *testing.T, filename, fnName string) string {
 	t.Helper()
@@ -98,9 +98,8 @@ func TestEventCountVisibility_MatchesListFilters(t *testing.T) {
 			}
 		}
 
-		// The linked half of the count is restored in the SERVICE layer now
-		// (calendar-v5 seams, #778), not in this SQL: repository.go can no
-		// longer JOIN calendar_events to count linked events (plugin
+		// The linked half of the count is added in the SERVICE layer, not
+		// in this SQL: repository.go may not JOIN calendar_events (plugin
 		// isolation rule 8), so timelineService.recountEventsForViewer
 		// recomputes EventCount from the SAME merged, filtered read
 		// (timelineEventLinks + filterEventLinksByUser) ListTimelineEvents
@@ -108,10 +107,9 @@ func TestEventCountVisibility_MatchesListFilters(t *testing.T) {
 		// doc comment and TestTimelineEventCount_Integration below, the
 		// behavioral proof of the two staying in agreement.
 		//
-		// This guard stays as a regression net against the OLD design: if a
-		// future change reintroduces a direct join here, it must restore the
-		// visibility fragment in the same change, or a player's count would
-		// again include events their rows don't show.
+		// If a change ever adds a direct join here, it must bring the
+		// visibility fragment with it, or a player's count would include
+		// events their rows don't show.
 		if strings.Contains(body, flatten("JOIN calendar_events")) {
 			if !strings.Contains(body, flatten(`COALESCE(NULLIF(tel.visibility_override, ''), ce.visibility) = 'everyone'`)) {
 				t.Errorf("%s: a direct calendar_events join reappeared WITHOUT its visibility fragment — "+
@@ -210,13 +208,10 @@ func TestTimelineEventCount_Integration(t *testing.T) {
 	// hardcoded expectation, so it fails if either side drifts.
 	//
 	// Deliberately goes through svc.ListTimelines, not repo.List directly:
-	// the repository's own SQL count now covers standalone events only (it
-	// can no longer JOIN calendar_events — plugin isolation rule 8), and the
-	// linked half is restored at the service layer by recountEventsForViewer
-	// (service.go). repo.List's EventCount was never meant to already equal
-	// the full count on its own; asserting that at the repo layer produced a
-	// false "DISAGREE" here even though the real caller-facing path
-	// (ListTimelines) was already correct.
+	// the repository's own SQL count covers standalone events only (it may
+	// not JOIN calendar_events — plugin isolation rule 8), and the linked
+	// half is added at the service layer by recountEventsForViewer
+	// (service.go).
 	svc := NewTimelineService(repo, nil, nil, nil)
 	if s, ok := svc.(interface {
 		SetCalendarEventLinkLister(CalendarEventLinkLister)

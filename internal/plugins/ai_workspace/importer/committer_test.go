@@ -554,9 +554,8 @@ func TestCommit_PerRowAutonomy(t *testing.T) {
 	}
 }
 
-// TestCommit_UnknownCategoryButFM — page's FM type matches an
-// existing slug → use it directly (operator didn't have to touch
-// the category dropdown).
+// TestCommit_UnknownCategoryDecisionMarksFailed: a row sent with no
+// category fails on its own, with a reason that names the category.
 func TestCommit_UnknownCategoryDecisionMarksFailed(t *testing.T) {
 	f := &fakeCreator{
 		types: []entities.EntityType{{ID: 1, Name: "Character", Slug: "character", Enabled: true}},

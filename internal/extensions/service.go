@@ -582,9 +582,6 @@ func (s *extensionService) ListData(ctx context.Context, campaignID, extensionID
 
 // --- Helpers ---
 
-// sanitizeSlug converts an extension ID (e.g., "my-cool-extension") into a
-// safe table prefix component (e.g., "my_cool_extension") by replacing
-// non-alphanumeric characters with underscores.
 // requireOwnTablePrefix refuses an extension whose table prefix begins with,
 // or is the start of, an installed extension's: with "foo" installed,
 // "foo-bar" would own ext_foo_bar_* tables that "foo"'s migrations may also
@@ -625,6 +622,9 @@ func tablePrefixesOverlap(a, b string) bool {
 	return strings.HasPrefix(pa, pb) || strings.HasPrefix(pb, pa)
 }
 
+// sanitizeSlug converts an extension ID (e.g., "my-cool-extension") into a
+// safe table prefix component (e.g., "my_cool_extension") by replacing
+// non-alphanumeric characters with underscores.
 func sanitizeSlug(extID string) string {
 	var result []byte
 	for _, ch := range []byte(extID) {

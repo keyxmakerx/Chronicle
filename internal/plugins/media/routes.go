@@ -36,7 +36,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService, resolveM
 	// 1. HMAC-signed URLs (handler-level, verifies cryptographic signature)
 	// 2. Campaign membership check for private campaigns (handler-level)
 	// 3. Per-IP rate limiting (middleware-level, prevents scraping/DoS)
-	// 4. OptionalAuth for session-based fallback access during migration
+	// 4. OptionalAuth, so a signed-in member can open a file by an unsigned link
 	if serveRateLimit <= 0 {
 		serveRateLimit = 300
 	}
@@ -49,7 +49,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, authSvc auth.AuthService, resolveM
 	// Authenticated routes.
 	authMw := auth.RequireAuth(authSvc)
 
-	// Rate limit uploads: 30 per minute per IP.
+	// Rate limit uploads per IP, at the admin's setting.
 	uploadRateLimit := middleware.RateLimitFunc(uploadsPerMin, time.Minute)
 
 	// Limit upload body size to prevent memory exhaustion. Resolved per-

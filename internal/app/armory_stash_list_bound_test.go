@@ -24,8 +24,8 @@ func (s *pagedEntitySvc) List(_ context.Context, _ string, _ int, _ int, _ strin
 	return out, s.total, nil
 }
 
-// The party walk must go past the old 20-page (2000 entity) stop, and only
-// report truncation when the safety bound itself is reached.
+// The party walk must go past 20 pages (2000 entities), and only report
+// truncation when the safety bound itself is reached.
 func TestListByTypes_WalksPastOldCapAndReportsBound(t *testing.T) {
 	tests := []struct {
 		name          string

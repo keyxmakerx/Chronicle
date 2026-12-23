@@ -191,7 +191,7 @@ type CampaignUpdateService interface {
 
 	// ServedVersion resolves the version a campaign's files come from. It
 	// never errors: anything it cannot honour falls back to the installed
-	// version, which is what every campaign was served before modes existed.
+	// version.
 	ServedVersion(ctx context.Context, campaignID string, pkg *Package) ServedVersion
 
 	// OnInstall runs before an install is committed: pinned and approve_first
@@ -199,8 +199,7 @@ type CampaignUpdateService interface {
 	// holds and no audit rows, so a refused install leaves none behind. A
 	// campaign whose mode was set explicitly and cannot be frozen fails the
 	// call so the install is refused rather than silently moving it; a
-	// campaign whose mode is derived from older data is logged and skipped,
-	// as before.
+	// campaign whose mode is derived from older data is logged and skipped.
 	OnInstall(ctx context.Context, pkg *Package, previousVersion, newVersion string) error
 
 	// OnInstalled runs after the install is committed and hands approve_first

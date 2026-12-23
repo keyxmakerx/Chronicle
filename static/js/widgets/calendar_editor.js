@@ -1,7 +1,7 @@
 /**
  * calendar_editor.js — the Owner/co-Director editing surface layered on top
- * of calendar_view.js. Loaded only when the
- * page's mount div carries data-can-edit="true" (view.templ), which is
+ * of calendar_view.js. It is fetched with every calendar and attaches only
+ * where the mount div carries data-can-edit="true" (view.templ), which is
  * true for MemberRole >= RoleOwner OR CanAuthorDmOnly() — see view.go's
  * CalendarViewData.CanEdit doc comment.
  *
@@ -12,7 +12,7 @@
  * somehow ran first).
  *
  * GATING NOTE — read before changing any of the checks below: CanEdit
- * (the gate this whole file loads behind) covers Owner OR a granted
+ * (the gate this whole file attaches behind) covers Owner OR a granted
  * co-Director, and is itself defined as Owner OR CanAuthorDmOnly() — the
  * two are equal for every viewer who can reach this file at all. One write
  * this file makes is narrower than that: deleting an event (DELETE

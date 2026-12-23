@@ -91,8 +91,8 @@ templ BlockTimeline(cc *campaigns.CampaignContext, timelineID, entityID, source 
 		</div>
 	} else {
 		// Bound to a specific timeline: render that one via the shared
-		// timeline-viz widget (it self-fetches /timelines/:id/data; the JS is
-		// global). Mirrors TimelineEmbedFragment's mount contract.
+		// timeline-viz widget (it self-fetches /timelines/:id/data; its JS
+		// loads on sight). Mirrors TimelineEmbedFragment's mount contract.
 		<div class="card p-0 overflow-hidden" data-timeline-bound={ timelineID }>
 			<div class="flex items-center justify-between px-3 py-2 border-b border-edge">
 				<span class="text-sm font-medium text-fg">

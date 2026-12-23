@@ -16,7 +16,8 @@ const PluginSlug = "rolls"
 //go:embed migrations/*.sql
 var MigrationsFS embed.FS
 
-// StaticAssetsFS holds the Table tab's script, served at /static/plugins/rolls/.
+// StaticAssetsFS holds the plugin's scripts and styles, served at
+// /static/plugins/rolls/.
 //
 //go:embed static
 var StaticAssetsFS embed.FS

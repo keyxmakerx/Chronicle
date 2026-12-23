@@ -70,8 +70,8 @@ func (h *Handler) RemindNightAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, rem.Result)
 }
 
-// sendNightReminderEmails emails each reminded player. It carries
-// the same one-press Going, Maybe and Can't make it answers as the invite; on a
+// sendNightReminderEmails emails each reminded player, with the same
+// one-press Going, Maybe and Can't make it answers as the invite. On a
 // repeating night they name the night asked about, whose answers are its own.
 // Best-effort and off the request path: the bell already carries it.
 func (h *Handler) sendNightReminderEmails(ctx context.Context, session *Session, night GameNight, mc mailCampaign, asker string, members []campaigns.CampaignMember) {

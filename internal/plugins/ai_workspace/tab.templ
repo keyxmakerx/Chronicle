@@ -1,7 +1,7 @@
-// tab.templ renders the copy-and-paste half of the Your AI page: one
-// remembered "When you copy, what may your AI see?" choice, then three
-// folding rows in the order an owner uses them (ask, paste back, give it
-// the whole campaign).
+// tab.templ renders the copy-and-paste tool the AI panel opens for "Write a
+// request…": one remembered "When you copy, what may your AI see?" choice,
+// then three folding rows in the order an owner uses them (ask, paste back,
+// give it the whole campaign).
 
 package ai_workspace
 
@@ -16,9 +16,9 @@ import (
 
 // aiCopyPasteSection wraps the AI tool with its one privacy choice. The
 // choice is remembered per campaign in this browser and every form below
-// sends it, so the owner answers it once. A paste anywhere on the page,
-// outside a field, goes into the paste box and is read at once (never while
-// a review is open, whose answers it would throw away).
+// sends it, so the owner answers it once. The AI button's script (ai_chip.js)
+// puts an answer pasted outside a field into the paste box, never while a
+// review is open, whose answers it would throw away.
 templ aiCopyPasteSection(cc *campaigns.CampaignContext) {
 	<section
 		class="space-y-4"

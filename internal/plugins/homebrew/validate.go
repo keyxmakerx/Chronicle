@@ -144,8 +144,8 @@ const (
 	// and a kind this server doesn't know passes, for PackageLacks to name.
 	modeShape
 	// modeAdd checks a shared recipe for the campaign adding it: every owner
-	// decides, except on a part that is waiting to be re-linked, which has
-	// nothing to check until the Director points it at a record.
+	// decides, as in a save, except that a link still waiting to be chosen
+	// may be empty (Waiting).
 	modeAdd
 )
 

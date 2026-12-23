@@ -2,11 +2,10 @@ package calendar
 
 import "testing"
 
-// TestParseCalendaria_WeeksWithoutDaysValues (W1 / R4 crash-guard): some
-// Calendaria files define weekdays under the top-level "weeks" object instead of
-// "days.values". In that case cal.Days.Values is a nil map; the old fallback
-// wrote into it ("assignment to entry in nil map") and panicked the whole import.
-// The fix allocates the map first. This pins that a weeks-only file imports
+// TestParseCalendaria_WeeksWithoutDaysValues: some Calendaria files define
+// weekdays under the top-level "weeks" object instead of "days.values", which
+// leaves cal.Days.Values a nil map. Writing into it panics the whole import, so
+// the parser allocates it first. This pins that a weeks-only file imports
 // cleanly and the weekdays come through in ordinal order.
 func TestParseCalendaria_WeeksWithoutDaysValues(t *testing.T) {
 	// No "days":{"values":…} key → cal.Days.Values is nil. "weeks" carries the
