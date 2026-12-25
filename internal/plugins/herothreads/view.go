@@ -103,7 +103,7 @@ func (v *HeroView) Lead() *DMThread {
 	return best
 }
 
-// dayWords renders 2026-10-09 as "Fri 9 Oct".
+// dayWords turns a stored date into short words, as in "Fri 9 Oct".
 func dayWords(date string) string {
 	if t, err := time.Parse(day, date); err == nil {
 		return t.Format("Mon 2 Jan")

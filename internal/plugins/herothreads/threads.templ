@@ -248,8 +248,10 @@ templ settledList(list []PlayerThread) {
 				for _, t := range list {
 					<li data-sth-id={ id(t.ID) }>
 						<span class="sth-old">{ t.Body }</span>
-						<button type="button" class="sth-word sth-mute" data-sth-settle="false">Reopen</button>
-						<button type="button" class="sth-word sth-mute" data-sth-del>Remove</button>
+						<span class="sth-acts">
+							<button type="button" class="sth-word sth-mute" data-sth-settle="false">Reopen</button>
+							<button type="button" class="sth-word sth-mute" data-sth-del>Remove</button>
+						</span>
 					</li>
 				}
 			</ul>
