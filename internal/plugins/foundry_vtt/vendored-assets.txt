@@ -10,7 +10,7 @@
 # when a listed file no longer matches its hash.
 94be6418d73b  static/js/cutscene_engine.js  cutscenes
 58b87bf38ac1  static/js/widgets/gl_shared.js  sky
-23181d5a9444  static/js/widgets/shop_room.js  shop
+fc8fb3e5698f  static/js/widgets/shop_room.js  shop
 308f3aae58de  static/js/widgets/shop_room_counter.js  shop
 c20c1dbc2311  static/js/widgets/shop_room_icons.js  shop
 948ecfe7e3ca  static/js/widgets/shop_room_keeper.js  shop

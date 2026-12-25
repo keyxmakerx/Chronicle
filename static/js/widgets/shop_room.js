@@ -1981,7 +1981,7 @@
             if (!r.ok) {
               var msg = (j && (j.message || j.error)) || '', err = new Error(msg || 'That didn’t go through. Try again.');
               // The server words its stock refusals for the API; the room reads the shelves again and says it for players.
-              err.stock = r.status === 400 && /^(insufficient stock|this item is out of stock)/.test(msg);
+              err.stock = r.status === 400 && /^(only \d+ left|sold out|this item is out of stock)/i.test(msg);
               throw err;
             }
             var who = buyer(), name = who ? who.name : 'They';
