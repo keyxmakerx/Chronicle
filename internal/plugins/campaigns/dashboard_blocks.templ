@@ -121,6 +121,10 @@ templ dashBlockBody(cc *CampaignContext, block DashboardBlock, recentEntities []
 		case "world_clocks":
 			// Only trackers shown to everyone, on pages the viewer may open.
 			@PageBlockFragment(BlockWorldClocks, cc.Campaign.ID, "")
+		case "while_away":
+			// Posted news only; what the Director still plans never leaves the
+			// DM Screen.
+			@PageBlockFragment(BlockWhileAway, cc.Campaign.ID, "")
 		case "since_last_here":
 			// What changed since this member last looked is the member's own;
 			// a visitor has no marker, so none is shown a card that can only

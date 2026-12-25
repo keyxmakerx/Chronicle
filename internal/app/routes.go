@@ -86,6 +86,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
 	"github.com/keyxmakerx/chronicle/internal/plugins/vault_import"
 	"github.com/keyxmakerx/chronicle/internal/plugins/widgetbindings"
+	"github.com/keyxmakerx/chronicle/internal/plugins/worldturn"
 	"github.com/keyxmakerx/chronicle/internal/sitelook"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
@@ -7309,6 +7310,12 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(decks.PluginSlug) {
 		dmSources.Decks = &dmDecksAdapter{svc: decksSvc, addons: addonService}
 	}
+	// The World turn card moves clocks, so its service waits for the trackers
+	// below; the adapter carries it here.
+	turnSrc := &worldTurnBridge{}
+	if a.PluginHealth.IsHealthy(worldturn.PluginSlug) {
+		dmSources.WorldTurn = turnSrc
+	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
 	heroStart.svc = dmScreenSvc
 	dmScreenHandler := dmscreen.NewHandler(dmScreenSvc)
@@ -7663,6 +7670,44 @@ func (a *App) RegisterRoutes() {
 		}
 	} else {
 		slog.Warn("trackers plugin degraded — the Trackers block is not available")
+	}
+	// World turn: what the campaign's factions do between sessions, as a DM
+	// Screen card, and the news players get from it on a home or page.
+	a.registerPlugin(PluginRegistration{
+		Slug:     worldturn.PluginSlug,
+		StaticFS: echo.MustSubFS(worldturn.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "world-turn", Scripts: []string{"js/world_turn.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(worldturn.PluginSlug) {
+		var clocks worldturn.Clocks
+		if trackersSvc != nil {
+			clocks = &worldTurnClocks{svc: trackersSvc}
+		}
+		turnSvc := worldturn.NewService(worldturn.NewRepository(a.DB),
+			&worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)},
+			clocks,
+			&worldTurnDay{svc: calendarService},
+			&worldTurnSwitch{addons: addonService})
+		turnSrc.svc = turnSvc
+		turnHandler := worldturn.NewHandler(turnSvc, blockPlacement)
+		worldturn.RegisterRoutes(e, turnHandler, campaignService, authService, addonService)
+		// The World turn card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			worldturn.RegisterAppRoutes(notesApp, turnHandler, addonService)
+		}
+		if n, ok := sessionsService.(interface {
+			SetNightPlayedListener(sessions.NightPlayedListener)
+		}); ok {
+			n.SetNightPlayedListener(turnSrc)
+		} else {
+			slog.Error("world turn: the sessions service cannot be heard, so a played night offers no turn")
+		}
+		exportSvc.SetWorldTurnExporter(&worldTurnExport{svc: turnSvc})
+		exportSvc.SetWorldTurnImporter(&worldTurnImport{svc: turnSvc})
+	} else {
+		slog.Warn("worldturn plugin degraded — the World turn card and its news block are not available")
 	}
 
 	// Rolls: the campaign's roll log behind the header's Table tab. Rolls

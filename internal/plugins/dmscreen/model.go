@@ -106,6 +106,12 @@ type View struct {
 	Decks        templ.Component `json:"-"`
 	DecksSummary string          `json:"-"`
 
+	// WorldTurn fills the World turn section; nil leaves it out. It holds the
+	// Director's plans, so only the owner and co-DMs get it.
+	WorldTurn        templ.Component `json:"-"`
+	WorldTurnSummary string          `json:"-"`
+	WorldTurnWaiting int             `json:"-"`
+
 	// Framed is set for the screen shown in an outside app's frame (the Foundry
 	// window), which has no page beside it for a card's own leaf. Not on the
 	// wire.

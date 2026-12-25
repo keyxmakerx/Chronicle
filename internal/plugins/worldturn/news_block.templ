@@ -1,0 +1,49 @@
+// news_block.templ draws the home's "While you were away" block. It is handed
+// only the posted lines, so nothing of the Director's plans can reach it.
+package worldturn
+
+import "fmt"
+
+// newsFolded is how many lines show before "Show all".
+const newsFolded = 3
+
+// showAllNews opens the folded lines. It is an inline IIFE because the block
+// arrives by an HTMX swap, which strips script tags.
+func showAllNews() templ.ComponentScript {
+	return templ.ComponentScript{Name: "wt_all_news", Call: `(function(b){` +
+		`var s=b.closest('[data-block]');s.querySelectorAll('li[hidden]').forEach(function(l){l.hidden=false;});` +
+		`var f=s.querySelectorAll('li')[3];b.remove();if(f){f.tabIndex=-1;f.focus();}` +
+		`})(this)`}
+}
+
+// newsBlock replaces the home's placeholder. hint is the owner's one line when
+// there is no news yet.
+templ newsBlock(list []News, older int, hint string) {
+	<section class="cb-info cb-while-away" data-block="while-away" aria-labelledby="while-away-h">
+		<div class="cb-info-top flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-3">
+			<h2 id="while-away-h" class="cb-head text-sm font-semibold text-fg-secondary uppercase tracking-wider">While you were away</h2>
+		</div>
+		if hint != "" {
+			<p class="text-sm text-fg-muted">{ hint }</p>
+		} else {
+			<div class="cb-info-rows card cb-card px-4 py-1">
+				<ul class="divide-y divide-edge">
+					for i, n := range list {
+						<li class="py-3" hidden?={ i >= newsFolded }>
+							<p class="break-words text-fg">{ n.Body }</p>
+							if n.GameLabel != "" {
+								<p class="mt-0.5 text-xs text-fg-muted">{ n.GameLabel }</p>
+							}
+						</li>
+					}
+					if older > 0 {
+						<li class="py-3 text-xs text-fg-muted" hidden>{ fmt.Sprintf("%d older lines are not listed.", older) }</li>
+					}
+				</ul>
+			</div>
+			if len(list) > newsFolded {
+				<button type="button" class="mt-2 text-sm text-accent hover:underline" onclick={ showAllNews() }>{ fmt.Sprintf("Show all %d", len(list)) }</button>
+			}
+		}
+	</section>
+}

@@ -500,6 +500,12 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 	}, placeableBlockRenderer("world_clocks"))
 
 	r.Register(BlockMeta{
+		Type: "while_away", Label: "While you were away", Icon: "fa-flag", Picture: PictureFeed,
+		Description: "News you chose to tell players about what your factions did between sessions",
+		Addon: addonWorldTurn, Contexts: []string{"dashboard", "template"},
+	}, placeableBlockRenderer("while_away"))
+
+	r.Register(BlockMeta{
 		Type: "since_last_here", Label: "Since you were last here", Icon: "fa-envelope-open-text", Picture: PictureFeed,
 		Description: "What is new for each member since they last pressed Mark as seen: recaps, pages, quests and game nights they may open",
 		Contexts: []string{"dashboard", "template"},

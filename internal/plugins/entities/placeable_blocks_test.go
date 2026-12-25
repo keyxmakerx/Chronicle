@@ -10,7 +10,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/tilegrid"
 )
 
-var placeableTypes = []string{"when_we_could_play", "next_game", "today_in_world", "open_quests", "world_clocks", "since_last_here"}
+var placeableTypes = []string{"when_we_could_play", "next_game", "today_in_world", "open_quests", "world_clocks", "while_away", "since_last_here"}
 
 // The six home blocks other plugins draw are offered on ordinary pages and on
 // a category's home, and each has a renderer for the page.
@@ -57,7 +57,7 @@ func TestPlaceableBlockPlaceholderCarriesThePage(t *testing.T) {
 	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp/1"}}
 	paths := map[string]string{
 		"when_we_could_play": "when-we-could-play", "next_game": "next-game", "today_in_world": "today-in-world",
-		"open_quests": "open-quests", "world_clocks": "world-clocks", "since_last_here": "since-last-here",
+		"open_quests": "open-quests", "world_clocks": "world-clocks", "while_away": "while-away", "since_last_here": "since-last-here",
 	}
 	for _, bt := range placeableTypes {
 		t.Run(bt, func(t *testing.T) {

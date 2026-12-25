@@ -201,6 +201,15 @@ type DecksSource interface {
 	DecksSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, ok bool, err error)
 }
 
+// WorldTurnSource draws the World turn section: what the campaign's factions
+// do between sessions, from its own plugin. waiting is 1 while a turn waits on
+// the Director. ok is false when the campaign has the add-on off.
+type WorldTurnSource interface {
+	WorldTurnSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, waiting int, ok bool, err error)
+	// DayPassed offers a turn after the date moved on by a day or more.
+	DayPassed(ctx context.Context, campaignID string) error
+}
+
 // Sources groups the screen's inputs. Any of them may be nil, which leaves
 // that section out.
 type Sources struct {
@@ -217,6 +226,8 @@ type Sources struct {
 	Homebrew HomebrewSource
 	Fight    FightSource
 	Decks    DecksSource
+	// WorldTurn also hears each day that passes; nil leaves the card out.
+	WorldTurn WorldTurnSource
 	// Respite carries out the party card's respite; nil leaves it out.
 	Respite RespiteSource
 

@@ -190,6 +190,12 @@ func (s *sessionService) MoveSession(ctx context.Context, id string, input Updat
 	if err != nil {
 		return nil, nil, err
 	}
+	if s.played != nil && was.Status == StatusPlanned && input.Status.Val("") == StatusCompleted {
+		// The night is saved, so what follows from it must not fail the edit.
+		if err := s.played.NightPlayed(ctx, was.CampaignID); err != nil {
+			slog.Warn("sessions: night played not passed on", slog.String("session_id", id), slog.Any("error", err))
+		}
+	}
 
 	after, err := s.repo.FindByID(ctx, id)
 	if err != nil {

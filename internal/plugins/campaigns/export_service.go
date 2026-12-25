@@ -124,6 +124,11 @@ type RollTableExporter interface {
 	ExportRollTables(ctx context.Context, campaignID string) (json.RawMessage, error)
 }
 
+// WorldTurnExporter returns the campaign's world turn, or nil when it has none.
+type WorldTurnExporter interface {
+	ExportWorldTurn(ctx context.Context, campaignID string) (json.RawMessage, error)
+}
+
 // QuestExporter gathers every quest sheet for a campaign export.
 type QuestExporter interface {
 	ExportQuests(ctx context.Context, campaignID string) ([]ExportQuest, error)
@@ -181,6 +186,11 @@ type GroupImporter interface {
 // RollTableImporter restores the rolling-tables document.
 type RollTableImporter interface {
 	ImportRollTables(ctx context.Context, campaignID, userID string, data json.RawMessage, report *ImportReport) error
+}
+
+// WorldTurnImporter restores the world turn onto the pages' new copies.
+type WorldTurnImporter interface {
+	ImportWorldTurn(ctx context.Context, campaignID string, data json.RawMessage, idMap *IDMap, report *ImportReport) error
 }
 
 // QuestImporter restores quest sheets onto the imported pages, using idMap to
@@ -247,6 +257,7 @@ type ExportImportService struct {
 	groupExp    GroupExporter
 	postExp     PostExporter
 	tableExp    RollTableExporter
+	turnExp     WorldTurnExporter
 	questExp    QuestExporter
 	recipeExp   RecipeExporter
 	ruleExp     FieldRuleExporter
@@ -262,6 +273,7 @@ type ExportImportService struct {
 	groupImp    GroupImporter
 	postImp     PostImporter
 	tableImp    RollTableImporter
+	turnImp     WorldTurnImporter
 	questImp    QuestImporter
 	recipeImp   RecipeImporter
 	ruleImp     FieldRuleImporter
@@ -345,6 +357,12 @@ func (s *ExportImportService) SetRollTableExporter(e RollTableExporter) { s.tabl
 
 // SetRollTableImporter wires the rolling-tables import adapter.
 func (s *ExportImportService) SetRollTableImporter(i RollTableImporter) { s.tableImp = i }
+
+// SetWorldTurnExporter wires the world turn export adapter.
+func (s *ExportImportService) SetWorldTurnExporter(e WorldTurnExporter) { s.turnExp = e }
+
+// SetWorldTurnImporter wires the world turn import adapter.
+func (s *ExportImportService) SetWorldTurnImporter(i WorldTurnImporter) { s.turnImp = i }
 
 // SetQuestExporter wires the quest sheet export adapter.
 func (s *ExportImportService) SetQuestExporter(e QuestExporter) { s.questExp = e }
@@ -553,6 +571,16 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 			}
 		} else {
 			export.RollTables = raw
+		}
+	}
+	if s.turnExp != nil {
+		raw, err := s.turnExp.ExportWorldTurn(ctx, campaignID)
+		if err != nil {
+			if !absent(err) {
+				return nil, partError("world turn", err)
+			}
+		} else {
+			export.WorldTurn = raw
 		}
 	}
 	if s.questExp != nil {
@@ -778,6 +806,14 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 		if err := s.tableImp.ImportRollTables(ctx, campaignID, userID, data.RollTables, report); err != nil {
 			slog.Warn("import rolling tables failed", slog.Any("error", err))
 			report.Fail(SectionRollTables, KindRollTables, "", apperror.SafeMessage(err))
+		}
+	}
+
+	// Factions are pages, so they follow the pages.
+	if s.turnImp != nil && len(data.WorldTurn) > 0 {
+		if err := s.turnImp.ImportWorldTurn(ctx, campaignID, data.WorldTurn, idMap, report); err != nil {
+			slog.Warn("import world turn failed", slog.Any("error", err))
+			report.Fail(SectionWorldTurn, KindFaction, "", apperror.SafeMessage(err))
 		}
 	}
 

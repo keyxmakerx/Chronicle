@@ -595,6 +595,44 @@ export async function seed(base, log = console.log) {
   });
 
   // 14b. Director-only things a Scribe, who edits pages, must not read either.
+  // 14g. A world turn that waits on the Director: a faction's goal, its planned
+  // move, the news drafted with it and what the Director changed on the step.
+  // One posted line is the control every viewer may read.
+  await step('a waiting world turn', async () => {
+    const wants = m('TURNWANTS', 'what a faction wants in the world turn');
+    const move = m('TURNMOVE', "a faction's planned move");
+    const news = m('TURNNEWS', 'news drafted with a planned move');
+    const later = m('TURNLATER', "a faction's move after next");
+    const T = `${C}/world-turn`;
+    must(await owner.post(`${T}/factions`, { json: { page: ids.open } }), 'faction');
+    must(await owner.put(`${T}/factions/${ids.open}`, { json: { wants } }), 'wants');
+    must(await owner.post(`${T}/factions/${ids.open}/moves`, { json: { body: move, news } }), 'move');
+    must(await owner.post(`${T}/factions/${ids.open}/moves`, { json: { body: later } }), 'second move');
+    // A game night marked played brings the turn; the seeded calendar has no
+    // months, so Next day can't move it.
+    r = await owner.post(`${C}/sessions`, { body: { name: 'Played ' + RUN, scheduled_date: '2026-11-01', csrf_token: owner.csrf() } });
+    const night = r.url.match(/sessions\/([0-9a-f-]{36})/)?.[1] || (r.text.match(/sessions\/([0-9a-f-]{36})/) || [])[1];
+    must(await putJSON(`${C}/sessions/${night}`, { status: 'completed' }), 'night played');
+    r = must(await owner.get(`${C}/dm-screen`, { headers: { 'HX-Request': 'true' } }), 'screen');
+    const turn = (r.text.match(/data-wt-turn="(\d+)"/) || [])[1];
+    const one = (r.text.match(/data-wt-step="(\d+)"/) || [])[1];
+    const mid = (r.text.match(/data-wt-move="(\d+)"/) || [])[1];
+    if (!turn || !one || !mid) throw new Error('no turn waits after the played night');
+    must(await owner.put(`${T}/steps`, { json: { id: Number(one), keep: true, body: move + ' ' + m('TURNSTEP', 'a step as the Director changed it') } }), 'step');
+    const told = mk('TURNTOLD');
+    must(await owner.post(`${T}/news`, { json: { body: told } }), 'posted news');
+    // A visitor sees the news only where the owner placed it for guests.
+    r = must(await owner.get(`${C}/dashboard-layout?role=guest`, { headers: { Accept: 'application/json' } }), 'guest home');
+    const home = JSON.parse(r.text) || {};
+    const rows = [...(home.rows || []), { id: 'wtrow', columns: [{ id: 'wtcol', width: 12, blocks: [{ id: 'wtnews', type: 'while_away', config: {} }] }] }];
+    must(await putJSON(`${C}/dashboard-layout?role=guest`, { rows }), 'place the news for guests');
+    controlsExtra.push(told);
+    extraUrls.push(`${C}/while-away`, `${T}/pages`, `${T}/pages?q=ZQ${RUN}`);
+    const who = ['player', 'other player', 'scribe', 'signedout'];
+    for (const tail of ['keep', 'undo', 'drop']) postProbes.push({ path: `${T}/turns/${turn}/${tail}`, who });
+    postProbes.push({ path: `${T}/factions`, who }, { path: `${T}/factions/${ids.open}/moves`, who }, { path: `${T}/news`, who });
+  });
+
   await step('notice boards of the Director-only category', async () => {
     const adv = typeId('Adventures') || typeId('Adventure');
     if (!adv) throw new Error('no Adventures category on this campaign');

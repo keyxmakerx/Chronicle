@@ -270,6 +270,8 @@
         if (t.closest('[data-dms-tuck]')) { tuck(true); return; }
         var rail = t.closest('[data-dms-open]');
         if (rail) { railPick(rail.getAttribute('data-dms-open')); return; }
+        var show = t.closest('[data-dms-show]');
+        if (show) { showSection(show.getAttribute('data-dms-show')); return; }
         var fold = t.closest('[data-dms-fold]');
         if (fold) {
           var fid = fold.closest('[data-dms-sec]').getAttribute('data-dms-sec');
@@ -317,6 +319,22 @@
         }
         saveOpen();
         applyOpen(id);
+      }
+
+      // A link inside one card brings another up. Unlike its rail icon it never
+      // closes a card that is already open.
+      function showSection(id) {
+        if (phone()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
+        else if (leafOf(id) < 0 && (st.open.indexOf(id) < 0 || isFolded(id))) {
+          var i = st.open.indexOf(id);
+          if (i >= 0) st.open.splice(i, 1);
+          setFolded(id, false);
+          st.open.push(id);
+          saveOpen();
+          applyOpen(id);
+        }
+        var s = sectionEl(id), fold = s && s.querySelector('[data-dms-fold]');
+        if (fold) { fold.focus({ preventScroll: true }); s.scrollIntoView({ block: 'nearest' }); }
       }
 
       function isFolded(id) { return st.folded.indexOf(id) >= 0; }

@@ -290,6 +290,15 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 		}
 	}
 
+	if s.src.WorldTurn != nil && v.IsOwner() {
+		body, summary, waiting, ok, err := s.src.WorldTurn.WorldTurnSection(ctx, campaignID, v)
+		if err != nil {
+			warn("world turn", err)
+		} else if ok {
+			view.WorldTurn, view.WorldTurnSummary, view.WorldTurnWaiting = body, summary, waiting
+		}
+	}
+
 	if s.src.Board != nil && s.src.Adventures != nil {
 		adv, err := s.adventures(ctx, campaignID, v)
 		if err != nil {
@@ -475,7 +484,24 @@ func (s *service) StepTime(ctx context.Context, campaignID string, v Viewer, ste
 	if s.src.World == nil {
 		return apperror.NewNotFound("the calendar is not available")
 	}
-	return s.src.World.Advance(ctx, campaignID, v, step.Hours, step.Days)
+	if err := s.src.World.Advance(ctx, campaignID, v, step.Hours, step.Days); err != nil {
+		return err
+	}
+	if step.Days > 0 {
+		s.dayPassed(ctx, campaignID)
+	}
+	return nil
+}
+
+// dayPassed offers a world turn once the date has moved. A turn that can't be
+// offered must not fail the step: pressing again would move the date twice.
+func (s *service) dayPassed(ctx context.Context, campaignID string) {
+	if s.src.WorldTurn == nil {
+		return
+	}
+	if err := s.src.WorldTurn.DayPassed(ctx, campaignID); err != nil {
+		slog.Warn("dm screen: world turn not offered", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
 }
 
 // buildMeters reads each declared meter from a hero's sheet fields. A meter

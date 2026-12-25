@@ -187,6 +187,9 @@ templ sectionBody(v *View, id string, csrf string) {
 							}
 						</div>
 					}
+					if v.WorldTurnWaiting > 0 {
+						<button type="button" class="dms-link justify-self-start self-start" data-dms-show={ worldTurnID }>See what the world did</button>
+					}
 					<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/calendars/%s/view", v.CampaignID, v.World.CalendarID)) }>Open the calendar</a>
 				</div>
 				<div class="dms-blk">
@@ -205,6 +208,8 @@ templ sectionBody(v *View, id string, csrf string) {
 			@v.Fight
 		case "decks":
 			@v.Decks
+		case worldTurnID:
+			@v.WorldTurn
 		case "party":
 			if len(v.Party) == 0 {
 				<p class="dms-small">No player characters yet.</p>

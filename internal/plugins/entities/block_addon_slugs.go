@@ -4,6 +4,7 @@ package entities
 // owning plugins, so the slugs are declared here once, in a file the
 // plugin-isolation guard reads as a const registry.
 const (
-	addonArmory   = "armory"
-	addonCalendar = "calendar"
+	addonArmory    = "armory"
+	addonCalendar  = "calendar"
+	addonWorldTurn = "world-turn"
 )

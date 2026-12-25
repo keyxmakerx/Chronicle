@@ -116,6 +116,7 @@ func TestDashFragmentBlocks_MembersOnly(t *testing.T) {
 	for _, b := range []struct{ typ, route string }{
 		{BlockNextGame, "next-game"}, {BlockTodayInWorld, "today-in-world"},
 		{BlockOpenQuests, "open-quests"}, {BlockWorldClocks, "world-clocks"},
+		{BlockWhileAway, "while-away"},
 	} {
 		for _, cc := range []*CampaignContext{
 			{Campaign: &Campaign{ID: "camp-1", IsPublic: true}},

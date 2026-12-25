@@ -19,6 +19,10 @@ type SectionView struct {
 // trayID is the Dice tray card's section id, on both screens.
 const trayID = "tray"
 
+// worldTurnID is the World turn card's section id, which the link under the
+// time chips opens.
+const worldTurnID = "worldturn"
+
 // traySection is the Dice tray card. It needs no source: the shared mat is
 // fed by the rolls the page's Table already receives, so the card is always
 // offered.
@@ -51,6 +55,9 @@ func (v *View) Sections() []SectionView {
 		world.Summary = plural(n, "request", "requests") + " waiting · " + world.Summary
 	}
 	out := []SectionView{world}
+	if v.WorldTurn != nil {
+		out = append(out, SectionView{ID: worldTurnID, Title: "World turn", Icon: "flag", Summary: v.WorldTurnSummary, Badge: v.WorldTurnWaiting})
+	}
 	if v.Fight != nil {
 		fight := SectionView{ID: "fight", Title: "Fight", Icon: "khanda", Summary: "Run a prepared encounter"}
 		if v.FightCounted {
