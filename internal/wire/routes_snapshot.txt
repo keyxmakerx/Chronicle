@@ -322,6 +322,11 @@ GET	/api/notes-app/campaigns/:id/entities/:eid/preview	none	plugins/entities.(*H
 GET	/api/notes-app/campaigns/:id/entities/search	none	plugins/entities.(*Handler).SearchAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/api/notes-app/campaigns/:id/entity-types/:etid/layout/blocks	none	plugins/entities.(*Handler).AppendLayoutBlock	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/entity-types/placement	none	plugins/entities.(*Handler).BlockPlacementAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/api/notes-app/campaigns/:id/hero-threads/:tid/came-up	none	plugins/herothreads.change[...]	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/api/notes-app/campaigns/:id/hero-threads/:tid/came-up/undo	none	plugins/herothreads.change[...]	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/api/notes-app/campaigns/:id/hero-threads/:tid/follows	none	plugins/herothreads.change[...]	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/api/notes-app/campaigns/:id/hero-threads/:tid/follows/:eid	none	plugins/herothreads.change[...]	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/api/notes-app/campaigns/:id/hero-threads/:tid/plan	none	plugins/herothreads.change[...]	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
 GET	/api/notes-app/campaigns/:id/homebrew	none	plugins/homebrew.(*Handler).Page	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/actions/:name/kit	none	plugins/homebrew.(*Handler).ActionKit	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/asks	none	plugins/homebrew.(*Handler).AsksPage	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1363,6 +1368,17 @@ POST	/campaigns/:id/groups/:gid/members	session	plugins/campaigns.(*Handler).Add
 DELETE	/campaigns/:id/groups/:gid/members/:uid	session	plugins/campaigns.(*Handler).RemoveGroupMemberAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/groups/manage	session	plugins/campaigns.(*Handler).GroupsPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/handover-setting	session	plugins/campaigns.(*Handler).UpdateHandoverSettingAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+DELETE	/campaigns/:id/hero-threads/:tid	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
+PUT	/campaigns/:id/hero-threads/:tid	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
+POST	/campaigns/:id/hero-threads/:tid/came-up	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/campaigns/:id/hero-threads/:tid/came-up/undo	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/campaigns/:id/hero-threads/:tid/follows	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/campaigns/:id/hero-threads/:tid/follows/:eid	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/campaigns/:id/hero-threads/:tid/plan	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/campaigns/:id/hero-threads/:tid/settled	session	plugins/herothreads.change[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
+GET	/campaigns/:id/hero-threads/on/:eid	session	plugins/herothreads.(*Handler).onPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
+POST	/campaigns/:id/hero-threads/on/:eid	session	plugins/herothreads.(*Handler).add	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
+GET	/campaigns/:id/hero-threads/on/:eid/pages	session	plugins/herothreads.(*Handler).findPages	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > plugins/addons.RequireAddon
 GET	/campaigns/:id/history	session	plugins/history.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/history/access	session	plugins/history.(*Handler).Grant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/history/access/:uid/remove	session	plugins/history.(*Handler).Ungrant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
@@ -1893,6 +1909,8 @@ GET	/static/plugins/encounters	none	github.com/labstack/echo/v5.StaticDirectoryH
 GET	/static/plugins/encounters/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/entities	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/entities/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/herothreads	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/herothreads/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/homebrew	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/homebrew/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/maps	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-

@@ -50,6 +50,10 @@
     function onChanged(e) {
       if (e.detail.campaign !== cid) return;
       if (!pageId) { if (window.htmx) window.htmx.trigger(document.body, 'dms-refresh'); return; }
+      if (!el.isConnected) { el._myOff(); return; }
+      // The block is swapped whole, which tells it nothing, so the words in
+      // hand are kept first.
+      hold();
       window.htmx.ajax('GET', base + '/on/' + encodeURIComponent(pageId), { target: el, swap: 'outerHTML' });
     }
 
@@ -264,6 +268,8 @@
       });
     }
 
+    function hold() { each(function (key, t) { if (t.value !== t.defaultValue) st.words[key] = t.value; }); }
+
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
     el.addEventListener('input', onInput);
@@ -288,7 +294,7 @@
       clearTimeout(findTimer);
       if (seen) seen.disconnect();
       document.removeEventListener(CHANGED, onChanged);
-      each(function (key, t) { if (t.value !== t.defaultValue) st.words[key] = t.value; });
+      hold();
       if (typing && typing.value !== typing.defaultValue) { onChange({ target: typing }); queue.then(redraw); }
     };
   }

@@ -167,7 +167,7 @@
         open: Array.isArray(savedOpen) ? savedOpen.filter(function (s) { return typeof s === 'string'; }) : defOpen.slice(),
         leaves: cleanLeaves(readJSON(LEAVES_KEY, [])),
         folded: cleanIds(readJSON(FOLDED_KEY, [])),
-        dock: null, tab: null, loading: null, loaded: false, brewPv: false
+        dock: null, tab: null, loading: null, loaded: false, brewPv: false, heroes: {}
       };
 
       function root() { return st.dock && st.dock.querySelector('[data-dms-root]'); }
@@ -1271,6 +1271,7 @@
         if (ar) ar.mounted();
         applyOpen();
         applyBrew();
+        reopenHeroes();
         // An open level-up fold keeps what was typed across the redraw.
         if (Chronicle.dmsLevelUp) Chronicle.dmsLevelUp.restore(root());
         if (Chronicle.dmsRespite) Chronicle.dmsRespite.restore(root());
@@ -1298,6 +1299,7 @@
         var hero = row.closest('[data-dms-hero]');
         var open = !hero.classList.contains('dms-open');
         hero.classList.toggle('dms-open', open);
+        st.heroes[hero.getAttribute('data-dms-hero')] = open;
         row.setAttribute('aria-expanded', open ? 'true' : 'false');
         setTimeout(function () {
           var list = hero.closest('[data-dms-party]');
@@ -1306,6 +1308,16 @@
           if (open) showWhole(list, hero);
           partyEdges(list);
         }, 340);
+      }
+
+      // A redraw leaves the heroes that were open as they were.
+      function reopenHeroes() {
+        root().querySelectorAll('[data-dms-hero]').forEach(function (h) {
+          if (!st.heroes[h.getAttribute('data-dms-hero')]) return;
+          h.classList.add('dms-open');
+          h.querySelector('[data-dms-hrow]').setAttribute('aria-expanded', 'true');
+        });
+        root().querySelectorAll('[data-dms-party]').forEach(fitOpenHeroes);
       }
 
       // An open hero is always shown whole: the list grows past its usual

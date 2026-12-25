@@ -1,0 +1,319 @@
+// threads.templ draws the block on a hero's page and a hero's threads in the DM
+// Screen's party card. hero_threads.js wires both by the data-sth-* attributes.
+// The player's rows are drawn from PlayerThread, which holds nothing of the
+// Directors'.
+package herothreads
+
+import (
+	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+func id(n int64) string { return fmt.Sprint(n) }
+
+templ styles() {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/herothreads/css/hero_threads.css") }/>
+}
+
+// PageBlock is the block for whichever reader it was built for. It stays blank
+// in "view as player", since most players see nothing here.
+templ PageBlock(mine *PlayerView, dm *HeroView) {
+	if layouts.IsViewingAsPlayer(ctx) {
+	} else if mine != nil {
+		@playerBlock(mine)
+	} else if dm != nil {
+		@directorBlock(dm)
+	}
+}
+
+templ playerBlock(v *PlayerView) {
+	<section class="sth sth-page" data-widget="hero-threads" data-campaign={ v.CampaignID } data-hero={ v.HeroID } aria-labelledby={ "sth-" + v.HeroID }>
+		@styles()
+		<div class="sth-head">
+			<h2 class="cb-head sth-title" id={ "sth-" + v.HeroID }>Story threads</h2>
+			<span class="sth-who"><i class="fa-solid fa-lock" aria-hidden="true"></i> { "Only you and the " + layouts.GMTerm(ctx) + " see this" }</span>
+		</div>
+		if len(v.Threads) == 0 {
+			<p class="sth-tip">{ "What does your hero still want, owe or fear? Write one to three. Your " + layouts.GMTerm(ctx) + " reads them and can bring them into the story." }</p>
+		}
+		if list := v.split(false); len(list) > 0 {
+			<ul class="sth-rows">
+				for _, t := range list {
+					<li class="sth-row" data-sth-id={ id(t.ID) }>
+						@wordsAndPage(t)
+						<div class="sth-acts">
+							@sharedActs(t)
+						</div>
+						@editForm(t, "")
+					</li>
+				}
+			</ul>
+		}
+		@addForm(len(v.Threads) == 0, "")
+		@settledList(v.split(true))
+		<p class="sth-err" data-sth-err role="alert" hidden></p>
+	</section>
+}
+
+// reads names who a Director's words here reach.
+func (v *HeroView) reads() string {
+	switch {
+	case !v.Claimed:
+		return "Whoever claims this hero will see it"
+	case v.PlayerName == "":
+		return "The hero's player will see it"
+	}
+	return v.PlayerName + " will see it"
+}
+
+func (v *HeroView) player() string {
+	if v.PlayerName == "" {
+		return "the hero's player"
+	}
+	return v.PlayerName
+}
+
+templ directorBlock(v *HeroView) {
+	<section class="sth sth-page" data-widget="hero-threads" data-campaign={ v.CampaignID } data-hero={ v.HeroID } aria-labelledby={ "sth-" + v.HeroID }>
+		@styles()
+		<div class="sth-head">
+			<h2 class="cb-head sth-title" id={ "sth-" + v.HeroID }>Story threads</h2>
+			<span class="sth-who">
+				<i class="fa-solid fa-lock" aria-hidden="true"></i>
+				if v.Claimed {
+					{ "Only " + v.player() + " and the " + layouts.GMTerm(ctx) + " see this" }
+				} else {
+					{ "Only the " + layouts.GMTerm(ctx) + " sees this until someone claims the hero" }
+				}
+			</span>
+		</div>
+		if len(v.Threads) == 0 {
+			<p class="sth-tip">
+				if v.Claimed {
+					{ "Nothing yet. " + sentence(v.player()) + " can write what their hero still wants, owes or fears here, and so can you." }
+				} else {
+					Nothing yet. Write what this hero still wants, owes or fears.
+				}
+			</p>
+		}
+		if list := v.split(false); len(list) > 0 {
+			<ul class="sth-rows">
+				for _, t := range list {
+					<li class="sth-row" data-sth-id={ id(t.ID) }>
+						@wordsAndPage(t.PlayerThread)
+						<div class="sth-dm" data-dm-only>
+							<p>
+								<i class="fa-solid fa-lock" aria-hidden="true"></i>
+								{ "Only the " + layouts.GMTerm(ctx) + " sees this:" }
+								<span class={ templ.KV("sth-warn", t.Quiet) }>{ t.State + "." }</span>
+							</p>
+							if len(t.Follows) > 0 {
+								<ul class="sth-follows" aria-label="Pages you also follow">
+									<li>Also follows</li>
+									for _, f := range t.Follows {
+										<li>
+											<a class="sth-link" href={ templ.SafeURL(f.Href) }>{ f.Name }</a>
+											<button type="button" class="sth-ic" data-sth-unfollow={ f.ID } aria-label={ "Stop following " + f.Name }><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+										</li>
+									}
+								</ul>
+							}
+						</div>
+						<div class="sth-acts">
+							@directorActs(t, v.Next)
+							@sharedActs(t.PlayerThread)
+							<button type="button" class="sth-word sth-mute" data-sth-toggle={ "follow" + id(t.ID) } aria-expanded="false">Follow another page</button>
+						</div>
+						@editForm(t.PlayerThread, v.reads())
+						<div class="sth-form" data-sth-form={ "follow" + id(t.ID) } data-sth-follow hidden>
+							<label class="sth-f">
+								<span>A page that also counts as this coming up. Only you know it is followed.</span>
+								<input class="sth-line" type="text" autocomplete="off" placeholder="Find a page by name" data-sth-q/>
+							</label>
+							<ul class="sth-hits" data-sth-hits></ul>
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		@addForm(false, v.reads())
+		@settledList(settledOf(v))
+		if v.Claimed && len(v.Threads) > 0 {
+			<p class="sth-sub">{ "If you hand this hero to someone else, they see these threads and " + v.player() + " no longer does." }</p>
+		} else if len(v.Threads) > 0 {
+			<p class="sth-sub">Whoever claims this hero sees these threads.</p>
+		}
+		<p class="sth-err" data-sth-err role="alert" hidden></p>
+	</section>
+}
+
+func settledOf(v *HeroView) []PlayerThread {
+	var out []PlayerThread
+	for _, t := range v.split(true) {
+		out = append(out, t.PlayerThread)
+	}
+	return out
+}
+
+templ wordsAndPage(t PlayerThread) {
+	<p class="sth-body">{ t.Body }</p>
+	if t.About != nil {
+		<p class="sth-sub">About <a class="sth-link" href={ templ.SafeURL(t.About.Href) }>{ t.About.Name }</a></p>
+	}
+}
+
+// sharedActs are what the player and the Directors can both do.
+templ sharedActs(t PlayerThread) {
+	<button type="button" class="sth-word sth-mute" data-sth-toggle={ "edit" + id(t.ID) } aria-expanded="false">Edit</button>
+	<button type="button" class="sth-word sth-mute" data-sth-settle="true">It’s settled</button>
+}
+
+// directorActs is the nudge's two answers. "Plan it" names the night, and is
+// off with the reason when there is none.
+templ directorActs(t DMThread, next *PlannedNight) {
+	if t.Planned {
+		<button type="button" class="sth-word" data-sth-unplan>Don’t plan it</button>
+	} else if next != nil {
+		<button type="button" class="sth-word" data-sth-plan={ next.SessionID } data-date={ next.Date }>{ "Plan it for " + dayWords(next.Date) }</button>
+	} else {
+		<span class="sth-off">
+			<button type="button" class="sth-word" disabled>Plan it</button>
+			<span class="sth-sub">No game night is planned</span>
+		</span>
+	}
+	if t.CanMark {
+		<button type="button" class="sth-word" data-sth-came data-was={ t.Was }>It came up</button>
+	}
+}
+
+// fields are the words and the page. seen says who else reads them, for a
+// Director; "" on the player's own page.
+templ fields(t PlayerThread, seen string) {
+	<label class="sth-f">
+		if seen == "" {
+			<span>In your hero’s words</span>
+		} else {
+			<span>In the hero’s words</span>
+		}
+		<textarea class="sth-line" rows="1" maxlength={ fmt.Sprint(MaxBody) } placeholder="My sister went missing at the drowned chapel" data-sth-words>{ t.Body }</textarea>
+	</label>
+	<div class="sth-f" data-sth-had={ fmt.Sprint(t.About != nil) }>
+		<label class="sth-f" data-sth-ask hidden?={ t.About != nil }>
+			<span>What it’s about, if there is a page for it</span>
+			<input class="sth-line" type="text" autocomplete="off" placeholder="Find a page by name" data-sth-q/>
+		</label>
+		<p class="sth-picked" data-sth-picked hidden?={ t.About == nil }>
+			<span>
+				About
+				<b data-sth-name>
+					if t.About != nil {
+						{ t.About.Name }
+					}
+				</b>
+			</span>
+			<button type="button" class="sth-ic" data-sth-unpick aria-label="Take the page off"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+		</p>
+		<ul class="sth-hits" data-sth-hits></ul>
+	</div>
+	if seen != "" {
+		<p class="sth-sub">{ seen + ", and the page’s name if they can open that page." }</p>
+	}
+}
+
+templ editForm(t PlayerThread, seen string) {
+	<div class="sth-form" data-sth-form={ "edit" + id(t.ID) } hidden>
+		@fields(t, seen)
+		<div class="sth-acts">
+			<button type="button" class="sth-word" data-sth-save>Save</button>
+			<button type="button" class="sth-word sth-mute" data-sth-del>Remove</button>
+		</div>
+	</div>
+}
+
+templ addForm(open bool, seen string) {
+	if !open {
+		<button type="button" class="sth-word" data-sth-toggle="add" aria-expanded="false">Add a thread</button>
+	}
+	<div class="sth-form" data-sth-form="add" hidden?={ !open }>
+		@fields(PlayerThread{}, seen)
+		<button type="button" class="sth-word" data-sth-add>Add it</button>
+	</div>
+}
+
+templ settledList(list []PlayerThread) {
+	if len(list) > 0 {
+		<div class="sth-done">
+			<h3 class="sth-sub">Settled</h3>
+			<ul>
+				for _, t := range list {
+					<li data-sth-id={ id(t.ID) }>
+						<span class="sth-old">{ t.Body }</span>
+						<button type="button" class="sth-word sth-mute" data-sth-settle="false">Reopen</button>
+						<button type="button" class="sth-word sth-mute" data-sth-del>Remove</button>
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}
+
+// PartyLine sits under a folded hero in the party card.
+templ PartyLine(v *HeroView) {
+	if t := v.Lead(); t != nil {
+		<div class={ "sth sth-lead", templ.KV("sth-lead-quiet", t.Quiet) } data-widget="hero-threads" data-campaign={ v.CampaignID } data-sth-id={ id(t.ID) }>
+			@styles()
+			<span class="sth-lead-t"><b>{ t.Body }</b>{ " · " }<span class={ "sth-state", templ.KV("sth-warn", t.Quiet) }>{ t.State }</span></span>
+			if t.Quiet || t.Planned {
+				<span class="sth-acts">
+					@directorActs(leadActs(*t), v.Next)
+				</span>
+			}
+			<p class="sth-err" data-sth-err role="alert" hidden></p>
+		</div>
+	}
+}
+
+// leadActs keeps the folded line to its one answer; the rest is in the list.
+func leadActs(t DMThread) DMThread {
+	t.CanMark = false
+	return t
+}
+
+// PartyList is the open hero's threads in the party card.
+templ PartyList(v *HeroView) {
+	<div class="sth sth-list" data-widget="hero-threads" data-campaign={ v.CampaignID }>
+		<span class="sth-sub">Story threads</span>
+		<ul>
+			for _, t := range v.Threads {
+				<li data-sth-id={ id(t.ID) }>
+					<span class="sth-body">{ t.Body }</span>
+					<span class="sth-sub">
+						<span class={ templ.KV("sth-warn", t.Quiet) }>{ sentence(t.State) + "." }</span>
+						if names := followed(t); names != "" {
+							{ " Follows " + names }
+						}
+					</span>
+					<div class="sth-acts">
+						@directorActs(t, v.Next)
+					</div>
+				</li>
+			}
+		</ul>
+		<p class="sth-err" data-sth-err role="alert" hidden></p>
+	</div>
+}
+
+// followed lists the pages that count for a thread.
+func followed(t DMThread) string {
+	s := ""
+	if t.About != nil {
+		s = t.About.Name
+	}
+	for _, f := range t.Follows {
+		if s != "" {
+			s += ", "
+		}
+		s += f.Name
+	}
+	return s
+}

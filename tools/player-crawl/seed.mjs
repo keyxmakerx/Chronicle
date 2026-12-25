@@ -669,6 +669,33 @@ export async function seed(base, log = console.log) {
     if (!r.text.includes(hint)) throw new Error('the owner does not see the block either, way ' + w);
   });
 
+  // 14i. The first player's thread on their hero, about an open page and
+  // followed on a hidden one; the Director's thread about the hidden page on
+  // the same hero, whose page name only the Director may read; and one on a
+  // page nobody has claimed, which only the Director may read at all.
+  await step("a hero's private story threads", async () => {
+    if (!ids.heroA || !ids.hidden || !ids.npc) throw new Error('needs a claimed hero, the hidden page and a character');
+    const T = `${C}/hero-threads`;
+    const mine = mk('HTMINE'), theirs = mk('HTTHEIRS');
+    playerOnly[mine] = "the first player's own story thread";
+    playerOnly[theirs] = "a story thread the Director wrote on the first player's hero";
+    const nobody = m('HTNOBODY', 'a story thread on a hero nobody has claimed');
+    r = must(await owner.get(`${C}/entity-types/${typeId('Character')}/layout`, { headers: { Accept: 'application/json' } }), 'character layout');
+    const page = JSON.parse(r.text).layout || {};
+    must(await putJSON(`${C}/entity-types/${typeId('Character')}/layout`, { layout: { ...page, rows: [...(page.rows || []), { id: 'ht-r', columns: [{ id: 'ht-c', width: 12, blocks: [{ id: 'ht-b', type: 'story_threads', config: {} }] }] }] } }), 'place the block');
+    must(await player.post(`${T}/on/${ids.heroA}`, { json: { body: mine, about: ids.open } }), 'the player writes one');
+    must(await owner.post(`${T}/on/${ids.heroA}`, { json: { body: theirs, about: ids.hidden } }), 'the Director writes one');
+    must(await owner.post(`${T}/on/${ids.npc}`, { json: { body: nobody } }), 'one on an unclaimed hero');
+    r = must(await owner.get(`${T}/on/${ids.heroA}`), 'the Director reads them');
+    const tid = (r.text.match(/data-sth-id="(\d+)"/) || [])[1];
+    if (!tid || !r.text.includes(mine) || !r.text.includes(theirs)) throw new Error('the Director does not see both threads');
+    must(await owner.post(`${T}/${tid}/follows`, { json: { page: ids.hidden } }), 'follow the hidden page');
+    extraUrls.push(`${T}/on/${ids.heroA}`, `${T}/on/${ids.npc}`, `${T}/on/${ids.heroA}/pages?q=ZQ${RUN}`);
+    const who = ['other player', 'scribe', 'signedout'];
+    for (const tail of [`/on/${ids.heroA}`, `/${tid}/came-up`, `/${tid}/follows`]) postProbes.push({ path: T + tail, who });
+    for (const tail of [`/${tid}/came-up`, `/${tid}/came-up/undo`, `/${tid}/follows`]) postProbes.push({ path: T + tail, who: ['player'] });
+  });
+
   await step('notice boards of the Director-only category', async () => {
     const adv = typeId('Adventures') || typeId('Adventure');
     if (!adv) throw new Error('no Adventures category on this campaign');

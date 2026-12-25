@@ -263,6 +263,15 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 			view.Respite = s.respiteView(ctx, campaignID, v, def.Respite, heroes, view.World, warn)
 		}
 		s.markTook(ctx, campaignID, view.Party, warn)
+		if s.src.HeroStories != nil && v.IsOwner() {
+			stories, err := s.src.HeroStories.HeroStories(ctx, campaignID, v)
+			if err != nil {
+				warn("hero stories", err)
+			}
+			for i := range view.Party {
+				view.Party[i].Story = stories[view.Party[i].ID]
+			}
+		}
 	}
 	view.LevelUpPicks = s.waitingLevelUps(ctx, campaignID, view.Party, warn)
 

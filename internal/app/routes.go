@@ -62,6 +62,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheethistoryschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
+	"github.com/keyxmakerx/chronicle/internal/plugins/herothreads"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 	"github.com/keyxmakerx/chronicle/internal/plugins/media"
@@ -7322,6 +7323,11 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(mysteries.PluginSlug) {
 		dmSources.Mysteries = mysterySrc
 	}
+	// The party card's story threads read the game nights, built further down.
+	heroThreadSrc := &heroThreadsBridge{}
+	if a.PluginHealth.IsHealthy(herothreads.PluginSlug) {
+		dmSources.HeroStories = heroThreadSrc
+	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
 	heroStart.svc = dmScreenSvc
 	dmScreenHandler := dmscreen.NewHandler(dmScreenSvc)
@@ -7747,6 +7753,37 @@ func (a *App) RegisterRoutes() {
 		exportSvc.SetMysteriesImporter(&mysteriesImport{svc: mysterySvc})
 	} else {
 		slog.Warn("mysteries plugin degraded — the Mysteries card and its blocks are not available")
+	}
+
+	// Hero threads: what each hero still wants, owes or fears, on the hero's
+	// page for its player and in the DM Screen's party card.
+	a.registerPlugin(PluginRegistration{
+		Slug:     herothreads.PluginSlug,
+		StaticFS: echo.MustSubFS(herothreads.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "hero-threads", Scripts: []string{"js/hero_threads.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(herothreads.PluginSlug) {
+		threadSvc := herothreads.NewService(herothreads.NewRepository(a.DB),
+			&heroThreadPages{
+				pages:   mysteryPages{turn: worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)}},
+				members: campaignService,
+			},
+			&heroThreadNights{nights: sessions.NewNightRecords(a.DB)},
+			&heroThreadSwitch{addons: addonService})
+		heroThreadSrc.svc = threadSvc
+		threadHandler := herothreads.NewHandler(threadSvc)
+		herothreads.RegisterRoutes(e, threadHandler, campaignService, authService, addonService)
+		// The party card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			herothreads.RegisterAppRoutes(notesApp, threadHandler, addonService)
+		}
+		registerStoryThreadsBlock(blockRegistry, threadSvc)
+		exportSvc.SetHeroThreadsExporter(&heroThreadsExport{svc: threadSvc})
+		exportSvc.SetHeroThreadsImporter(&heroThreadsImport{svc: threadSvc})
+	} else {
+		slog.Warn("herothreads plugin degraded — story threads are not available")
 	}
 
 	// Rolls: the campaign's roll log behind the header's Table tab. Rolls

@@ -52,8 +52,12 @@ type CampaignExport struct {
 	// Mysteries is what the party must work out with the ways in, kept as the
 	// mysteries plugin wrote it. Only the owner can export.
 	Mysteries json.RawMessage `json:"mysteries,omitempty"`
-	Quests    []ExportQuest   `json:"quests,omitempty"`
-	Recipes   []ExportRecipe  `json:"recipes,omitempty"`
+
+	// HeroThreads is what each hero still wants, owes or fears, kept as the
+	// herothreads plugin wrote it. Only the owner can export.
+	HeroThreads json.RawMessage `json:"hero_threads,omitempty"`
+	Quests      []ExportQuest   `json:"quests,omitempty"`
+	Recipes     []ExportRecipe  `json:"recipes,omitempty"`
 	// FieldRules are the homebrew rules a category's worked-out fields follow,
 	// and LocalWords what a place or an era calls a word.
 	FieldRules []ExportFieldRule `json:"field_rules,omitempty"`

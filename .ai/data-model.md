@@ -389,6 +389,7 @@ What each means is in `internal/plugins/armory/.ai.md`, "Tables":
 | cutscenes | `cutscenes`; `cutscene_showings` keeps the whole scene as shown, so viewers can watch it again after an edit; `cutscene_showing_viewers`; `cutscene_moment_answers`, one per viewer and moment |
 | worldturn | `world_turn_factions`, `world_turn_moves`, `world_turns` and `world_turn_steps` are the Director's; `world_turn_news` is the only one players' reads touch |
 | mysteries | `mysteries`, `mystery_answers` and `mystery_ways` are the Director's; `mystery_told` holds the lines players read, beside `mysteries.heading` |
+| herothreads | `hero_threads` holds the hero's player's words beside the Directors' plan and last day it came up; `hero_thread_follows` is the Directors' |
 | designs | `design_library`: saved looks; `design_shares` (link) and `design_share_owners`; `design_gallery`: a published copy that outlives its design and account, with `status` `visible`, `pending`, `rejected` or `removed`; `design_gallery_reports`; `design_gallery_events`, for the daily limit |
 | fieldrules | `field_rules`: worked-out rules for a sheet; `local_words`: what a place or an era calls a word |
 | foundry_vtt | `foundry_vtt_campaign_tokens`: raising `token_version` ends older install links |

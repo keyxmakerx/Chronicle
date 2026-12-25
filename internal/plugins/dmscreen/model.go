@@ -240,7 +240,10 @@ type HeroView struct {
 	// Took names the extras this hero took at the latest night's level-up,
 	// kept for the Director since the sheet has no field for them. Not on
 	// the wire.
-	Took       []string    `json:"-"`
+	Took []string `json:"-"`
+	// Story is the hero's story threads, for the owner and co-DMs only. Not on
+	// the wire.
+	Story      HeroStory   `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
 }

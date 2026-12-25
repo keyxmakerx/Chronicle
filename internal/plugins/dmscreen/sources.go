@@ -210,6 +210,19 @@ type WorldTurnSource interface {
 	DayPassed(ctx context.Context, campaignID string) error
 }
 
+// HeroStory is what a feature adds to one hero's row in the party card: Folded
+// under the closed row, Open inside the open one. Either may be nil.
+type HeroStory struct {
+	Folded templ.Component
+	Open   templ.Component
+}
+
+// HeroStorySource gives the party card each hero's story threads by page id,
+// from their own plugin; empty when the campaign has the add-on off.
+type HeroStorySource interface {
+	HeroStories(ctx context.Context, campaignID string, v Viewer) (map[string]HeroStory, error)
+}
+
 // MysteriesSource draws the Mysteries section: what the party must work out and
 // the ways in to each answer, from its own plugin. ok is false when the
 // campaign has the add-on off.
@@ -236,6 +249,8 @@ type Sources struct {
 	// WorldTurn also hears each day that passes; nil leaves the card out.
 	WorldTurn WorldTurnSource
 	Mysteries MysteriesSource
+	// HeroStories feeds the party card; nil leaves the threads out.
+	HeroStories HeroStorySource
 	// Respite carries out the party card's respite; nil leaves it out.
 	Respite RespiteSource
 
