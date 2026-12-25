@@ -9,12 +9,15 @@ package systemstate
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 
@@ -122,5 +125,43 @@ func TestCampaignStateRepositoryIntegration(t *testing.T) {
 	var n int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM campaign_system_state`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rows after campaign delete = %d err=%v", n, err)
+	}
+}
+
+// Two changes at once must run one after the other, a first change included:
+// that is what lets a talk count a double press once.
+func TestChangeIsOneStepIntegration(t *testing.T) {
+	db, user, campaign, _ := newStateDB(t)
+	repo := NewRepository(db)
+	w := Write{CampaignID: campaign, SystemID: "drawsteel", Key: "talk", UpdatedBy: user}
+	const n = 12
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			errs <- repo.Change(context.Background(), w, func(cur State) ([]byte, []byte, error) {
+				var doc struct{ N int }
+				if err := json.Unmarshal(cur.GM, &doc); err != nil {
+					return nil, nil, err
+				}
+				time.Sleep(2 * time.Millisecond)
+				return fmt.Appendf(nil, `{"N":%d}`, doc.N+1), nil, nil
+			})
+		}()
+	}
+	for range n {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := repo.GetCampaign(context.Background(), campaign, "drawsteel", "talk")
+	if err != nil || st == nil || string(st.GM) != fmt.Sprintf(`{"N":%d}`, n) || string(st.Public) != `{}` {
+		t.Fatalf("after %d changes: %v %+v", n, err, st)
+	}
+	refused := errors.New("refused")
+	if err := repo.Change(context.Background(), w, func(State) ([]byte, []byte, error) { return []byte(`{"N":0}`), nil, refused }); !errors.Is(err, refused) {
+		t.Fatalf("a refused change answered %v", err)
+	}
+	if again, _ := repo.GetCampaign(context.Background(), campaign, "drawsteel", "talk"); string(again.GM) != string(st.GM) {
+		t.Fatalf("a refused change was stored: %s", again.GM)
 	}
 }

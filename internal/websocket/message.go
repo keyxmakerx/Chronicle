@@ -252,6 +252,13 @@ const MsgEffectLooksChanged MessageType = "effect_looks.changed"
 // GET /campaigns/:id/level-ups/mine instead.
 const MsgLevelUpReady MessageType = "levelup.ready"
 
+// MsgTalkChanged tells open pages that the talk with an NPC moved, so each
+// asks GET /campaigns/:id/talk for what its own viewer may see. It carries
+// nothing: not who the talk is with, and not what changed. RequiresDM when
+// only the Directors' screens can differ; browsers only. Not a change-feed
+// type.
+const MsgTalkChanged MessageType = "talk.changed"
+
 // Cut scene messages. None is a change-feed type: a reconnecting screen asks
 // GET /campaigns/:id/cutscenes/mine for what it may still play, so a scene is
 // never replayed from the feed.

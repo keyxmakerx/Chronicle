@@ -67,6 +67,12 @@ type Service interface {
 	// PutCampaign stores the campaign-wide document with Put's partial-update
 	// contract and returns it as stored.
 	PutCampaign(ctx context.Context, campaignID, systemID, key string, gm, public *json.RawMessage, userID string) (State, error)
+	// Change is a read and a write as one step: fn gets the stored document
+	// and returns its next halves (nil keeps one), and no other Change of the
+	// same document runs in between. An empty entityID is the campaign's own
+	// document. An error from fn stores nothing and comes back unwrapped.
+	// For server code only; no route reaches it.
+	Change(ctx context.Context, campaignID, entityID, systemID, key, userID string, fn ChangeFunc) error
 }
 
 type service struct {
@@ -218,6 +224,52 @@ func (s *service) PutCampaign(ctx context.Context, campaignID, systemID, key str
 		return State{}, apperrorInternal(err)
 	}
 	return s.GetCampaign(ctx, campaignID, systemID, key)
+}
+
+func (s *service) Change(ctx context.Context, campaignID, entityID, systemID, key, userID string, fn ChangeFunc) error {
+	if err := validateIDs(systemID, key); err != nil {
+		return err
+	}
+	if entityID != "" {
+		if err := s.checkEntity(ctx, campaignID, entityID); err != nil {
+			return err
+		}
+	}
+	enabled, err := s.systems.IsSystemEnabled(ctx, campaignID, systemID)
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	if !enabled {
+		return errSystemNotEnabled()
+	}
+	// refused carries fn's own answer past the repository's error wrapping.
+	var refused error
+	err = s.repo.Change(ctx, Write{CampaignID: campaignID, EntityID: entityID, SystemID: systemID, Key: key, UpdatedBy: userID},
+		func(cur State) ([]byte, []byte, error) {
+			gm, pub, err := fn(cur)
+			for _, h := range []struct {
+				name string
+				half *[]byte
+			}{{"gm", &gm}, {"public", &pub}} {
+				if err != nil || *h.half == nil {
+					continue
+				}
+				raw := json.RawMessage(*h.half)
+				*h.half, err = validateHalf(h.name, &raw)
+			}
+			refused = err
+			return gm, pub, err
+		})
+	if refused != nil {
+		return refused
+	}
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	if entityID != "" && s.publisher != nil {
+		s.publisher.PublishSystemStateUpdated(campaignID, entityID, systemID, key)
+	}
+	return nil
 }
 
 // checkEntity enforces that the entity exists in the stated campaign. A

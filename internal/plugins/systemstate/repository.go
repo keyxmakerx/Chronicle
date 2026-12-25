@@ -31,7 +31,17 @@ type Repository interface {
 	// UpsertCampaign writes the campaign-wide row with Upsert's partial
 	// rule. w.EntityID is ignored.
 	UpsertCampaign(ctx context.Context, w Write) error
+	// Change reads the row, hands it to fn and stores what fn returns, with
+	// the row locked throughout, so two changes at once run one after the
+	// other. w names the document (an empty EntityID is the campaign's own);
+	// its halves are ignored. An error from fn stores nothing and is returned
+	// as it is.
+	Change(ctx context.Context, w Write, fn ChangeFunc) error
 }
+
+// ChangeFunc turns a stored document into its next one. A nil half keeps the
+// stored half.
+type ChangeFunc func(cur State) (gm, public []byte, err error)
 
 // Write is one upsert. GM and Public are nil to keep the stored half.
 type Write struct {
@@ -200,6 +210,57 @@ func (r *sqlRepository) UpsertCampaign(ctx context.Context, w Write) error {
 		setGM, setPub)
 	if err != nil {
 		return fmt.Errorf("upsert campaign system state: %w", err)
+	}
+	return nil
+}
+
+func (r *sqlRepository) Change(ctx context.Context, w Write, fn ChangeFunc) error {
+	table, where := "entity_system_state", "campaign_id = ? AND system_id = ? AND state_key = ? AND entity_id = ?"
+	args := []any{w.CampaignID, w.SystemID, w.Key, w.EntityID}
+	insert := `INSERT INTO entity_system_state (campaign_id, system_id, state_key, entity_id, gm_data, public_data, updated_at)
+		 VALUES (?, ?, ?, ?, '{}', '{}', NOW()) ON DUPLICATE KEY UPDATE state_key = VALUES(state_key)`
+	if w.EntityID == "" {
+		table, where, args = "campaign_system_state", "campaign_id = ? AND system_id = ? AND state_key = ?", args[:3]
+		insert = `INSERT INTO campaign_system_state (campaign_id, system_id, state_key, gm_data, public_data, updated_at)
+		 VALUES (?, ?, ?, '{}', '{}', NOW()) ON DUPLICATE KEY UPDATE state_key = VALUES(state_key)`
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("change system state: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The row has to exist to be locked: two first changes at once would
+	// otherwise both read nothing. ON DUPLICATE KEY takes the row's write lock
+	// at once; INSERT IGNORE takes a shared one, and two of those deadlock.
+	if _, err := tx.ExecContext(ctx, insert, args...); err != nil {
+		return fmt.Errorf("change system state: %w", err)
+	}
+	var gm, pub []byte
+	var updated time.Time
+	if err := tx.QueryRowContext(ctx, "SELECT gm_data, public_data, updated_at FROM "+table+" WHERE "+where+" FOR UPDATE", args...).
+		Scan(&gm, &pub, &updated); err != nil {
+		return fmt.Errorf("change system state: %w", err)
+	}
+	nextGM, nextPub, err := fn(State{GM: gm, Public: pub, UpdatedAt: &updated})
+	if err != nil {
+		return err
+	}
+	if nextGM == nil {
+		nextGM = gm
+	}
+	if nextPub == nil {
+		nextPub = pub
+	}
+	var by any
+	if w.UpdatedBy != "" {
+		by = w.UpdatedBy
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET gm_data = ?, public_data = ?, updated_by = ?, updated_at = NOW() WHERE "+where,
+		append([]any{string(nextGM), string(nextPub), by}, args...)...); err != nil {
+		return fmt.Errorf("change system state: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("change system state: %w", err)
 	}
 	return nil
 }

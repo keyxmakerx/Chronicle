@@ -106,6 +106,20 @@ func (f *fakeRepo) GetCampaign(ctx context.Context, campaignID, systemID, key st
 	return f.Get(ctx, campaignID, "", systemID, key)
 }
 
+func (f *fakeRepo) Change(ctx context.Context, w Write, fn ChangeFunc) error {
+	cur, _ := f.Get(ctx, w.CampaignID, w.EntityID, w.SystemID, w.Key)
+	if cur == nil {
+		e := emptyState()
+		cur = &e
+	}
+	gm, pub, err := fn(*cur)
+	if err != nil {
+		return err
+	}
+	w.GM, w.Public = gm, pub
+	return f.Upsert(ctx, w)
+}
+
 func (f *fakeRepo) UpsertCampaign(ctx context.Context, w Write) error {
 	w.EntityID = ""
 	return f.Upsert(ctx, w)

@@ -81,6 +81,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/smtp"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
+	"github.com/keyxmakerx/chronicle/internal/plugins/talks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
@@ -7412,6 +7413,7 @@ func (a *App) RegisterRoutes() {
 	// type, so the recording wrapper passes it straight to the hub. Kept for
 	// the Homebrew Workshop; nil while the plugin is degraded.
 	var systemStateSvc systemstate.Service
+	talkHeroes, talkRoller := &talksHeroes{}, &talksRoller{}
 	if a.PluginHealth.IsHealthy(systemstate.PluginSlug) {
 		systemStateSvc = systemstate.NewService(
 			systemstate.NewRepository(a.DB),
@@ -7425,6 +7427,14 @@ func (a *App) RegisterRoutes() {
 		systemStateSync := &systemStateSyncReader{svc: systemStateSvc}
 		syncAPIHandler.SetSystemStateReader(systemStateSync)
 		syncAPIHandler.SetSystemStateWriter(systemStateSync)
+
+		// A talk with an NPC: the negotiation the page already keeps, run as a
+		// scene. Rolling is bound once the roll log exists.
+		talkHeroes.members, talkHeroes.entities, talkHeroes.characters, talkHeroes.sys = campaignService, entityService, characterListService, systemHandler
+		talks.RegisterRoutes(e, talks.NewHandler(talks.NewService(talks.Deps{
+			Store: talksStore{svc: systemStateSvc}, Rules: talksRules{sys: systemHandler}, Pages: talksPages{svc: entityService},
+			Heroes: talkHeroes, Roller: talkRoller, Publisher: talksPublisher{bus: wsEventBus},
+		}), talksPictures{svc: mediaService}), campaignService, authService)
 	} else {
 		slog.Warn("systemstate plugin degraded — routes not registered")
 	}
@@ -7709,6 +7719,7 @@ func (a *App) RegisterRoutes() {
 		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		cutsceneRoll.rolls, cutsceneRoll.power = rollsSvc, rollsPower
+		talkRoller.rolls, talkRoller.power, talkHeroes.power = rollsSvc, rollsPower, rollsPower
 		aiRollLog = rollsSvc
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The Table's cards and the Dice tray in the Foundry frame's screens.
