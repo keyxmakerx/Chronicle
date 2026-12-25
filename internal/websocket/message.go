@@ -238,6 +238,10 @@ const (
 // and not a change-feed type: a reconnecting module reads the board on connect.
 const MsgTrackersChanged MessageType = "trackers.changed"
 
+// MsgFightChanged tells a DM's other screens to read the running fight again.
+// It carries nothing and goes to DMs only.
+const MsgFightChanged MessageType = "fight.changed"
+
 // MsgEffectLooksChanged tells the GM client that the campaign's effect looks
 // (Customize, "Tokens and effects") were saved. Payload {"campaignId"} only:
 // the module reads the campaign again for the looks. RequiresDM, and not a

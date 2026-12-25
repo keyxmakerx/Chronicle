@@ -374,3 +374,40 @@ test('the award offers the win to the heroes who fought, never in a scene', () =
   assert.equal(H.awardFor(H.normaliseRun({ kind: 'scene', awardLabel: 'Award a victory', lines })), null);
   assert.equal(H.awardFor(H.normaliseRun({ awardLabel: 'Award a victory', lines: [lines[2]] })), null, 'no heroes, no award');
 });
+
+test('merge keeps both screens\' changes to different things', () => {
+  const H = load();
+  const base = fight(H);
+  const mine = H.setInit(base, 'r2', 9);
+  const theirs = H.setInit(base, 'h-1', 18);
+  const m = H.merge(base, mine, theirs);
+  assert.deepEqual(plain(m.lost), []);
+  assert.equal(m.run.lines.find((l) => l.id === 'r2').init, 9);
+  assert.equal(m.run.lines.find((l) => l.id === 'h-1').init, 18);
+});
+
+test('merge names what both changed differently and leaves theirs', () => {
+  const H = load();
+  const base = fight(H);
+  const m = H.merge(base, H.setHP(base, 'r2', 0, 5), H.setHP(base, 'r2', 0, 3));
+  assert.equal(m.run.lines.find((l) => l.id === 'r2').hp[0], 3);
+  assert.deepEqual(plain(m.lost), ['Storm-eel: health 5 (it is 3 now)']);
+  assert.deepEqual(plain(H.merge(base, H.setHP(base, 'r2', 0, 5), H.setHP(base, 'r2', 0, 5)).lost), []);
+});
+
+test('merge applies added and removed conditions over theirs', () => {
+  const H = load();
+  const base = H.addCond(fight(H), 'r2', 'Slowed');
+  const mine = H.removeCond(H.addCond(base, 'r2', 'Weakened'), 'r2', 'Slowed');
+  const m = H.merge(base, mine, H.addCond(base, 'r2', 'Bleeding'));
+  assert.deepEqual(plain(m.run.lines.find((l) => l.id === 'r2').conds), ['Bleeding', 'Weakened']);
+  assert.deepEqual(plain(m.lost), []);
+});
+
+test('merge names every change when the fight is no longer running', () => {
+  const H = load();
+  const base = fight(H);
+  const m = H.merge(base, H.addCond(H.setHP(base, 'r2', 0, 5), 'r2', 'Slowed'), null);
+  assert.equal(m.run, null);
+  assert.deepEqual(plain(m.lost), ['Storm-eel: health 5', 'Storm-eel: Slowed added']);
+});
