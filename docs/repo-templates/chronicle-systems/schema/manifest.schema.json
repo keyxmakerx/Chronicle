@@ -1404,6 +1404,16 @@
             "heroes_plus_round"
           ],
           "description": "Adds the heroes plus the round number at the start of every round, the first included."
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "The most the pool can hold. 0 or left out: no limit."
+        },
+        "lasts": {
+          "type": "boolean",
+          "description": "director_pool only, without grow: the number carries over from fight to fight for the whole campaign, and start is its very first number."
         }
       },
       "additionalProperties": false
@@ -1430,6 +1440,10 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "counts_up": {
+          "type": "boolean",
+          "description": "The number is marks filled in, 0 for unhurt, so warn_below is measured on what is left. Needs max."
         }
       },
       "anyOf": [

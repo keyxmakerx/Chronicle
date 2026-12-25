@@ -122,11 +122,17 @@ type FightPool struct {
 	StartField string `json:"start_field,omitempty"`
 	// Grow is PoolGrowHeroesPlusRound or empty for no growth.
 	Grow string `json:"grow,omitempty"`
+	// Max is the most the pool can hold, 0 for no limit.
+	Max int `json:"max,omitempty"`
+	// Lasts keeps the pool from one fight to the next for the whole campaign.
+	// Only the Director's pool may; Start is then its very first number.
+	Lasts bool `json:"lasts,omitempty"`
 }
 
 const (
 	maxFightOrgs           = 12
 	maxFightVillainActions = 9
+	maxFightPool           = 999
 	maxFightLabel          = 40
 )
 
@@ -150,6 +156,10 @@ type DMScreenMeter struct {
 	// WarnBelow marks the bar as low when current/max drops under this
 	// fraction (0.5 for Draw Steel's winded). Zero disables the warning.
 	WarnBelow float64 `json:"warn_below,omitempty"`
+
+	// CountsUp says Current is marks filled in (0 is unhurt, Max is the last
+	// one), so WarnBelow is measured on what is left.
+	CountsUp bool `json:"counts_up,omitempty"`
 }
 
 // DMScreenConditions selects conditions from one of the system's reference
@@ -192,6 +202,9 @@ func validateDMScreen(d *DMScreenDef) error {
 		}
 		if m.Label == "" && m.LabelField == "" {
 			return fmt.Errorf("party meter %d: label or label_field is required", i)
+		}
+		if m.CountsUp && m.Max == "" {
+			return fmt.Errorf("party meter %d: counts_up needs a max", i)
 		}
 		if m.WarnBelow < 0 || m.WarnBelow > 1 {
 			return fmt.Errorf("party meter %d: warn_below must be between 0 and 1", i)
@@ -334,6 +347,12 @@ func validateFight(f *FightDef) error {
 		}
 		if p.Grow != "" && p.Grow != PoolGrowHeroesPlusRound {
 			return fmt.Errorf("fight: %s grow must be %q or left out", name, PoolGrowHeroesPlusRound)
+		}
+		if p.Max < 0 || p.Max > maxFightPool {
+			return fmt.Errorf("fight: %s max must be 0 to %d", name, maxFightPool)
+		}
+		if p.Lasts && (name != "director_pool" || p.Grow != "") {
+			return fmt.Errorf("fight: %s can't last: only a director_pool that doesn't grow can", name)
 		}
 	}
 	if f.CreatureStamina != "" && !fieldKeyPattern.MatchString(f.CreatureStamina) {

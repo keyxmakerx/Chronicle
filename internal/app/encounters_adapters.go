@@ -131,7 +131,7 @@ func (a *encountersPageAdapter) fightRules(ctx context.Context, campaignID strin
 		if p == nil {
 			return nil
 		}
-		out := &encounters.FightPool{Label: p.Label, StartHeroes: p.Start == systems.PoolStartHeroes, GrowHeroesPlusRound: p.Grow == systems.PoolGrowHeroesPlusRound}
+		out := &encounters.FightPool{Label: p.Label, StartHeroes: p.Start == systems.PoolStartHeroes, GrowHeroesPlusRound: p.Grow == systems.PoolGrowHeroesPlusRound, Max: p.Max, Lasts: p.Lasts}
 		if p.Start == systems.PoolStartAverage {
 			out.AverageOf = p.StartField
 		}

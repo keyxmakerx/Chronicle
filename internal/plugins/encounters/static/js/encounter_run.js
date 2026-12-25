@@ -70,7 +70,7 @@
       turns: r.turns === 'sides' ? 'sides' : '', first: sideWord(r.first), side: sideWord(r.side),
       last: typeof r.last === 'string' ? r.last : '',
       director: intOrNull(r.director), directorLabel: typeof r.directorLabel === 'string' ? r.directorLabel : '',
-      directorGrows: !!r.directorGrows,
+      directorGrows: !!r.directorGrows, directorMax: intOrNull(r.directorMax) || 0,
       party: intOrNull(r.party), partyLabel: typeof r.partyLabel === 'string' ? r.partyLabel : '',
       partyLeft: intOrNull(r.partyLeft),
       awardLabel: typeof r.awardLabel === 'string' ? r.awardLabel : '',
@@ -231,13 +231,13 @@
     n.last = '';
     n.partyLeft = null;
     n.side = n.first || n.side;
-    if (n.directorGrows && n.director !== null) n.director = Math.min(LIM.pool, n.director + heroCount(n) + n.round);
+    if (n.directorGrows && n.director !== null) n.director = Math.min(n.directorMax || LIM.pool, n.director + heroCount(n) + n.round);
     return n;
   }
 
   function setPool(run, which, v) {
     var n = clone(run);
-    if (which === 'director' && n.director !== null) n.director = Math.max(0, Math.min(LIM.pool, v));
+    if (which === 'director' && n.director !== null) n.director = Math.max(0, Math.min(n.directorMax || LIM.pool, v));
     // Once the heroes' pool is changed by hand, the offer to put the old
     // number back would undo that change, so it goes.
     if (which === 'party' && n.party !== null) { n.party = Math.max(0, Math.min(LIM.pool, v)); n.partyLeft = null; }

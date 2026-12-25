@@ -521,3 +521,14 @@ func TestBuild_CardDecksSection(t *testing.T) {
 		t.Errorf("a Scribe: err %v, source asked %d times", err, scribe.calls)
 	}
 }
+
+// Marks count up from 0, so a fresh hero is not low and a nearly full row is.
+func TestBuildMetersCountsUp(t *testing.T) {
+	defs := []systems.DMScreenMeter{{Label: "Wounds", Current: "w", Max: "wm", WarnBelow: 0.5, CountsUp: true}}
+	for marked, low := range map[string]bool{"0": false, "3": false, "4": true, "6": true} {
+		got := buildMeters(defs, map[string]any{"w": marked, "wm": "6"})
+		if len(got) != 1 || got[0].Low != low || got[0].Current != marked {
+			t.Errorf("%s of 6 marked = %+v, want low %v", marked, got, low)
+		}
+	}
+}

@@ -507,7 +507,11 @@ func buildMeters(defs []systems.DMScreenMeter, fields map[string]any) []MeterVie
 					m.HasMax = true
 					ratio := math.Max(0, math.Min(1, cf/mf))
 					m.Percent = int(math.Round(ratio * 100))
-					m.Low = d.WarnBelow > 0 && cf/mf < d.WarnBelow
+					left := cf / mf
+					if d.CountsUp {
+						left = 1 - left
+					}
+					m.Low = d.WarnBelow > 0 && left < d.WarnBelow
 				}
 			}
 		}
