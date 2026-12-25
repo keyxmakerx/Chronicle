@@ -210,6 +210,8 @@ templ sectionBody(v *View, id string, csrf string) {
 			@v.Decks
 		case worldTurnID:
 			@v.WorldTurn
+		case "mysteries":
+			@v.Mysteries
 		case "party":
 			if len(v.Party) == 0 {
 				<p class="dms-small">No player characters yet.</p>

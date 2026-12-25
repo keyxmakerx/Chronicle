@@ -1062,6 +1062,7 @@ const (
 	BlockOpenQuests      = "open_quests"      // The open quests that most need attention (quests plugin).
 	BlockWorldClocks     = "world_clocks"     // Trackers shown to everyone, drawn small (trackers plugin).
 	BlockWhileAway       = "while_away"       // News the Director posted from a world turn (worldturn plugin).
+	BlockWorkedOut       = "worked_out"       // Answers the Director showed players (mysteries plugin).
 	BlockSinceLastHere   = "since_last_here"  // What changed since the member last pressed "Mark as seen" (assembled in internal/app).
 	BlockWhereWePlay     = "where_we_play"    // The owner's Foundry address and voice channel, typed in the block's config.
 	BlockHouseRules      = "house_rules"      // The rulebook's house chapters (systems).
@@ -1111,6 +1112,7 @@ var ValidBlockTypes = map[string]bool{
 	BlockOpenQuests:      true,
 	BlockWorldClocks:     true,
 	BlockWhileAway:       true,
+	BlockWorkedOut:       true,
 	BlockSinceLastHere:   true,
 	BlockWhereWePlay:     true,
 	BlockHouseRules:      true,

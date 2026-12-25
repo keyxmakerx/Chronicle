@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 // SightingRepository stores per-night sightings (session_night_sightings) and
@@ -26,6 +27,17 @@ type SightingRepository interface {
 	// entity id to state.
 	ListSightingsForNight(ctx context.Context, sessionID, occurrenceDate string) (map[string]string, error)
 }
+
+// SeenPages answers for many pages at once whether the party saw them.
+type SeenPages interface {
+	// SeenAmong returns which of the pages a record says the party saw: an
+	// answer of "seen", or an encountered or key link on a night that was
+	// played and has no "not seen" answer for that page.
+	SeenAmong(ctx context.Context, campaignID string, entityIDs []string) (map[string]bool, error)
+}
+
+// NewSeenPages creates the reader.
+func NewSeenPages(db *sql.DB) SeenPages { return &sightingRepository{db: db} }
 
 // SightingRow is one stored answer, with its session's name.
 type SightingRow struct {
@@ -151,6 +163,43 @@ func (r *sightingRepository) ListSightingsForNight(ctx context.Context, sessionI
 			return nil, fmt.Errorf("scanning a night's sighting: %w", err)
 		}
 		out[id] = state
+	}
+	return out, rows.Err()
+}
+
+func (r *sightingRepository) SeenAmong(ctx context.Context, campaignID string, entityIDs []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(entityIDs) == 0 {
+		return out, nil
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?, ", len(entityIDs)), ", ")
+	args := make([]any, 0, 2*len(entityIDs)+2)
+	for range 2 {
+		args = append(args, campaignID)
+		for _, id := range entityIDs {
+			args = append(args, id)
+		}
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT ns.entity_id FROM session_night_sightings ns
+		INNER JOIN sessions s ON s.id = ns.session_id AND s.deleted_at IS NULL
+		WHERE s.campaign_id = ? AND ns.state = 'seen' AND ns.entity_id IN (`+marks+`)
+		UNION
+		SELECT se.entity_id FROM session_entities se
+		INNER JOIN sessions s ON s.id = se.session_id AND s.deleted_at IS NULL
+		WHERE s.campaign_id = ? AND s.status = 'completed' AND se.role IN ('encountered', 'key') AND se.entity_id IN (`+marks+`)
+		  AND NOT EXISTS (SELECT 1 FROM session_night_sightings n
+		                  WHERE n.session_id = se.session_id AND n.entity_id = se.entity_id AND n.state = 'not_seen')`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing seen pages: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning seen page: %w", err)
+		}
+		out[id] = true
 	}
 	return out, rows.Err()
 }

@@ -210,6 +210,13 @@ type WorldTurnSource interface {
 	DayPassed(ctx context.Context, campaignID string) error
 }
 
+// MysteriesSource draws the Mysteries section: what the party must work out and
+// the ways in to each answer, from its own plugin. ok is false when the
+// campaign has the add-on off.
+type MysteriesSource interface {
+	MysteriesSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, ok bool, err error)
+}
+
 // Sources groups the screen's inputs. Any of them may be nil, which leaves
 // that section out.
 type Sources struct {
@@ -228,6 +235,7 @@ type Sources struct {
 	Decks    DecksSource
 	// WorldTurn also hears each day that passes; nil leaves the card out.
 	WorldTurn WorldTurnSource
+	Mysteries MysteriesSource
 	// Respite carries out the party card's respite; nil leaves it out.
 	Respite RespiteSource
 

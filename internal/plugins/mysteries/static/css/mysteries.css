@@ -1,0 +1,87 @@
+/* The DM Screen's Mysteries card and the page block. On the screen the dock's
+   --dms-* tokens apply; on a page the theme's own do, so a style kit reaches
+   both with no rule here. */
+.my{--my-ink:var(--dms-ink,var(--color-text-primary));--my-mute:var(--dms-ink-muted,var(--color-text-muted));--my-acc:var(--dms-acc,var(--color-accent));--my-soft:var(--dms-acc-soft,rgb(var(--color-accent-rgb) / .14));--my-rule:var(--dms-hinge,var(--color-input-border));--my-edge:var(--dms-leaf-edge,var(--color-border));--my-leaf:var(--dms-leaf,var(--color-card-bg));--my-r:var(--dms-r,var(--shape-r-ctl));--my-warn:color-mix(in srgb,rgb(var(--color-warn-rgb)) 72%,#000);display:grid;gap:.6rem;color:var(--my-ink)}
+.dark .my{--my-warn:rgb(var(--color-warn-rgb))}
+.my ul{list-style:none;margin:0;padding:0}
+.my p{margin:0}
+.my [hidden]{display:none}
+.my-m,.my-a,.my-prow{border-top:1px solid var(--surface-border)}
+:is(.my-m,.my-a,.my-prow):first-child{border-top:0}
+.my-row{display:grid;grid-template-columns:minmax(0,1fr) 1rem;gap:.6rem;align-items:center;width:100%;text-align:left;padding:.55rem 0;color:inherit}
+.my-m:first-child>.my-row{padding-top:0}
+.my-name{display:block;font-weight:700;overflow-wrap:anywhere}
+.my-row:hover .my-name,button.my-atext:hover .my-an,a.my-page:hover{text-decoration:underline;text-underline-offset:2px}
+.my-chev{font-size:.7rem;color:var(--my-mute);transition:transform var(--dur-micro) var(--ease-out)}
+[aria-expanded=true]>.my-chev{transform:rotate(180deg)}
+.my-sub{display:block;font-size:.8rem;line-height:1.4;color:var(--my-mute)}
+.my .my-warn{color:var(--my-warn);font-weight:600}
+.my-open{display:grid;gap:.35rem;padding:.1rem 0 .7rem .75rem;margin-left:.2rem;border-inline-start:2px solid var(--my-acc)}
+.my-lbl,.my-f>span:first-child,.my-f>legend{font-size:.75rem;color:var(--my-mute)}
+.my-arow{display:grid;grid-template-columns:1.75rem minmax(0,1fr) auto;gap:.5rem;align-items:start;padding:.5rem 0}
+.my-tick{width:1.35rem;height:1.35rem;margin:.05rem;border-radius:50%;border:1.5px solid var(--my-mute);display:grid;place-items:center;font-size:.65rem;position:relative}
+.my-tick::after{content:"";position:absolute;inset:-.45rem}
+.my-tick:hover{border-color:var(--my-acc)}
+.my-tick[aria-pressed=true]{background:rgb(var(--color-ok-rgb));border-color:rgb(var(--color-ok-rgb));color:var(--my-leaf)}
+.my-atext{text-align:left;color:inherit;min-width:0}
+.my-an{display:block;font-size:.92rem;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.my-found .my-an{font-weight:400;color:var(--my-mute)}
+.my-dots{display:flex;gap:3px;padding-top:.35rem}
+.my-dots i{width:.55rem;height:.55rem;border-radius:50%;border:1px dashed var(--my-mute)}
+.my-dots .my-fresh{border:0;background:var(--my-acc)}
+.my-dots .my-spent{border:1.5px solid var(--my-acc)}
+.my-more,.my-mark{display:grid;gap:.5rem;padding:0 0 .6rem 2.25rem}
+.my-tell{display:grid;gap:.5rem}
+.my-way{display:grid;grid-template-columns:1rem minmax(0,1fr) auto;gap:.45rem;padding:.25rem 0}
+.my-wic{font-size:.75rem;color:var(--my-mute);padding-top:.3rem}
+.my-b{display:grid;gap:.1rem;min-width:0}
+.my-page{font-size:.9rem;font-weight:600;color:inherit;overflow-wrap:anywhere}
+.my-ic{width:1.75rem;height:1.75rem;display:grid;place-items:center;font-size:.7rem;color:var(--my-mute);border-radius:var(--my-r)}
+.my-ic:hover{background:var(--surface-alt);color:var(--my-ink)}
+.my-line{width:100%;min-width:0;font:inherit;font-size:.88rem;line-height:1.4;color:inherit;background-color:transparent;border:0;border-bottom:1px solid var(--my-rule);border-radius:0;padding:.1rem 0 .2rem;resize:none;field-sizing:content}
+.my-pick{padding-right:1.75rem;text-overflow:ellipsis;field-sizing:fixed}
+.my-pick :is(option,optgroup){background:var(--my-leaf)}
+.my-line:is(:focus,:focus-visible){outline:0;border-bottom-color:var(--my-acc);box-shadow:0 1px 0 var(--my-acc)}
+.my-line::placeholder{color:var(--my-mute);opacity:1}
+.my-slot{width:100%;text-align:left;font-size:.82rem;color:var(--my-mute);border:1px dashed var(--my-mute);border-radius:var(--my-r);padding:.35rem .6rem;min-height:2rem}
+.my-slot i{font-size:.65rem;margin-right:.25rem}
+.my-slot:hover{border-color:var(--my-acc);color:var(--my-acc)}
+.my-tip{font-size:.8rem;line-height:1.45;color:var(--my-mute)}
+.my-first{font-size:.9rem}
+.my-acts{display:flex;flex-wrap:wrap;gap:.2rem 1rem}
+.my-word{justify-self:start;text-align:left;font-size:.82rem;color:var(--my-acc);min-height:2rem}
+.my-word:hover{text-decoration:underline;text-underline-offset:2px}
+.my .my-mute{color:var(--my-mute)}
+.my-go{width:100%;min-height:2.5rem;padding:.45rem .75rem;border-radius:var(--my-r);background:var(--my-acc);color:#fff;font-size:.88rem;font-weight:700}
+.my-go:hover{background:color-mix(in srgb,var(--my-acc) 88%,#000)}
+.my-f{display:grid;gap:.15rem;border:0;margin:0;padding:0;min-width:0}
+.my-new{display:grid;gap:.4rem;padding:.2rem 0 .4rem}
+.my-chips{display:flex;flex-wrap:wrap;gap:.35rem;padding-top:.15rem}
+.my-chips button{font-size:.8rem;border:1px solid var(--my-edge);border-radius:var(--my-r);padding:.2rem .55rem;min-height:1.9rem;color:var(--my-mute);text-align:left;overflow-wrap:anywhere}
+.my-chips button:hover{color:var(--my-ink)}
+.my-chips [aria-pressed=true]{background:var(--my-soft);color:var(--my-acc);border-color:var(--my-acc);font-weight:700}
+.my-finder{display:grid;gap:.3rem}
+.my-hits{max-height:14rem;overflow-y:auto}
+.my-hits button{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;min-height:2.25rem;padding:.2rem .25rem;text-align:left;color:inherit;font-size:.88rem}
+.my-hits button:hover{background:var(--surface-alt)}
+.my-err{font-size:.85rem;color:rgb(var(--color-bad-rgb))}
+.my button:disabled{opacity:.45;cursor:default}
+/* On a page. */
+.my-on{margin-top:1.25rem;padding-left:.875rem;box-shadow:inset 3px 0 0 rgb(var(--color-warn-rgb))}
+.my-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .9rem;padding-bottom:.5rem;border-bottom:1px solid var(--color-border-light)}
+.my-on .my-head .my-title{border-bottom:0;padding-bottom:0}
+.my-title{margin:0;font-size:.75rem;line-height:1.25rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--color-text-secondary)}
+.my-dm{font-size:.75rem;color:var(--my-warn)}
+.my-dm i{font-size:.65rem}
+.my-all{margin-left:auto}
+.my-on .my-an{font-size:1rem}
+.my-hint{font-size:.9rem;color:var(--color-text-secondary);overflow-wrap:anywhere}
+.my-on .my-mark,.my-on .my-new{max-width:34rem}
+.my-in{animation:my-in var(--dur-standard) var(--ease-out)}
+@keyframes my-in{from{opacity:0;transform:translateY(-.35rem)}to{opacity:1;transform:none}}
+@keyframes my-fade{from{opacity:0}to{opacity:1}}
+html[data-motion=calm] .my-in{animation-name:my-fade}
+html[data-motion=off] .my-in{animation:none}
+html[data-motion=off] .my-chev{transition:none}
+@media (prefers-reduced-motion:reduce){.my-in{animation:none}.my-chev{transition:none}}
+@media (pointer:coarse){.my-word,.my-slot,.my-chips button,.my-hits button{min-height:44px}.my-ic{width:44px;height:44px}.my-tick::after{inset:-.75rem}.my-line{font-size:1rem}}

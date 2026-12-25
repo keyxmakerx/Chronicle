@@ -58,6 +58,9 @@ func (v *View) Sections() []SectionView {
 	if v.WorldTurn != nil {
 		out = append(out, SectionView{ID: worldTurnID, Title: "World turn", Icon: "flag", Summary: v.WorldTurnSummary, Badge: v.WorldTurnWaiting})
 	}
+	if v.Mysteries != nil {
+		out = append(out, SectionView{ID: "mysteries", Title: "Mysteries", Icon: "magnifying-glass", Summary: v.MysteriesSummary})
+	}
 	if v.Fight != nil {
 		fight := SectionView{ID: "fight", Title: "Fight", Icon: "khanda", Summary: "Run a prepared encounter"}
 		if v.FightCounted {

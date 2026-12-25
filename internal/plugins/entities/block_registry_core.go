@@ -506,6 +506,12 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 	}, placeableBlockRenderer("while_away"))
 
 	r.Register(BlockMeta{
+		Type: "worked_out", Label: "What we've worked out", Icon: "fa-magnifying-glass", Picture: PictureFeed,
+		Description: "Answers to your mysteries that the party has found and you have shown them",
+		Addon: addonMysteries, Contexts: []string{"dashboard", "template"},
+	}, placeableBlockRenderer("worked_out"))
+
+	r.Register(BlockMeta{
 		Type: "since_last_here", Label: "Since you were last here", Icon: "fa-envelope-open-text", Picture: PictureFeed,
 		Description: "What is new for each member since they last pressed Mark as seen: recaps, pages, quests and game nights they may open",
 		Contexts: []string{"dashboard", "template"},

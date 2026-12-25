@@ -53,6 +53,12 @@ func TestView_Sections(t *testing.T) {
 			wantSums: map[string]string{"worldturn": "The world has moved"},
 		},
 		{
+			name:     "mysteries follow the world",
+			view:     View{CampaignID: "c1", Mysteries: templ.Raw(""), MysteriesSummary: "2 mysteries · 1 at risk"},
+			wantIDs:  "world mysteries party tray reveal",
+			wantSums: map[string]string{"mysteries": "2 mysteries · 1 at risk"},
+		},
+		{
 			name:     "a fight count that could not be read stays a plain line",
 			view:     View{CampaignID: "c1", Fight: templ.Raw(""), FightCounted: false},
 			wantIDs:  "world fight party tray reveal",

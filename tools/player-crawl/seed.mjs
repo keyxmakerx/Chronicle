@@ -633,6 +633,42 @@ export async function seed(base, log = console.log) {
     postProbes.push({ path: `${T}/factions`, who }, { path: `${T}/factions/${ids.open}/moves`, who }, { path: `${T}/news`, who });
   });
 
+  // 14h. A hidden mystery with an answer nobody found, one found that only the
+  // Director knows, and one players were shown, found on the hidden page. Only
+  // the shown line and its heading may be read.
+  await step('a hidden mystery', async () => {
+    const title = m('MYSTITLE', 'the question of a mystery');
+    const answer = m('MYSANSWER', 'an answer the party has not found');
+    const hint = m('MYSHINT', 'what gives an answer away on a page');
+    const mine = m('MYSPRIVATE', 'an answer found, that only the Director knows');
+    const renamed = m('MYSRENAMED', "the Director's own words for an answer players were shown");
+    const M = `${C}/mysteries`;
+    const made = async (path, json) => JSON.parse(must(await owner.post(M + path, { json }), 'mystery ' + path).text).id;
+    const q = await made('', { body: title });
+    const a = await made(`/${q}/answers`, { body: answer });
+    const b = await made(`/${q}/answers`, { body: mine });
+    const c = await made(`/${q}/answers`, { body: renamed });
+    const w = await made(`/answers/${a}/ways`, { page: ids.open, hint });
+    await made(`/answers/${c}/ways`, { page: ids.hidden });
+    must(await owner.post(`${M}/answers/${b}/found`, { json: {} }), 'found privately');
+    const told = mk('MYSTOLD');
+    must(await owner.post(`${M}/answers/${c}/found`, { json: { page: ids.hidden, show: true, line: told, heading: 'A question of theirs' } }), 'found and shown');
+    // The block on the open page's category, and the players' one on guests' home.
+    r = must(await owner.get(`${C}/entity-types/${typeId('Location')}/layout`, { headers: { Accept: 'application/json' } }), 'location layout');
+    const page = JSON.parse(r.text).layout || {};
+    const block = (type) => ({ id: 'my-' + type, columns: [{ id: 'myc-' + type, width: 12, blocks: [{ id: 'myb-' + type, type, config: {} }] }] });
+    must(await putJSON(`${C}/entity-types/${typeId('Location')}/layout`, { layout: { ...page, rows: [...(page.rows || []), block('gives_away')] } }), 'place the page block');
+    r = must(await owner.get(`${C}/dashboard-layout?role=guest`, { headers: { Accept: 'application/json' } }), 'guest home');
+    const home = JSON.parse(r.text) || {};
+    must(await putJSON(`${C}/dashboard-layout?role=guest`, { rows: [...(home.rows || []), block('worked_out')] }), 'place the answers for guests');
+    controlsExtra.push(told);
+    extraUrls.push(`${C}/worked-out`, `${M}/on/${ids.open}`, `${M}/on/${ids.hidden}`, `${M}/answers/${a}/pages`, `${M}/answers/${a}/pages?q=ZQ${RUN}`);
+    const who = ['player', 'other player', 'scribe', 'signedout'];
+    for (const tail of ['', `/${q}/answers`, `/answers/${a}/ways`, `/answers/${a}/found`]) postProbes.push({ path: M + tail, who });
+    r = must(await owner.get(`${M}/on/${ids.open}`), 'page block');
+    if (!r.text.includes(hint)) throw new Error('the owner does not see the block either, way ' + w);
+  });
+
   await step('notice boards of the Director-only category', async () => {
     const adv = typeId('Adventures') || typeId('Adventure');
     if (!adv) throw new Error('no Adventures category on this campaign');

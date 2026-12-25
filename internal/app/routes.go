@@ -65,6 +65,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 	"github.com/keyxmakerx/chronicle/internal/plugins/media"
+	"github.com/keyxmakerx/chronicle/internal/plugins/mysteries"
 	"github.com/keyxmakerx/chronicle/internal/plugins/npcs"
 	"github.com/keyxmakerx/chronicle/internal/plugins/packages"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
@@ -7316,6 +7317,11 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(worldturn.PluginSlug) {
 		dmSources.WorldTurn = turnSrc
 	}
+	// The Mysteries card reads the rumours, built further down.
+	mysterySrc := &mysteriesBridge{}
+	if a.PluginHealth.IsHealthy(mysteries.PluginSlug) {
+		dmSources.Mysteries = mysterySrc
+	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
 	heroStart.svc = dmScreenSvc
 	dmScreenHandler := dmscreen.NewHandler(dmScreenSvc)
@@ -7708,6 +7714,39 @@ func (a *App) RegisterRoutes() {
 		exportSvc.SetWorldTurnImporter(&worldTurnImport{svc: turnSvc})
 	} else {
 		slog.Warn("worldturn plugin degraded — the World turn card and its news block are not available")
+	}
+	// Mysteries: what the party must work out and the pages that give it away,
+	// as a DM Screen card and a Director-only page block, with the answers
+	// shown to players on a home or page.
+	a.registerPlugin(PluginRegistration{
+		Slug:     mysteries.PluginSlug,
+		StaticFS: echo.MustSubFS(mysteries.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "mysteries", Scripts: []string{"js/mysteries.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(mysteries.PluginSlug) {
+		var clues mysteries.Rumours
+		if a.PluginHealth.IsHealthy(rumours.PluginSlug) {
+			clues = &mysteryRumours{svc: rumours.NewService(rumours.NewRepository(a.DB))}
+		}
+		mysterySvc := mysteries.NewService(mysteries.NewRepository(a.DB),
+			&mysteryPages{turn: worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)}},
+			&mysteryNights{seen: sessions.NewSeenPages(a.DB)},
+			clues,
+			&mysterySwitch{addons: addonService})
+		mysterySrc.svc = mysterySvc
+		mysteryHandler := mysteries.NewHandler(mysterySvc, blockPlacement)
+		mysteries.RegisterRoutes(e, mysteryHandler, campaignService, authService, addonService)
+		// The Mysteries card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			mysteries.RegisterAppRoutes(notesApp, mysteryHandler, addonService)
+		}
+		registerGivesAwayBlock(blockRegistry, mysterySvc)
+		exportSvc.SetMysteriesExporter(&mysteriesExport{svc: mysterySvc})
+		exportSvc.SetMysteriesImporter(&mysteriesImport{svc: mysterySvc})
+	} else {
+		slog.Warn("mysteries plugin degraded — the Mysteries card and its blocks are not available")
 	}
 
 	// Rolls: the campaign's roll log behind the header's Table tab. Rolls

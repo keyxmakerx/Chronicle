@@ -48,6 +48,10 @@ type CampaignExport struct {
 	// WorldTurn is the factions with their planned moves and the news posted,
 	// kept as the worldturn plugin wrote it. Only the owner can export.
 	WorldTurn json.RawMessage `json:"world_turn,omitempty"`
+
+	// Mysteries is what the party must work out with the ways in, kept as the
+	// mysteries plugin wrote it. Only the owner can export.
+	Mysteries json.RawMessage `json:"mysteries,omitempty"`
 	Quests    []ExportQuest   `json:"quests,omitempty"`
 	Recipes   []ExportRecipe  `json:"recipes,omitempty"`
 	// FieldRules are the homebrew rules a category's worked-out fields follow,

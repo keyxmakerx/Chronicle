@@ -32,7 +32,7 @@ Each has an `.ai.md`: purpose, files, routes, rules, footguns.
   - People and access: `auth`, `campaigns`, `addons`, `settings`, `smtp`, `audit`, `history`
   - Pages: `entities`, `pageblocks`, `media`, `fieldrules`, `playerchanges`, `designs`, `widgetbindings`
   - Play: `sessions`, `calendar`, `timeline`, `maps`, `encounters`, `cutscenes`, `dmscreen`, `decks`, `rolls`, `rolltables`, `trackers`, `transformations`, `worldturn`, `pagetests`
-  - Story and goods: `quests`, `rumours`, `questions`, `npcs`, `armory`, `crafting`, `bestiary`, `homebrew`
+  - Story and goods: `quests`, `rumours`, `mysteries`, `questions`, `npcs`, `armory`, `crafting`, `bestiary`, `homebrew`
   - Connections: `syncapi`, `foundry_vtt`, `packages`, `systemstate`, `vault_import`, `ai_workspace` (also `ai_workspace/aiexport/` and `ai_workspace/connector/`)
   - The site admin's: `admin`, `backup`, `restore`, `designlab`
 - **Widgets** (`internal/widgets/<name>/`): `attributes`, `editor`,

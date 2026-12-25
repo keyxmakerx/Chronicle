@@ -98,6 +98,7 @@ var placeableBlocks = []blockFragment{
 	{BlockOpenQuests, "open-quests", "h-24"},
 	{BlockWorldClocks, "world-clocks", "h-20"},
 	{BlockWhileAway, "while-away", "h-24"},
+	{BlockWorkedOut, "worked-out", "h-24"},
 	{BlockSinceLastHere, "since-last-here", "h-24"},
 }
 

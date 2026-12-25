@@ -7,4 +7,5 @@ const (
 	addonArmory    = "armory"
 	addonCalendar  = "calendar"
 	addonWorldTurn = "world-turn"
+	addonMysteries = "mysteries"
 )

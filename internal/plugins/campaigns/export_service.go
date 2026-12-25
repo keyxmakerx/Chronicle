@@ -129,6 +129,11 @@ type WorldTurnExporter interface {
 	ExportWorldTurn(ctx context.Context, campaignID string) (json.RawMessage, error)
 }
 
+// MysteriesExporter returns the campaign's mysteries, or nil when it has none.
+type MysteriesExporter interface {
+	ExportMysteries(ctx context.Context, campaignID string) (json.RawMessage, error)
+}
+
 // QuestExporter gathers every quest sheet for a campaign export.
 type QuestExporter interface {
 	ExportQuests(ctx context.Context, campaignID string) ([]ExportQuest, error)
@@ -191,6 +196,11 @@ type RollTableImporter interface {
 // WorldTurnImporter restores the world turn onto the pages' new copies.
 type WorldTurnImporter interface {
 	ImportWorldTurn(ctx context.Context, campaignID string, data json.RawMessage, idMap *IDMap, report *ImportReport) error
+}
+
+// MysteriesImporter restores the mysteries onto the pages' new copies.
+type MysteriesImporter interface {
+	ImportMysteries(ctx context.Context, campaignID string, data json.RawMessage, idMap *IDMap, report *ImportReport) error
 }
 
 // QuestImporter restores quest sheets onto the imported pages, using idMap to
@@ -258,6 +268,7 @@ type ExportImportService struct {
 	postExp     PostExporter
 	tableExp    RollTableExporter
 	turnExp     WorldTurnExporter
+	mystExp     MysteriesExporter
 	questExp    QuestExporter
 	recipeExp   RecipeExporter
 	ruleExp     FieldRuleExporter
@@ -274,6 +285,7 @@ type ExportImportService struct {
 	postImp     PostImporter
 	tableImp    RollTableImporter
 	turnImp     WorldTurnImporter
+	mystImp     MysteriesImporter
 	questImp    QuestImporter
 	recipeImp   RecipeImporter
 	ruleImp     FieldRuleImporter
@@ -363,6 +375,12 @@ func (s *ExportImportService) SetWorldTurnExporter(e WorldTurnExporter) { s.turn
 
 // SetWorldTurnImporter wires the world turn import adapter.
 func (s *ExportImportService) SetWorldTurnImporter(i WorldTurnImporter) { s.turnImp = i }
+
+// SetMysteriesExporter wires the mysteries export adapter.
+func (s *ExportImportService) SetMysteriesExporter(e MysteriesExporter) { s.mystExp = e }
+
+// SetMysteriesImporter wires the mysteries import adapter.
+func (s *ExportImportService) SetMysteriesImporter(i MysteriesImporter) { s.mystImp = i }
 
 // SetQuestExporter wires the quest sheet export adapter.
 func (s *ExportImportService) SetQuestExporter(e QuestExporter) { s.questExp = e }
@@ -581,6 +599,16 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 			}
 		} else {
 			export.WorldTurn = raw
+		}
+	}
+	if s.mystExp != nil {
+		raw, err := s.mystExp.ExportMysteries(ctx, campaignID)
+		if err != nil {
+			if !absent(err) {
+				return nil, partError("mysteries", err)
+			}
+		} else {
+			export.Mysteries = raw
 		}
 	}
 	if s.questExp != nil {
@@ -814,6 +842,14 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 		if err := s.turnImp.ImportWorldTurn(ctx, campaignID, data.WorldTurn, idMap, report); err != nil {
 			slog.Warn("import world turn failed", slog.Any("error", err))
 			report.Fail(SectionWorldTurn, KindFaction, "", apperror.SafeMessage(err))
+		}
+	}
+
+	// The ways in are pages, so they follow the pages.
+	if s.mystImp != nil && len(data.Mysteries) > 0 {
+		if err := s.mystImp.ImportMysteries(ctx, campaignID, data.Mysteries, idMap, report); err != nil {
+			slog.Warn("import mysteries failed", slog.Any("error", err))
+			report.Fail(SectionMysteries, KindMystery, "", apperror.SafeMessage(err))
 		}
 	}
 

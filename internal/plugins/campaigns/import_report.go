@@ -57,6 +57,8 @@ const (
 	KindRollTables    = "rolling tables"
 	SectionWorldTurn  = "world turn"
 	KindFaction       = "faction"
+	SectionMysteries  = "mysteries"
+	KindMystery       = "mystery"
 	SectionQuests     = "quest sheets"
 	KindQuest         = "quest sheet"
 	SectionRecipes    = "crafting recipes"

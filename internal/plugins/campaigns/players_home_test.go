@@ -117,6 +117,7 @@ func TestDashFragmentBlocks_MembersOnly(t *testing.T) {
 		{BlockNextGame, "next-game"}, {BlockTodayInWorld, "today-in-world"},
 		{BlockOpenQuests, "open-quests"}, {BlockWorldClocks, "world-clocks"},
 		{BlockWhileAway, "while-away"},
+		{BlockWorkedOut, "worked-out"},
 	} {
 		for _, cc := range []*CampaignContext{
 			{Campaign: &Campaign{ID: "camp-1", IsPublic: true}},

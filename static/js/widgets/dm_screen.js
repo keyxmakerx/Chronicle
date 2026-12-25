@@ -1565,6 +1565,12 @@
           e.stopPropagation();
           if (st.out) tuck(true); else show(true);
         });
+        // A block on the page behind brings one of the screen's cards up.
+        document.addEventListener('chronicle:dms-show', function (e) {
+          if (!el.isConnected) return;
+          if (!st.out) show(false);
+          ensure(true).then(function () { if (sectionEl(e.detail.section)) showSection(e.detail.section); });
+        });
       }
 
       // openCard shows a section whole: in the column (newest, first) unless

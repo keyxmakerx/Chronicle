@@ -350,6 +350,21 @@ POST	/api/notes-app/campaigns/:id/level-ups/:lid/picks	none	plugins/dmscreen.(*H
 GET	/api/notes-app/campaigns/:id/level-ups/card	none	plugins/dmscreen.(*Handler).LevelUpCard	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess
 GET	/api/notes-app/campaigns/:id/level-ups/mine	none	plugins/dmscreen.(*Handler).MyLevelUps	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess
 PUT	/api/notes-app/campaigns/:id/my-look/:part	none	plugins/campaigns.(*Handler).PutLookPick	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/api/notes-app/campaigns/:id/mysteries	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/api/notes-app/campaigns/:id/mysteries/:mid	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/api/notes-app/campaigns/:id/mysteries/:mid	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/api/notes-app/campaigns/:id/mysteries/:mid/answers	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/api/notes-app/campaigns/:id/mysteries/answers/:aid	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/api/notes-app/campaigns/:id/mysteries/answers/:aid	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/api/notes-app/campaigns/:id/mysteries/answers/:aid/found	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/api/notes-app/campaigns/:id/mysteries/answers/:aid/found	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+GET	/api/notes-app/campaigns/:id/mysteries/answers/:aid/pages	none	plugins/mysteries.(*Handler).findPages	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/api/notes-app/campaigns/:id/mysteries/answers/:aid/shown	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/api/notes-app/campaigns/:id/mysteries/answers/:aid/shown	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/api/notes-app/campaigns/:id/mysteries/answers/:aid/ways	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+GET	/api/notes-app/campaigns/:id/mysteries/on/:eid	none	plugins/mysteries.(*Handler).onPage	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/api/notes-app/campaigns/:id/mysteries/ways/:wid	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/api/notes-app/campaigns/:id/mysteries/ways/:wid	none	plugins/mysteries.act	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
 GET	/api/notes-app/campaigns/:id/notes	none	widgets/notes.(*Handler).List	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/notes	none	widgets/notes.(*Handler).Create	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/notes/:nid/attachments	none	widgets/notes.(*Handler).ListAttachments	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1482,6 +1497,21 @@ POST	/campaigns/:id/members/hero-changes	session	plugins/campaigns.(*Handler).Sa
 POST	/campaigns/:id/members/removed/:uid/allow	session	plugins/campaigns.(*Handler).AllowMemberBack	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/my-look	session	plugins/campaigns.(*Handler).YourLook	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/my-look/:part	session	plugins/campaigns.(*Handler).PutLookPick	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/mysteries	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/campaigns/:id/mysteries/:mid	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/campaigns/:id/mysteries/:mid	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/campaigns/:id/mysteries/:mid/answers	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/campaigns/:id/mysteries/answers/:aid	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/campaigns/:id/mysteries/answers/:aid	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/campaigns/:id/mysteries/answers/:aid/found	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/campaigns/:id/mysteries/answers/:aid/found	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+GET	/campaigns/:id/mysteries/answers/:aid/pages	session	plugins/mysteries.(*Handler).findPages	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/campaigns/:id/mysteries/answers/:aid/shown	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/campaigns/:id/mysteries/answers/:aid/shown	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+POST	/campaigns/:id/mysteries/answers/:aid/ways	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+GET	/campaigns/:id/mysteries/on/:eid	session	plugins/mysteries.(*Handler).onPage	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+DELETE	/campaigns/:id/mysteries/ways/:wid	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
+PUT	/campaigns/:id/mysteries/ways/:wid	session	plugins/mysteries.act	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
 PUT	/campaigns/:id/nav-pins	session	plugins/campaigns.(*Handler).UpdateNavPins	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/next-game	public-capable	plugins/sessions.(*Handler).NextGameBlock	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/addons.RequireAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/notes	session	widgets/notes.(*Handler).List	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1783,6 +1813,7 @@ PUT	/campaigns/:id/welcome-message	session	plugins/campaigns.(*Handler).UpdateWe
 GET	/campaigns/:id/when-we-could-play	public-capable	plugins/sessions.(*Handler).WhenWeCouldPlayBlock	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/addons.RequireAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/when-we-play	session	plugins/sessions.(*Handler).WhenWePlayBlock	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/while-away	public-capable	plugins/worldturn.(*Handler).NewsBlock	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
+GET	/campaigns/:id/worked-out	public-capable	plugins/mysteries.(*Handler).WorkedOut	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/world-clocks	public-capable	plugins/trackers.(*Handler).WorldClocksBlock	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/world-turn/factions	session	plugins/worldturn.act[...]	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
 DELETE	/campaigns/:id/world-turn/factions/:eid	session	plugins/worldturn.drop	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability > plugins/addons.RequireAddon
@@ -1864,6 +1895,8 @@ GET	/static/plugins/homebrew	none	github.com/labstack/echo/v5.StaticDirectoryHan
 GET	/static/plugins/homebrew/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/maps	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/maps/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/mysteries	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/mysteries/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/page_tests	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/page_tests/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/pageblocks	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
