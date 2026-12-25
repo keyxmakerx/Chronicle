@@ -76,7 +76,7 @@ const count = (p) => p.evaluate(() => document.querySelector('.shr-cnt').textCon
 const note = (p) => p.evaluate(() => { const n = document.querySelector('.shr-bk .shr-note'); return n ? n.textContent : ''; });
 
 test('a buy someone beat you to reads the shelves again, settles the basket and says so plainly', { skip, timeout: 60000 }, async (t) => {
-  const p = await shop(t, { status: 400, message: 'Sold out' });
+  const p = await shop(t, { status: 400, message: 'insufficient stock: 0 available, 1 requested' });
   assert.equal(await count(p), '4');
   const reads = await p.evaluate(() => window.__reads);
   await p.click('[data-buy]');

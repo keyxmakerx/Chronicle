@@ -342,6 +342,11 @@ to { filter: none; }
 .qbk .wax-btn:hover{ filter: brightness(1.08); }
 .qbk .ledger .give .gb{ padding: 0 14px 0 30px; gap: 0; }
 .qbk .ledger .give .row{ height: 30px; }
+/* The hand-out's small lines name people, so they wrap on a narrow sheet. */
+.qbk .ledger .give .gb{ grid-auto-rows: max-content; }
+.qbk .ledger .give .row{ height: auto; min-height: 30px; }
+.qbk .ledger .give .row .sub{ white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.qbk .ledger .give .row .wsel{ min-width: 0; max-width: 60%; }
 .qbk .lbtn{ border: 1px solid rgb(58 42 24 / .35); background: transparent; color: var(--ink); font-family: var(--fellsc); border-radius: 3px; padding: 0 10px; height: 22px; cursor: pointer; }
 .qbk .lbtn.sure{ background: var(--seal); color: #f6dccf; border-color: var(--seal); }
 .qbk .bname{ border: 0; border-bottom: 1px dashed rgb(58 42 24 / .3); background: transparent; color: var(--ink); font-family: var(--fell); font-size: .98rem; padding: 0; min-width: 0; }
