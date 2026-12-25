@@ -78,11 +78,14 @@ var notSaved = map[string]bool{
 }
 
 // keptAsIs are neither copied nor put back: what people write for
-// themselves. A save point holds no one's own notes, and going back cannot
-// erase them.
+// themselves. A save point holds no one's own notes or limits, and going back
+// cannot erase them.
 var keptAsIs = map[string]bool{
 	"notes": true, "note_attachments": true, "note_pictures": true,
 	"entity_notes": true, "armory_hero_notes": true,
+	// What a member asked to keep out of the game, privately. A copy the
+	// Director can open would name them, and going back would undo a limit.
+	"table_limits": true, "table_pauses": true,
 }
 
 // keptColumns are columns going back does not simply replace on a row that

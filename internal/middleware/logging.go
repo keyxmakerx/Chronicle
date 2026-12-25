@@ -53,7 +53,9 @@ func RequestLogger() echo.MiddlewareFunc {
 				slog.String("path", redactPath(req.URL.Path)),
 				slog.Int("status", status),
 				slog.Duration("latency", latency),
-				slog.String("remote_ip", c.RealIP()),
+			}
+			if !hidesVisitor(req.URL.Path) {
+				attrs = append(attrs, slog.String("remote_ip", c.RealIP()))
 			}
 
 			// Include query string if present, redacting sensitive values.
@@ -130,4 +132,17 @@ func redactPath(p string) string {
 		return dropPathPrefix + "REDACTED"
 	}
 	return p
+}
+
+// hidesVisitor reports whether a request is logged without the visitor's
+// address: a member's table limits and a request to pause. Both promise that
+// the Director can't tell who it was, and on a self-hosted server the Director
+// often reads these logs. The limits page's own files count too, because they
+// are read just before a limit is set.
+func hidesVisitor(p string) bool {
+	p = strings.TrimSuffix(p, "/")
+	if strings.HasPrefix(p, "/campaigns/") {
+		return strings.HasSuffix(p, "/table-limits") || strings.HasSuffix(p, "/table-pause")
+	}
+	return strings.HasPrefix(p, "/static/plugins/tablelimits/") || p == "/static/css/table_limits.css"
 }

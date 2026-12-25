@@ -81,6 +81,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/smtp"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
+	"github.com/keyxmakerx/chronicle/internal/plugins/tablelimits"
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
@@ -6981,6 +6982,7 @@ func (a *App) RegisterRoutes() {
 			}
 			ctx = layouts.SetCampaignRole(ctx, effectiveRole)
 			ctx = layouts.SetCampaignArchived(ctx, cc.Campaign.IsArchived())
+			ctx = layouts.SetTableLimits(ctx, cc.IsMember && (a.PluginHealth == nil || a.PluginHealth.IsHealthy(tablelimits.PluginSlug)))
 			ctx = layouts.SetVisitUntil(ctx, cc.VisitUntil)
 			ctx = layouts.SetCampaignPublic(ctx, cc.Campaign.IsPublic)
 
@@ -7838,6 +7840,23 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("page tests plugin degraded — the Tests block is not available")
 	}
+
+	// Table limits: what members privately ask to keep out of the game, and the
+	// pause anyone can ask for from the Table without giving a name.
+	a.registerPlugin(PluginRegistration{
+		Slug:     tablelimits.PluginSlug,
+		StaticFS: echo.MustSubFS(tablelimits.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "table-limits", Scripts: []string{"js/table_limits.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(tablelimits.PluginSlug) {
+		tablelimits.RegisterRoutes(e, tablelimits.NewHandler(tablelimits.NewService(
+			tablelimits.NewRepository(a.DB), &tablePausePublisher{bus: wsEventBus})), campaignService, authService)
+	} else {
+		slog.Warn("table limits plugin degraded — the limits page and the pause are not available")
+	}
+
 	// The hex layer's sandstorm follows a test's tally or a region's weather.
 	wireHexStorm(hexService, pageTests, calendarService, addonService, placeDirectoryAdapter{pages: entityService})
 

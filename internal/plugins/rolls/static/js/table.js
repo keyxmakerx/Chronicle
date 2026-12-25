@@ -169,6 +169,16 @@
     this.momHTML = '';
     this.momSeq = 0;
     this.momEl = null;
+    // Table limits (the tablelimits plugin): the link to the limits page and the
+    // hand that asks for a pause, for players; for the DM team, the notice that
+    // someone asked. The team keeps the notice while viewing as a player.
+    this.limits = host.getAttribute('data-limits') === 'true' && !this.embed;
+    this.pauseTeam = this.limits && host.getAttribute('data-dm-team') === 'true';
+    this.pauseOn = false;
+    this.pauseSeq = 0;
+    this.pauseErr = '';
+    this.asked = null; // what the last press of the hand came to: { text, bad }
+    this.asking = false;
     this.isl = null;
     this.queue = [];
     this.ws = null;
@@ -189,6 +199,7 @@
       this.on(W, 'chronicle:decks-moment', function () { me.askMoments(); });
       this.loadMoments();
     }
+    if (this.pauseTeam) this.loadPause();
     this.loadSettings();
     this.loadPower();
     this.syncSheet();
@@ -238,6 +249,7 @@
     var t = $('#tt-tray'); if (t) t.remove();
     var det = $('#tt-isl-detail'); if (det) det.remove();
     var mo = $('#tt-moment'); if (mo) mo.remove();
+    var pa = $('#tt-pause'); if (pa) pa.remove();
     this.unreveal();
     clearTimeout(this.noticeWait);
     clearTimeout(this.momTimer);
@@ -294,7 +306,7 @@
       var d = self.drawer();
       if (self.sheet && d) {
         var keep = self.keepForm();
-        d.innerHTML = self.drawerHTML();
+        d.innerHTML = self.drawerHTML(); self.paintPause();
         self.restoreForm(keep);
       } else if (self.drawn()) { self.renderSection('rolls'); self.renderSection('dice'); }
     }).catch(function () { /* no power roll line */ });
@@ -415,6 +427,7 @@
       if (self.loaded) self.reload();
       // Nor are moments that came while it was down.
       if (self.momentsOn && self.momKnown) self.askMoments();
+      if (self.pauseTeam) self.loadPause();
     });
     sock.addEventListener('message', function (ev) {
       var msg;
@@ -425,6 +438,8 @@
       if (msg && msg.type === 'decks.changed') W.dispatchEvent(new CustomEvent('chronicle:decks-changed'));
       // Directors only; carries nothing, the moments panel fetches its own list.
       if (msg && msg.type === 'decks.moment') W.dispatchEvent(new CustomEvent('chronicle:decks-moment'));
+      // The DM team only; carries nothing, above all not who asked.
+      if (msg && msg.type === 'table.pause' && self.pauseTeam) self.loadPause();
       // An ask to the Director was made, answered or taken back; carries only
       // its id and state, the drawer and the asks list read their own.
       if (msg && (msg.type === 'homebrew.ask' || msg.type === 'homebrew.answered')) W.dispatchEvent(new CustomEvent('chronicle:homebrew-asks', { detail: msg.payload || null }));
@@ -1102,7 +1117,7 @@
       '<div class="tt-crow"><label class="tt-sr" for="tt-fx">Dice to roll</label><input class="tt-field" id="tt-fx" autocomplete="off" maxlength="120" placeholder="' + (pw ? '2d10+2, d6, d3' : '2d10+2, d20, 4d6') + '">' +
       '<label class="tt-sr" for="tt-mode">Who sees it</label><select class="tt-mode" id="tt-mode">' +
       modes.map(function (m) { return '<option value="' + m[0] + '">' + m[1] + '</option>'; }).join('') + '</select>' +
-      '<button type="submit" class="tt-go">Roll</button></div><p class="tt-ferr" id="tt-ferr" role="alert" hidden></p></form>';
+      '<button type="submit" class="tt-go">Roll</button></div><p class="tt-ferr" id="tt-ferr" role="alert" hidden></p>' + this.limitsHTML() + '</form>';
   };
 
   Table.prototype.diceHTML = function () {
@@ -1238,6 +1253,7 @@
     var h = this.plsHost, api = h && h._dmsApi;
     if (on && api && api.out()) api.toggle(false);
     if (this.mounts) { this.paintMounts(); if (!on) this.armScreen(); }
+    this.paintPause();
     this.labelTab();
   };
 
@@ -1305,7 +1321,7 @@
     if (i < 0 || this.phoneLeaf === i) return;
     this.phoneLeaf = i;
     var keep = this.keepForm(), d = this.drawer();
-    if (d) d.innerHTML = this.drawerHTML();
+    if (d) { d.innerHTML = this.drawerHTML(); this.paintPause(); }
     this.restoreForm(keep);
   };
 
@@ -1559,6 +1575,7 @@
       this.header.appendChild(d);
     }
     d.innerHTML = this.drawerHTML();
+    this.paintPause();
     if (!was && this.draft) { this.restoreForm(this.draft); this.draft = null; }
     if (!was && motion() !== 'off') {
       d.classList.add('tt-opening');
@@ -1591,6 +1608,7 @@
     };
     this.open = false;
     this.closeMenus();
+    this.paintPause();
     this.tab.setAttribute('aria-expanded', 'false');
     if (d && motion() !== 'off') { d.classList.add('tt-closing'); setTimeout(finish, 120); } else finish();
     if (refocus !== false) this.tab.focus();
@@ -1607,7 +1625,7 @@
     this.saveLeaves();
     var keep = this.keepForm();
     var d = this.drawer();
-    if (d) d.innerHTML = this.drawerHTML();
+    if (d) { d.innerHTML = this.drawerHTML(); this.paintPause(); }
     this.restoreForm(keep);
     $$('.tt-lbody', d).forEach(function (b) { if (motion() === 'full') b.classList.add('tt-settle'); });
     this.scrollLog();
@@ -2105,6 +2123,141 @@
     if (slide.length) this.openMoment(slide[0].id, { slide: true, deck: slide[0].deck });
   };
 
+  // ---------- Table limits and the pause ----------
+
+  var HAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>';
+
+  Table.prototype.limitsURL = function () { return '/campaigns/' + encodeURIComponent(this.campaignId) + '/table-limits'; };
+  Table.prototype.pauseURL = function () { return '/campaigns/' + encodeURIComponent(this.campaignId) + '/table-pause'; };
+
+  // limitsHTML is the roller's last row. A Director has no hand: the pause is
+  // asked of them.
+  Table.prototype.limitsHTML = function () {
+    if (!this.limits) return '';
+    if (this.director) return '<div class="tt-foot tt-limits" data-tt-limits><a class="tt-quiet" href="' + this.limitsURL() + '">The table’s limits</a></div>';
+    return '<div data-tt-limits>' + this.limitsInner() + '</div>';
+  };
+  Table.prototype.limitsInner = function () {
+    var a = this.asked;
+    return '<p class="tt-asked' + (a && a.bad ? ' tt-err' : '') + '" role="status"' + (a ? '' : ' hidden') + '>' + (a ? esc(a.text) : '') + '</p>' +
+      '<div class="tt-foot tt-limits"><a class="tt-quiet" href="' + this.limitsURL() + '">Your table limits</a>' +
+      '<button type="button" class="tt-handask" data-tt-ask title="Tell the ' + esc(this.gm) + ' without your name">' + HAND + 'Pause or skip</button></div>';
+  };
+  // The words change in place, so the pressed hand keeps its focus.
+  Table.prototype.paintAsked = function () {
+    var a = this.asked;
+    $$('[data-tt-limits]').forEach(function (box) {
+      var p = $('.tt-asked', box);
+      if (!p) return;
+      p.textContent = a ? a.text : '';
+      p.hidden = !a;
+      p.classList.toggle('tt-err', !!(a && a.bad));
+    });
+  };
+
+  // askPause sends nothing but the press. The server passes on that someone
+  // asked, never who.
+  Table.prototype.askPause = function () {
+    var self = this, out = 'That did not go through. Say “pause” out loud, or try again.';
+    if (this.asking) return;
+    this.asking = true;
+    C.apiFetch(this.pauseURL(), { method: 'POST' }).then(function (res) {
+      if (res.ok) {
+        self.asked = { text: 'Asked. The ' + self.gm + '’s Chronicle shows it now, without your name. If play doesn’t stop, they may not have it open.' };
+        return;
+      }
+      return res.json().catch(function () { return {}; }).then(function (d) {
+        self.asked = { text: (res.status === 403 || res.status === 429) && d.message ? d.message : out, bad: true };
+      });
+    }).catch(function () { self.asked = { text: out, bad: true }; }).then(function () {
+      self.asking = false;
+      if (self.alive) self.paintAsked();
+    });
+  };
+
+  Table.prototype.loadPause = function () {
+    var self = this, seq = ++this.pauseSeq;
+    C.apiFetch(this.pauseURL()).then(function (res) { return res.ok ? res.json() : null; }).then(function (d) {
+      if (!d || !self.alive || seq !== self.pauseSeq) return;
+      self.setPause(!!d.waiting);
+    }).catch(function () { /* the next message or reconnect asks again */ });
+  };
+
+  Table.prototype.setPause = function (on) {
+    if (on === this.pauseOn) return;
+    this.pauseOn = on;
+    this.pauseErr = '';
+    if (on) {
+      this.say('Someone asked to pause or skip this scene.');
+      if (this.sheet && this.h === 'rest') this.setHeight('lift');
+    }
+    this.paintPause(true);
+    if (this.sheet) this.refreshGrab();
+  };
+
+  Table.prototype.pauseInner = function () {
+    return '<h3>' + HAND + '<span>Someone asked to pause or skip this scene.</span></h3>' +
+      '<p>No name is kept, and nobody else was told.</p>' +
+      '<p class="tt-err" role="alert"' + (this.pauseErr ? '' : ' hidden') + '>' + esc(this.pauseErr) + '</p>' +
+      '<div class="tt-foot"><a class="tt-quiet" href="' + this.limitsURL() + '">The table’s limits</a><button type="button" class="tt-go" data-tt-gotit>Got it</button></div>';
+  };
+
+  // paintPause puts the notice where it is seen: hanging from the Table tab, or
+  // inside the open drawer or the phone's sheet. It stays until Got it, takes
+  // no focus and no click off it closes it.
+  Table.prototype.paintPause = function (fresh) {
+    var box = document.getElementById('tt-pause'), inside = this.sheet || this.open;
+    if (!this.pauseOn) { if (box) box.remove(); return; }
+    if (box && box.parentNode === document.body && !inside && !fresh) return;
+    if (box) box.remove();
+    box = document.createElement('div');
+    box.id = 'tt-pause';
+    box.className = 'tt-pause' + (inside ? ' tt-pause-in' : '');
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Someone asked to pause');
+    box.innerHTML = this.pauseInner();
+    if (this.sheet) {
+      var body = $('.tt-sheetbody', this.ensureSheet());
+      body.insertBefore(box, body.firstChild);
+    } else if (this.open) {
+      $('.tt-dhead', this.drawer()).insertAdjacentElement('afterend', box);
+    } else {
+      // One notice hangs from the tab at a time. A card's moment stays counted.
+      if (this.momOpen) this.closeMoment(false);
+      document.body.appendChild(box);
+      this.placeMoment(box);
+      if (fresh && motion() !== 'off') box.classList.add('tt-opening');
+    }
+  };
+
+  Table.prototype.settlePause = function (btn) {
+    var self = this;
+    btn.disabled = true;
+    C.apiFetch(this.pauseURL(), { method: 'DELETE' }).then(function (res) {
+      if (!res.ok) throw new Error('status ' + res.status);
+      var box = document.getElementById('tt-pause'), held = box && box.contains(document.activeElement);
+      self.pauseSeq++;
+      self.setPause(false);
+      var back = self.sheet ? $('[data-tt-grab]') : self.tab;
+      if (held && back) back.focus();
+    }).catch(function () {
+      self.pauseErr = 'That did not go through. Try again.';
+      self.paintPause(false);
+      var box = document.getElementById('tt-pause'), p = box && $('.tt-err', box);
+      if (p) { p.textContent = self.pauseErr; p.hidden = false; $('.tt-go', box).disabled = false; }
+    });
+  };
+
+  Table.prototype.wireLimits = function () {
+    var self = this;
+    this.on(document, 'click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-tt-ask], [data-tt-gotit]');
+      if (!b) return;
+      if (b.hasAttribute('data-tt-ask')) self.askPause(); else self.settlePause(b);
+    });
+    this.on(W, 'resize', function () { var box = document.getElementById('tt-pause'); if (box && box.parentNode === document.body) self.placeMoment(box); });
+  };
+
   Table.prototype.waitHTML = function () {
     if (!this.momentsOn || !this.moments.rows.length) return '';
     return '<div class="tt-wait" data-tt-wait><h3>Waiting on you</h3><ul>' + this.moments.rows.map(function (r) {
@@ -2151,6 +2304,9 @@
     if (this.sheet) return;
     var r = this.tab.getBoundingClientRect();
     box.style.right = Math.max(10, W.innerWidth - r.right) + 'px';
+    // An ask to pause keeps the place at the tab; a card's moment hangs below it.
+    var ask = box.id === 'tt-moment' && document.getElementById('tt-pause');
+    if (box.id === 'tt-moment') box.style.top = ask && ask.parentNode === document.body ? ask.getBoundingClientRect().bottom + 8 + 'px' : '';
   };
 
   Table.prototype.paintMoment = function (html) {
@@ -2174,6 +2330,8 @@
       if (opt.slide) self.say('A card’s moment has come in ' + (opt.deck || 'a deck') + '.');
       // The open drawer already lists it, and a notice hung beside the drawer covers that list.
       if (self.open && !self.sheet) { if (opt.slide) return; self.closeTable(false); }
+      // Nor does it slide over someone's ask to pause. It stays counted.
+      if (self.pauseOn && opt.slide) return;
       self.momOpen = id;
       if (self.sheet && self.h === 'rest') self.setHeight('lift');
       self.paintMoment(html);
@@ -2329,6 +2487,7 @@
       if (self.open) self.closeTable(); else self.openTable();
     });
     if (this.momentsOn) this.wireMoments();
+    if (this.limits) this.wireLimits();
     // Another part of the page can ask for the Table (a fate card's "play this on a
     // roll"); it opens, and never closes, on the leaf asked for.
     this.on(W, 'chronicle:open-table', function (ev) {
@@ -2362,7 +2521,7 @@
       if (d.ttPhone !== undefined) {
         self.phoneLeaf = +d.ttPhone;
         var keep = self.keepForm();
-        self.drawer().innerHTML = self.drawerHTML();
+        self.drawer().innerHTML = self.drawerHTML(); self.paintPause();
         self.restoreForm(keep);
         // The names also stand in the lifted sheet's top row: a tap on one
         // raises the sheet to full height on that leaf.

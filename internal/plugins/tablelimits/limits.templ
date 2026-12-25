@@ -1,0 +1,167 @@
+package tablelimits
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// LimitsPage is the Table limits page: the combined list for a Director, their
+// own limits for everyone but the owner, and both for a co-DM.
+templ LimitsPage(v PageView) {
+	@layouts.App(pageTitle(v)) {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/table_limits.css") }/>
+		@layouts.AppFrame() {
+			<header class="mb-6">
+				<h1 class="cb-title text-2xl font-bold text-fg">{ pageTitle(v) }</h1>
+			</header>
+			if v.Table != nil {
+				@tableList(*v.Table)
+			}
+			if v.Mine != nil {
+				if v.Table != nil {
+					<h2 class="tl-h tl-own-h">Your own limits</h2>
+				}
+				@ownLimits(v)
+			}
+		}
+	}
+}
+
+func pageTitle(v PageView) string {
+	if v.Table != nil {
+		return "Table limits"
+	}
+	return "Your table limits"
+}
+
+templ tableList(l Listing) {
+	<div class="tl-table">
+		if l.Empty() {
+			<p class="tl-lead">No limits right now. When a player sets one, it shows here without their name. Players find the page in the Table, under the dice.</p>
+		} else {
+			<p class="tl-lead tl-lead-list">What your players asked to keep out of the game or off screen. Where they differ, the stricter answer is the one shown.</p>
+			@levelList("Not at all", l.No)
+			@levelList("Fade out", l.Fade)
+			<p class="tl-foot">Names are never shown here, to you or to anyone else. Players can change their limits at any time, so look again before a game night.</p>
+		}
+	</div>
+}
+
+templ levelList(title string, names []string) {
+	if len(names) > 0 {
+		<section class="tl-group">
+			<h2 class="tl-h">{ title }</h2>
+			<ul class="tl-list">
+				for _, n := range names {
+					<li class="tl-row"><span class="tl-name">{ n }</span></li>
+				}
+			</ul>
+		</section>
+	}
+}
+
+// ownLimits is the member's own part. The script (table_limits.js) saves each
+// pick as it is made and keeps the panel beside it true.
+templ ownLimits(v PageView) {
+	{{ inert := v.Preview || v.Archived }}
+	<div
+		class="tl-cols"
+		if !inert {
+			data-widget="table-limits"
+			data-url={ fmt.Sprintf("/campaigns/%s/table-limits", v.CampaignID) }
+		}
+	>
+		<div>
+			if v.Preview {
+				<p class="tl-note">This is the page a player gets. Theirs would show their own limits; you can’t see or set anyone’s from here.</p>
+			} else if v.Archived {
+				<p class="tl-note">This campaign is archived, so limits can’t be changed.</p>
+			}
+			<p class="tl-lead">Say what you don’t want in the game. The { layouts.GMTerm(ctx) } and any co-DM see everyone’s limits as one list, without names. Other players and Scribes never see it.</p>
+			<p class="tl-key"><b>Fine</b>: no limit. <b>Fade out</b>: it can happen, but off screen. <b>Not at all</b>: it stays out of the game. Everything starts at Fine, and you can change it any time.</p>
+			<ul
+				class="tl-list"
+				data-tl-list
+				if inert {
+					data-inert
+				}
+			>
+				for _, l := range v.Mine.Topics {
+					<li class="tl-row" data-tl-row data-key={ l.Key } data-name={ l.Name }>
+						<span class="tl-name">{ l.Name }</span>
+						@levels(l, inert)
+					</li>
+				}
+				for _, l := range v.Mine.Own {
+					@ownRow(l, inert)
+				}
+			</ul>
+			if !inert {
+				<div class="tl-add" data-tl-add>
+					<button type="button" class="tl-word" data-tl-open>Add your own</button>
+					<form data-tl-form hidden novalidate>
+						<label class="sr-only" for="tl-new">Something to keep out of the game</label>
+						<input id="tl-new" type="text" autocomplete="off" maxlength={ fmt.Sprint(MaxTopic) } placeholder="Something to keep out of the game"/>
+						<span class="tl-seg tl-seg-own" role="group" aria-label="How far to keep it out">
+							<button type="button" data-tl-new="fade" aria-pressed="false">Fade out</button>
+							<button type="button" data-tl-new="no" aria-pressed="true">Not at all</button>
+						</span>
+						<button type="submit" class="btn-primary text-sm">Add</button>
+						<button type="button" class="tl-word" data-tl-cancel>Cancel</button>
+						<p class="tl-hint">The { layouts.GMTerm(ctx) } reads these words, so leave out anything that says it’s you.</p>
+						<p class="tl-err" role="alert" data-tl-adderr hidden></p>
+					</form>
+				</div>
+				<p class="sr-only" role="status" data-tl-say></p>
+				<template data-tl-tpl>
+					@ownRow(Line{Level: No}, false)
+				</template>
+			}
+		</div>
+		<aside class="tl-panel" aria-labelledby="tl-sees-h">
+			<h2 id="tl-sees-h">What the { layouts.GMTerm(ctx) } sees from you</h2>
+			{{ sees := v.Mine.Sees() }}
+			<p class="tl-none" data-tl-nothing hidden?={ !sees.Empty() }>Nothing: everything is Fine.</p>
+			<dl>
+				<div data-tl-sees="no" hidden?={ len(sees.No) == 0 }><dt>Not at all</dt><dd>{ strings.Join(sees.No, ", ") }</dd></div>
+				<div data-tl-sees="fade" hidden?={ len(sees.Fade) == 0 }><dt>Fade out</dt><dd>{ strings.Join(sees.Fade, ", ") }</dd></div>
+			</dl>
+			if v.OnlyPlayer {
+				<p>You’re the only player here, so the { layouts.GMTerm(ctx) } will know these are yours.</p>
+			} else {
+				<p>These join the table’s list with no name, count or date. In a small group the { layouts.GMTerm(ctx) } may still guess, and your own words are shown as you wrote them.</p>
+			}
+			<p>Your limits are kept with your account so you can change them. Whoever runs this server could look them up there, and full server backups include them.</p>
+		</aside>
+	</div>
+}
+
+templ ownRow(l Line, inert bool) {
+	<li class="tl-row" data-tl-row data-own data-name={ l.Name }>
+		<span class="tl-name">{ l.Name }</span>
+		@levels(Line{Name: l.Name, Level: l.Level}, inert)
+		if !inert {
+			<button type="button" class="tl-x" data-tl-remove aria-label={ "Remove " + l.Name }>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+			</button>
+		}
+	</li>
+}
+
+// levels is one row's picker. A member's own topic has no Fine: that would be
+// the same as removing it.
+templ levels(l Line, inert bool) {
+	<span class={ "tl-seg", templ.KV("tl-seg-own", l.Key == "") } role="group" aria-label={ l.Name }>
+		if l.Key != "" {
+			@level(l.Level, Fine, "Fine", inert)
+		}
+		@level(l.Level, Fade, "Fade out", inert)
+		@level(l.Level, No, "Not at all", inert)
+	</span>
+}
+
+templ level(cur, this Level, label string, inert bool) {
+	<button type="button" data-tl-level={ this.Name() } aria-pressed={ fmt.Sprint(cur == this) } disabled?={ inert }>{ label }</button>
+}
