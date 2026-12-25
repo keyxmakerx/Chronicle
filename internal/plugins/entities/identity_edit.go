@@ -274,7 +274,8 @@ func authorizeFieldsWriteAs(role campaigns.Role, entity *Entity, userID, campaig
 // only a name from that step's list, so a player can choose their class but
 // never type a stat into it, or what a step's entry lets the hero buy, which
 // must be on its list and fit its points, or a number the system's play block
-// lets the owner change (checkPlayNumber). A key the type marks GM-only is
+// lets the owner change (checkPlayNumber), or conditions or names it lets them
+// choose (checkPlayConditions, checkPlayNames). A key the type marks GM-only is
 // refused whatever it is, since the owner may not see it.
 func ownerFieldVerdicts(entity *Entity, patch map[string]any, typeFields []FieldDefinition, picks builderPicks, refuseAsk bool) map[string]error {
 	gmOnly := map[string]bool{}
@@ -326,6 +327,11 @@ func ownerFieldVerdicts(entity *Entity, patch map[string]any, typeFields []Field
 		case !gmOnly[k] && !isStep && playOwnerConditions(field[k]):
 			// Conditions the system lets the owner put on and take off.
 			if err := checkPlayConditions(*field[k], v); err != nil {
+				held[k] = err
+			}
+		case !gmOnly[k] && !isStep && playOwnerNames(field[k]):
+			// Names the system lets the owner choose, such as spells.
+			if err := checkPlayNames(entity, *field[k], v); err != nil {
 				held[k] = err
 			}
 		case gmOnly[k] || (!ownerIdentityFieldKeys[k] && !ownerStoryFieldKeys[k] && !ownerListFieldKeys[k] && !isStep && !isOptions):

@@ -41,6 +41,7 @@ func TestPlayBlockValidation(t *testing.T) {
 		{"conditions with options", `{"key":"c","label":"C","type":"string","play":{"edit":"owner","kind":"conditions","options":["dazed"]}}`, true, ""},
 		{"choice with options", `{"key":"c","label":"C","type":"string","play":{"edit":"owner","kind":"choice","options":["a"],"max_length":20}}`, true, ""},
 		{"text", `{"key":"c","label":"C","type":"string","play":{"edit":"none","kind":"text","max_length":50}}`, true, ""},
+		{"names", `{"key":"c","label":"C","type":"string","play":{"edit":"owner","kind":"names"}}`, true, ""},
 		{"min equals max", `{"key":"hp","label":"HP","type":"number","play":{"edit":"owner","kind":"counter","min":3,"max":3}}`, true, ""},
 		{"gm_only with edit gm is fine", `{"key":"n","label":"N","type":"string","gm_only":true,"play":{"edit":"gm","kind":"text"}}`, true, ""},
 		{"unknown kind", `{"key":"hp","label":"HP","type":"number","play":{"edit":"owner","kind":"slider"}}`, false, "unknown kind"},

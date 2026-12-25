@@ -275,3 +275,20 @@ func TestKindData_NamesAnEntryAnswersTo(t *testing.T) {
 		})
 	}
 }
+
+// A package may key its entries by "id" instead of "slug"; its file answers
+// with the same entries either way.
+func TestKindData_KeyedByID(t *testing.T) {
+	p, _, _, sys := newRulesPages(t)
+	want, _, err := p.KindData(context.Background(), sys, "ancestries", []byte(rawAncestries), reader(playerActor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, handled, err := p.KindData(context.Background(), sys, "ancestries", []byte(strings.ReplaceAll(rawAncestries, `"slug"`, `"id"`)), reader(playerActor))
+	if err != nil || !handled {
+		t.Fatalf("handled = %v, %v", handled, err)
+	}
+	if g, w := dataWords(t, got), dataWords(t, want); g != w || !strings.Contains(g, "Elf") {
+		t.Errorf("by id = %s, by slug = %s", g, w)
+	}
+}

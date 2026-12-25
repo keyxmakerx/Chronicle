@@ -50,8 +50,13 @@ func (p *RulesPages) KindData(ctx context.Context, sys System, category string, 
 	}
 	bySlug := map[string]map[string]json.RawMessage{}
 	for _, it := range items {
+		// A package keys its entries by "id" or by "slug", as the catalog
+		// reads them (JSONProvider): the id first.
 		var slug string
-		if json.Unmarshal(it["slug"], &slug) == nil && slug != "" {
+		if json.Unmarshal(it["id"], &slug) != nil || slug == "" {
+			_ = json.Unmarshal(it["slug"], &slug)
+		}
+		if slug != "" {
 			if _, dup := bySlug[slug]; !dup {
 				bySlug[slug] = it
 			}

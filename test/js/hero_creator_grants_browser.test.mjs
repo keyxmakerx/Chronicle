@@ -138,3 +138,39 @@ test('the abilities a class gives are asked like its skills, a kind the system k
   assert.equal(seen.post.length, 1);
   assert.equal(seen.post[0].grantPicks, undefined);
 });
+
+test('a grant can bring its own noun', { skip }, async (t) => {
+  const { pg, seen } = await open(t, { plan: () => {
+    const p = PLAN();
+    p.steps[1].choices.push(ch('mage', 'Mage', { properties: { skill_grants: [
+      { label: 'Mage', kind: 'ability', noun: ['cantrip', 'cantrips'], count: 2, options: [opt('Light'), opt('Spark'), opt('Hush')] },
+      { label: 'Mage', kind: 'ability', noun: ['level 1 spell', 'level 1 spells'], count: 1, options: [opt('Shield')] }] } }));
+    return p;
+  } });
+  await rail(pg, 'class').click();
+  await pick(pg, 'Mage');
+  const r = (await rows(pg)).join('\n');
+  assert.match(r, /cantrips \| 2 cantrips to choose/i);
+  assert.match(r, /level 1 spell \| 1 level 1 spell to choose/i);
+  await pg.waitForFunction(() => /Choose 2 Mage cantrips/.test(document.querySelector('.hc-intro').textContent));
+  await pick(pg, 'Light');
+  await pick(pg, 'Spark');
+  await pick(pg, 'Shield');
+  await finish(pg, 'Ilse');
+  assert.deepEqual(seen.post[0].grantPicks, { 'grant:class:0': ['Light', 'Spark'], 'grant:class:1': ['Shield'] });
+});
+
+test('on a phone, choosing one of several puts the entry away so the next can be picked', { skip }, async (t) => {
+  const { pg } = await open(t, { width: 390, draft: { picks: { class: { name: 'Tactician', options: [] } }, name: '' } });
+  await pg.click('[data-mode="list"]');
+  const step = () => pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.cur().label);
+  const choose = async (name) => { await pg.locator('.hc-lrow[data-i]', { hasText: name }).click(); await pg.locator('[data-act="choose"]').last().click(); };
+  await pg.evaluate(() => { const c = document.querySelector('[data-widget="hero-creator"]')._heroCreator; c.goStep(c.plan.steps.findIndex((s) => /Tactician/.test(s.label))); });
+  assert.match(await step(), /Tactician/);
+  await choose('Sneak');
+  await pg.waitForFunction(() => !document.querySelector('.hc-sheet'));
+  assert.match(await live(pg), /Sneak chosen\. Choose one more\./);
+  assert.match(await pg.evaluate(() => document.activeElement.textContent), /Sneak/, 'focus goes back to the list');
+  await choose('Swim');
+  await pg.waitForFunction(() => !/Tactician/.test(document.querySelector('[data-widget="hero-creator"]')._heroCreator.cur()?.label || ''));
+});

@@ -180,3 +180,53 @@ func TestOwnerFieldVerdicts_PlayConditions(t *testing.T) {
 		})
 	}
 }
+
+func TestOwnerFieldVerdicts_PlayNames(t *testing.T) {
+	defs := []FieldDefinition{
+		{Key: "spells_json", Label: "Spells", Play: &FieldPlay{Edit: "owner", Kind: "names"}},
+		{Key: "secrets_json", Label: "Secrets", GMOnly: true, Play: &FieldPlay{Edit: "owner", Kind: "names"}},
+		{Key: "boons_json", Label: "Boons", Play: &FieldPlay{Edit: "gm", Kind: "names"}},
+	}
+	e := &Entity{ID: "e1", FieldsData: map[string]any{"spells_json": `[{"name":"Shield","level":1},"Light"]`}}
+	many := `["a0"` + strings.Repeat(`,"x"`, 200) + `]`
+	cases := []struct {
+		name  string
+		patch map[string]any
+		want  string
+	}{
+		{"names", map[string]any{"spells_json": `["Light","Fire Bolt"]`}, ""},
+		{"a held object kept, a name added", map[string]any{"spells_json": `[{"name":"Shield","level":1},"Fire Bolt"]`}, ""},
+		{"cleared", map[string]any{"spells_json": `[]`}, ""},
+		{"cleared as null", map[string]any{"spells_json": nil}, ""},
+		{"a held object changed", map[string]any{"spells_json": `[{"name":"Shield","level":9}]`}, "takes names only"},
+		{"an object of their own", map[string]any{"spells_json": `[{"name":"Wish"}]`}, "takes names only"},
+		{"a number in the list", map[string]any{"spells_json": `[7]`}, "takes names only"},
+		{"twice", map[string]any{"spells_json": `["Light","light"]`}, "different names"},
+		{"the name of a held object again", map[string]any{"spells_json": `[{"name":"Shield","level":1},"shield"]`}, "different names"},
+		{"a blank name", map[string]any{"spells_json": `[" "]`}, "different names"},
+		{"a very long name", map[string]any{"spells_json": `["` + strings.Repeat("a", 101) + `"]`}, "different names"},
+		{"too many", map[string]any{"spells_json": many}, "at most 200"},
+		{"plain text", map[string]any{"spells_json": "Light"}, "takes a list of names"},
+		{"a GM-only field whatever its block says", map[string]any{"secrets_json": `["x"]`}, "your GM's to change"},
+		{"the GM keeps it", map[string]any{"boons_json": `["x"]`}, "your GM's to change"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			held := ownerFieldVerdicts(e, tc.patch, defs, nil, false)
+			if tc.want == "" {
+				if len(held) != 0 {
+					t.Fatalf("refused: %v", held)
+				}
+				return
+			}
+			if len(held) != 1 {
+				t.Fatalf("want one refusal %q, got %v", tc.want, held)
+			}
+			for _, err := range held {
+				if !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("refusal %q, want it to say %q", err.Error(), tc.want)
+				}
+			}
+		})
+	}
+}

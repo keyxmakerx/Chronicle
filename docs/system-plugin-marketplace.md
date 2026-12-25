@@ -210,7 +210,7 @@ whom. The page's write check and the sheet's controls read it.
 | Key | Meaning |
 |-----|---------|
 | `edit` (required) | Who may change it: `owner` (the claimed owner, or Scribe and above), `gm` (Scribe and above), `none` (nobody through play) |
-| `kind` (required) | `counter`, `resource`, `conditions`, `choice` or `text` |
+| `kind` (required) | `counter`, `resource`, `conditions`, `choice`, `text` or `names` |
 | `min`, `max` | Bounds for `counter` and `resource` |
 | `max_field` | Another `number` field of the preset whose value is the upper bound; wins over `max` |
 | `step` | Size of one +/- nudge |
@@ -227,6 +227,9 @@ What the claimed owner may write with `edit: owner`:
   owner may set that field too and it passes its own check.
 - `conditions`: a list of its `options`, each once and in any case, or empty to
   clear it. Any other value is refused whole.
+- `names`: a JSON list as text, up to 200 different names of up to 100 characters.
+  An entry the hero already holds (an object Foundry sent) may stay as it is, but
+  the owner can write no object of their own.
 - Other kinds keep their own checks.
 
 A `play` block is dropped, leaving an ordinary field, when:
@@ -277,7 +280,9 @@ On a field, `creator` may carry:
 - `property` holds a list of `{label, kind, short, gives: [{name, value}]}` for
   what is given outright, or `{label, kind, short, count, options: [{name, value,
   group, description, ability}]}` for a choice. `kind` is `skill` (the default),
-  `language`, `perk` or `ability`.
+  `language`, `perk` or `ability`. A choice may carry `noun`, its own words for one
+  and for several (`["cantrip", "cantrips"]`), where the kind's word is not the
+  game's.
 - A skill lands in `field`; each other kind in the field `fields` names for it. A
   kind with no field is neither asked nor stored. `field` must be a string field
   of the preset, or the hint is dropped.

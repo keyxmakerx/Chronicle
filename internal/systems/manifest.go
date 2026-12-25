@@ -643,6 +643,7 @@ const (
 	PlayKindConditions = "conditions"
 	PlayKindChoice     = "choice"
 	PlayKindText       = "text"
+	PlayKindNames      = "names"
 )
 
 // Combat authority values: which side wins when Chronicle and Foundry disagree
@@ -1653,9 +1654,9 @@ func validatePlayDef(f FieldDef, siblings []FieldDef) string {
 		return fmt.Sprintf("unknown edit %q (valid: owner, gm, none)", p.Edit)
 	}
 	switch p.Kind {
-	case PlayKindCounter, PlayKindResource, PlayKindConditions, PlayKindChoice, PlayKindText:
+	case PlayKindCounter, PlayKindResource, PlayKindConditions, PlayKindChoice, PlayKindText, PlayKindNames:
 	default:
-		return fmt.Sprintf("unknown kind %q (valid: counter, resource, conditions, choice, text)", p.Kind)
+		return fmt.Sprintf("unknown kind %q (valid: counter, resource, conditions, choice, text, names)", p.Kind)
 	}
 	switch p.CombatAuthority {
 	case "", PlayAuthorityFoundry, PlayAuthorityChronicle:

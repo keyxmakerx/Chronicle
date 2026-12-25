@@ -761,7 +761,7 @@
     return one ? an(w) + ' ' + w : a.count + ' ' + w;
   }
   Creator.prototype.levelStep = function (parent, by, ask, n) {
-    var noun = ASK_NOUN[ask.kind] || ['choice', 'choices'];
+    var noun = ask.noun || ASK_NOUN[ask.kind] || ['choice', 'choices'];
     // A pick's own skills name their source ("Bureaucratic skill"), so the
     // three a culture asks read apart on the rail.
     var src = ask.grant ? ask.short.charAt(0).toUpperCase() + ask.short.slice(1) + ' ' + noun[ask.count === 1 ? 0 : 1] : '';
@@ -835,6 +835,12 @@
     if (!st.grants) return [];
     return this.namesOf(st.fieldKey).map(function (n) { return self.choice(st.fieldKey, n); }).filter(Boolean);
   };
+  // A grant's own words for one and for several of what it asks ("cantrip",
+  // "cantrips"), where the kind's word is not what the game says.
+  function grantNoun(g) {
+    var n = g.noun;
+    return Array.isArray(n) && n.length === 2 && n.every(function (w) { return typeof w === 'string' && w.trim(); }) ? n : null;
+  }
   // A grant's kind (skill when it names none), or '' when the system names
   // no field for that kind: the server then skips it, so it is not asked or
   // numbered here either.
@@ -852,7 +858,7 @@
         var id = 'grant:' + st.fieldKey + ':' + (i++);
         if (n < 1 || opts.length < n) return;
         var label = String(g.label || c.name);
-        out.push({ id: id, kind: kind, count: n, grant: true, by: c.name, src: label, short: String(g.short || label),
+        out.push({ id: id, kind: kind, count: n, grant: true, by: c.name, src: label, short: String(g.short || label), noun: grantNoun(g),
           options: opts.map(function (o) { return { name: o.name, description: typeof o.description === 'string' ? o.description : '', group: o.group, ability: o.ability }; }) });
       });
     });
@@ -2703,6 +2709,8 @@
       var cs0 = this.$('.hc-chips'); if (cs0) cs0.innerHTML = this.chipsHTML();
       var rl0 = this.$('.hc-rail'); if (rl0) rl0.outerHTML = this.railHTML();
       this.refreshList();
+      // On a phone the entry covers the list the next pick is made from.
+      if (this.sh) this.closeSheet(false, null, true);
       this.say((this.isPicked(st, c) ? c.name + ' chosen. ' : c.name + ' taken off. ') + 'Choose ' + (left === 1 ? 'one more' : left + ' more') + '.');
       return;
     }
