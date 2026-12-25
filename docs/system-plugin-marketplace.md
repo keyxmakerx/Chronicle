@@ -372,6 +372,29 @@ feature needs its own copy.
 | `roll.edge`, `roll.bane` | What one edge (0 to 10) and one bane (0 to -10) add |
 | `roll.double_shifts_tier` | Two edges or two banes add nothing but move the outcome one band |
 | `characteristics` | Up to 12 sheet fields a roll may add, each a `key` and a `label` |
+| `pair` | A roll of two dice that mean different things (below) |
+
+`pair` is for a game where the higher of two dice decides something besides the
+total:
+
+```json
+"pair": {
+  "dice": "2d12", "when": "fate",
+  "first": {"key": "light", "label": "Light die", "outcome": "With light"},
+  "second": {"key": "shadow", "label": "Shadow die", "outcome": "With shadow"},
+  "match": {"outcome": "Balance", "crit": true}
+}
+```
+
+- A roll is read as a pair only when its `critTags` carry `when`. The same dice in
+  an ordinary roll, such as damage, are left alone.
+- The first two dice are the pair, in the order `first`, `second`, whatever their
+  sizes. Each carries its `key` as `role` in the log, and the higher one's
+  `outcome` (up to 60 characters) is the roll's result.
+- `match` is what equal dice give; with `crit` both are a critical success. The
+  pair's verdict replaces what `crits` says about those two dice.
+- At the Table a pair roll may take later dice away (`2d12-1d6+2`). No other
+  formula may.
 
 What a `crafting` block leaves out is taken from here. Its two tier breaks come
 only from a roll with exactly three bands. A widget reads the block from

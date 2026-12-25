@@ -70,6 +70,13 @@ type Die struct {
 	Sides int    `json:"sides"`
 	Value int    `json:"value"`
 	Crit  string `json:"crit,omitempty"`
+	// Role names a die that means something of its own in a pair roll
+	// (systems.PairDie.Key). The server sets it; a client's is dropped.
+	Role string `json:"role,omitempty"`
+	// Minus says the die was taken away. Modifier then allows for it, so the
+	// dice and the modifier still add up to the total for a reader that
+	// doesn't know the field.
+	Minus bool `json:"minus,omitempty"`
 }
 
 // Roll is one roll in the log.

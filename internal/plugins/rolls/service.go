@@ -123,8 +123,20 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer, in Tab
 	if v.UserID == "" {
 		return nil, apperror.NewForbidden("sign in to roll")
 	}
-	terms, shown, ok := parseFormula(in.Formula)
+	tags, err := cleanCritTags(in.CritTags)
+	if err != nil {
+		return nil, err
+	}
+	pair := s.pairRoll(ctx, campaignID, tags)
+	parse := parseFormula
+	if pair != nil {
+		parse = parsePairFormula
+	}
+	terms, shown, ok := parse(in.Formula)
 	if !ok {
+		if pair != nil {
+			return nil, errInvalid("Write the dice like " + pair.Dice + "+2, with the pair first.")
+		}
 		return nil, errInvalid("Write the dice like 2d10+2, d20 or 4d6.")
 	}
 	mode := in.Mode
@@ -142,13 +154,10 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer, in Tab
 	if !s.limit.allow(campaignID+"/"+v.UserID, s.now()) {
 		return nil, apperror.NewTooManyRequests("That's a lot of rolls at once. Wait a moment and roll again.")
 	}
-	tags, err := cleanCritTags(in.CritTags)
-	if err != nil {
-		return nil, err
-	}
 	charID := s.rollAs(ctx, campaignID, v, in.CharacterID, mode)
 	dice, mod, total := throw(terms, s.roll)
 	markCrits(s.critRules(ctx, campaignID), dice, termGroups(terms), tags)
+	outcome := markPair(pair, dice)
 	label := clip(in.Label, LabelMax)
 	if label == "" {
 		label = shown
@@ -156,7 +165,7 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer, in Tab
 	r := Roll{
 		ID: uuid.New().String(), CampaignID: campaignID, Origin: OriginChronicle, Source: SourceTable,
 		RollerID: v.UserID, RollerName: clip(v.Name, NameMax), Label: label, Formula: shown,
-		Dice: dice, Modifier: mod, Total: total, Mode: mode, CharacterID: charID, CreatedAt: s.now().UTC(),
+		Dice: dice, Modifier: mod, Total: total, Outcome: outcome, Mode: mode, CharacterID: charID, CreatedAt: s.now().UTC(),
 		RollerDice: s.rollerDice(ctx, campaignID, v.UserID),
 	}
 	if _, _, err := s.repo.Insert(ctx, r); err != nil {
@@ -221,6 +230,7 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	// Copied so judging never writes into the caller's slice.
 	dice := append([]Die(nil), in.Dice...)
 	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), tags)
+	outcome := markPair(s.pairRoll(ctx, campaignID, tags), dice)
 	name := clip(in.RollerName, NameMax)
 	if name == "" {
 		name = "Someone in Foundry"
@@ -228,7 +238,7 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	r := Roll{
 		ID: uuid.New().String(), CampaignID: campaignID, Origin: in.Origin, OriginID: id, Source: SourceFoundry,
 		RollerID: in.RollerID, RollerName: name, Label: clip(in.Label, LabelMax), Formula: clip(in.Formula, FormulaMax),
-		Dice: dice, Modifier: in.Total - sum, Total: in.Total, Mode: in.Mode, CreatedAt: s.now().UTC(),
+		Dice: dice, Modifier: in.Total - sum, Total: in.Total, Outcome: outcome, Mode: in.Mode, CreatedAt: s.now().UTC(),
 		RollerDice: s.rollerDice(ctx, campaignID, in.RollerID),
 	}
 	if r.Label == "" {

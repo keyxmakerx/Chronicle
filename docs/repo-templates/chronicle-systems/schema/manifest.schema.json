@@ -190,6 +190,28 @@
             },
             "additionalProperties": false
           }
+        },
+        "pair": {
+          "type": "object",
+          "required": ["dice", "when", "first", "second"],
+          "properties": {
+            "dice": {"type": "string", "pattern": "^2d(4|6|8|10|12|20)$", "description": "The usual throw, like \"2d12\"."},
+            "when": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "The crit tag a roll carries to be read as a pair."},
+            "first": {"$ref": "#/$defs/PairDie"},
+            "second": {"$ref": "#/$defs/PairDie"},
+            "match": {
+              "type": "object",
+              "required": ["outcome"],
+              "properties": {
+                "outcome": {"type": "string", "minLength": 1, "maxLength": 60},
+                "crit": {"type": "boolean", "description": "Equal dice are a critical success."}
+              },
+              "additionalProperties": false,
+              "description": "What two equal dice give. Absent: nothing special."
+            }
+          },
+          "additionalProperties": false,
+          "description": "A roll of two dice that mean different things, where the higher one decides something besides the total."
         }
       },
       "additionalProperties": false,
@@ -429,6 +451,16 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "PairDie": {
+      "type": "object",
+      "required": ["key", "label", "outcome"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "Marks the die in the roll log."},
+        "label": {"type": "string", "minLength": 1, "maxLength": 40, "description": "The die's name."},
+        "outcome": {"type": "string", "minLength": 1, "maxLength": 60, "description": "The words shown when this die is the higher one."}
+      },
+      "additionalProperties": false
+    },
     "FieldDef": {
       "type": "object",
       "required": [
