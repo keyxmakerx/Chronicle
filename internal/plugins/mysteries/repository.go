@@ -46,7 +46,7 @@ type Repository interface {
 	// under heading in the same transaction. errGone when it is already found.
 	Find(ctx context.Context, campaignID string, a Answer, heading string) error
 	// Unfind takes the mark and the players' line away together.
-	Unfind(ctx context.Context, campaignID string, answerID int64) error
+	Unfind(ctx context.Context, campaignID string, answerID int64, heading *string) error
 	// Tell shows a found answer to players. errGone when it is not found.
 	Tell(ctx context.Context, campaignID string, a Answer, heading string) error
 	// Reword changes a line players already read, and never brings back one
@@ -265,12 +265,19 @@ func tell(ctx context.Context, tx *sql.Tx, campaignID string, a Answer, heading 
 	return err
 }
 
-func (r *sqlRepository) Unfind(ctx context.Context, campaignID string, answerID int64) error {
+func (r *sqlRepository) Unfind(ctx context.Context, campaignID string, answerID int64, heading *string) error {
 	return r.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM mystery_told WHERE campaign_id = ? AND answer_id = ?`, campaignID, answerID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE mystery_answers SET found_at = NULL, found_entity = NULL WHERE campaign_id = ? AND id = ?`, campaignID, answerID)
+		if _, err := tx.ExecContext(ctx, `UPDATE mystery_answers SET found_at = NULL, found_entity = NULL WHERE campaign_id = ? AND id = ?`, campaignID, answerID); err != nil {
+			return err
+		}
+		if heading == nil {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE mysteries m JOIN mystery_answers a ON a.mystery_id = m.id SET m.heading = ?
+			WHERE m.campaign_id = ? AND a.campaign_id = m.campaign_id AND a.id = ?`, *heading, campaignID, answerID)
 		return err
 	})
 }

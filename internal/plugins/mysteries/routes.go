@@ -89,6 +89,9 @@ func directorRoutes(g *echo.Group, h *Handler, addonSvc addons.AddonService) {
 	add(http.MethodDelete, "/answers/:aid/found", act(nil, func(r req, _ any) (int64, error) {
 		return 0, s.Unfind(r.c.Request().Context(), r.campaign, r.v, r.id)
 	}))
+	add(http.MethodPost, "/answers/:aid/found/undo", act(func() any { return new(UndoInput) }, func(r req, in any) (int64, error) {
+		return 0, s.UndoFind(r.c.Request().Context(), r.campaign, r.v, r.id, *in.(*UndoInput))
+	}))
 	add(http.MethodPut, "/answers/:aid/shown", act(found, func(r req, in any) (int64, error) {
 		return 0, s.Tell(r.c.Request().Context(), r.campaign, r.v, r.id, *in.(*FoundInput))
 	}))

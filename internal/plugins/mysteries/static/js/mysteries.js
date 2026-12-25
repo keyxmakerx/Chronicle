@@ -89,8 +89,9 @@
       if (on && focus) f.scrollIntoView({ block: 'nearest' });
     }
 
-    function undo(id) {
-      send('DELETE', '/answers/' + id + '/found').then(redraw)
+    // heading is the players' one from before, or null when nothing was shown.
+    function undo(id, heading) {
+      send('POST', '/answers/' + id + '/found/undo', { heading: heading }).then(redraw)
         .catch(function (e) { Chronicle.notify(e.message || 'That could not be undone.', 'error'); });
     }
 
@@ -119,9 +120,10 @@
       var id = idOf(b, 'answer'), show = b.getAttribute('data-my-mark') === 'show';
       var f = b.closest('[data-my-form]');
       if (show && !$('[data-my-told]', f).value.trim()) { $('[data-my-told]', f).focus(); return; }
+      var was = show ? $('[data-my-heading]', f).getAttribute('data-was') : null;
       press(b, 'POST', '/answers/' + id + '/found', told(f, show), function () {
         clear(f);
-        Chronicle.notify(show ? 'Found, and players can read it.' : 'Found. Only you know.', 'success', { undo: function () { undo(id); } });
+        Chronicle.notify(show ? 'Found, and players can read it.' : 'Found. Only you know.', 'success', { undo: function () { undo(id, was); } });
       });
     }
 

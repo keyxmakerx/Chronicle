@@ -313,6 +313,22 @@ func TestDB_PlayersReadOnlyWhatTheyAreShown(t *testing.T) {
 	}
 	r.w.on = true
 
+	// Undo puts back a heading reworded in the press it undoes.
+	before := r.players()
+	r.ok(r.svc.Find(r.ctx, camp, dir, b, FoundInput{Show: true, Line: "The priests did it.", Heading: "Who did it"}))
+	if got := r.players(); !strings.HasPrefix(got, "[Who did it]") {
+		t.Errorf("the reworded heading reads %q", got)
+	}
+	r.ok(r.svc.UndoFind(r.ctx, camp, dir, b, UndoInput{Heading: ptr("The drowned saint")}))
+	if got := r.players(); got != before {
+		t.Errorf("after Undo players read %q, want %q", got, before)
+	}
+	r.ok(r.svc.Find(r.ctx, camp, dir, b, FoundInput{}))
+	r.ok(r.svc.UndoFind(r.ctx, camp, dir, b, UndoInput{}))
+	if got := r.players(); got != before {
+		t.Errorf("undoing a private mark changed %q to %q", before, got)
+	}
+
 	// Taking it back in any way takes the players' line too.
 	r.ok(r.svc.Unfind(r.ctx, camp, dir, a))
 	if got := r.players(); got != "" || r.answer(a).FoundAt != nil {
@@ -359,6 +375,7 @@ func TestDB_OnlyADirectorUsesIt(t *testing.T) {
 		"find":    func(c string, v Viewer) error { return r.svc.Find(r.ctx, c, v, a, FoundInput{}) },
 		"tell":    func(c string, v Viewer) error { return r.svc.Tell(r.ctx, c, v, a, FoundInput{Line: "x"}) },
 		"unfind":  func(c string, v Viewer) error { return r.svc.Unfind(r.ctx, c, v, a) },
+		"undo":    func(c string, v Viewer) error { return r.svc.UndoFind(r.ctx, c, v, a, UndoInput{Heading: ptr("x")}) },
 		"untell":  func(c string, v Viewer) error { return r.svc.Untell(r.ctx, c, v, a) },
 		"cut way": func(c string, v Viewer) error { return r.svc.RemoveWay(r.ctx, c, v, w) },
 		"cut a":   func(c string, v Viewer) error { return r.svc.RemoveAnswer(r.ctx, c, v, a) },

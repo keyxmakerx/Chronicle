@@ -664,7 +664,7 @@ export async function seed(base, log = console.log) {
     controlsExtra.push(told);
     extraUrls.push(`${C}/worked-out`, `${M}/on/${ids.open}`, `${M}/on/${ids.hidden}`, `${M}/answers/${a}/pages`, `${M}/answers/${a}/pages?q=ZQ${RUN}`);
     const who = ['player', 'other player', 'scribe', 'signedout'];
-    for (const tail of ['', `/${q}/answers`, `/answers/${a}/ways`, `/answers/${a}/found`]) postProbes.push({ path: M + tail, who });
+    for (const tail of ['', `/${q}/answers`, `/answers/${a}/ways`, `/answers/${a}/found`, `/answers/${c}/found/undo`]) postProbes.push({ path: M + tail, who });
     r = must(await owner.get(`${M}/on/${ids.open}`), 'page block');
     if (!r.text.includes(hint)) throw new Error('the owner does not see the block either, way ' + w);
   });

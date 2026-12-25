@@ -282,7 +282,7 @@ templ tellFields(a AnswerView) {
 	</label>
 	<label class="my-f">
 		<span>Under the heading</span>
-		<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTitle) } data-my-heading placeholder="No heading">{ a.Heading }</textarea>
+		<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTitle) } data-my-heading data-was={ a.Saved } placeholder="No heading">{ a.Heading }</textarea>
 	</label>
 	<p class="my-tip">Players see this heading. Reword it if the question itself gives something away.</p>
 }

@@ -30,6 +30,8 @@ type AnswerView struct {
 	Question string
 	// Heading is what the players' heading reads, or would start as.
 	Heading string
+	// Saved is the heading as stored, which Undo puts back.
+	Saved string
 	// FoundOn names the page it was found on; "" when that page is gone or it
 	// came another way.
 	FoundOn string
@@ -213,7 +215,7 @@ func (b *builder) mystery(m Mystery, heading string) MysteryView {
 	mv := MysteryView{ID: m.ID, Title: m.Title}
 	found, risk := 0, 0
 	for i, a := range m.Answers {
-		av := AnswerView{Answer: a, Question: m.Title, Heading: heading, FoundOn: b.names[a.FoundPage], First: i == 0}
+		av := AnswerView{Answer: a, Question: m.Title, Heading: heading, Saved: m.Heading, FoundOn: b.names[a.FoundPage], First: i == 0}
 		for _, w := range a.Ways {
 			name, live := b.names[w.EntityID]
 			wv := WayView{Way: w, Name: name, Href: pageHref(b.campaignID, w.EntityID), Trashed: !live,
@@ -302,7 +304,7 @@ func (s *service) OnPage(ctx context.Context, campaignID, entityID string, v Vie
 	view := &PageView{CampaignID: campaignID, EntityID: entityID}
 	for _, m := range ms {
 		headings[m.ID] = headingFor(m)
-		here := Mystery{ID: m.ID, Title: m.Title}
+		here := Mystery{ID: m.ID, Title: m.Title, Heading: m.Heading}
 		could := MysteryView{ID: m.ID, Title: m.Title}
 		for _, a := range m.Answers {
 			if wayOn(a.Ways, entityID) != nil {

@@ -41,6 +41,9 @@ type Service interface {
 	Find(ctx context.Context, campaignID string, v Viewer, answerID int64, in FoundInput) error
 	// Unfind takes the mark back, and the players' line with it.
 	Unfind(ctx context.Context, campaignID string, v Viewer, answerID int64) error
+	// UndoFind is Unfind for the press just made: it also puts the players'
+	// heading back to what it was, for the lines that stay.
+	UndoFind(ctx context.Context, campaignID string, v Viewer, answerID int64, in UndoInput) error
 	// Tell shows an answer that was found privately to players.
 	Tell(ctx context.Context, campaignID string, v Viewer, answerID int64, in FoundInput) error
 	Untell(ctx context.Context, campaignID string, v Viewer, answerID int64) error
@@ -405,7 +408,21 @@ func (s *service) Unfind(ctx context.Context, campaignID string, v Viewer, answe
 	if err := director(v); err != nil {
 		return err
 	}
-	return done(s.repo.Unfind(ctx, campaignID, answerID))
+	return done(s.repo.Unfind(ctx, campaignID, answerID, nil))
+}
+
+func (s *service) UndoFind(ctx context.Context, campaignID string, v Viewer, answerID int64, in UndoInput) error {
+	if err := director(v); err != nil {
+		return err
+	}
+	if in.Heading != nil {
+		was, err := line(*in.Heading, MaxTitle, "a heading", "")
+		if err != nil {
+			return err
+		}
+		in.Heading = &was
+	}
+	return done(s.repo.Unfind(ctx, campaignID, answerID, in.Heading))
 }
 
 func (s *service) Tell(ctx context.Context, campaignID string, v Viewer, answerID int64, in FoundInput) error {

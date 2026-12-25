@@ -136,6 +136,12 @@ type WayInput struct {
 	Rumour *string `json:"rumour"`
 }
 
+// UndoInput is the Undo of one mark. Heading is what the players' heading was
+// before it, or nil when that press showed players nothing.
+type UndoInput struct {
+	Heading *string `json:"heading"`
+}
+
 // FoundInput marks an answer found, or shows a found one to players.
 type FoundInput struct {
 	// Page is where they found it; "" for another way.
