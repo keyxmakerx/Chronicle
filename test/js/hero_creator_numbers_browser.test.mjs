@@ -201,17 +201,22 @@ test('one array is placed at once, another pick raises it, and the declared figu
   await pick(pg, 'Guard');
   assert.deepEqual(await figures(pg), ['Hit Points 11'], 'only what the system declares, never its speed');
   await pick(pg, 'Hill Folk');
-  assert.deepEqual(await figures(pg), ['Hit Points 11', 'Pace 30 feet']);
+  assert.deepEqual(await figures(pg), ['Hit Points 12', 'Pace 30 feet'], 'the raise is placed without asking');
   await pg.locator('.hc-rail .hc-row', { hasText: 'Scores' }).click();
   assert.match(await text(pg, '[data-nums-step]'), /These suit most Guards\./);
   assert.equal(await pg.locator('[data-act="numsarr"]').count(), 0);
+  assert.match(await text(pg, '[data-nums-step]'), /Hill Folk adds \+2 Brawn and \+1 Grit, the best fit for a Guard with these numbers\./);
+  assert.deepEqual(await tiles(pg), ['Brawn 17', 'Wits 9', 'Grit 14']);
+  assert.equal(await pg.locator('[data-act="numsup"]').count(), 0, 'the other ways wait behind Change');
+  await pg.click('[data-act="numsmore"]');
+  assert.equal(await pg.locator('[data-act="numsmore"]').getAttribute('aria-expanded'), 'true');
   assert.deepEqual(await pg.locator('[data-act="numsup"]').allInnerTexts(), ['+2 Brawn, +1 Grit', '+2 Grit, +1 Brawn', '+1 to all']);
-  assert.match(await text(pg, '[data-nums-step]'), /Hill Folk raises Brawn and Grit\. Choose how\./);
   await pg.click('[data-act="numsup"][data-arr="1"]');
   assert.deepEqual(await tiles(pg), ['Brawn 16', 'Wits 9', 'Grit 15']);
+  assert.match(await text(pg, '[data-nums-step]'), /Hill Folk adds \+2 Grit and \+1 Brawn\./, 'the player\'s own choice is not called the best fit');
   assert.match(await text(pg, '[data-char="wits"]'), /−1/, 'a low score shows what it takes away');
   assert.deepEqual(await figures(pg), ['Hit Points 12', 'Pace 30 feet']);
-  // Moving the 15 onto Grit leaves the +2 nothing it may raise there.
+  // The player's choice stays where they put it when the numbers move.
   await pg.click('[data-char="brawn"]');
   await pg.click('[data-char="grit"]');
   assert.deepEqual(await tiles(pg), ['Brawn 14', 'Wits 9', 'Grit 17']);
@@ -224,19 +229,20 @@ test('one array is placed at once, another pick raises it, and the declared figu
   assert.deepEqual(seen.errors, []);
 });
 
-test('another origin drops the raises it does not give, and they come back with the draft', { skip }, async (t) => {
+test('the chosen raise comes back with the draft, and another origin places its own', { skip }, async (t) => {
   const { pg } = await open(t, { plan: SCORES });
   await pick(pg, 'Guard');
   await pick(pg, 'Hill Folk');
   await pg.locator('.hc-rail .hc-row', { hasText: 'Scores' }).click();
-  await pg.click('[data-act="numsup"][data-arr="0"]');
+  await pg.click('[data-act="numsmore"]');
+  await pg.click('[data-act="numsup"][data-arr="1"]');
   await pg.reload();
   await pg.waitForSelector('.hc-app');
   const total = () => pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.numbersTotal());
-  assert.deepEqual(await total(), { brawn: 17, wits: 9, grit: 14 });
+  assert.deepEqual(await total(), { brawn: 16, wits: 9, grit: 15 });
   await rail(pg, 'origin').click();
   await pick(pg, 'Sea Folk');
-  assert.deepEqual(await total(), { brawn: 15, wits: 9, grit: 13 });
+  assert.deepEqual(await total(), { brawn: 15, wits: 10, grit: 15 }, 'the other origin\'s own raise is placed instead');
 });
 
 test('a practice hero, never asked for its scores, shows no figure that needs them', { skip }, async (t) => {

@@ -335,7 +335,8 @@ a field a pick already wrote. Without it every number is left for the sheet.
 - `raises` `{step, property, spreads, max}` lets the entry picked at another step
   raise placed numbers: its `property` names the fields (a list, or text with
   commas), `spreads` the ways to do it (`["2, 1", "1, 1, 1"]`), and `max` the most
-  a number may be. The server refuses any other raise.
+  a number may be. The server refuses any other raise. The creator places the way
+  that lifts the modifiers most and says so in one line; Change offers the rest.
 - **`modifier`** `{base, per}` says how a score reads as a modifier: `(score - base)
   / per`, rounded down. The creator then shows it under each score.
 - **`sums`** sets each of `fields` to the total of `parts`: a `property` of the pick

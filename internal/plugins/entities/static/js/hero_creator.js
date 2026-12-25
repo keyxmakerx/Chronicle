@@ -1839,11 +1839,24 @@
     });
     return out;
   };
-  // The raises chosen, kept only while they fit the pick that gives them.
+  // The raises the hero starts with: the player's own choice while it fits the
+  // pick that gives them, and until then the way that suits the scores best.
   Creator.prototype.raisesChosen = function () {
     var info = this.raisesInfo(), up = this.chars && this.chars.up;
-    if (!info || !info.entry || !up || up.by !== info.entry.name || !this.numbersPlaced()) return null;
-    return info.ways.filter(function (w) { return wayKey(w) === up.way; })[0] || null;
+    if (!info || !info.entry || !this.numbersPlaced()) return null;
+    var own = up && up.by === info.entry.name && info.ways.filter(function (w) { return wayKey(w) === up.way; })[0];
+    return own || this.raisesBest(info);
+  };
+  // The way that lifts the modifiers most. Between equals, the one that puts
+  // the most on the scores the class already has highest.
+  Creator.prototype.raisesBest = function (info) {
+    var self = this, all = this.numbersPlaced(), best = null, top = null;
+    info.ways.forEach(function (w) {
+      var lift = 0, lean = 0;
+      Object.keys(w).forEach(function (k) { lift += self.modOf(all[k] + w[k]) - self.modOf(all[k]); lean += w[k] * all[k]; });
+      if (!top || lift > top[0] || (lift === top[0] && lean > top[1])) { best = w; top = [lift, lean]; }
+    });
+    return best;
   };
   function wayKey(w) { return Object.keys(w).sort().map(function (k) { return k + w[k]; }).join(' '); }
   // Every characteristic as the hero starts with it, raises added.
@@ -1935,7 +1948,8 @@
     return h + '<div class="hc-under hc-under--about">' + (back ? '<button type="button" class="hc-qw" data-act="back">' + I.back + esc(back) + '</button>' : '<span class="hc-qw-sp"></span>') +
       '<button type="button" class="hc-btn" data-act="next">Next: ' + esc(this.stepWord(this.step + 1)) + '</button></div></div>';
   };
-  // The raises another pick gives, each way to spend them spelled out.
+  // The raises another pick gives: placed already and said in one line, with
+  // every way to spend them behind Change.
   Creator.prototype.raisesHTML = function () {
     var info = this.raisesInfo(), def = this.numbersDef();
     if (!info || !info.step) return '';
@@ -1946,12 +1960,18 @@
     }
     if (!info.fields.length || !info.ways.length) return '';
     if (!this.numbersPlaced()) return h + '<p class="hc-note hc-plain">Place your numbers first. Then your ' + esc(word) + ' raises some of them.</p>';
-    var now = this.raisesChosen(), chosen = now ? info.ways.map(wayKey).indexOf(wayKey(now)) : -1;
-    h += '<p class="hc-note hc-plain">' + esc(info.entry.name) + ' raises ' + esc(info.fields.map(function (f) { return f.label; }).join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. Choose how.</p>';
+    var now = this.raisesChosen(), chosen = info.ways.map(wayKey).indexOf(wayKey(now)), open = !!this.upsOpen;
+    var label = function (k) { return def.fields.filter(function (f) { return f.key === k; })[0].label; };
+    var given = Object.keys(now).sort(function (x, y) { return now[y] - now[x]; }).map(function (k) { return '<b>+' + now[k] + ' ' + esc(label(k)) + '</b>'; });
+    var cls = this.numbersInfo().entry.name, best = wayKey(now) === wayKey(this.raisesBest(info));
+    h += '<p class="hc-ups__say"><span aria-live="polite">' + esc(info.entry.name) + ' adds ' + given.join(', ').replace(/, ([^,]*)$/, ' and $1') +
+      (best ? ', the best fit for ' + (/^[aeiou]/i.test(cls) ? 'an ' : 'a ') + esc(cls) + ' with these numbers' : '') + '.</span> ' +
+      '<button type="button" class="hc-qw hc-ups__more" data-act="numsmore" aria-expanded="' + open + '">' + (open ? 'Close' : 'Change') + '</button></p>';
+    if (!open) return h;
     return h + '<div class="hc-arrs hc-ups" role="radiogroup" aria-label="' + esc('From your ' + word) + '">' + info.ways.map(function (w, k) {
       var on = k === chosen, ks = Object.keys(w), all = ks.length === info.fields.length && ks.every(function (x) { return w[x] === w[ks[0]]; });
-      var says = all ? '+' + w[ks[0]] + ' to all' : ks.map(function (x) { return '+' + w[x] + ' ' + def.fields.filter(function (f) { return f.key === x; })[0].label; }).join(', ');
-      return '<button type="button" class="hc-arr' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" tabindex="' + (on || (chosen < 0 && k === 0) ? 0 : -1) + '" data-act="numsup" data-arr="' + k + '">' + esc(says) + '</button>';
+      var says = all ? '+' + w[ks[0]] + ' to all' : ks.map(function (x) { return '+' + w[x] + ' ' + label(x); }).join(', ');
+      return '<button type="button" class="hc-arr' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-act="numsup" data-arr="' + k + '">' + esc(says) + '</button>';
     }).join('') + '</div>';
   };
   Creator.prototype.raisesChoose = function (k) {
@@ -3228,6 +3248,7 @@
       case 'steps': this.toggleDrape(); break;
       case 'numsarr': this.numbersChoose(+el.getAttribute('data-arr')); this.numbersRefresh('[data-act="numsarr"][data-arr="' + el.getAttribute('data-arr') + '"]'); break;
       case 'numsup': this.raisesChoose(+el.getAttribute('data-arr')); this.numbersRefresh('[data-act="numsup"][data-arr="' + el.getAttribute('data-arr') + '"]'); break;
+      case 'numsmore': this.upsOpen = !this.upsOpen; this.numbersRefresh('[data-act="numsmore"]'); break;
       case 'numstap': this.numbersTap(el.getAttribute('data-char')); this.numbersRefresh('[data-act="numstap"][data-char="' + el.getAttribute('data-char') + '"]'); break;
       case 'numsdeal': this.numbersDeal(); this.numbersRefresh('[data-act="numsdeal"]'); break;
       case 'back': if (this.step > 0) this.goStep(this.step - 1, 'back'); break;
