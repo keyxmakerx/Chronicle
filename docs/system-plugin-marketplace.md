@@ -256,6 +256,7 @@ On a field, `creator` may carry:
 | `needed` | The rules expect this pick: no "Optional", no Skip, and the review lists it under "Still to choose". A hero without it is still accepted; only a Director's hero-choice rule refuses |
 | `from` `{step, property}` | The entries are the items in `property` of the entry chosen at `step`: names, or objects with a `name`. The step waits for its parent, is cleared when the parent changes, and is not asked when the parent lists none |
 | `count_from` `[{step, property, note}]` | How many of this step the chosen entry allows, read from a number. A later list item with a number overrides an earlier one. `note` names a text property shown in the step. `0` means not asked, and the server refuses a new hero that sends a pick; `1` or more makes it needed |
+| `at` | The level the pick is made at. Above 1 the creator leaves the step out, and the level-up to that level asks for it, bringing the class features and numbers a subclass gives. A hero who reaches a later level without one is asked then |
 | `multi` | The step takes as many picks as `count_from` gives, stored joined with `", "`. The server refuses too many, a name twice, or an Ask first entry beside others. Pair it with `foundry_item_join` |
 | `levels` `{max, stats, lists}` | Entries may carry a level table under `levels`, for levels 1 to `max` |
 | `grants` `{property, field, fields}` | Entries say which skills, languages, perks and abilities they give |
@@ -328,17 +329,36 @@ a field a pick already wrote. Without it every number is left for the sheet.
   try-out are not asked.
 - The server takes every characteristic or none, and refuses a changed fixed value
   or numbers that are not one of the arrays.
-- **`sums`** sets each of `fields` to the total of `parts`. A part with no pick or
-  no number adds nothing, and a sum with no part found sets nothing. `half`
-  halves the total, rounded down. An Ask first pick adds nothing.
+- An entry with one array has it placed at once, in the order of `fields`, so a
+  package can put each class's numbers where they suit it. The player can still
+  move them.
+- `raises` `{step, property, spreads, max}` lets the entry picked at another step
+  raise placed numbers: its `property` names the fields (a list, or text with
+  commas), `spreads` the ways to do it (`["2, 1", "1, 1, 1"]`), and `max` the most
+  a number may be. The server refuses any other raise.
+- **`modifier`** `{base, per}` says how a score reads as a modifier: `(score - base)
+  / per`, rounded down. The creator then shows it under each score.
+- **`sums`** sets each of `fields` to the total of `parts`: a `property` of the pick
+  at `step`, the modifier of the score in `modifier_of`, or a fixed `value`. A
+  property with no pick or no number adds nothing, and a sum that reads properties
+  but finds none sets nothing. Neither does one whose `modifier_of` score is not
+  placed. `half` halves the total, rounded down. An Ask first pick adds nothing.
+- **`figures`** are the numbers shown on the hero while the player picks: a `label`
+  and either the `field` a sum sets, or a `step` and `property` shown as written.
+  Without it the creator shows Stamina, Speed, Size, Stability and Recoveries,
+  each only when some entry carries it.
 - **`levels`** says what each level up to `max` adds, for a level-up and for a
   hero made above level 1:
   - `parts` add a number property of a pick at the levels in `at`, or at every
-    level from `from`. Several picks at one step count once, at the highest.
+    level from `from`. Several picks at one step count once, at the highest. In
+    place of `step` and `property` a part may name `modifier_of`, the modifier of a
+    score, or `by`, a fixed number.
   - `feature_kinds` are the kinds of `creator_features` items every hero of the
     class has. Another kind counts only when the hero's own list names it.
   - `traits` are the lists a hero buys from, read for the ones they bought.
-  - `follow` fields move by the same amount as another, or sit at half of it.
+  - `follow` fields move by the same amount as another, or sit at half of it. With
+    `modifier` they move by what its modifier moved, and with `per_level` that once
+    for each level the hero has. They follow the scores a player raises too.
   - A hero synced to a Foundry actor is left alone, since Foundry works its
     numbers out. A stat the sheet holds no number for is never started.
 

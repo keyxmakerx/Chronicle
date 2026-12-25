@@ -2,6 +2,7 @@ package entities
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -14,9 +15,9 @@ func numbersFixture() *HeroNumbers {
 		Characteristics: &HeroCharacteristics{Label: "Characteristics", Step: "class", FixedProperty: "primary", FixedValue: 2, ArraysProperty: "arrays",
 			Fields: []HeroField{{"might", "Might"}, {"agility", "Agility"}, {"reason", "Reason"}, {"intuition", "Intuition"}, {"presence", "Presence"}}},
 		Sums: []HeroSum{
-			{Fields: []string{"stamina_max", "stamina_current"}, Parts: []HeroSumPart{{"class", "stamina"}, {"kit", "stamina_bonus"}}},
-			{Fields: []string{"winded"}, Parts: []HeroSumPart{{"class", "stamina"}, {"kit", "stamina_bonus"}}, Half: true},
-			{Fields: []string{"recoveries", "recoveries_max"}, Parts: []HeroSumPart{{"class", "recoveries"}}},
+			{Fields: []string{"stamina_max", "stamina_current"}, Parts: []HeroSumPart{{Step: "class", Property: "stamina"}, {Step: "kit", Property: "stamina_bonus"}}},
+			{Fields: []string{"winded"}, Parts: []HeroSumPart{{Step: "class", Property: "stamina"}, {Step: "kit", Property: "stamina_bonus"}}, Half: true},
+			{Fields: []string{"recoveries", "recoveries_max"}, Parts: []HeroSumPart{{Step: "class", Property: "recoveries"}}},
 		},
 	}
 }
@@ -73,7 +74,7 @@ func TestHeroNumberFields(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := heroNumberFields(numbersFixture(), tc.res, tc.placed)
+			got, err := heroNumberFields(numbersFixture(), tc.res, tc.placed, nil)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tc.wantErr)
@@ -99,10 +100,10 @@ func TestHeroNumberFields(t *testing.T) {
 }
 
 func TestHeroNumbers_NoDeclaration(t *testing.T) {
-	if got, err := heroNumberFields(nil, picked(shadow, nil), nil); err != nil || len(got) != 0 {
+	if got, err := heroNumberFields(nil, picked(shadow, nil), nil, nil); err != nil || len(got) != 0 {
 		t.Fatalf("got %v, %v; want nothing", got, err)
 	}
-	if _, err := heroNumberFields(nil, picked(shadow, nil), map[string]int{"might": 2}); err == nil {
+	if _, err := heroNumberFields(nil, picked(shadow, nil), map[string]int{"might": 2}, nil); err == nil {
 		t.Fatal("placed characteristics accepted by a system that declares none")
 	}
 }
@@ -110,7 +111,7 @@ func TestHeroNumbers_NoDeclaration(t *testing.T) {
 // A pick writes its own field; a number never overwrites it.
 func TestAddHeroNumbers_KeepsPickedFields(t *testing.T) {
 	fields := map[string]any{"stamina_max": "from a pick"}
-	if err := addHeroNumbersFrom(numbersFixture(), picked(shadow, warriorPriest), nil, fields); err != nil {
+	if err := addHeroNumbersFrom(numbersFixture(), picked(shadow, warriorPriest), nil, nil, fields); err != nil {
 		t.Fatal(err)
 	}
 	if fields["stamina_max"] != "from a pick" || fields["stamina_current"] != 27 {
@@ -164,12 +165,81 @@ func TestHeroNumberFieldsTwoKits(t *testing.T) {
 	for _, kits := range [][]*HeroChoice{{ranger, warriorPriest}, {warriorPriest, ranger}, {ranger, warriorPriest, asked}} {
 		res := picked(censor, kits[0])
 		res["kit"] = heroPickResult{choice: kits[0], choices: kits}
-		got, err := heroNumberFields(numbersFixture(), res, nil)
+		got, err := heroNumberFields(numbersFixture(), res, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got["stamina_max"] != 30 || got["winded"] != 15 {
 			t.Errorf("kits %v: stamina %v, winded %v; want 30 and 15", kits, got["stamina_max"], got["winded"])
+		}
+	}
+}
+
+// scoresFixture is a system whose numbers follow a score's modifier and whose
+// second pick raises scores.
+func scoresFixture() *HeroNumbers {
+	return &HeroNumbers{
+		Modifier: &HeroModifier{Base: 10, Per: 2},
+		Characteristics: &HeroCharacteristics{Label: "Scores", Step: "class", ArraysProperty: "arrays",
+			Fields: []HeroField{{"brawn", "Brawn"}, {"wits", "Wits"}, {"grit", "Grit"}},
+			Raises: &HeroRaises{Step: "kit", Property: "raises", Spreads: []string{"2, 1", "1, 1, 1"}, Max: 17}},
+		Sums: []HeroSum{
+			{Fields: []string{"hp"}, Parts: []HeroSumPart{{Step: "class", Property: "die"}, {ModifierOf: "grit"}}},
+			{Fields: []string{"guard"}, Parts: []HeroSumPart{{Value: 10}, {ModifierOf: "wits"}}},
+			{Fields: []string{"bonus"}, Parts: []HeroSumPart{{Value: 2}}},
+		},
+	}
+}
+
+func TestHeroNumberFieldsScores(t *testing.T) {
+	guard := &HeroChoice{Name: "Guard", Properties: map[string]any{"die": float64(10), "arrays": "15, 9, 14"}}
+	bare := &HeroChoice{Name: "Bare", Properties: map[string]any{"arrays": "15, 9, 14"}}
+	past := &HeroChoice{Name: "Past", Properties: map[string]any{"raises": "Brawn, Grit"}}
+	wide := &HeroChoice{Name: "Wide", Properties: map[string]any{"raises": []any{"brawn", "wits", "grit"}}}
+	asked := &HeroChoice{Name: "Asked", State: HeroChoiceStateAskFirst, Properties: map[string]any{"raises": "Brawn, Grit"}}
+	placed := map[string]int{"brawn": 15, "wits": 9, "grit": 14}
+	tests := []struct {
+		name           string
+		class, kit     *HeroChoice
+		placed, raises map[string]int
+		want           map[string]any
+		wantErr        string
+	}{
+		{"no scores, no total that needs one", guard, past, nil, nil, map[string]any{"bonus": 2}, ""},
+		{"a low score takes away", guard, past, placed, nil, map[string]any{"brawn": 15, "wits": 9, "grit": 14, "hp": 12, "guard": 9, "bonus": 2}, ""},
+		{"raised before the modifiers", guard, past, placed, map[string]int{"grit": 2, "brawn": 1}, map[string]any{"brawn": 16, "wits": 9, "grit": 16, "hp": 13, "guard": 9, "bonus": 2}, ""},
+		{"one to each", guard, wide, placed, map[string]int{"brawn": 1, "wits": 1, "grit": 1}, map[string]any{"brawn": 16, "wits": 10, "grit": 15, "hp": 12, "guard": 10, "bonus": 2}, ""},
+		{"a class with no die sets no hp", bare, past, placed, nil, map[string]any{"brawn": 15, "wits": 9, "grit": 14, "guard": 9, "bonus": 2}, ""},
+		{"a score the entry does not raise", guard, past, placed, map[string]int{"wits": 2, "grit": 1}, nil, "doesn't raise \"wits\""},
+		{"more than the entry gives", guard, past, placed, map[string]int{"brawn": 2, "grit": 2}, nil, "that way"},
+		{"past the most", guard, past, map[string]int{"brawn": 15, "wits": 9, "grit": 14}, map[string]int{"brawn": 3}, nil, "past 17"},
+		{"raises with nothing placed", guard, past, nil, map[string]int{"grit": 2, "brawn": 1}, nil, "place the numbers"},
+		{"raises from an entry still asked for", guard, asked, placed, map[string]int{"grit": 2, "brawn": 1}, nil, "choose the entry"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := heroNumberFields(scoresFixture(), picked(tc.class, tc.kit), tc.placed, tc.raises)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %v %v, want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// Changing a hero past level 1 must not put a new hero's totals back.
+func TestDropStartingSums(t *testing.T) {
+	plan := &HeroPlan{Numbers: scoresFixture()}
+	for level, want := range map[any]int{nil: 4, float64(1): 4, float64(5): 1} {
+		built := map[string]any{"class": "Guard", "hp": 12, "guard": 9, "bonus": 2}
+		dropStartingSums(plan, map[string]any{"level": level}, built)
+		if len(built) != want {
+			t.Errorf("level %v leaves %v", level, built)
 		}
 	}
 }

@@ -81,3 +81,57 @@ func TestDumpLevelUpDistinctForBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func raiseRow() *LevelRow {
+	ask := func(id string) LevelAsk {
+		return LevelAsk{ID: id, Kind: "raise", Count: 1, Amount: 1, Max: 20, From: []string{"Grit", "Brawn"}, Stats: []string{"grit", "brawn"}}
+	}
+	return &LevelRow{
+		Gives: []LevelGive{{Kind: "increase", Stat: "hp", Amount: 7}},
+		Asks: []LevelAsk{ask("a"), ask("b"), {ID: "pick-path", Kind: "pick", Count: 1, Field: "path", Options: []LevelOption{
+			{Name: "Stone", Gives: []LevelGive{{Kind: "feature", Name: "Rooted", Level: 3}, {Kind: "increase", Stat: "hp", Amount: 3}}}}}},
+		Follows: []LevelFollow{
+			{Field: "hp", Of: "grit", Moves: func(was, total, _ int) int { return 4 * (total/2 - was/2) }},
+			{Field: "hp_now", Of: "hp", Moves: func(was, total, _ int) int { return total - was }},
+		},
+	}
+}
+
+// The numbers that follow a chosen score move once everything else has.
+func TestChosenRaisesMoveWhatFollows(t *testing.T) {
+	hero := &LevelUpHero{Fields: map[string]any{"grit": float64(14), "brawn": float64(19), "hp": float64(30), "hp_now": float64(20)}}
+	in := func(a, b string) LevelUpPicksInput {
+		return LevelUpPicksInput{Asks: map[string][]string{"a": {a}, "b": {b}, "pick-path": {"Stone"}}}
+	}
+	row := raiseRow()
+	picks, err := validatePicks(row, nil, in("Grit", "Grit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRaises(row, hero, picks); err != nil {
+		t.Fatal(err)
+	}
+	patch, err := buildPatch(4, row, hero, picks, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 30, the level's 7, the path's 3, and 4 levels of one more.
+	if patch["grit"] != float64(16) || patch["hp"] != float64(44) || patch["path"] != "Stone" {
+		t.Errorf("patch = %v", patch)
+	}
+	if got := patch["features_json"]; got != `[{"level":3,"name":"Rooted"}]` {
+		t.Errorf("features = %v", got)
+	}
+	picks, err = validatePicks(row, nil, in("Brawn", "Brawn"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRaises(row, hero, picks); err == nil || !strings.Contains(err.Error(), "past 20") {
+		t.Errorf("a score past its most: %v", err)
+	}
+	bad := in("Grit", "Brawn")
+	bad.Asks["pick-path"] = []string{"Air"}
+	if _, err := validatePicks(row, nil, bad); err == nil {
+		t.Error("a path that is not on offer was accepted")
+	}
+}

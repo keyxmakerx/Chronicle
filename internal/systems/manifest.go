@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -525,6 +526,10 @@ type CreatorDef struct {
 	// MultiPickSeparator, so a reader that wants one name still gets text.
 	Multi bool `json:"multi,omitempty"`
 
+	// At is the level the pick is made at. Above 1 the creator leaves the
+	// step out and the level-up to that level asks for it.
+	At int `json:"at,omitempty"`
+
 	// Levels says the entries of this step may carry a level table (the
 	// detail EntryLevelsKey) and how many levels the system has, so the
 	// creator knows to read it. Optional.
@@ -772,6 +777,46 @@ type CreatorNumbersDef struct {
 
 	// Levels says what those numbers gain as the hero levels up.
 	Levels *LevelNumbersDef `json:"levels,omitempty"`
+
+	// Modifier says how a score turns into the number its parts use
+	// (modifier_of). Absent, the score is used as it is.
+	Modifier *CreatorModifierDef `json:"modifier,omitempty"`
+
+	// Figures are the numbers the creator shows on the hero as the player
+	// picks. Absent, it shows the ones it knows that some entry carries.
+	Figures []CreatorFigureDef `json:"figures,omitempty"`
+}
+
+// CreatorModifierDef is (score - Base) / Per, rounded down.
+type CreatorModifierDef struct {
+	Base int `json:"base,omitempty"`
+	Per  int `json:"per,omitempty"`
+}
+
+// Of is the modifier a score gives.
+func (d *CreatorModifierDef) Of(score int) int {
+	if d == nil {
+		return score
+	}
+	return int(math.Floor(float64(score-d.Base) / float64(max(d.Per, 1))))
+}
+
+// CreatorFigureDef is one figure: a number a sum sets (Field), or a property
+// of the entry picked at Step as it is written.
+type CreatorFigureDef struct {
+	Label    string `json:"label"`
+	Field    string `json:"field,omitempty"`
+	Step     string `json:"step,omitempty"`
+	Property string `json:"property,omitempty"`
+}
+
+// CreatorRaisesDef lets the entry picked at Step raise the placed scores its
+// Property names, by one of Spreads ("2, 1"), each to at most Max.
+type CreatorRaisesDef struct {
+	Step     string   `json:"step"`
+	Property string   `json:"property"`
+	Spreads  []string `json:"spreads"`
+	Max      int      `json:"max,omitempty"`
 }
 
 // CreatorCharacteristicsDef names the fields an array is placed on and the
@@ -784,11 +829,14 @@ type CreatorCharacteristicsDef struct {
 	FixedProperty  string   `json:"fixed_property,omitempty"`
 	FixedValue     int      `json:"fixed_value,omitempty"`
 	ArraysProperty string   `json:"arrays_property"`
+	// Raises, when set, is asked once the array is placed.
+	Raises *CreatorRaisesDef `json:"raises,omitempty"`
 }
 
 // CreatorSumDef sets each of Fields to the sum of Parts. A part whose step
 // has no pick, or whose entry lacks the number, adds nothing; a sum with no
-// part found sets nothing.
+// part found sets nothing, and neither does one that needs the modifier of a
+// score the hero does not have yet: a total missing a part would be wrong.
 type CreatorSumDef struct {
 	Fields []string         `json:"fields"`
 	Parts  []CreatorSumPart `json:"parts"`
@@ -796,10 +844,13 @@ type CreatorSumDef struct {
 	Half bool `json:"half,omitempty"`
 }
 
-// CreatorSumPart reads a number property of the entry picked at Step.
+// CreatorSumPart is a number property of the entry picked at Step, the
+// modifier of the score in the field ModifierOf, or the fixed number Value.
 type CreatorSumPart struct {
-	Step     string `json:"step"`
-	Property string `json:"property"`
+	Step       string `json:"step,omitempty"`
+	Property   string `json:"property,omitempty"`
+	ModifierOf string `json:"modifier_of,omitempty"`
+	Value      int    `json:"value,omitempty"`
 }
 
 // PresetSwitchDef is how a preset takes over a category the campaign already

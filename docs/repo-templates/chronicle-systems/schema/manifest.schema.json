@@ -625,6 +625,7 @@
               }
             },
             "multi": { "type": "boolean", "description": "The step takes as many picks as count_from gives (one when none does), stored joined with \", \"." },
+            "at": { "type": "integer", "minimum": 1, "description": "The level the pick is made at. Above 1 the creator leaves the step out and the level-up asks for it." },
             "grants": {
               "type": "object",
               "required": ["property", "field"],
@@ -858,7 +859,19 @@
                 "fields": {"type": "array", "items": {"type": "string"}, "description": "The number fields an array is placed on."},
                 "fixed_property": {"type": "string", "description": "The entry property naming the fields it fixes."},
                 "fixed_value": {"type": "integer", "description": "The number a fixed field gets."},
-                "arrays_property": {"type": "string", "description": "The entry property listing the arrays, each as text such as \"2, 1, 0, -1\"."}
+                "arrays_property": {"type": "string", "description": "The entry property listing the arrays, each as text such as \"2, 1, 0, -1\"."},
+                "raises": {
+                  "type": "object",
+                  "required": ["step", "property", "spreads"],
+                  "properties": {
+                    "step": {"type": "string", "description": "The step whose picked entry raises placed numbers."},
+                    "property": {"type": "string", "description": "The entry property naming the fields it may raise, as a list or text with commas."},
+                    "spreads": {"type": "array", "items": {"type": "string"}, "description": "The ways to raise them, each as text such as \"2, 1\"."},
+                    "max": {"type": "integer", "description": "The most a raised number may be."}
+                  },
+                  "additionalProperties": false,
+                  "description": "Raises the player spends once the array is placed."
+                }
               },
               "additionalProperties": false,
               "description": "Adds a creator step where the player places one of the picked entry's arrays."
@@ -874,8 +887,12 @@
                     "type": "array",
                     "items": {
                       "type": "object",
-                      "required": ["step", "property"],
-                      "properties": {"step": {"type": "string"}, "property": {"type": "string"}},
+                      "properties": {
+                        "step": {"type": "string"},
+                        "property": {"type": "string"},
+                        "modifier_of": {"type": "string", "description": "Instead: the modifier of the score in this field. Without the score the fields are left empty."},
+                        "value": {"type": "integer", "description": "Instead: a fixed number."}
+                      },
                       "additionalProperties": false
                     }
                   },
@@ -893,11 +910,13 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["field", "step", "property"],
+                    "required": ["field"],
                     "properties": {
                       "field": {"type": "string"},
                       "step": {"type": "string"},
                       "property": {"type": "string"},
+                      "modifier_of": {"type": "string", "description": "Instead of a property: the modifier of the score in this field."},
+                      "by": {"type": "integer", "description": "Instead: a fixed number."},
                       "from": {"type": "integer", "minimum": 0, "description": "Add at every level from this one."},
                       "at": {"type": "array", "items": {"type": "integer"}, "description": "Add only at these levels."}
                     },
@@ -924,7 +943,9 @@
                     "properties": {
                       "field": {"type": "string"},
                       "of": {"type": "string"},
-                      "half": {"type": "boolean", "description": "Move by half as much, rounded down."}
+                      "half": {"type": "boolean", "description": "Move by half as much, rounded down."},
+                      "modifier": {"type": "boolean", "description": "Move by what the modifier of the other moved."},
+                      "per_level": {"type": "boolean", "description": "Move by that once for every level the hero has."}
                     },
                     "additionalProperties": false
                   },
@@ -933,6 +954,30 @@
               },
               "additionalProperties": false,
               "description": "What those numbers gain as the hero levels up."
+            },
+            "modifier": {
+              "type": "object",
+              "properties": {
+                "base": {"type": "integer"},
+                "per": {"type": "integer", "minimum": 1}
+              },
+              "additionalProperties": false,
+              "description": "A score's modifier is (score - base) / per, rounded down. Absent: the score itself."
+            },
+            "figures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["label"],
+                "properties": {
+                  "label": {"type": "string"},
+                  "field": {"type": "string", "description": "A field one of the sums sets."},
+                  "step": {"type": "string"},
+                  "property": {"type": "string", "description": "Instead of field: a property of the entry picked at step, as written."}
+                },
+                "additionalProperties": false
+              },
+              "description": "The figures shown on the hero while the player picks. Absent: the ones Chronicle knows that some entry carries."
             }
           },
           "additionalProperties": false,

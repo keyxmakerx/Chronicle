@@ -1,6 +1,7 @@
 package dmscreen
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -65,7 +66,9 @@ type LevelGive struct {
 	Name        string
 	Description string
 	Stat        string
-	Amount      int
+	// Label is what the sheet calls Stat; empty makes one from its key.
+	Label  string
+	Amount int
 	// Quiet marks an increase that only follows another, kept off the story.
 	Quiet   bool
 	Ability map[string]any
@@ -94,12 +97,17 @@ type LevelOption struct {
 // LevelAsk is a choice a level asks. Skill, language and perk asks choose
 // from words (From); feature and ability asks from Options. A raise ask
 // chooses which numbers go up by Amount: From holds their labels and Stats
-// the sheet field behind each.
+// the sheet field behind each, and no number goes past Max when it is set. A
+// pick ask chooses one of Options as the text of the sheet field Field.
 type LevelAsk struct {
-	ID      string
-	Kind    string
+	ID   string
+	Kind string
+	// Verb is the choice's own words, over the ones its kind has.
+	Verb    string
 	Count   int
 	Amount  int
+	Max     int
+	Field   string
 	From    []string
 	Stats   []string
 	Options []LevelOption
@@ -113,6 +121,15 @@ type LevelRow struct {
 	Level int
 	Gives []LevelGive
 	Asks  []LevelAsk
+	// Follows move other numbers after the raises a player chose.
+	Follows []LevelFollow
+}
+
+// LevelFollow keeps Field in step with Of: Moves is what Field, now at cur,
+// gains when Of goes from was to total.
+type LevelFollow struct {
+	Field, Of string
+	Moves     func(was, total, cur int) int
 }
 
 // SkillCatalog names the campaign system's skill ids. The sheet keeps skills
@@ -386,7 +403,16 @@ func (s *service) levelRow(ctx context.Context, campaignID string, hero *LevelUp
 			raised[g.Stat] = len(out.Gives)
 			out.Gives = append(out.Gives, g)
 		}
+		if len(row.Follows) > 0 {
+			out.Follows = row.Follows
+		}
 		for _, a := range row.Asks {
+			// A field still empty is asked for at every level passed; the last
+			// asking offers what all of them give.
+			if i := slices.IndexFunc(out.Asks, func(b LevelAsk) bool { return a.Kind == "pick" && b.ID == a.ID }); i >= 0 {
+				out.Asks[i] = a
+				continue
+			}
 			// A repeated id would make two choices share one answer.
 			if asked[a.ID] {
 				a.ID = fmt.Sprintf("%s-%d", a.ID, lv)
@@ -546,7 +572,7 @@ func storyNumbers(row *LevelRow, hero *LevelUpHero) []StoryNumber {
 		if g.Kind != "increase" || g.Quiet {
 			continue
 		}
-		n := StoryNumber{Label: statLabel(g.Stat), Amount: g.Amount}
+		n := StoryNumber{Label: cmp.Or(g.Label, statLabel(g.Stat)), Amount: g.Amount}
 		if cur, ok := sheetNumber(hero.Fields[g.Stat]); ok {
 			n.Before, n.After = fmtNumber(cur), fmtNumber(cur+float64(g.Amount))
 		}
@@ -556,7 +582,7 @@ func storyNumbers(row *LevelRow, hero *LevelUpHero) []StoryNumber {
 }
 
 func storyAsk(a LevelAsk, of, total int) *StoryAsk {
-	out := &StoryAsk{ID: a.ID, Verb: askVerbs[a.Kind], Count: a.Count, Of: of, Total: total}
+	out := &StoryAsk{ID: a.ID, Verb: cmp.Or(a.Verb, askVerbs[a.Kind]), Count: a.Count, Of: of, Total: total}
 	if a.Distinct {
 		out.Distinct = a.Kind
 	}
@@ -706,6 +732,9 @@ func (s *service) PickLevelUp(ctx context.Context, campaignID string, v Viewer, 
 	if err != nil {
 		return nil, err
 	}
+	if err := checkRaises(row, hero, picks); err != nil {
+		return nil, err
+	}
 	if held, err := s.takeHold(ctx, campaignID, rec, v.UserID); err != nil {
 		return nil, err
 	} else if held.Held {
@@ -777,7 +806,7 @@ func validatePicks(row *LevelRow, offered []LevelUpExtra, in LevelUpPicksInput) 
 				return nil, apperror.NewBadRequest(fmt.Sprintf("pick %d for each choice", a.Count))
 			}
 			allowed := a.From
-			if a.Kind == "feature" || a.Kind == "ability" {
+			if a.Kind == "feature" || a.Kind == "ability" || a.Kind == "pick" {
 				allowed = nil
 				for _, o := range a.Options {
 					allowed = append(allowed, o.Name)
@@ -817,6 +846,36 @@ func validatePicks(row *LevelRow, offered []LevelUpExtra, in LevelUpPicksInput) 
 		out.Extras = append(out.Extras, n)
 	}
 	return out, nil
+}
+
+// checkRaises refuses raises that together put a number past its choice's Max.
+func checkRaises(row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks) error {
+	if row == nil {
+		return nil
+	}
+	at := map[string]float64{}
+	for _, g := range row.Gives {
+		if g.Kind == "increase" {
+			at[g.Stat] += float64(g.Amount)
+		}
+	}
+	for _, a := range row.Asks {
+		if a.Kind != "raise" {
+			continue
+		}
+		for _, n := range picks.Asks[a.ID] {
+			i := slices.Index(a.From, n)
+			if i < 0 || i >= len(a.Stats) {
+				continue
+			}
+			base, _ := sheetNumber(hero.Fields[a.Stats[i]])
+			at[a.Stats[i]] += float64(a.Amount)
+			if a.Max > 0 && base+at[a.Stats[i]] > float64(a.Max) {
+				return apperror.NewBadRequest(fmt.Sprintf("%s can't go past %d. Choose another score for one of them.", n, a.Max))
+			}
+		}
+	}
+	return nil
 }
 
 // buildPatch is the one write Finish makes: the level, the table's increases
@@ -868,9 +927,14 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 	for _, a := range row.Asks {
 		for _, n := range picks.Asks[a.ID] {
 			switch a.Kind {
-			case "raise":
-				if i := slices.Index(a.From, n); i >= 0 && i < len(a.Stats) {
-					raise(a.Stats[i], a.Amount)
+			case "pick":
+				patch[a.Field] = n
+				for _, o := range a.Options {
+					if o.Name == n {
+						for _, g := range o.Gives {
+							give(g)
+						}
+					}
 				}
 			case "skill":
 				adds[a.Kind] = append(adds[a.Kind], skillWord(n, skillIDs))
@@ -899,6 +963,42 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 						ability(o.Name, o.Ability, o.Printed)
 					}
 				}
+			}
+		}
+	}
+	// The raises a player chose come last, so the numbers that follow them
+	// move from where everything else left them.
+	number := func(stat string) (int, bool) {
+		if v, ok := patch[stat].(float64); ok {
+			return int(v), true
+		}
+		v, ok := sheetNumber(hero.Fields[stat])
+		return int(v), ok
+	}
+	was := map[string]int{}
+	for _, f := range row.Follows {
+		for _, stat := range []string{f.Of, f.Field} {
+			if v, ok := number(stat); ok {
+				was[stat] = v
+			}
+		}
+	}
+	for _, a := range row.Asks {
+		if a.Kind != "raise" {
+			continue
+		}
+		for _, n := range picks.Asks[a.ID] {
+			if i := slices.Index(a.From, n); i >= 0 && i < len(a.Stats) {
+				raise(a.Stats[i], a.Amount)
+			}
+		}
+	}
+	for _, f := range row.Follows {
+		total, ok := number(f.Of)
+		cur, held := number(f.Field)
+		if ok && held && total != was[f.Of] {
+			if n := f.Moves(was[f.Of], total, cur); n != 0 {
+				raise(f.Field, n)
 			}
 		}
 	}

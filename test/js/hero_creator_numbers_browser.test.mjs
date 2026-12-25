@@ -38,7 +38,7 @@ const html = `<!doctype html><html data-gm-term="Director"><head><meta charset="
 <script>window.Chronicle = { register: (n, d) => { window.hcImpl = d; document.querySelectorAll('[data-widget="' + n + '"]').forEach((el) => d.init(el)); }, escapeHtml: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), gmTerm: () => 'Director' };</script>
 <script src="/hero_rules_lines.js"></script><script src="/hero_creator.js"></script></body></html>`;
 
-async function open(t, { width = 1100, practice = false } = {}) {
+async function open(t, { width = 1100, practice = false, plan = PLAN } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const pg = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
@@ -50,7 +50,7 @@ async function open(t, { width = 1100, practice = false } = {}) {
     if (p === '/hero_creator.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_creator.js') });
     if (p === '/hero_creator.css') return route.fulfill({ contentType: 'text/css', body: css() });
     if (p === '/hero_rules_lines.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_rules_lines.js') });
-    if (p === C + '/characters/new/plan') return ok(PLAN());
+    if (p === C + '/characters/new/plan') return ok(plan());
     if (p === C + '/characters/new' && req.method() === 'POST') { seen.post.push(JSON.parse(req.postData())); return ok({ id: 'e9', url: C + '/entities/e9' }, 201); }
     return route.fulfill({ contentType: 'text/html', body: html.replace('PRACTICE', String(practice)) });
   });
@@ -177,4 +177,70 @@ test('on a phone the step fits and counts in the steps', { skip }, async (t) => 
   const over = await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(over <= 0, 'no sideways scroll: ' + over);
   assert.deepEqual(seen.errors, []);
+});
+
+// A system whose class gives one array, whose origin raises scores, and whose
+// figures follow a score's modifier.
+const SCORES = () => ({ systemName: 'Test System',
+  numbers: {
+    modifier: { base: 10, per: 2 },
+    characteristics: { label: 'Scores', step: 'class', fields: [['brawn', 'Brawn'], ['wits', 'Wits'], ['grit', 'Grit']].map(([key, label]) => ({ key, label })), fixedValue: 0, arraysProperty: 'arrays',
+      raises: { step: 'origin', property: 'raises', spreads: ['2, 1', '1, 1'], max: 17 } },
+    sums: [{ fields: ['hp'], parts: [{ step: 'class', property: 'die' }, { modifierOf: 'grit' }] }],
+    figures: [{ label: 'Hit Points', field: 'hp' }, { label: 'Pace', step: 'origin', property: 'pace' }],
+  },
+  steps: [
+    { fieldKey: 'class', label: 'Class', needed: true, choices: [ch('guard', 'Guard', { die: 10, arrays: '15, 9, 13', speed: 5 }), ch('scout', 'Scout', { die: 8, arrays: '9, 15, 14' })] },
+    { fieldKey: 'origin', label: 'Origin', needed: true, choices: [ch('hill', 'Hill Folk', { raises: 'Brawn, Grit', pace: '30 feet' }), ch('sea', 'Sea Folk', { raises: 'Wits, Grit' })] },
+  ] });
+const figures = (pg) => pg.locator('.hc-sofar .hc-stat').evaluateAll((n) => n.map((x) => x.querySelector('span').textContent + ' ' + x.querySelector('b').textContent));
+
+test('one array is placed at once, another pick raises it, and the declared figures follow', { skip }, async (t) => {
+  const { pg, seen } = await open(t, { plan: SCORES });
+  assert.deepEqual(await figures(pg), []);
+  await pick(pg, 'Guard');
+  assert.deepEqual(await figures(pg), ['Hit Points 11'], 'only what the system declares, never its speed');
+  await pick(pg, 'Hill Folk');
+  assert.deepEqual(await figures(pg), ['Hit Points 11', 'Pace 30 feet']);
+  await pg.locator('.hc-rail .hc-row', { hasText: 'Scores' }).click();
+  assert.match(await text(pg, '[data-nums-step]'), /These suit most Guards\./);
+  assert.equal(await pg.locator('[data-act="numsarr"]').count(), 0);
+  assert.deepEqual(await pg.locator('[data-act="numsup"]').allInnerTexts(), ['+2 Brawn, +1 Grit', '+2 Grit, +1 Brawn', '+1 to all']);
+  assert.match(await text(pg, '[data-nums-step]'), /Hill Folk raises Brawn and Grit\. Choose how\./);
+  await pg.click('[data-act="numsup"][data-arr="1"]');
+  assert.deepEqual(await tiles(pg), ['Brawn 16', 'Wits 9', 'Grit 15']);
+  assert.match(await text(pg, '[data-char="wits"]'), /−1/, 'a low score shows what it takes away');
+  assert.deepEqual(await figures(pg), ['Hit Points 12', 'Pace 30 feet']);
+  // Moving the 15 onto Grit leaves the +2 nothing it may raise there.
+  await pg.click('[data-char="brawn"]');
+  await pg.click('[data-char="grit"]');
+  assert.deepEqual(await tiles(pg), ['Brawn 14', 'Wits 9', 'Grit 17']);
+  await pg.locator('.hc-rail .hc-row').last().click();
+  await pg.fill('[data-name]', 'Brannoc');
+  await pg.click('[data-act="create"]');
+  await pg.waitForTimeout(100);
+  assert.deepEqual(seen.post[0].characteristics, { brawn: 13, wits: 9, grit: 15 });
+  assert.deepEqual(seen.post[0].raises, { grit: 2, brawn: 1 });
+  assert.deepEqual(seen.errors, []);
+});
+
+test('another origin drops the raises it does not give, and they come back with the draft', { skip }, async (t) => {
+  const { pg } = await open(t, { plan: SCORES });
+  await pick(pg, 'Guard');
+  await pick(pg, 'Hill Folk');
+  await pg.locator('.hc-rail .hc-row', { hasText: 'Scores' }).click();
+  await pg.click('[data-act="numsup"][data-arr="0"]');
+  await pg.reload();
+  await pg.waitForSelector('.hc-app');
+  const total = () => pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.numbersTotal());
+  assert.deepEqual(await total(), { brawn: 17, wits: 9, grit: 14 });
+  await rail(pg, 'origin').click();
+  await pick(pg, 'Sea Folk');
+  assert.deepEqual(await total(), { brawn: 15, wits: 9, grit: 13 });
+});
+
+test('a practice hero, never asked for its scores, shows no figure that needs them', { skip }, async (t) => {
+  const { pg } = await open(t, { plan: SCORES, practice: true });
+  const list = await pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.figureList().map((f) => f[1]));
+  assert.deepEqual(list, ['Pace']);
 });

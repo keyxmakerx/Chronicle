@@ -532,6 +532,7 @@
       var place = {};
       Object.keys(ch.place).forEach(function (k) { if (typeof ch.place[k] === 'number' && Math.floor(ch.place[k]) === ch.place[k]) place[k] = ch.place[k]; });
       this.chars = { of: ch.of, arr: ch.arr, place: place, held: null };
+      if (ch.up && typeof ch.up === 'object' && typeof ch.up.by === 'string' && typeof ch.up.way === 'string') this.chars.up = { by: ch.up.by, way: ch.up.way };
     }
   };
   Creator.prototype.save = function () {
@@ -1066,7 +1067,69 @@
     o.speed = sumOf([speed, kitBest('speed_bonus')]);
     o.size = anc && ap.size != null ? String(ap.size) : null;
     o.stab = sumOf([num(ap.stability), kitBest('stability_bonus')]);
+    this.declaredFigures().forEach(function (f) { o[f.key] = f.field ? self.sumFor(f.field) : self.pickText(f.step, f.property); });
     return o;
+  };
+  // The figures the system declares, each keyed by its place in the list.
+  Creator.prototype.declaredFigures = function () {
+    var n = this.plan && this.plan.numbers, l = n && Array.isArray(n.figures) ? n.figures : [];
+    return l.map(function (f, i) { return { key: 'fig' + i, label: f.label, field: f.field, step: f.step, property: f.property }; });
+  };
+  // The figures to show, as [key, label]: the system's own, or those of the
+  // ones Chronicle knows that some entry can produce, so a hero is never shown
+  // a number its game does not have.
+  var KNOWN_FIGURES = [['stamina', 'Stamina', ['starting_stamina', 'stamina_bonus']], ['speed', 'Speed', ['speed', 'speed_bonus']],
+    ['size', 'Size', ['size']], ['stab', 'Stability', ['stability', 'stability_bonus']], ['rec', 'Recoveries', ['recoveries']]];
+  Creator.prototype.figureList = function () {
+    if (this.figList) return this.figList;
+    var own = this.declaredFigures(), steps = this.plan.steps, sums = this.plan.numbers && this.plan.numbers.sums || [], asked = this.hasNumbers();
+    // A hero that isn't asked for its scores can never know what needs them.
+    var known = own.filter(function (f) {
+      return asked || !f.field || !sums.some(function (s) { return s.fields.indexOf(f.field) >= 0 && s.parts.some(function (p) { return p.modifierOf; }); });
+    });
+    this.figList = own.length ? known.map(function (f) { return [f.key, f.label]; }) : KNOWN_FIGURES.filter(function (f) {
+      return steps.some(function (st) {
+        return (st.choices || []).some(function (c) {
+          return f[2].some(function (k) { var v = (c.properties || {})[k]; return v != null && v !== ''; });
+        });
+      });
+    });
+    return this.figList;
+  };
+  // The entries picked at a step that are the hero's already.
+  Creator.prototype.ownedAt = function (key) {
+    var self = this;
+    return this.namesOf(key).map(function (n) { return self.choice(key, n); }).filter(function (c) { return c && c.state !== 'ask_first'; });
+  };
+  Creator.prototype.pickText = function (key, prop) {
+    var c = this.ownedAt(key)[0], v = c && c.properties ? c.properties[prop] : null;
+    return v == null || v === '' ? null : String(v);
+  };
+  // A score's modifier, as the system declares it.
+  Creator.prototype.modOf = function (v) {
+    var m = this.plan.numbers && this.plan.numbers.modifier;
+    return m ? Math.floor((v - (m.base || 0)) / Math.max(m.per || 1, 1)) : v;
+  };
+  // What a declared sum gives the field, or null while it can't be known. The
+  // server works out the same when the hero is made.
+  Creator.prototype.sumFor = function (field) {
+    var self = this, sums = this.plan.numbers && this.plan.numbers.sums || [];
+    var sum = sums.filter(function (s) { return s.fields.indexOf(field) >= 0; })[0];
+    if (!sum) return null;
+    var scores = this.numbersTotal(), total = 0, reads = false, found = false, ready = true;
+    sum.parts.forEach(function (p) {
+      if (p.modifierOf) {
+        if (!scores || scores[p.modifierOf] == null) ready = false;
+        else total += self.modOf(scores[p.modifierOf]);
+      } else if (!p.step) total += p.value || 0;
+      else {
+        reads = true;
+        var vs = self.ownedAt(p.step).map(function (c) { return num((c.properties || {})[p.property]); }).filter(function (v) { return v != null; });
+        if (vs.length) { found = true; total += Math.max.apply(null, vs); }
+      }
+    });
+    if (!ready || (reads && !found)) return null;
+    return sum.half ? Math.floor(total / 2) : total;
   };
   Creator.prototype.stepIndexOf = function (c) {
     for (var i = 0; i < this.plan.steps.length; i++) if (this.plan.steps[i].choices.indexOf(c) >= 0) return i;
@@ -1624,13 +1687,12 @@
   };
 
   Creator.prototype.statsHTML = function (stacked) {
-    var s = this.stats(), items = [['stamina', 'Stamina'], ['speed', 'Speed'], ['size', 'Size'], ['stab', 'Stability']];
-    if (!stacked) items.push(['rec', 'Recoveries']);
+    var s = this.stats(), items = this.figureList().filter(function (f) { return !stacked || f[0] !== 'rec'; });
     var any = items.some(function (it) { return s[it[0]] != null; });
     if (!any) return '';
     return '<div class="hc-stats">' + items.map(function (it) {
       var v = s[it[0]];
-      return v == null ? '' : '<div class="hc-stat"><span>' + it[1] + '</span><b data-stat="' + it[0] + '">' + esc(v) + '</b></div>';
+      return v == null ? '' : '<div class="hc-stat"><span>' + esc(it[1]) + '</span><b data-stat="' + it[0] + '">' + esc(v) + '</b></div>';
     }).join('') + '</div>';
   };
   Creator.prototype.sofarHTML = function () {
@@ -1716,6 +1778,10 @@
   // The player's placing, kept only while it still fits the picked entry.
   Creator.prototype.numbersState = function (info) {
     info = info || this.numbersInfo();
+    var fits = this.chars && info && info.entry && this.chars.of === info.entry.name;
+    // One array leaves nothing to choose, so it is placed at once. Never when
+    // changing a hero, whose own scores are not known here.
+    if (info && info.entry && !fits && info.arrays.length === 1 && !this.rebuild) this.numbersChoose(0);
     var c = this.chars;
     if (!info || !info.entry || !c || c.of !== info.entry.name || !(c.arr >= 0 && c.arr < info.arrays.length)) return null;
     return c;
@@ -1744,8 +1810,50 @@
     }
     return out;
   };
+  // The raises another pick gives: the entry, the fields it may raise and
+  // every way to spend them as {field key: amount}, the system's order first.
+  // Null when the system has none; no entry while that step has no pick.
+  Creator.prototype.raisesInfo = function () {
+    var def = this.numbersDef(), r = def && def.raises;
+    if (!r) return null;
+    var st = this.stepByKey(r.step), e = this.ownedAt(r.step)[0] || null, out = { def: r, step: st, entry: e, fields: [], ways: [] };
+    if (!e) return out;
+    var names = {}, placed = this.numbersPlaced() || {}, seen = {};
+    listOf((e.properties || {})[r.property]).forEach(function (t) { t.split(',').forEach(function (n) { names[lower(n.trim())] = true; }); });
+    out.fields = def.fields.filter(function (f) { return names[lower(f.key)] || names[lower(f.label)]; });
+    (r.spreads || []).forEach(function (t) {
+      var nums = readArray(t);
+      if (!nums || nums.length > out.fields.length) return;
+      (function deal(i, way) {
+        if (i === nums.length) {
+          var k = out.fields.map(function (f) { return way[f.key] || 0; }).join();
+          if (!seen[k]) { seen[k] = true; out.ways.push(way); }
+          return;
+        }
+        out.fields.forEach(function (f) {
+          if (way[f.key] || (r.max && placed[f.key] != null && placed[f.key] + nums[i] > r.max)) return;
+          var next = Object.assign({}, way); next[f.key] = nums[i];
+          deal(i + 1, next);
+        });
+      })(0, {});
+    });
+    return out;
+  };
+  // The raises chosen, kept only while they fit the pick that gives them.
+  Creator.prototype.raisesChosen = function () {
+    var info = this.raisesInfo(), up = this.chars && this.chars.up;
+    if (!info || !info.entry || !up || up.by !== info.entry.name || !this.numbersPlaced()) return null;
+    return info.ways.filter(function (w) { return wayKey(w) === up.way; })[0] || null;
+  };
+  function wayKey(w) { return Object.keys(w).sort().map(function (k) { return k + w[k]; }).join(' '); }
+  // Every characteristic as the hero starts with it, raises added.
+  Creator.prototype.numbersTotal = function () {
+    var all = this.numbersPlaced(), up = this.raisesChosen();
+    if (all && up) Object.keys(up).forEach(function (k) { all[k] += up[k]; });
+    return all;
+  };
   Creator.prototype.numbersLine = function () {
-    var info = this.numbersInfo(), all = this.numbersPlaced();
+    var info = this.numbersInfo(), all = this.numbersTotal();
     if (!all) return '';
     return info.def.fields.map(function (f) { return f.label + ' ' + signedNum(all[f.key]); }).join(' · ');
   };
@@ -1756,7 +1864,7 @@
     if (!info || !info.entry || !info.arrays[k]) return;
     var place = {};
     info.rest.forEach(function (f, i) { place[f.key] = info.arrays[k][i]; });
-    this.chars = { of: info.entry.name, arr: k, place: place, held: null };
+    this.chars = { of: info.entry.name, arr: k, place: place, held: null, up: this.chars && this.chars.up };
   };
   // Tap a number (on a characteristic or left over), then a characteristic:
   // the two trade places.
@@ -1793,29 +1901,62 @@
     } else {
       var fixedWords = info.fixed.map(function (f) { return f.label + ' ' + signedNum(def.fixedValue); });
       h += '<p class="hc-note hc-plain">' + (fixedWords.length ? 'A ' + esc(info.entry.name) + ' starts with ' + esc(fixedWords.join(' and ')) + '. ' : '') +
-        'Choose one array for the other ' + (info.rest.length === 1 ? 'one' : info.rest.length) + '.</p>';
-      h += '<div class="hc-arrs" role="radiogroup" aria-label="Arrays">' + info.arrays.map(function (a, k) {
+        (fixedWords.length ? 'Choose one array for the other ' + (info.rest.length === 1 ? 'one' : info.rest.length) + '.'
+          : info.arrays.length === 1 ? (c ? 'These suit most ' : 'Tap the numbers to place them as they suit most ') + esc(info.entry.name) + 's.' : 'Choose the numbers to start from.') + '</p>';
+      if (info.arrays.length > 1 || !c) h += '<div class="hc-arrs" role="radiogroup" aria-label="Arrays">' + info.arrays.map(function (a, k) {
         // One Tab stop for the group, as a radio group has: the chosen array,
         // or the first while none is; the arrow keys move between them.
         var on = c && c.arr === k, stop = c && c.arr != null ? on : k === 0;
         return '<button type="button" class="hc-arr' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" tabindex="' + (stop ? 0 : -1) + '" data-act="numsarr" data-arr="' + k + '">' + esc(a.map(signedNum).join(', ')) + '</button>';
       }).join('') + '</div>';
-      h += '<div class="hc-chars">' + def.fields.map(function (f) {
+      var up = this.raisesChosen() || {}, mods = !!(this.plan.numbers && this.plan.numbers.modifier);
+      // The modifier under a score, and what a raise added to it.
+      var under = function (f, v) {
+        if (!mods) return '';
+        var m = self.modOf(v);
+        return '<span class="hc-char__m">' + (m >= 0 ? '+' : '') + esc(signedNum(m)) + (up[f.key] ? '<i>' + esc(signedNum(v - up[f.key])) + ' + ' + up[f.key] + '</i>' : '') + '</span>';
+      };
+      h += '<div class="hc-chars' + (def.fields.length === 6 ? ' is-six' : '') + '">' + def.fields.map(function (f) {
         var fixed = info.fixed.indexOf(f) >= 0, v = fixed ? def.fixedValue : c ? c.place[f.key] : null;
-        if (fixed) return '<div class="hc-char is-fixed"><b>' + esc(signedNum(v)) + '</b><small>' + esc(f.label) + ' ' + LOCK + '<span class="hc-sr">, set by ' + esc(info.entry.name) + '</span></small></div>';
+        if (v != null && up[f.key]) v += up[f.key];
+        if (fixed) return '<div class="hc-char is-fixed"><b>' + esc(signedNum(v)) + '</b><small>' + esc(f.label) + ' ' + LOCK + '<span class="hc-sr">, set by ' + esc(info.entry.name) + '</span></small>' + under(f, v) + '</div>';
         if (!c) return '<div class="hc-char is-open"><b>?</b><small>' + esc(f.label) + '</small></div>';
         var held = c.held === f.key;
         return '<button type="button" class="hc-char' + (held ? ' is-held' : '') + '" aria-pressed="' + held + '" data-act="numstap" data-char="' + esc(f.key) + '"' +
-          ' aria-label="' + esc(f.label + ' ' + signedNum(v) + (held ? ', picked up: choose where it goes' : '')) + '"><b>' + esc(signedNum(v)) + '</b><small>' + esc(f.label) + '</small></button>';
+          ' aria-label="' + esc(f.label + ' ' + signedNum(v) + (held ? ', picked up: choose where it goes' : '')) + '"><b>' + esc(signedNum(v)) + '</b><small>' + esc(f.label) + '</small>' + under(f, v) + '</button>';
       }).join('') + '</div>';
       var held = c && c.held ? def.fields.filter(function (f) { return f.key === c.held; })[0] : null;
       h += '<p class="hc-note hc-plain" aria-live="polite" data-nums-say>' + (!c ? 'Or deal one at random.'
-        : held ? 'Now tap where the ' + esc(signedNum(c.place[held.key])) + ' from ' + esc(held.label) + ' goes.' : 'To move a number, tap it, then the characteristic it goes on.') + '</p>';
+        : held ? 'Now tap where the ' + esc(signedNum(c.place[held.key])) + ' from ' + esc(held.label) + ' goes.' : 'To move a number, tap it, then the one it goes on.') + '</p>';
       h += '<button type="button" class="hc-qw" data-act="numsdeal">Deal at random</button>';
+      h += this.raisesHTML();
     }
     var back = this.plan.steps.length ? this.stepWord(this.step - 1) : '';
     return h + '<div class="hc-under hc-under--about">' + (back ? '<button type="button" class="hc-qw" data-act="back">' + I.back + esc(back) + '</button>' : '<span class="hc-qw-sp"></span>') +
       '<button type="button" class="hc-btn" data-act="next">Next: ' + esc(this.stepWord(this.step + 1)) + '</button></div></div>';
+  };
+  // The raises another pick gives, each way to spend them spelled out.
+  Creator.prototype.raisesHTML = function () {
+    var info = this.raisesInfo(), def = this.numbersDef();
+    if (!info || !info.step) return '';
+    var word = lower(info.step.label), h = '<h3 class="hc-ups__t">From your ' + esc(word) + '</h3>';
+    if (!info.entry) {
+      return h + '<p class="hc-note hc-plain">Your ' + esc(word) + ' raises some of these. Choose it to say which.</p>' +
+        '<button type="button" class="hc-qw" data-go="' + this.plan.steps.indexOf(info.step) + '">Choose your ' + esc(word) + '</button>';
+    }
+    if (!info.fields.length || !info.ways.length) return '';
+    if (!this.numbersPlaced()) return h + '<p class="hc-note hc-plain">Place your numbers first. Then your ' + esc(word) + ' raises some of them.</p>';
+    var now = this.raisesChosen(), chosen = now ? info.ways.map(wayKey).indexOf(wayKey(now)) : -1;
+    h += '<p class="hc-note hc-plain">' + esc(info.entry.name) + ' raises ' + esc(info.fields.map(function (f) { return f.label; }).join(', ').replace(/, ([^,]*)$/, ' and $1')) + '. Choose how.</p>';
+    return h + '<div class="hc-arrs hc-ups" role="radiogroup" aria-label="' + esc('From your ' + word) + '">' + info.ways.map(function (w, k) {
+      var on = k === chosen, ks = Object.keys(w), all = ks.length === info.fields.length && ks.every(function (x) { return w[x] === w[ks[0]]; });
+      var says = all ? '+' + w[ks[0]] + ' to all' : ks.map(function (x) { return '+' + w[x] + ' ' + def.fields.filter(function (f) { return f.key === x; })[0].label; }).join(', ');
+      return '<button type="button" class="hc-arr' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" tabindex="' + (on || (chosen < 0 && k === 0) ? 0 : -1) + '" data-act="numsup" data-arr="' + k + '">' + esc(says) + '</button>';
+    }).join('') + '</div>';
+  };
+  Creator.prototype.raisesChoose = function (k) {
+    var info = this.raisesInfo();
+    if (this.chars && info && info.entry && info.ways[k]) this.chars.up = { by: info.entry.name, way: wayKey(info.ways[k]) };
   };
   // Redraws the step in place after a change, keeping focus on the same
   // control, and the rail's line with it.
@@ -1828,6 +1969,10 @@
     var line = this.$('[data-nums-line]'), nl = this.numbersLine();
     if (line) line.textContent = nl || 'Not placed yet';
     if (focusSel) { var f = this.$(focusSel); if (f) f.focus({ preventScroll: true }); }
+    // The figures on the hero read the scores too.
+    var far = this.$('[data-sofar]');
+    if (this.refreshStage) this.refreshStage(false);
+    else if (far) { far.outerHTML = this.sofarHTML(); this.countStats(); }
     this.save();
   };
 
@@ -3001,6 +3146,8 @@
     if (Object.keys(about).length) body.about = about;
     var placed = this.numbersPlaced();
     if (placed) body.characteristics = placed;
+    var up = placed && this.raisesChosen();
+    if (up) body.raises = up;
     if (!this.practice && levelPicks && Object.keys(levelPicks).length) body.levelPicks = levelPicks;
     if (!this.practice && grantPicks && Object.keys(grantPicks).length) body.grantPicks = grantPicks;
     // A copy of the player's own hero: the server reads that hero again.
@@ -3020,6 +3167,8 @@
     if (Object.keys(about).length) body.about = about;
     var placed = this.numbersPlaced();
     if (placed) body.characteristics = placed;
+    var up = placed && this.raisesChosen();
+    if (up) body.raises = up;
     if (Object.keys(grants).length) body.grantPicks = grants;
     function call(url, method, b) {
       return Chronicle.apiFetch(url, { method: method, body: b, csrfToken: self.csrf }).then(function (r) {
@@ -3078,6 +3227,7 @@
       case 'drape': this.toggleDrape(false); break;
       case 'steps': this.toggleDrape(); break;
       case 'numsarr': this.numbersChoose(+el.getAttribute('data-arr')); this.numbersRefresh('[data-act="numsarr"][data-arr="' + el.getAttribute('data-arr') + '"]'); break;
+      case 'numsup': this.raisesChoose(+el.getAttribute('data-arr')); this.numbersRefresh('[data-act="numsup"][data-arr="' + el.getAttribute('data-arr') + '"]'); break;
       case 'numstap': this.numbersTap(el.getAttribute('data-char')); this.numbersRefresh('[data-act="numstap"][data-char="' + el.getAttribute('data-char') + '"]'); break;
       case 'numsdeal': this.numbersDeal(); this.numbersRefresh('[data-act="numsdeal"]'); break;
       case 'back': if (this.step > 0) this.goStep(this.step - 1, 'back'); break;
@@ -3231,7 +3381,7 @@
         var arrs = qa('.hc-arr', arr.parentNode), ai = arrs.indexOf(arr);
         ai = ev.key === 'Home' ? 0 : ev.key === 'End' ? arrs.length - 1 : (ai + (/Right|Down/.test(ev.key) ? 1 : -1) + arrs.length) % arrs.length;
         ev.preventDefault();
-        self.act('numsarr', arrs[ai]);
+        self.act(arrs[ai].getAttribute('data-act'), arrs[ai]);
         return;
       }
       if (inField || !self.plan || self.isExtra()) return;

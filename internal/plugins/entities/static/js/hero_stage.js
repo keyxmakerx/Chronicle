@@ -19,11 +19,6 @@
 (function () {
   'use strict';
 
-  // The figures the banner and the rail show, in order.
-  var FIGS = [['stamina', 'Stamina'], ['speed', 'Speed'], ['size', 'Size'], ['stab', 'Stability']];
-  // The entry properties that can produce any of them; a system with none of
-  // these in its plan has no figures to show.
-  var FIG_KEYS = ['starting_stamina', 'speed', 'size', 'stability', 'stamina_bonus', 'speed_bonus', 'stability_bonus'];
   var DASH = '–';
   var ARROW = '→';
 
@@ -249,18 +244,9 @@
 
     // --- The hero ---
 
-    // Decided once from the plan: does any entry produce a figure at all?
-    P.hasFigures = function () {
-      if (this.figs == null) {
-        this.figs = this.plan.steps.some(function (st) {
-          return (st.choices || []).some(function (c) {
-            var p = c.properties || {};
-            return FIG_KEYS.some(function (k) { return hasOwn(p, k) && p[k] != null && p[k] !== ''; });
-          });
-        });
-      }
-      return this.figs;
-    };
+    // The figures the banner and the rail show: the review has room for more.
+    P.stageFigures = function () { return this.figureList().filter(function (f) { return f[0] !== 'rec'; }); };
+    P.hasFigures = function () { return this.stageFigures().length > 0; };
 
     P.heroName = function () { return this.name.trim() || 'Unnamed hero'; };
     P.initial = function () {
@@ -296,9 +282,9 @@
     P.figuresHTML = function () {
       if (!this.hasFigures()) return '';
       var s = this.stats();
-      return '<div class="hc-sstw"><div class="hc-sst">' + FIGS.map(function (f) {
+      return '<div class="hc-sstw"><div class="hc-sst">' + this.stageFigures().map(function (f) {
         var v = s[f[0]];
-        return '<div class="hc-st"><span>' + f[1] + '</span><b data-stat="' + f[0] + '">' + (v == null ? DASH : esc(v)) + '</b><i class="hc-pv" data-pv="' + f[0] + '"></i></div>';
+        return '<div class="hc-st"><span>' + esc(f[1]) + '</span><b data-stat="' + f[0] + '">' + (v == null ? DASH : esc(v)) + '</b><i class="hc-pv" data-pv="' + f[0] + '"></i></div>';
       }).join('') + '</div></div>';
     };
 
