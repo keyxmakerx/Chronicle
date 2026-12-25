@@ -122,6 +122,47 @@ func TestDependentChoiceList(t *testing.T) {
 	}
 }
 
+// A parent entry can name the level its own pick is made at; the rest take the
+// step's. The step is asked of a new hero once any entry is picked at level 1.
+func TestCreatorPlanPickLevels(t *testing.T) {
+	plan := func(at int, prop string) *CreatorStep {
+		m := creatorTestManifest()
+		for i := range m.EntityPresets {
+			for j := range m.EntityPresets[i].Fields {
+				if f := &m.EntityPresets[i].Fields[j]; f.Key == "subclass" {
+					f.Creator.At, f.Creator.From.AtProperty = at, prop
+				}
+			}
+		}
+		files := map[string]string{}
+		for k, v := range creatorTestFiles {
+			files[k] = strings.Replace(v, `"name":"Conduit","properties":{`, `"name":"Conduit","properties":{"path_level":1,`, 1)
+		}
+		p, err := newTestChoiceService(t, files, []*SystemManifest{m}, fakeAddons{"sys": true}).CreatorPlan(context.Background(), "c1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range p.Steps {
+			if p.Steps[i].FieldKey == "subclass" {
+				return &p.Steps[i]
+			}
+		}
+		return nil
+	}
+	if plan(3, "") != nil || plan(3, "nothing") != nil {
+		t.Error("a step nobody picks at level 1 is asked of a new hero")
+	}
+	st := plan(3, "path_level")
+	if st == nil {
+		t.Fatal("the Conduit's own level 1 pick is not asked")
+	}
+	for _, c := range st.Choices {
+		if want := map[string]int{"Conduit": 1, "Fury": 3}[c.Parent]; c.At != want {
+			t.Errorf("%s of %s at %d, want %d", c.Name, c.Parent, c.At, want)
+		}
+	}
+}
+
 // Whatever the viewer may not pick at the parent yields no children either.
 type dropByName string
 

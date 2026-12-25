@@ -663,7 +663,8 @@
               "required": ["step", "property"],
               "properties": {
                 "step": { "type": "string", "description": "Another string field of the same preset." },
-                "property": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "Property of the entry chosen at that step: a list of names or of objects with a name." }
+                "property": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "Property of the entry chosen at that step: a list of names or of objects with a name." },
+                "at_property": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$", "description": "A number on that entry: the level its own pick is made at, in place of the field's at." }
               },
               "additionalProperties": false
             },

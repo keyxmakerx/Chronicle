@@ -630,6 +630,9 @@ func AddPick(current, name string) string {
 type CreatorFrom struct {
 	Step     string `json:"step"`
 	Property string `json:"property"`
+	// AtProperty names a number on the entry chosen at Step: the level its
+	// own pick is made at, in place of the field's CreatorDef.At.
+	AtProperty string `json:"at_property,omitempty"`
 }
 
 // CreatorCount names a step and a number property that sets how many of
@@ -1765,6 +1768,9 @@ func (m *SystemManifest) sanitizeCreatorBlocks() {
 				case !ValidChoiceFieldKey(c.From.Property):
 					drop(f, "from", "property is not a plain identifier")
 					c.From = nil
+				case c.From.AtProperty != "" && !ValidChoiceFieldKey(c.From.AtProperty):
+					drop(f, "from", "at_property is not a plain identifier")
+					c.From.AtProperty = ""
 				}
 			}
 			kept := c.CountFrom[:0:0]

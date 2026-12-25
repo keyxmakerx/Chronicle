@@ -665,7 +665,7 @@
     if (!st.parent) return sortRest(st.choices, this.sortOf(st));
     var p = this.picks[st.parent];
     if (!p || !p.name) return [];
-    return sortRest(st.choices.filter(function (c) { return lower(c.parent) === lower(p.name); }), this.sortOf(st));
+    return sortRest(st.choices.filter(function (c) { return lower(c.parent) === lower(p.name) && !(c.at > 1); }), this.sortOf(st));
   };
 
   // A player's sort is theirs alone and only arranges what they see, so it
@@ -706,11 +706,21 @@
     return a.known && a.count === 0 ? 'unused' : 'open';
   };
   Creator.prototype.unused = function (st) { return this.stepState(st) === 'unused'; };
+  // The level a step waits for with the entry picked at its parent, or 0.
+  Creator.prototype.laterAt = function (st) {
+    var p = st.parent && this.picks[st.parent], n = p && lower(p.name || '');
+    var c = n && (st.choices || []).filter(function (c) { return c.at > 1 && lower(c.parent) === n; })[0];
+    return c ? c.at : 0;
+  };
+  // What a step that isn't asked reads as in the rail and the review.
+  Creator.prototype.offWord = function (st) { var at = this.laterAt(st); return at ? 'At level ' + at : 'Not used'; };
   // The plain sentence for a step the picked entries do not use. A system's
   // own note already says so in its words, so it stands alone when given.
   Creator.prototype.unusedLine = function (st) {
     var a = this.allowance(st);
     if (a.known && a.count === 0 && a.note) return a.note;
+    var at = this.laterAt(st);
+    if (at) return cap(an(this.picks[st.parent].name)) + ' ' + this.picks[st.parent].name + ' picks ' + an(st.label) + ' ' + lower(st.label) + ' at level ' + at + '.';
     var by = a.known && a.count === 0 ? a.by : (this.picks[st.parent] && this.picks[st.parent].name) || '';
     return by ? cap(an(by)) + ' ' + by + ' doesn\u2019t use ' + an(st.label) + ' ' + lower(st.label) + '.' : cap(st.label) + ' isn\u2019t used here.';
   };
@@ -974,7 +984,7 @@
   // What a step reads as before it has a pick.
   Creator.prototype.stateWord = function (st) {
     if (st.levelAsk && !this.skipped[st.fieldKey]) return st.levelAsk.count + ' ' + st.levelNoun[st.levelAsk.count === 1 ? 0 : 1] + ' to choose';
-    return this.skipped[st.fieldKey] ? 'None' : this.unused(st) ? 'Not used' : this.optional(st) ? 'Optional' : 'Not chosen yet';
+    return this.skipped[st.fieldKey] ? 'None' : this.unused(st) ? this.offWord(st) : this.optional(st) ? 'Optional' : 'Not chosen yet';
   };
   Creator.prototype.missing = function () {
     var self = this;
@@ -1255,7 +1265,7 @@
       var on = (cur ? ' is-cur' : '') + (ask ? ' is-ask' : '');
       if (p) h += '<li><button type="button" class="hc-chip' + on + '" data-k="' + esc(st.fieldKey) + '" data-go="' + i + '"><small>' + esc(st.label) + '</small><b>' + esc(p) + '</b></button></li>';
       else if (self.skipped[st.fieldKey]) h += '<li><button type="button" class="hc-chip' + on + '" data-k="' + esc(st.fieldKey) + '" data-go="' + i + '"><small>' + esc(st.label) + '</small><b>None</b></button></li>';
-      else h += '<li><button type="button" class="hc-chip is-slot' + on + '" data-k="' + esc(st.fieldKey) + '" data-go="' + i + '"><small>' + esc(st.label) + '</small><b>' + (self.unused(st) ? 'Not used' : cur ? 'Choosing…' : 'Not yet') + '</b></button></li>';
+      else h += '<li><button type="button" class="hc-chip is-slot' + on + '" data-k="' + esc(st.fieldKey) + '" data-go="' + i + '"><small>' + esc(st.label) + '</small><b>' + (self.unused(st) ? self.offWord(st) : cur ? 'Choosing…' : 'Not yet') + '</b></button></li>';
     });
     return h;
   };
@@ -2049,7 +2059,7 @@
       if (bl) { var mine = self.mine(st.fieldKey, c); extra.push(mine.length ? mine.join(', ') : 'No ' + lower(words(bl.key)) + ' bought yet'); }
       if (note) extra.push(note);
       var miss = !p && !self.optional(st), off = !p && self.unused(st);
-      h += '<li class="' + (miss ? 'is-miss' : '') + '"><span class="hc-lb"><small>' + esc(st.label) + '</small><b>' + (p ? esc(p) : off ? 'Not used' : self.optional(st) ? 'None' : 'Not chosen yet') + '</b>' +
+      h += '<li class="' + (miss ? 'is-miss' : '') + '"><span class="hc-lb"><small>' + esc(st.label) + '</small><b>' + (p ? esc(p) : off ? self.offWord(st) : self.optional(st) ? 'None' : 'Not chosen yet') + '</b>' +
         (extra.length ? '<em>' + esc(extra.join(' · ')) + '</em>' : '') + '</span>' +
         (self.locked(st) || off ? '' : '<button type="button" class="hc-qw" data-go="' + i + '">' + (p ? 'Change' : 'Choose') + '</button>') + '</li>';
     });
