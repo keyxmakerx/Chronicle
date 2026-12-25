@@ -411,9 +411,10 @@
     this.ws = sock;
     sock.addEventListener('open', function () {
       self.wsDelay = 0;
-      // A reconnect may have missed a change to the fight.
+      // A reconnect may have missed a change to the fight or a tracker.
       if (self.wsSeen) {
         W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
+        W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
       }
       self.wsSeen = true;
       // Rolls made while the socket was down are in the log, not replayed.
@@ -426,8 +427,10 @@
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg && msg.type === 'roll.made' && msg.payload) self.receive(msg.payload, true);
       if (msg && msg.type === 'table.shown' && msg.payload) self.receiveShown(msg.payload, true);
-      // Carries nothing: the fight runner reads its own view.
+      // Both carry nothing: the fight runner and the Trackers block read
+      // their own view.
       if (msg && msg.type === 'fight.changed') W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
+      if (msg && (msg.type === 'trackers.stale' || msg.type === 'trackers.changed')) W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
       // Carries nothing: the hand and the hero strips fetch their own view.
       if (msg && msg.type === 'decks.changed') W.dispatchEvent(new CustomEvent('chronicle:decks-changed'));
       // Directors only; carries nothing, the moments panel fetches its own list.
