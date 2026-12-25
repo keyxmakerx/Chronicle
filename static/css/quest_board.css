@@ -153,6 +153,8 @@ to { filter: none; }
 .qbk .due-bar i{ display: block; height: 100%; width: 64%; background: linear-gradient(90deg, var(--ok), var(--warn)); }
 .qbk .give{ position: absolute; inset: 0; background: var(--card); display: grid; grid-template-rows: auto 1fr auto; transform: translateY(100%); transition: transform .4s var(--ease); z-index: 4; }
 .qbk .give.on{ transform: none; }
+/* Room to scroll the hand-out's buttons clear of the floating Jot notes tab. */
+.qbk .ledger:has(.give.on)::after{ content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 5rem; pointer-events: none; }
 .qbk .note .left{ font-family: var(--fellsc); font-size: .72rem; letter-spacing: .06em; text-align: center; margin-top: 4px; color: rgb(58 42 24 / .72); }
 .qbk .note .left.late{ color: #9b2c2c; }
 .qbk .due .when{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
