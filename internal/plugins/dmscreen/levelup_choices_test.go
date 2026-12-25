@@ -135,3 +135,49 @@ func TestChosenRaisesMoveWhatFollows(t *testing.T) {
 		t.Error("a path that is not on offer was accepted")
 	}
 }
+
+// Armor Class without armor follows its scores and a path that changes how it
+// is worked out, but only while the sheet holds exactly that total.
+func TestLevelSumsFollowTheSheet(t *testing.T) {
+	guard := func(f map[string]any) (int, bool) {
+		dex, ok := sheetNumber(f["dex"])
+		cha, _ := sheetNumber(f["cha"])
+		total := 10 + int(dex-10)/2
+		if f["path"] == "Draconic" {
+			total += int(cha-10) / 2
+		}
+		return total, ok
+	}
+	row := &LevelRow{
+		Asks: []LevelAsk{
+			{ID: "path", Kind: "pick", Field: "path", Count: 1, Options: []LevelOption{{Name: "Draconic"}, {Name: "Wild"}}},
+			{ID: "up", Kind: "raise", Count: 1, Amount: 2, From: []string{"Dex", "Cha"}, Stats: []string{"dex", "cha"}},
+		},
+		Sums: []LevelSum{{Fields: []string{"ac"}, Total: guard}},
+	}
+	for name, tc := range map[string]struct {
+		ac       any
+		path, up string
+		dex      any
+		want     any
+	}{
+		"a raise without armor":     {float64(12), "Wild", "Dex", float64(14), float64(13)},
+		"a raise in worn armor":     {float64(16), "Wild", "Dex", float64(14), nil},
+		"a path without armor":      {float64(12), "Draconic", "Cha", float64(14), float64(16)},
+		"a path in worn armor":      {float64(15), "Draconic", "Cha", float64(14), nil},
+		"a raise that moves none":   {float64(12), "Wild", "Cha", float64(14), nil},
+		"no number on the sheet":    {nil, "Wild", "Dex", float64(14), nil},
+		"no score to work out from": {float64(12), "Wild", "Dex", nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hero := &LevelUpHero{Fields: map[string]any{"ac": tc.ac, "dex": tc.dex, "cha": float64(16)}}
+			patch, err := buildPatch(4, row, hero, &LevelUpPicks{Asks: map[string][]string{"path": {tc.path}, "up": {tc.up}}}, nil, nil)
+			if err != nil || patch["ac"] != tc.want {
+				t.Errorf("ac = %v %v, want %v", patch["ac"], err, tc.want)
+			}
+		})
+	}
+	if _, err := buildPatch(4, row, &LevelUpHero{}, &LevelUpPicks{}, nil, nil); err != nil {
+		t.Errorf("a hero with no fields: %v", err)
+	}
+}

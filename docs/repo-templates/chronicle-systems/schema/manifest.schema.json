@@ -891,12 +891,14 @@
                         "step": {"type": "string"},
                         "property": {"type": "string"},
                         "modifier_of": {"type": "string", "description": "Instead: the modifier of the score in this field. Without the score the fields are left empty."},
-                        "value": {"type": "integer", "description": "Instead: a fixed number."}
+                        "value": {"type": "integer", "description": "Instead: a fixed number."},
+                        "modifier": {"type": "boolean", "description": "The property names a score field (\"con\"), whose modifier is added when it raises the sum."}
                       },
                       "additionalProperties": false
                     }
                   },
-                  "half": {"type": "boolean", "description": "Set the fields to half the sum, rounded down."}
+                  "half": {"type": "boolean", "description": "Set the fields to half the sum, rounded down."},
+                  "keep": {"type": "boolean", "description": "At a level-up, move the fields with the sum while the sheet still holds exactly what the sum gave."}
                 },
                 "additionalProperties": false
               },

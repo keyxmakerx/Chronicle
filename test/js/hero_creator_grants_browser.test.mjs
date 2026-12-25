@@ -47,7 +47,7 @@ const html = `<!doctype html><html data-gm-term="Director"><head><meta charset="
 <script>window.Chronicle = { register: (n, d) => { window.hcImpl = d; document.querySelectorAll('[data-widget="' + n + '"]').forEach((el) => d.init(el)); }, escapeHtml: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), gmTerm: () => 'Director' };</script>
 <script src="/hero_rules_lines.js"></script><script src="/hero_creator.js"></script></body></html>`;
 
-async function open(t, { width = 1100, practice = false, draft = null } = {}) {
+async function open(t, { width = 1100, practice = false, draft = null, plan = PLAN } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const pg = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
@@ -58,7 +58,7 @@ async function open(t, { width = 1100, practice = false, draft = null } = {}) {
     if (p === '/hero_creator.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_creator.js') });
     if (p === '/hero_creator.css') return route.fulfill({ contentType: 'text/css', body: css() });
     if (p === '/hero_rules_lines.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_rules_lines.js') });
-    if (p === C + '/characters/new/plan') return ok(PLAN());
+    if (p === C + '/characters/new/plan') return ok(plan());
     if (p === C + '/characters/new' && req.method() === 'POST') { seen.post.push(JSON.parse(req.postData())); return ok({ id: 'e9', url: C + '/entities/e9' }, 201); }
     return route.fulfill({ contentType: 'text/html', body: html.replace('PRACTICE', String(practice)) });
   });

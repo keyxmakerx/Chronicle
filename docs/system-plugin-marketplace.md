@@ -344,6 +344,11 @@ a field a pick already wrote. Without it every number is left for the sheet.
   property with no pick or no number adds nothing, and a sum that reads properties
   but finds none sets nothing. Neither does one whose `modifier_of` score is not
   placed. `half` halves the total, rounded down. An Ask first pick adds nothing.
+  With `modifier: true` a part's `property` names a score field (a class whose
+  heroes add Wisdom to Armor Class); its modifier is added, never taken off, and a
+  pick without the property adds nothing. `keep: true` moves the fields with the
+  sum at a level-up while the sheet still holds exactly what the sum gave, so a
+  number somebody set stays.
 - **`figures`** are the numbers shown on the hero while the player picks: a `label`
   and either the `field` a sum sets, or a `step` and `property` shown as written.
   Without it the creator shows Stamina, Speed, Size, Stability and Recoveries,

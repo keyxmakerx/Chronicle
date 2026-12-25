@@ -281,7 +281,7 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 			}
 		}
 		if len(fields) > 0 && len(parts) > 0 {
-			out.Sums = append(out.Sums, CreatorSumDef{Fields: fields, Parts: parts, Half: sum.Half})
+			out.Sums = append(out.Sums, CreatorSumDef{Fields: fields, Parts: parts, Half: sum.Half, Keep: sum.Keep})
 		}
 	}
 	for _, fig := range d.Figures {

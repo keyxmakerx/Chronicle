@@ -842,15 +842,22 @@ type CreatorSumDef struct {
 	Parts  []CreatorSumPart `json:"parts"`
 	// Half sets the fields to half the sum, rounded down (a winded value).
 	Half bool `json:"half,omitempty"`
+	// Keep moves the fields along with the sum at a level-up, but only while
+	// the sheet still holds exactly what the sum gave: any other number is
+	// one somebody set (worn armor).
+	Keep bool `json:"keep,omitempty"`
 }
 
 // CreatorSumPart is a number property of the entry picked at Step, the
 // modifier of the score in the field ModifierOf, or the fixed number Value.
+// With Modifier the property names a score field instead (a class that adds
+// Wisdom to Armor Class), whose modifier is added when it raises the sum.
 type CreatorSumPart struct {
 	Step       string `json:"step,omitempty"`
 	Property   string `json:"property,omitempty"`
 	ModifierOf string `json:"modifier_of,omitempty"`
 	Value      int    `json:"value,omitempty"`
+	Modifier   bool   `json:"modifier,omitempty"`
 }
 
 // PresetSwitchDef is how a preset takes over a category the campaign already

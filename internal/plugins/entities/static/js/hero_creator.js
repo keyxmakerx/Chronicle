@@ -1085,7 +1085,7 @@
     var own = this.declaredFigures(), steps = this.plan.steps, sums = this.plan.numbers && this.plan.numbers.sums || [], asked = this.hasNumbers();
     // A hero that isn't asked for its scores can never know what needs them.
     var known = own.filter(function (f) {
-      return asked || !f.field || !sums.some(function (s) { return s.fields.indexOf(f.field) >= 0 && s.parts.some(function (p) { return p.modifierOf; }); });
+      return asked || !f.field || !sums.some(function (s) { return s.fields.indexOf(f.field) >= 0 && s.parts.some(function (p) { return p.modifierOf || p.modifier; }); });
     });
     this.figList = own.length ? known.map(function (f) { return [f.key, f.label]; }) : KNOWN_FIGURES.filter(function (f) {
       return steps.some(function (st) {
@@ -1122,6 +1122,15 @@
         if (!scores || scores[p.modifierOf] == null) ready = false;
         else total += self.modOf(scores[p.modifierOf]);
       } else if (!p.step) total += p.value || 0;
+      else if (p.modifier) {
+        // The pick names the score it adds, which never lowers the total.
+        total += Math.max.apply(null, [0].concat(self.ownedAt(p.step).map(function (c) {
+          var f = (c.properties || {})[p.property];
+          if (!f) return 0;
+          if (!scores || scores[f] == null) { ready = false; return 0; }
+          return self.modOf(scores[f]);
+        })));
+      }
       else {
         reads = true;
         var vs = self.ownedAt(p.step).map(function (c) { return num((c.properties || {})[p.property]); }).filter(function (v) { return v != null; });

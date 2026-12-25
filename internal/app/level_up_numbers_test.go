@@ -249,3 +249,51 @@ func TestLevelPicksAndModifiers(t *testing.T) {
 		t.Errorf("a hero linked to Foundry was asked: %+v", row.Asks)
 	}
 }
+
+// A total the package keeps in step reads the class, the path and the scores
+// off the sheet as the level leaves it.
+func TestLevelKeptSums(t *testing.T) {
+	ctx := context.Background()
+	table := func(linked bool) levelTableAdapter {
+		a := scoreTable(linked)
+		p := &a.sys.(fakeSkillSystem).sys.(skillSystem).m.EntityPresets[0]
+		p.CreatorNumbers.Sums = []systems.CreatorSumDef{
+			{Fields: []string{"hp"}, Parts: []systems.CreatorSumPart{{Value: 1}}},
+			{Fields: []string{"guard"}, Keep: true, Parts: []systems.CreatorSumPart{{Value: 10}, {ModifierOf: "brawn"},
+				{Step: "class", Property: "guard_adds", Modifier: true}, {Step: "subclass", Property: "guard_adds", Modifier: true}}}}
+		lists := a.choices.(*numberChoices).lists
+		lists["class"] = append(lists["class"], systems.Choice{Name: "Monk", Source: systems.ChoiceSourcePackage, Properties: map[string]any{"guard_adds": "wits"}})
+		lists["subclass"][0].Source, lists["subclass"][0].Properties = systems.ChoiceSourcePackage, map[string]any{"guard_adds": "wits"}
+		return a
+	}
+	h := brute()
+	delete(h.Fields, "subclass")
+	row, err := table(false).Row(ctx, "c1", h, "p1", 3)
+	if err != nil || row == nil || len(row.Sums) != 1 || row.Sums[0].Fields[0] != "guard" {
+		t.Fatalf("row = %+v %v, want the one kept sum", row, err)
+	}
+	for name, tc := range map[string]struct {
+		class, path string
+		wits        any
+		want        int
+		ok          bool
+	}{
+		"the plain sum":         {"Brute", "", float64(16), 12, true},
+		"a class that adds":     {"Monk", "", float64(16), 15, true},
+		"a path that adds":      {"Brute", "Stone", float64(16), 15, true},
+		"a low score adds none": {"Monk", "", float64(6), 12, true},
+		"a score not set":       {"Monk", "", nil, 0, false},
+	} {
+		got, ok := row.Sums[0].Total(map[string]any{"class": tc.class, "subclass": tc.path, "brawn": float64(14), "wits": tc.wits})
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s = %d %v, want %d %v", name, got, ok, tc.want, tc.ok)
+		}
+	}
+	if row, _ = table(true).Row(ctx, "c1", h, "p1", 3); row != nil && len(row.Sums) != 0 {
+		t.Error("a hero linked to Foundry keeps Foundry's own total")
+	}
+	// A hero with no fields at all still reads its paths.
+	a := table(false)
+	s := a.sys.EnabledSystem(ctx, "c1")
+	_ = a.subclassGives(ctx, "c1", dmscreen.LevelUpHero{}, "p1", s, s.Info().CharacterPreset(), "Stone", 3, 3)
+}

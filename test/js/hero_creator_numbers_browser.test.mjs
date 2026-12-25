@@ -245,6 +245,25 @@ test('the chosen raise comes back with the draft, and another origin places its 
   assert.deepEqual(await total(), { brawn: 15, wits: 10, grit: 15 }, 'the other origin\'s own raise is placed instead');
 });
 
+test('a class that names a score adds its modifier to a figure, and never takes away', { skip }, async (t) => {
+  const plan = () => {
+    const p = SCORES();
+    p.numbers.sums.push({ fields: ['guard'], parts: [{ value: 10 }, { modifierOf: 'wits' }, { step: 'class', property: 'adds', modifier: true }, { step: 'path', property: 'adds', modifier: true }] });
+    p.numbers.figures = [{ label: 'Guard', field: 'guard' }];
+    p.steps[0].choices = [ch('guard', 'Guard', { arrays: '15, 13, 14', adds: 'grit' }), ch('scout', 'Scout', { arrays: '9, 15, 14' }), ch('sage', 'Sage', { arrays: '15, 14, 8', adds: 'grit' })];
+    return p;
+  };
+  const { pg } = await open(t, { plan });
+  await pick(pg, 'Guard');
+  assert.deepEqual(await figures(pg), ['Guard 13'], '10, +1 and +2');
+  await rail(pg, 'class').click();
+  await pick(pg, 'Scout');
+  assert.deepEqual(await figures(pg), ['Guard 12'], 'a class that names none adds none');
+  await rail(pg, 'class').click();
+  await pick(pg, 'Sage');
+  assert.deepEqual(await figures(pg), ['Guard 12'], 'a low score is not taken off');
+});
+
 test('a practice hero, never asked for its scores, shows no figure that needs them', { skip }, async (t) => {
   const { pg } = await open(t, { plan: SCORES, practice: true });
   const list = await pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.figureList().map((f) => f[1]));

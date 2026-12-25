@@ -120,7 +120,8 @@ func (a levelTableAdapter) Row(ctx context.Context, campaignID string, hero dmsc
 	}
 	row = a.addChoices(ctx, campaignID, hero, userID, level, row)
 	row = a.addNumbers(ctx, campaignID, hero, userID, level, row)
-	return a.addPicks(ctx, campaignID, hero, userID, level, row), nil
+	row = a.addPicks(ctx, campaignID, hero, userID, level, row)
+	return a.addSums(ctx, campaignID, hero, userID, row), nil
 }
 
 // addChoices puts the abilities the package's class features give at the level
@@ -356,6 +357,34 @@ func (a levelTableAdapter) addNumbers(ctx context.Context, campaignID string, he
 	return row
 }
 
+// addSums hands on the sums the package keeps in step with the hero (Armor
+// Class without armor), worked out over the sheet as the level leaves it.
+func (a levelTableAdapter) addSums(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, row *dmscreen.LevelRow) *dmscreen.LevelRow {
+	if row == nil || a.sys == nil || a.choices == nil {
+		return row
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.Info() == nil || s.Info().CharacterPreset() == nil || s.Info().CharacterPreset().CreatorNumbers == nil {
+		return row
+	}
+	if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
+		return row
+	}
+	n := s.Info().CharacterPreset().CreatorNumbers
+	for _, sum := range n.Sums {
+		if !sum.Keep {
+			continue
+		}
+		row.Sums = append(row.Sums, dmscreen.LevelSum{Fields: sum.Fields, Total: func(fields map[string]any) (int, bool) {
+			at := hero
+			at.Fields = fields
+			return sum.Total(n.Modifier, func(f string) (int, bool) { return sheetInt(fields[f]) },
+				func(step string) []map[string]any { return a.picked(ctx, campaignID, at, userID, step) })
+		}})
+	}
+	return row
+}
+
 func fieldLabel(p *systems.EntityPresetDef, key string) string {
 	for _, f := range p.Fields {
 		if f.Key == key {
@@ -437,7 +466,8 @@ func (a levelTableAdapter) addPicks(ctx context.Context, campaignID string, hero
 func (a levelTableAdapter) subclassGives(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, s systems.System, preset *systems.EntityPresetDef, name string, from, to int) []dmscreen.LevelGive {
 	decl := s.Info().CreatorFeatures
 	with := hero
-	with.Fields = maps.Clone(hero.Fields)
+	with.Fields = map[string]any{}
+	maps.Copy(with.Fields, hero.Fields)
 	with.Fields[decl.SubclassField] = name
 	var out []dmscreen.LevelGive
 	for lv := from; lv <= to; lv++ {

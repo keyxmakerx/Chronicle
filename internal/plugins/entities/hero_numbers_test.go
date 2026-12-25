@@ -232,6 +232,36 @@ func TestHeroNumberFieldsScores(t *testing.T) {
 	}
 }
 
+// A class whose heroes add a second score to a total (a Barbarian's
+// Constitution, a Monk's Wisdom) names it; the rest add nothing.
+func TestHeroNumberFieldsNamedModifier(t *testing.T) {
+	class := func(adds any) *HeroChoice {
+		return &HeroChoice{Name: "C", Properties: map[string]any{"arrays": "15, 9, 14", "adds": adds}}
+	}
+	n := scoresFixture()
+	n.Sums = []HeroSum{{Fields: []string{"guard"}, Parts: []HeroSumPart{{Value: 10}, {ModifierOf: "wits"}, {Step: "class", Property: "adds", Modifier: true}, {Step: "path", Property: "adds", Modifier: true}}}}
+	for name, tc := range map[string]struct {
+		class          *HeroChoice
+		placed, raises map[string]int
+		want           any
+	}{
+		"adds grit":             {class("grit"), map[string]int{"brawn": 9, "wits": 14, "grit": 15}, nil, 14},
+		"adds the raised grit":  {class("grit"), map[string]int{"brawn": 9, "wits": 15, "grit": 14}, map[string]int{"grit": 2, "brawn": 1}, 15},
+		"adds brawn":            {class("brawn"), map[string]int{"brawn": 15, "wits": 14, "grit": 9}, nil, 14},
+		"never takes away":      {class("grit"), map[string]int{"brawn": 15, "wits": 14, "grit": 9}, nil, 12},
+		"adds nothing":          {class(nil), map[string]int{"brawn": 15, "wits": 14, "grit": 9}, nil, 12},
+		"no scores placed":      {class("grit"), nil, nil, nil},
+		"a score there is none": {class("luck"), map[string]int{"brawn": 9, "wits": 14, "grit": 15}, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := heroNumberFields(n, picked(tc.class, &HeroChoice{Name: "Past", Properties: map[string]any{"raises": "Brawn, Grit"}}), tc.placed, tc.raises)
+			if err != nil || got["guard"] != tc.want {
+				t.Errorf("guard = %v %v, want %v", got["guard"], err, tc.want)
+			}
+		})
+	}
+}
+
 // Changing a hero past level 1 must not put a new hero's totals back.
 func TestDropStartingSums(t *testing.T) {
 	plan := &HeroPlan{Numbers: scoresFixture()}

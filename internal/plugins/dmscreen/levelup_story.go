@@ -123,6 +123,15 @@ type LevelRow struct {
 	Asks  []LevelAsk
 	// Follows move other numbers after the raises a player chose.
 	Follows []LevelFollow
+	// Sums are kept in step with the sheet as the level leaves it.
+	Sums []LevelSum
+}
+
+// LevelSum is a total the sheet's Fields start with, worked out from its
+// other fields; false when it can't be known.
+type LevelSum struct {
+	Fields []string
+	Total  func(fields map[string]any) (int, bool)
 }
 
 // LevelFollow keeps Field in step with Of: Moves is what Field, now at cur,
@@ -405,6 +414,9 @@ func (s *service) levelRow(ctx context.Context, campaignID string, hero *LevelUp
 		}
 		if len(row.Follows) > 0 {
 			out.Follows = row.Follows
+		}
+		if len(row.Sums) > 0 {
+			out.Sums = row.Sums
 		}
 		for _, a := range row.Asks {
 			// A field still empty is asked for at every level passed; the last
@@ -999,6 +1011,24 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 		if ok && held && total != was[f.Of] {
 			if n := f.Moves(was[f.Of], total, cur); n != 0 {
 				raise(f.Field, n)
+			}
+		}
+	}
+	if len(row.Sums) > 0 {
+		after := map[string]any{}
+		maps.Copy(after, hero.Fields)
+		maps.Copy(after, patch)
+		for _, s := range row.Sums {
+			old, ok := s.Total(hero.Fields)
+			now, known := s.Total(after)
+			if !ok || !known || now == old {
+				continue
+			}
+			for _, f := range s.Fields {
+				// Any other number is one somebody set, like worn armor.
+				if v, held := sheetNumber(hero.Fields[f]); held && v == float64(old) && patch[f] == nil {
+					patch[f] = float64(now)
+				}
 			}
 		}
 	}

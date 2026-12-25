@@ -71,6 +71,50 @@ func (f LevelFollow) Moves(m *CreatorModifierDef, was, total, cur, level int) in
 	return n
 }
 
+// Total is what the sum gives a hero whose sheet numbers and picks these
+// read; false when it can't be known.
+func (d CreatorSumDef) Total(m *CreatorModifierDef, number func(field string) (int, bool), picks func(step string) []map[string]any) (int, bool) {
+	total, reads, found := 0, false, false
+	for _, p := range d.Parts {
+		switch {
+		case p.ModifierOf != "":
+			v, ok := number(p.ModifierOf)
+			if !ok {
+				return 0, false
+			}
+			total += m.Of(v)
+		case p.Step == "":
+			total += p.Value
+		default:
+			best := 0
+			for _, props := range picks(p.Step) {
+				if !p.Modifier {
+					if n, ok := featureLevel(props[p.Property]); ok {
+						best, found = max(best, n), true
+					}
+					continue
+				}
+				if f, _ := props[p.Property].(string); f != "" {
+					v, ok := number(f)
+					if !ok {
+						return 0, false
+					}
+					best = max(best, m.Of(v))
+				}
+			}
+			reads = reads || !p.Modifier
+			total += best
+		}
+	}
+	if reads && !found {
+		return 0, false
+	}
+	if d.Half {
+		total = int(math.Floor(float64(total) / 2))
+	}
+	return total, true
+}
+
 // levelRaise is one item of an entry's or feature's "increases" property: the
 // fields it raises, by an amount or to a score, and when. With Choose the
 // player picks that many of the fields. Max caps the score.

@@ -79,12 +79,15 @@ type HeroSum struct {
 }
 
 // HeroSumPart is a number property of the entry picked at Step, the modifier
-// of the score in the field ModifierOf, or the fixed number Value.
+// of the score in the field ModifierOf, or the fixed number Value. With
+// Modifier the property names a score field, whose modifier is added when it
+// raises the sum.
 type HeroSumPart struct {
 	Step       string `json:"step,omitempty"`
 	Property   string `json:"property,omitempty"`
 	ModifierOf string `json:"modifierOf,omitempty"`
 	Value      int    `json:"value,omitempty"`
+	Modifier   bool   `json:"modifier,omitempty"`
 }
 
 // addHeroNumbers puts the starting numbers into a new hero's fields. A pick
@@ -153,6 +156,16 @@ func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed
 				ready = ready && ok
 			case p.Step == "":
 				total += p.Value
+			case p.Modifier:
+				best := 0
+				for _, c := range heldChoices(entry(p.Step), resolved[p.Step].choices) {
+					if f, _ := c.Properties[p.Property].(string); f != "" {
+						v, ok := scores[f]
+						best = max(best, n.Modifier.of(v))
+						ready = ready && ok
+					}
+				}
+				total += best
 			default:
 				reads = true
 				if e := entry(p.Step); e != nil {
@@ -282,19 +295,27 @@ func heroRaisable(c *HeroCharacteristics, e *HeroChoice) map[string]bool {
 // picks don't add up: each number counts once, at the highest any gives (two
 // kits' Stamina bonuses). A pick to ask for first isn't the hero's yet.
 func bestPropNumber(first *HeroChoice, all []*HeroChoice, prop string) (int, bool) {
-	if len(all) == 0 {
-		all = []*HeroChoice{first}
-	}
 	best, found := 0, false
-	for _, c := range all {
-		if c == nil || c.State == HeroChoiceStateAskFirst {
-			continue
-		}
+	for _, c := range heldChoices(first, all) {
 		if v, ok := propNumber(c.Properties[prop]); ok && (!found || v > best) {
 			best, found = v, true
 		}
 	}
 	return best, found
+}
+
+// heldChoices is a step's picks that are the hero's already.
+func heldChoices(first *HeroChoice, all []*HeroChoice) []*HeroChoice {
+	if len(all) == 0 {
+		all = []*HeroChoice{first}
+	}
+	var out []*HeroChoice
+	for _, c := range all {
+		if c != nil && c.State != HeroChoiceStateAskFirst {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // heroArrays splits the characteristic fields into the ones the entry fixes
