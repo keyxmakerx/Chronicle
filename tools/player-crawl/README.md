@@ -8,6 +8,9 @@ fragment, for each viewer, signed-out visitors included, and fails if a marker
 comes back. Each viewer also holds a live connection open while the owner edits
 hidden things.
 
+`talk.mjs` runs last: it starts a talk with the hidden NPC and asks for it as each
+viewer. The numbers, what moves the NPC and its page stay the Director's.
+
 Two checks keep a clean result honest: the owner must see every marker, and every
 viewer must see the text that is meant to be seen. A walk that cannot see what it
 should is called blind and fails.

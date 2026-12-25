@@ -7030,6 +7030,7 @@ func (a *App) RegisterRoutes() {
 				ctx = layouts.SetEnabledAddons(ctx, enabledSlugs)
 				if enabledSystem.Slug != "" {
 					ctx = layouts.SetEnabledSystem(ctx, enabledSystem)
+					ctx = layouts.SetHasTalks(ctx, systemHasTalks(enabledSystem.Slug))
 					if term := systems.Find(enabledSystem.Slug).GMTerm(); term != "" {
 						ctx = layouts.SetGMTerm(ctx, term)
 					}
@@ -8385,6 +8386,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
+	{Name: "npc-talk", Scripts: []string{"/static/js/widgets/npc_talk.js"}},
+	// The talk's screens, and the same tools as a box on the NPC's page.
+	{Name: "npc-talk-box", Scripts: []string{"/static/js/widgets/npc_talk_view.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},

@@ -9,6 +9,7 @@
 import { seed, liveEdits, RUN } from './seed.mjs';
 import { watch } from './ws.mjs';
 import { crawl } from './crawl.mjs';
+import { checkTalk } from './talk.mjs';
 
 const BASE = process.env.CRAWL_BASE || 'http://localhost:8080';
 const idShape = (s) => s.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':uid');
@@ -190,6 +191,8 @@ try {
       if (heard(who)) { leaks++; console.log(`  LEAK  ${who} socket received a moment message`); }
     }
   }
+  console.log('\ntalk with a hidden NPC:');
+  leaks += await checkTalk(s, socks, RUN);
   for (const k of Object.values(socks)) k.close();
   if (skippedLive.length) console.log('  live edits not done: ' + skippedLive.join(', '));
   process.exitCode = leaks || unreachable.length || s.skipped.length ? 1 : 0;

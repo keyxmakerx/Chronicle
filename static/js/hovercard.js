@@ -17,6 +17,8 @@
  *     opens. It opens after 150ms of pointer or keyboard focus (focus only
  *     from the keyboard, so a script moving focus never opens one), and has
  *     no long press or touch card: a tap just follows the item.
+ *     opts.beside: put the card to the left or right of the trigger where there
+ *     is room, for a list whose next item the card would cover.
  *   Chronicle.hovercard.open(trigger, content, {pin}) / .close() / .update(content)
  *   Chronicle.hovercard.html(content) -> markup, for previews (Customize).
  *   Chronicle.hovercard.look() -> the campaign's look.
@@ -57,6 +59,7 @@
   var current = null;   // trigger the card belongs to
   var pinned = false;
   var corner = false;   // the card is drawn as the fading corner
+  var beside = false;   // the card stands beside its trigger where there is room
   var rows = false;     // opened by a long press on a link in text: the link jobs show
   var restoringFocus = false; // set while Escape hands focus back to the trigger
   var openTimer = 0, closeTimer = 0;
@@ -200,6 +203,11 @@
     var left = Math.min(Math.max(8, r.left), Math.max(8, vw - w - 8));
     var top = r.bottom + gap, up = false;
     if (top + h > vh - 8 && r.top - gap - h > 8) { top = r.top - gap - h; up = true; }
+    if (beside && (r.left - gap - w > 8 || r.right + gap + w < vw - 8)) {
+      left = r.left - gap - w > 8 ? r.left - gap - w : r.right + gap;
+      top = Math.max(8, Math.min(r.top, vh - h - 8));
+      up = false;
+    }
     card.style.left = Math.round(left) + 'px';
     card.style.top = Math.round(top) + 'px';
     card.classList.toggle('chc--up', up);
@@ -241,6 +249,7 @@
     current = trigger;
     pinned = !!(opts && opts.pin);
     corner = !!(opts && opts.corner);
+    beside = !!(opts && opts.beside);
     rows = !!(opts && opts.press);
     card.dataset.look = corner ? 'corner'
       : opts && opts.kit && document.documentElement.hasAttribute('data-cz-kit') ? 'kit' : look();
@@ -290,7 +299,7 @@
   // loading line while a fetch is in flight. A null answer closes the card.
   function show(trigger, contentFn, pin, bopts, press) {
     var my = ++token;
-    var res, o = { pin: pin, corner: !!bopts.corner, kit: !!bopts.kit, press: !!press };
+    var res, o = { pin: pin, corner: !!bopts.corner, beside: !!bopts.beside, kit: !!bopts.kit, press: !!press };
     try { res = contentFn(trigger); } catch (e) { res = null; }
     if (res && typeof res.then === 'function') {
       open(trigger, { title: trigger.textContent.trim(), loading: true }, o);

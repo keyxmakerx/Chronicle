@@ -21,6 +21,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/rolls"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
 	"github.com/keyxmakerx/chronicle/internal/plugins/talks"
+	"github.com/keyxmakerx/chronicle/internal/systems"
 	ws "github.com/keyxmakerx/chronicle/internal/websocket"
 )
 
@@ -93,6 +94,13 @@ func (a talksRules) Rules(ctx context.Context, campaignID string) (*talks.Rules,
 		test.Stats = append(test.Stats, talks.Stat{Key: c.Key, Label: c.Label})
 	}
 	return talks.BuildRules(s.Info().ID, entries, test)
+}
+
+// systemHasTalks says, cheaply enough for every page, whether a system has the
+// data a talk needs. The talk itself still checks it entry by entry.
+func systemHasTalks(systemID string) bool {
+	m := systems.Find(systemID)
+	return m != nil && slices.ContainsFunc(m.Categories, func(c systems.CategoryDef) bool { return c.Slug == negotiationCategory })
 }
 
 // talksPages implements talks.Pages over the entities service.
@@ -323,7 +331,7 @@ type talksPublisher struct{ bus ws.EventBus }
 
 func (p talksPublisher) Changed(campaignID string, everyone bool) {
 	msg := ws.NewMessage(ws.MsgTalkChanged, campaignID, "", nil)
-	msg.RequiresDM = !everyone
+	msg.RequiresDM, msg.Public = !everyone, everyone
 	msg.Sources = []string{ws.BrowserSource}
 	p.bus.Publish(msg)
 }

@@ -109,7 +109,7 @@ func (w *world) Page(_ context.Context, _, id string) (Page, error) {
 	return w.page, nil
 }
 func (w *world) MayOpen(_ context.Context, _, _ string, v Viewer) bool { return w.opens || v.Director }
-func (w *world) List(context.Context, string) ([]Hero, error)         { return w.heroes, nil }
+func (w *world) List(context.Context, string) ([]Hero, error)          { return w.heroes, nil }
 func (w *world) Roll(context.Context, string, Viewer, string, string, int) (Made, error) {
 	w.mu.Lock()
 	w.rolls++

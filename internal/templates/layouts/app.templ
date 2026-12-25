@@ -213,6 +213,17 @@ templ fullApp(title string) {
 				data-engine-src={ AssetURL("/static/js/cutscene_engine.js") }
 			></div>
 		}
+		<!-- A talk with an NPC: puts the scene on screen while the Director
+		     runs one. Outside #main-content so a boosted navigation keeps it
+		     listening. -->
+		if npcTalkVisible(ctx) {
+			<div
+				hidden
+				data-widget="npc-talk"
+				data-campaign-id={ GetCampaignID(ctx) }
+				data-css-src={ AssetURL("/static/css/npc_talk.css") }
+			></div>
+		}
 		<!-- Level-ups: the ring, number and pill that tell a player their
 		     hero can level up. Outside #main-content so a boosted navigation
 		     never cuts the move short; it is a no-op for anyone who owns no
@@ -1346,6 +1357,13 @@ func notesWidgetVisible(ctx context.Context) bool {
 // signed-in member of a campaign with the "cutscenes" add-on on.
 func cutsceneStageVisible(ctx context.Context) bool {
 	return InCampaign(ctx) && IsAuthenticated(ctx) && IsCampaignMember(ctx) && IsAddonEnabled(ctx, "cutscenes")
+}
+
+// npcTalkVisible reports whether this page listens for a talk with an NPC: a
+// signed-in member of a campaign whose game system has rules for one, outside a
+// guest preview.
+func npcTalkVisible(ctx context.Context) bool {
+	return InCampaign(ctx) && IsAuthenticated(ctx) && IsCampaignMember(ctx) && !InGuestPreview(ctx) && HasTalks(ctx)
 }
 
 // levelUpArrivalVisible reports whether this page listens for a level-up

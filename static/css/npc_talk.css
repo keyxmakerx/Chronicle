@@ -1,0 +1,270 @@
+/* ------------------------------------------------------------------ */
+/* A talk with an NPC (static/js/widgets/npc_talk_view.js): the scene    */
+/* on a whole screen, and the same scene as a box on the NPC's page.     */
+/*                                                                       */
+/* Everything sits on the NPC's picture, so the colours here are the     */
+/* scene's own in light and dark. The glass darkens what is behind it as */
+/* well as blurring it, so words hold over a bright picture too, and     */
+/* turns solid where the browser can't blur.                             */
+/* ------------------------------------------------------------------ */
+
+.tks, .chc:has(.tks-gx), .tks-ghost {
+  --tks-ink: #fff;
+  --tks-body: #eef1f6;
+  --tks-soft: #e3e8f1;
+  --tks-edge: rgb(255 255 255 / 0.2);
+  --tks-fill: rgb(255 255 255 / 0.12);
+  --tks-acc: #c3c8ff;
+  --tks-on: rgb(99 102 241 / 0.55);
+  --tks-good: #9ff2c6;
+  --tks-bad: #ffc4c4;
+  --tks-dm: #f8b84e;
+  --tks-solid: rgb(18 24 36 / 0.94);
+}
+.tks {
+  position: relative; container: tks / inline-size; isolation: isolate; overflow: hidden;
+  background: #0d1118; color: var(--tks-body); color-scheme: dark;
+  font-size: 14px; line-height: 1.5;
+}
+.tks *, .tks-pill { box-sizing: border-box; }
+.tks :is(p, h3, h4, h5, h6, ul) { margin: 0; max-width: none; }
+.tks button, .tks-pill { font: inherit; }
+.tks :focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 6px; }
+.tks h4:focus { outline: none; }
+.tks-stage { position: fixed; inset: 0 0 var(--bottom-bar, 0px); z-index: calc(var(--z-scrim) - 1); animation: tks-in var(--dur-large) var(--ease-out); }
+.tks-box { height: 640px; border-radius: var(--perm-panel-r, 12px); }
+@keyframes tks-in { from { opacity: 0; } }
+
+.tks-glass, .tks-hr, .chc[data-look]:has(.tks-gx) .chc__in {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.02) 45%), rgb(20 27 42 / 0.6);
+  -webkit-backdrop-filter: blur(16px) brightness(0.72) saturate(1.45);
+  backdrop-filter: blur(16px) brightness(0.72) saturate(1.45);
+  border: 1px solid var(--tks-edge); border-radius: 12px; color: var(--tks-body);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 14px 34px -14px rgb(0 0 0 / 0.7);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tks-glass, .tks-hr, .chc[data-look]:has(.tks-gx) .chc__in { background: var(--tks-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tks-glass, .tks-hr, .chc[data-look]:has(.tks-gx) .chc__in { background: var(--tks-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* The scene */
+.tks-art { position: absolute; inset: 0; container-type: size; transform-origin: 50% 24%; transition: transform 1.1s var(--ease-slide), filter 1.1s linear; }
+.tks-back, .tks-pic { position: absolute; background-repeat: no-repeat; background-size: cover; background-position: 50% 15%; }
+.tks-back { inset: -40px; filter: blur(28px) brightness(0.55); }
+/* The picture is never wider than its own shape asks for, so a tall portrait
+   keeps its face; its sides melt into the blurred copy behind it. */
+.tks-pic {
+  inset-block: 0; left: 50%; width: min(100cqw, 100cqh * var(--tks-ar, 1) * 1.25); transform: translateX(-50%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 max(0px, min(12%, (100cqw - 100cqh * var(--tks-ar, 1) * 1.25) * 9)), #000 calc(100% - max(0px, min(12%, (100cqw - 100cqh * var(--tks-ar, 1) * 1.25) * 9))), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 max(0px, min(12%, (100cqw - 100cqh * var(--tks-ar, 1) * 1.25) * 9)), #000 calc(100% - max(0px, min(12%, (100cqw - 100cqh * var(--tks-ar, 1) * 1.25) * 9))), transparent);
+}
+.tks-nopic .tks-art { background: radial-gradient(60% 70% at 50% 30%, #3a4358, #171d2a 70%, #0d1118); }
+.tks-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(9 12 18 / 0.2) 0, rgb(9 12 18 / 0) 22%, rgb(9 12 18 / 0) 52%, rgb(9 12 18 / 0.85) 84%, rgb(9 12 18 / 0.95) 100%); }
+.tks-candle.tks-w { position: absolute; z-index: 1; left: 28px; bottom: 22px; width: 64px; height: 190px; transform: scale(0.8); transform-origin: 0 100%; }
+.tks-candle svg { display: block; overflow: visible; }
+.tks-wax { transform-origin: 32px 172px; }
+.tks-wax, .tks-flame { transition: transform 1s var(--ease-slide), opacity 1s linear; }
+
+/* Words, links, buttons */
+.tks :is(h3, .tks-name) { font-family: var(--font-heading, inherit); font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--tks-ink); }
+.tks h4 { font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--tks-ink); }
+.tks h5, .tks-x h6 { font-size: 13px; font-weight: 600; color: var(--tks-soft); }
+.tks-w { display: inline; padding: 0; border: 0; background: none; color: var(--tks-ink); font: inherit; font-weight: 600; text-align: inherit; cursor: pointer; text-decoration: underline dotted 2px var(--tks-acc); text-underline-offset: 4px; }
+.tks-w:hover { color: var(--tks-acc); }
+.tks-lk { min-height: 32px; padding: 0; border: 0; background: none; color: var(--tks-acc); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tks-lk:hover { text-decoration: underline; }
+.tks-btn { justify-self: start; min-height: 42px; padding: 0 18px; border: 0; border-radius: 9px; background: linear-gradient(180deg, #6468ea, #5054dc); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3); color: #fff; font-weight: 600; cursor: pointer; transition: filter var(--dur-micro) linear, transform var(--dur-micro) var(--ease-out); }
+.tks-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.tks-btn:active:not(:disabled) { transform: scale(0.98); }
+.tks-tb { min-height: 36px; padding: 0 13px; border: 1px solid var(--tks-edge); border-radius: 9px; background: none; color: var(--tks-body); font-weight: 600; cursor: pointer; transition: border-color var(--dur-micro) linear, background-color var(--dur-micro) linear; }
+.tks-tb:hover:not(:disabled) { border-color: #fff; }
+.tks-tb[aria-pressed="true"] { background: var(--tks-on); border-color: var(--tks-acc); color: #fff; }
+.tks :is(button, select):disabled { opacity: 0.6; cursor: default; }
+.tks-mu { color: var(--tks-soft); }
+.tks-sm { font-size: 13px; }
+.tks-up { color: var(--tks-good); }
+.tks-dn { color: var(--tks-bad); }
+.tks-qs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; }
+
+/* The Director's side: meters and tiles at the left, tiles or the open panel
+   at the right, heroes along the bottom, the NPC's face between them. */
+.tks-ui { position: absolute; inset: 0; }
+.tks-dir .tks-ui { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 340px) minmax(0, 1fr) minmax(0, 400px); gap: 12px; padding: 18px 20px 16px; }
+.tks-left, .tks-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.tks-right { grid-column: 3; align-items: flex-end; }
+.tks-foot { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; text-align: center; }
+.tks-foot > p { font-size: 15px; color: #fff; text-shadow: 0 1px 3px #000; }
+.tks-foot .tks-qs { justify-content: center; }
+.tks-foot .tks-lk { color: var(--tks-soft); font-weight: 400; text-shadow: 0 1px 3px #000; }
+.tks-top { display: grid; gap: 4px; padding: 8px 14px 12px; border-left: 3px solid var(--tks-dm); }
+.tks-tp { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; }
+.tks-tp > span:last-child { display: flex; gap: 14px; }
+.tks-dm { font-size: 13px; font-weight: 600; color: #ffd07a; }
+.tks-mt.tks-w { display: grid; grid-template-columns: 68px 1fr 48px; align-items: center; gap: 10px; min-height: 34px; text-decoration: none; }
+.tks-ml { text-decoration: underline dotted 2px var(--tks-acc); text-underline-offset: 4px; }
+.tks-mv { font-size: 13px; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.tks-ps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.tks-ps i { height: 10px; border-radius: 3px; background: var(--tks-fill); box-shadow: inset 0 0 0 1px var(--tks-edge); transition: background-color var(--dur-large) linear; }
+.tks-m0 .on { background: #8b90ff; box-shadow: none; }
+.tks-m1 .on { background: #e3b04f; box-shadow: none; }
+.tks-ps .ch { outline: 2px solid #fff; outline-offset: 1px; }
+.tks-ofr { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--tks-edge); }
+.tks-mks { display: grid; gap: 14px; justify-items: start; align-content: start; min-height: 0; overflow-y: auto; padding: 4px; margin: 0 -4px; width: calc(100% + 8px); }
+.tks-right .tks-mks { justify-items: end; }
+.tks-tl { display: grid; align-content: center; width: 220px; min-height: 58px; padding: 7px 14px; border-radius: 10px; text-align: left; cursor: pointer; transition: border-color var(--dur-micro) linear, transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) linear; }
+.tks-left .tks-tl:nth-child(odd) { margin-left: 44px; }
+.tks-right .tks-tl:nth-child(even) { margin-right: 44px; }
+.tks-tl b { font-size: 15px; font-weight: 600; color: var(--tks-ink); }
+.tks-tl span { font-size: 13px; color: var(--tks-soft); }
+.tks-t-appeal span { color: var(--tks-good); }
+.tks-t-pitfall span { color: var(--tks-bad); }
+.tks-tl:hover:not(:disabled) { border-color: #fff; }
+.tks-dragging .tks-tl:not(:disabled) { border-color: var(--tks-acc); }
+.tks-dragging .tks-tl.tks-over { border-color: #fff; box-shadow: 0 0 0 3px #8b90ff, 0 0 34px rgb(139 144 255 / 0.6); transform: scale(1.04); }
+.tks-hrs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.tks-hr { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 6px; border-radius: 22px; color: var(--tks-ink); font-weight: 600; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; transition: border-color var(--dur-micro) linear, opacity var(--dur-micro) linear; }
+.tks-hr:hover { border-color: #fff; }
+.tks-hr[aria-pressed="true"] { background: var(--tks-on); border-color: var(--tks-acc); }
+.tks-hr.tks-lifted { opacity: 0.4; }
+.tks-av { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 14px; font-weight: 600; }
+.tks-up1 { position: absolute; top: -9px; right: 8px; padding: 0 7px; border-radius: 8px; background: #fff; color: #111827; font-size: 11px; line-height: 1.5; }
+.tks-ghost { position: fixed; left: 0; top: 0; z-index: var(--z-modal); width: 44px; height: 44px; font-size: 18px; pointer-events: none; box-shadow: 0 0 0 3px #fff, 0 10px 24px rgb(0 0 0 / 0.5); }
+
+/* The panel */
+.tks-pop { width: 100%; max-height: 100%; overflow-y: auto; padding: 14px 18px 16px; border-left: 3px solid var(--tks-dm); overscroll-behavior: contain; }
+.tks-busy .tks-right { grid-row: 1 / -1; }
+.tks-st { display: grid; gap: 12px; align-content: start; }
+.tks-sh { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tks-sh .tks-mu { font-size: 13px; }
+.tks-rws { display: grid; gap: 5px; }
+.tks-rw { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--tks-edge); border-radius: 9px; background: none; color: var(--tks-ink); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.tks-rw:hover:not(:disabled) { border-color: #fff; }
+.tks-rw span:last-child { text-align: right; }
+.tks-rw b { margin-left: 8px; font-size: 13px; }
+.tks-wh b { margin-right: 12px; }
+.tks-wt { display: flex; align-items: center; gap: 10px; color: var(--tks-ink); }
+.tks-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tks-acc); animation: tks-wait 1.2s ease-in-out 6 alternate; }
+@keyframes tks-wait { to { opacity: 0.25; } }
+.tks-wy { display: grid; gap: 2px; padding-top: 9px; border-top: 1px solid var(--tks-edge); }
+.tks-wy .tks-w { justify-self: start; min-height: 26px; }
+.tks-ats { display: flex; flex-wrap: wrap; gap: 6px; }
+.tks-grd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tks-gk { display: grid; align-content: center; min-height: 52px; padding: 4px 10px; border: 1px solid var(--tks-edge); border-radius: 9px; background: none; text-align: left; cursor: pointer; }
+.tks-gk b { font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--tks-ink); overflow-wrap: anywhere; }
+.tks-gk span { font-size: 12px; color: var(--tks-soft); }
+.tks-gk:hover { border-color: #fff; }
+.tks-gc { border-color: var(--tks-good); background: var(--tks-fill); }
+.tks-gc span { color: var(--tks-good); }
+.tks-gk.tks-gbad { border-color: var(--tks-bad); background: var(--tks-fill); }
+.tks-gk.tks-gbad span { color: var(--tks-bad); }
+.tks-nu { display: flex; align-items: center; gap: 8px; }
+.tks-nu > span { flex: 1; }
+.tks-nu > b { min-width: 24px; text-align: center; color: var(--tks-ink); }
+.tks-nu .tks-tb { width: 40px; padding: 0; }
+.tks-start { display: grid; gap: 10px; width: 100%; padding: 12px 16px 14px; border-left: 3px solid var(--tks-dm); }
+
+/* The player's side */
+.tks-say { position: absolute; left: 112px; right: 24px; bottom: 24px; display: grid; justify-items: start; gap: 6px; text-shadow: 0 1px 4px #000; }
+.tks-say .tks-name { font-size: 28px; text-decoration: none; }
+.tks-say a.tks-name:hover { text-decoration: underline; }
+.tks-manner.tks-w { font-size: 18px; font-weight: 400; line-height: 1.4; text-shadow: inherit; text-decoration-color: transparent; }
+.tks-manner.tks-w:is(:hover, :focus-visible) { color: #fff; text-decoration-color: var(--tks-acc); }
+.tks-mine { position: absolute; right: 24px; bottom: 84px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.tks-mine .tks-lk { min-height: 44px; color: #fff; text-shadow: 0 1px 3px #000; }
+.tks-hand { min-height: 44px; background: var(--tks-solid); }
+.tks-rolling .tks-say { bottom: auto; top: 24px; left: 28px; }
+.tks-rolling .tks-shade { background: linear-gradient(180deg, rgb(9 12 18 / 0.72), rgb(9 12 18 / 0) 30%, rgb(9 12 18 / 0) 60%, rgb(9 12 18 / 0.7)); }
+.tks-tray { position: absolute; left: 50%; bottom: 22px; display: grid; gap: 12px; width: min(660px, 100% - 24px); max-height: calc(100% - 130px); overflow-y: auto; padding: 14px 18px 16px; border-radius: 14px; translate: -50% 0; animation: tks-rise var(--dur-large) var(--ease-out); }
+@keyframes tks-rise { from { opacity: 0; transform: translateY(14px); } }
+.tks-tq { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 32px; }
+.tks-sts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tks-sts > .tks-w { margin-right: 6px; }
+.tks-sel { min-height: 36px; max-width: 100%; padding: 0 10px; border: 1px solid var(--tks-edge); border-radius: 9px; background: #1a2130; color: var(--tks-body); font: inherit; }
+.tks-big { min-height: 46px; }
+.tks-trs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tks-trs span { padding: 6px 10px; border: 1px solid var(--tks-edge); border-radius: 9px; font-size: 13px; line-height: 1.4; color: var(--tks-soft); }
+.tks-trs b { display: block; color: var(--tks-ink); }
+.tks-trs .tks-hit { border-color: var(--tks-acc); background: var(--tks-on); color: #fff; }
+.tks-dice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 66px; font-size: 15px; }
+.tks-die { position: relative; display: grid; place-items: center; width: 60px; height: 66px; }
+.tks-die svg { position: absolute; inset: 0; width: 60px; height: 66px; }
+.tks-die b { position: relative; top: -3px; color: #fff; font-size: 20px; line-height: 1; }
+.tks-d0 { fill: #3f43b8; }
+.tks-d1 { fill: #5a5eea; }
+.tks-d2 { fill: none; stroke: #262a86; stroke-width: 1; }
+.tks-tt { min-width: 62px; font-size: 26px; color: var(--tks-ink); }
+.tks-spin .tks-die { animation: tks-turn 0.5s linear 2; }
+.tks-spin .tks-rev { animation-direction: reverse; }
+@keyframes tks-turn { 25% { transform: translateY(-14px) rotate(90deg); } 50% { transform: rotate(180deg); } 75% { transform: translateY(-7px) rotate(270deg); } to { transform: rotate(360deg); } }
+
+.tks-pill { position: fixed; z-index: var(--z-tab); left: 50%; bottom: calc(18px + var(--bottom-bar, 0px)); translate: -50% 0; min-height: 44px; padding: 0 20px; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 22px; background: #1a2130; color: #fff; font-size: 14px; font-weight: 600; box-shadow: var(--elev-hover); cursor: pointer; }
+.tks-pill:hover { border-color: #fff; }
+
+/* The explaining card. The campaign's own look (paper has sheets behind it)
+   stands aside over a scene. */
+.chc:has(.tks-gx)::before, .chc:has(.tks-gx)::after, .chc:has(.tks-gx) .chc__in::before, .chc:has(.tks-gx) .chc__in::after, .chc:has(.tks-gx) .chc__title::after { content: none; }
+.chc[data-look]:has(.tks-gx) .chc__in { font-family: inherit; }
+.chc[data-look]:has(.tks-gx) :is(.chc__title, .chc__x) { color: #fff; font-family: inherit; }
+.tks-x { display: grid; gap: 6px; font-size: 14px; line-height: 1.5; }
+.tks-x p { margin: 0; }
+.tks-lg { list-style: none; padding: 0; }
+.tks-lg li { display: grid; grid-template-columns: 26px 1fr; gap: 6px; padding: 5px 0; border-top: 1px solid var(--tks-edge); font-size: 13px; line-height: 1.45; }
+.tks-lg.tks-rl li { grid-template-columns: 92px 1fr; }
+.tks-lg li > b { color: var(--tks-ink); font-variant-numeric: tabular-nums; }
+.tks-lg li > b.tks-up { color: var(--tks-good); }
+.tks-lg li > b.tks-dn { color: var(--tks-bad); }
+
+/* A box on a page, or a small window */
+@container tks (max-width: 1000px) {
+  .tks-dir .tks-ui { grid-template-columns: minmax(0, 260px) minmax(0, 1fr) minmax(0, 360px); padding: 12px; }
+  .tks-tl { width: 184px; min-height: 52px; }
+  .tks-mks { gap: 8px; }
+  .tks .tks-mks .tks-tl:nth-child(n) { margin-inline: 0; }
+}
+@container tks (max-width: 760px) {
+  .tks-dir .tks-ui { grid-template-columns: minmax(0, 236px) minmax(0, 1fr) minmax(0, 216px); }
+  .tks-dir.tks-busy .tks-ui { grid-template-columns: minmax(0, 236px) minmax(0, 1fr); }
+  .tks-busy .tks-right { grid-column: 2; }
+  .tks-box .tks-candle { display: none; }
+  .tks-start .tks-btn { padding: 0 12px; }
+}
+
+/* A phone: the face keeps the top of the screen, and everything else comes
+   after it. */
+@container tks (max-width: 600px) {
+  .tks-dir .tks-ui, .tks-dir.tks-busy .tks-ui { position: absolute; display: flex; flex-direction: column; gap: 10px; padding: min(300px, 38vh) 12px 14px; overflow-y: auto; }
+  .tks-dir .tks-art { bottom: auto; height: min(520px, 70vh); }
+  .tks-dir .tks-shade { background: linear-gradient(180deg, rgb(9 12 18 / 0) 200px, rgb(9 12 18 / 0.8) 420px, rgb(9 12 18 / 0.96) 560px); }
+  .tks-dir .tks-candle { display: none; }
+  .tks-left, .tks-right { flex: none; width: 100%; gap: 10px; align-items: stretch; }
+  .tks .tks-mks { justify-items: stretch; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin: 0; padding: 0; overflow: visible; }
+  .tks .tks-mks .tks-tl:nth-child(n) { width: auto; margin-inline: 0; }
+  .tks-pop { max-height: none; }
+  .tks-top { grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .tks-top > :is(.tks-tp, h3, .tks-ofr) { grid-column: 1 / -1; }
+  .tks-mt.tks-w { grid-template-columns: 1fr auto; gap: 0 6px; min-height: 44px; }
+  .tks-ps { grid-column: 1 / -1; grid-row: 2; }
+  .tks-foot { margin-top: auto; }
+  .tks-grd { grid-template-columns: 1fr 1fr; }
+  .tks :is(.tks-lk, .tks-rw, .tks-tb, .tks-sel) { min-height: 44px; }
+  .tks-player .tks-candle { left: 16px; bottom: 122px; transform: scale(0.7); }
+  .tks-say { left: 78px; right: 14px; bottom: 124px; }
+  .tks-say .tks-name { font-size: 22px; }
+  .tks-manner.tks-w { font-size: 16px; }
+  .tks-mine { left: 14px; right: 14px; bottom: 14px; align-items: stretch; gap: 4px; }
+  .tks-mine .tks-lk { text-align: center; }
+  .tks-rolling .tks-say { top: 14px; left: 16px; right: 16px; }
+  .tks-rolling .tks-candle { left: auto; right: 12px; top: 96px; bottom: auto; transform: scale(0.6); transform-origin: 100% 0; }
+  .tks-tray { bottom: 12px; padding: 12px 14px 14px; max-height: calc(100% - 200px); }
+  .tks-trs span { padding: 6px 7px; font-size: 12px; }
+  .tks-big { width: 100%; }
+}
+
+html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [data-cz-reduce]) .tks :is(.tks-art, .tks-wax, .tks-flame, .tks-tl, .tks-btn) { transition: none; }
+html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [data-cz-reduce]) .tks :is(.tks-tray, .tks-die, .tks-dot) { animation: none; }
+html[data-motion="off"] .tks-stage { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tks, .tks *, .tks-pill { animation: none !important; transition: none !important; }
+}
