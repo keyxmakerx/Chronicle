@@ -252,7 +252,7 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 				ch.Fields = append(ch.Fields, CreatorField{Key: k, Label: label})
 			}
 		}
-		if r := c.Raises; r != nil && r.Step != "" && r.Property != "" && len(r.Spreads) > 0 {
+		if r := c.Raises; r != nil && r.Step != "" && (r.FixedProperty != "" || r.Property != "" && len(r.Spreads) > 0) {
 			ch.Raises = r
 		}
 		if len(ch.Fields) > 0 {

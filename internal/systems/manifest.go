@@ -824,12 +824,15 @@ type CreatorFigureDef struct {
 }
 
 // CreatorRaisesDef lets the entry picked at Step raise the placed scores its
-// Property names, by one of Spreads ("2, 1"), each to at most Max.
+// Property names, by one of Spreads ("2, 1"), each to at most Max. The entry's
+// FixedProperty names scores it always raises, each with its amount
+// ("Constitution 2, Wisdom 1"); those aren't offered to the player.
 type CreatorRaisesDef struct {
-	Step     string   `json:"step"`
-	Property string   `json:"property"`
-	Spreads  []string `json:"spreads"`
-	Max      int      `json:"max,omitempty"`
+	Step          string   `json:"step"`
+	Property      string   `json:"property,omitempty"`
+	Spreads       []string `json:"spreads,omitempty"`
+	FixedProperty string   `json:"fixed_property,omitempty"`
+	Max           int      `json:"max,omitempty"`
 }
 
 // CreatorCharacteristicsDef names the fields an array is placed on and the

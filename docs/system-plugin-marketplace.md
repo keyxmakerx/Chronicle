@@ -339,11 +339,15 @@ a field a pick already wrote. Without it every number is left for the sheet.
 - An entry with one array has it placed at once, in the order of `fields`, so a
   package can put each class's numbers where they suit it. The player can still
   move them.
-- `raises` `{step, property, spreads, max}` lets the entry picked at another step
+- `raises` `{step, property, spreads, fixed_property, max}` lets the entry picked at another step
   raise placed numbers: its `property` names the fields (a list, or text with
   commas), `spreads` the ways to do it (`["2, 1", "1, 1, 1"]`), and `max` the most
   a number may be. The server refuses any other raise. The creator places the way
   that lifts the modifiers most and says so in one line; Change offers the rest.
+  `fixed_property` names the property with the numbers an entry always raises, each
+  with its amount (`"Constitution 2, Wisdom 1"`). They are added without a question
+  and never offered; an entry may give both kinds, and the choice is then among the
+  others.
 - **`modifier`** `{base, per}` says how a score reads as a modifier: `(score - base)
   / per`, rounded down. The creator then shows it under each score.
 - **`sums`** sets each of `fields` to the total of `parts`: a `property` of the pick

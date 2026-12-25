@@ -918,11 +918,12 @@
                 "arrays_property": {"type": "string", "description": "The entry property listing the arrays, each as text such as \"2, 1, 0, -1\"."},
                 "raises": {
                   "type": "object",
-                  "required": ["step", "property", "spreads"],
+                  "required": ["step"],
                   "properties": {
                     "step": {"type": "string", "description": "The step whose picked entry raises placed numbers."},
                     "property": {"type": "string", "description": "The entry property naming the fields it may raise, as a list or text with commas."},
                     "spreads": {"type": "array", "items": {"type": "string"}, "description": "The ways to raise them, each as text such as \"2, 1\"."},
+                    "fixed_property": {"type": "string", "description": "The entry property naming numbers it always raises, each with its amount, such as \"Constitution 2, Wisdom 1\"."},
                     "max": {"type": "integer", "description": "The most a raised number may be."}
                   },
                   "additionalProperties": false,

@@ -218,7 +218,7 @@ func heroNumbers(n *systems.CreatorNumbers) *entities.HeroNumbers {
 			ch.Fields = append(ch.Fields, entities.HeroField{Key: f.Key, Label: f.Label})
 		}
 		if r := c.Raises; r != nil {
-			ch.Raises = &entities.HeroRaises{Step: r.Step, Property: r.Property, Spreads: r.Spreads, Max: r.Max}
+			ch.Raises = &entities.HeroRaises{Step: r.Step, Property: r.Property, Spreads: r.Spreads, FixedProperty: r.FixedProperty, Max: r.Max}
 		}
 		out.Characteristics = ch
 	}

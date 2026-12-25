@@ -1827,15 +1827,23 @@
   };
   // The raises another pick gives: the entry, the fields it may raise and
   // every way to spend them as {field key: amount}, the system's order first.
+  // What the entry always raises is in every way, and not among the fields.
   // Null when the system has none; no entry while that step has no pick.
   Creator.prototype.raisesInfo = function () {
     var def = this.numbersDef(), r = def && def.raises;
     if (!r) return null;
-    var st = this.stepByKey(r.step), e = this.ownedAt(r.step)[0] || null, out = { def: r, step: st, entry: e, fields: [], ways: [] };
+    var st = this.stepByKey(r.step), e = this.ownedAt(r.step)[0] || null, out = { def: r, step: st, entry: e, fixed: {}, fields: [], ways: [] };
     if (!e) return out;
     var names = {}, placed = this.numbersPlaced() || {}, seen = {};
     listOf((e.properties || {})[r.property]).forEach(function (t) { t.split(',').forEach(function (n) { names[lower(n.trim())] = true; }); });
-    out.fields = def.fields.filter(function (f) { return names[lower(f.key)] || names[lower(f.label)]; });
+    listOf(r.fixedProperty ? (e.properties || {})[r.fixedProperty] : null).forEach(function (t) {
+      t.split(',').forEach(function (p) {
+        var m = /^(.+)\s\+?(\d+)$/.exec(p.trim()), n = m && lower(m[1].trim());
+        if (m && +m[2]) def.fields.forEach(function (f) { if (n === lower(f.key) || n === lower(f.label)) out.fixed[f.key] = +m[2]; });
+      });
+    });
+    out.fields = def.fields.filter(function (f) { return !out.fixed[f.key] && (names[lower(f.key)] || names[lower(f.label)]); });
+    if (!out.fields.length && Object.keys(out.fixed).length) out.ways.push(out.fixed);
     (r.spreads || []).forEach(function (t) {
       var nums = readArray(t);
       if (!nums || nums.length > out.fields.length) return;
@@ -1850,7 +1858,7 @@
           var next = Object.assign({}, way); next[f.key] = nums[i];
           deal(i + 1, next);
         });
-      })(0, {});
+      })(0, out.fixed);
     });
     return out;
   };
@@ -1973,18 +1981,21 @@
       return h + '<p class="hc-note hc-plain">Your ' + esc(word) + ' raises some of these. Choose it to say which.</p>' +
         '<button type="button" class="hc-qw" data-go="' + this.plan.steps.indexOf(info.step) + '">Choose your ' + esc(word) + '</button>';
     }
-    if (!info.fields.length || !info.ways.length) return '';
+    if (!info.ways.length) return '';
     if (!this.numbersPlaced()) return h + '<p class="hc-note hc-plain">Place your numbers first. Then your ' + esc(word) + ' raises some of them.</p>';
     var now = this.raisesChosen(), chosen = info.ways.map(wayKey).indexOf(wayKey(now)), open = !!this.upsOpen;
     var label = function (k) { return def.fields.filter(function (f) { return f.key === k; })[0].label; };
     var given = Object.keys(now).sort(function (x, y) { return now[y] - now[x]; }).map(function (k) { return '<b>+' + now[k] + ' ' + esc(label(k)) + '</b>'; });
-    var cls = this.numbersInfo().entry.name, best = wayKey(now) === wayKey(this.raisesBest(info));
+    if (given.length > 2 && given.length === def.fields.length && Object.keys(now).every(function (k) { return now[k] === now[def.fields[0].key]; })) given = ['<b>+' + now[def.fields[0].key] + ' to all</b>'];
+    var asks = info.ways.length > 1;
+    if (!asks) open = false;
+    var cls = this.numbersInfo().entry.name, best = asks && wayKey(now) === wayKey(this.raisesBest(info));
     h += '<p class="hc-ups__say"><span aria-live="polite">' + esc(info.entry.name) + ' adds ' + given.join(', ').replace(/, ([^,]*)$/, ' and $1') +
-      (best ? ', the best fit for ' + (/^[aeiou]/i.test(cls) ? 'an ' : 'a ') + esc(cls) + ' with these numbers' : '') + '.</span> ' +
-      '<button type="button" class="hc-qw hc-ups__more" data-act="numsmore" aria-expanded="' + open + '">' + (open ? 'Close' : 'Change') + '</button></p>';
+      (best ? ', the best fit for ' + (/^[aeiou]/i.test(cls) ? 'an ' : 'a ') + esc(cls) + ' with these numbers' : '') + '.</span>' +
+      (asks ? ' <button type="button" class="hc-qw hc-ups__more" data-act="numsmore" aria-expanded="' + open + '">' + (open ? 'Close' : 'Change') + '</button>' : '') + '</p>';
     if (!open) return h;
     return h + '<div class="hc-arrs hc-ups" role="radiogroup" aria-label="' + esc('From your ' + word) + '">' + info.ways.map(function (w, k) {
-      var on = k === chosen, ks = Object.keys(w), all = ks.length === info.fields.length && ks.every(function (x) { return w[x] === w[ks[0]]; });
+      var on = k === chosen, ks = Object.keys(w).filter(function (x) { return !info.fixed[x]; }), all = ks.length === info.fields.length && ks.every(function (x) { return w[x] === w[ks[0]]; });
       var says = all ? '+' + w[ks[0]] + ' to all' : ks.map(function (x) { return '+' + w[x] + ' ' + label(x); }).join(', ');
       return '<button type="button" class="hc-arr' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-act="numsup" data-arr="' + k + '">' + esc(says) + '</button>';
     }).join('') + '</div>';
