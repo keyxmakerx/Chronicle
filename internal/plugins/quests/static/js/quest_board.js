@@ -570,6 +570,13 @@
     var party = S.give.party || [], steps = [];
     var title = (S.data.notice && S.data.notice.title) || '';
     var reason = title ? 'as a reward for ' + title : 'as a quest reward';
+    // Items go first: coins can be refused for good (a sheet that keeps
+    // Wealth), and a refusal stops the steps after it.
+    g.querySelectorAll('[data-give-to]').forEach(function (sel) {
+      if (sel.value === '') return;
+      var r = rewardById(S, sel.dataset.giveTo), p = party[+sel.value];
+      if (r && r.entityId && p) steps.push({ claim: { rewardId: r.id, characterId: p.id }, label: r.text + ' to ' + p.name, run: function () { return giveOne(S, r.entityId, p.id); } });
+    });
     g.querySelectorAll('[data-split]').forEach(function (row) {
       var r = rewardById(S, row.dataset.split); if (!r || r.amount == null) return;
       var picked = Array.prototype.filter.call(row.querySelectorAll('input[name=coin]'), function (b) { return b.checked; });
@@ -578,11 +585,6 @@
         var p = party[+b.value]; if (!p) return;
         steps.push({ claim: { rewardId: r.id, characterId: p.id, amount: h }, label: fmtShare(h) + ' to ' + p.name, run: function () { return payOne(S, p.id, h, reason); } });
       });
-    });
-    g.querySelectorAll('[data-give-to]').forEach(function (sel) {
-      if (sel.value === '') return;
-      var r = rewardById(S, sel.dataset.giveTo), p = party[+sel.value];
-      if (r && r.entityId && p) steps.push({ claim: { rewardId: r.id, characterId: p.id }, label: r.text + ' to ' + p.name, run: function () { return giveOne(S, r.entityId, p.id); } });
     });
     var markDone = !!(g.querySelector('[data-give-done]') || {}).checked;
     S.give.sending = true;
