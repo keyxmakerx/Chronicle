@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
@@ -177,6 +178,12 @@ func (a *questCharacterAdapter) ListCharacters(ctx context.Context, campaignID s
 	out := make([]quests.CharacterInfo, 0, len(chars))
 	for _, c := range chars {
 		info := quests.CharacterInfo{ID: c.ID, Name: c.Name}
+		switch c.MoneyKey {
+		case "":
+			info.NoCoins = "none"
+		case armory.MoneyKeyWealth:
+			info.NoCoins = "wealth"
+		}
 		if c.OwnerUserID != "" {
 			info.Player = names[c.OwnerUserID]
 			if info.Player == "" {

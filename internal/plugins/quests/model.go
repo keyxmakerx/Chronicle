@@ -523,6 +523,7 @@ type PickerItem struct {
 	Name      string `json:"name"`
 	TypeName  string `json:"typeName,omitempty"`
 	Player    string `json:"player,omitempty"`
+	NoCoins   string `json:"noCoins,omitempty"`
 	ImagePath string `json:"-"`
 	ImageURL  string `json:"imageUrl,omitempty"`
 }

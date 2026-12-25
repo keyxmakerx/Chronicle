@@ -114,4 +114,25 @@ test('a refused payment does not keep the items from being given', { skip }, asy
   await p.waitForFunction(() => CALLS.includes('POST pay'));
   const calls = await p.evaluate(() => CALLS);
   assert.ok(calls.indexOf('POST give') >= 0 && calls.indexOf('POST give') < calls.indexOf('POST pay'), calls.join(', '));
+  await p.waitForFunction(() => document.body.textContent.includes('Untick Bo under 100 gold'), null, { timeout: 5000 });
+});
+
+test('a sheet that keeps Wealth is offered no share of the coins', { skip }, async (t) => {
+  const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const p = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await p.setContent('<!doctype html><html><body></body></html>');
+  await p.addScriptTag({ content: STUB.replace("{ id: 'bo', name: 'Bo' }", "{ id: 'bo', name: 'Bo', noCoins: 'wealth' }") });
+  await p.addScriptTag({ content: KIT });
+  await p.addScriptTag({ content: BOARD });
+  await p.evaluate(() => {
+    const el = document.createElement('div'); document.body.appendChild(el);
+    Chronicle._w.quest_board.init(el, { endpoint: '/campaigns/c1/quests/q1', campaignId: 'c1', entityId: 'q1' });
+  });
+  const press = (sel) => p.evaluate((s) => document.querySelector(s).click(), sel);
+  await p.waitForSelector('[data-give]', { state: 'attached' });
+  await press('[data-give]');
+  await p.waitForSelector('[data-give-ok]', { state: 'attached' });
+  assert.equal(await p.locator('.give input[name=coin]').count(), 1);
+  assert.match(await p.textContent('.give'), /Wealth as a level: raise it on the sheet for Bo/);
 });
