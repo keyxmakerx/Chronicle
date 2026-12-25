@@ -354,7 +354,7 @@
 	// Pin visibility is client-side only: filters never touch the server.
 	function pinShown(mk) {
 		if (!kindOn[kindOf(mk)]) return false;
-		if (mk.visibility === 'dm_only' && !(isScribe && showHiddenPins)) return false;
+		if (mk.visibility === 'dm_only' && !((isScribe || canDmOnly) && showHiddenPins)) return false;
 		return true;
 	}
 
@@ -1205,7 +1205,7 @@
 		});
 		html += '<button type="button" class="mp-tg" data-key="drawings" data-toggle="drawings" aria-pressed="' + showDrawings + '">'
 			+ '<i class="fa-solid fa-pen mp-eye"></i><span>Drawings</span><span class="mp-n">' + drawingCount + '</span></button>';
-		if (isScribe && (canDmOnly || hiddenCount > 0)) {
+		if (canDmOnly || (isScribe && hiddenCount > 0)) {
 			html += '<button type="button" class="mp-tg" data-key="hidden" data-toggle="hidden" aria-pressed="' + showHiddenPins + '">'
 				+ '<i class="fa-solid fa-eye-slash mp-eye"></i><span>Pins hidden from players</span><span class="mp-n">' + hiddenCount + '</span></button>';
 		}
