@@ -114,19 +114,13 @@ type Made struct {
 	Natural int
 }
 
-// Pauses says whether the table is paused; while it is, no one rolls or raises
-// a hand. Optional.
-type Pauses interface {
-	Paused(ctx context.Context, campaignID string) (bool, error)
-}
-
 // Publisher tells open pages to read the talk again. It carries nothing.
 type Publisher interface {
 	// Changed reaches every member's browser, or the Directors' only.
 	Changed(campaignID string, everyone bool)
 }
 
-// Deps are what the service is built over. Pauses, Publisher and Roller may be
+// Deps are what the service is built over. Publisher and Roller may be
 // nil.
 type Deps struct {
 	Store     Store
@@ -134,7 +128,6 @@ type Deps struct {
 	Pages     Pages
 	Heroes    Heroes
 	Roller    Roller
-	Pauses    Pauses
 	Publisher Publisher
 	Now       func() time.Time
 }
@@ -224,22 +217,6 @@ func (s *Service) changed(campaignID string, everyone bool) {
 	if s.d.Publisher != nil {
 		s.d.Publisher.Changed(campaignID, everyone)
 	}
-}
-
-func (s *Service) paused(ctx context.Context, campaignID string) bool {
-	if s.d.Pauses == nil {
-		return false
-	}
-	on, err := s.d.Pauses.Paused(ctx, campaignID)
-	if err != nil {
-		slog.Warn("talks: cannot tell whether the table is paused", slog.String("campaign_id", campaignID), slog.Any("error", err))
-		return false
-	}
-	return on
-}
-
-func errPaused() error {
-	return apperror.NewConflict("The table is paused. This waits until the Director carries on.")
 }
 
 func (s *Service) hero(ctx context.Context, campaignID, heroID string) (Hero, error) {
@@ -464,9 +441,6 @@ func (s *Service) Hand(ctx context.Context, campaignID string, v Viewer, heroID 
 	if err != nil {
 		return nil, err
 	}
-	if up && s.paused(ctx, campaignID) {
-		return nil, errPaused()
-	}
 	h, err := s.hero(ctx, campaignID, heroID)
 	if err != nil || v.UserID == "" || h.Owner != v.UserID {
 		return nil, apperror.NewForbidden("You can only raise a hand for your own hero.")
@@ -500,9 +474,6 @@ func (s *Service) Roll(ctx context.Context, campaignID string, v Viewer, in Roll
 	}
 	if l == nil || v.UserID == "" || in.Ask == "" {
 		return nil, errAskGone()
-	}
-	if s.paused(ctx, campaignID) {
-		return nil, errPaused()
 	}
 	sh, err := s.sheet(ctx, campaignID, l.EntityID, r)
 	if err != nil {

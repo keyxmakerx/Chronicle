@@ -200,12 +200,3 @@ test('stepping away leaves a way back, and being asked to roll brings the talk b
   assert.equal(await p.locator('.tks-pill').count(), 0);
   await p.close();
 });
-
-test('while the table is paused there is no roll and no raised hand', { skip }, async () => {
-  const { p } = await open(playerView({ paused: true, ask: ask('a3') }));
-  assert.equal(await p.locator('[data-tka="roll"]').count(), 0);
-  await p.evaluate((v) => window.__tell(v), playerView({ paused: true }));
-  await p.waitForSelector('text=The table is paused.');
-  assert.equal(await p.locator('.tks-hand').count(), 0);
-  await p.close();
-});

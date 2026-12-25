@@ -69,7 +69,6 @@ type world struct {
 	made    Made
 	rollErr error
 	during  func()
-	paused  bool
 	news    []bool
 	now     time.Time
 }
@@ -119,7 +118,6 @@ func (w *world) Roll(context.Context, string, Viewer, string, string, int) (Made
 	}
 	return w.made, w.rollErr
 }
-func (w *world) Paused(context.Context, string) (bool, error) { return w.paused, nil }
 func (w *world) Changed(_ string, everyone bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -153,7 +151,7 @@ func start(t *testing.T) (*world, *Service, *DirectorView) {
 	w := &world{docs: map[string]json.RawMessage{}, rules: rules(t), page: Page{ID: "npc", Name: "Hadrun Ironmantle", Picture: "picpicpicpic", Players: true},
 		opens: true, heroes: []Hero{{ID: "vessa", Name: "Vessa", Owner: "p1"}, {ID: "torren", Name: "Torren", Owner: "p2"}, {ID: "dmhero", Name: "Cody", Owner: "codm", Directs: true}},
 		made: Made{Dice: []int{7, 6}, StatLabel: "Presence", StatValue: 2, Total: 17, Natural: 13}, now: time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)}
-	s := NewService(Deps{Store: w, Rules: w, Pages: w, Heroes: heroSource{world: w}, Roller: w, Pauses: w, Publisher: w, Now: func() time.Time { return w.now }})
+	s := NewService(Deps{Store: w, Rules: w, Pages: w, Heroes: heroSource{world: w}, Roller: w, Publisher: w, Now: func() time.Time { return w.now }})
 	d := &DirectorView{}
 	for _, a := range []Act{{Do: "set", Pick: "protection", As: "cares"}, {Do: "set", Pick: "justice", As: "cares"}, {Do: "set", Pick: "greed", As: "offends"}} {
 		a.Rev = d.Rev
@@ -373,7 +371,6 @@ func TestRollRefusals(t *testing.T) {
 		{name: "wrong ask", as: vessas, in: RollInput{Ask: "nope", Stat: "presence"}, code: 409},
 		{name: "a characteristic the test doesn't take", as: vessas, in: RollInput{Stat: "might"}, code: 422},
 		{name: "a skill they don't have", as: vessas, in: RollInput{Stat: "presence", Skill: "Magic"}, code: 422},
-		{name: "table paused", as: vessas, in: good, code: 409, setup: func(w *world, _ *Service, _ *DirectorView) { w.paused = true }},
 		{name: "hero given away since", as: vessas, in: good, code: 409, setup: func(w *world, _ *Service, _ *DirectorView) { w.heroes[0].Owner = "p2" }},
 		{name: "taken back", as: vessas, in: good, code: 409, setup: func(_ *world, s *Service, d *DirectorView) {
 			_, _ = s.Do(context.Background(), "c", "npc", director, Act{Do: "unask", Rev: d.Rev + 1})
@@ -394,7 +391,6 @@ func TestRollRefusals(t *testing.T) {
 			if code(err) != tt.code {
 				t.Errorf("got %d (%v), want %d", code(err), err, tt.code)
 			}
-			w.paused = false
 			now, _ := s.Director(context.Background(), "c", "npc", director)
 			if w.rolls != 0 || now.Interest != 2 || now.Patience != 3 {
 				t.Errorf("%d rolls, meters %d/%d: a refused roll changed something", w.rolls, now.Interest, now.Patience)
@@ -498,7 +494,7 @@ func TestPlayersNeverGetTheNumbers(t *testing.T) {
 // decision about what players see, so it is made here too.
 func TestPlayerViewFields(t *testing.T) {
 	want := map[string][]string{
-		"PlayerView": {"On", "Name", "Short", "Link", "Picture", "Near", "Candle", "Manner", "Over", "Known", "Heroes", "Ask", "Paused"},
+		"PlayerView": {"On", "Name", "Short", "Link", "Picture", "Near", "Candle", "Manner", "Over", "Known", "Heroes", "Ask"},
 		"RollView":   {"Roll", "Row", "Words", "Talk"},
 		"Roll":       {"Dice", "Stat", "StatValue", "Skill", "SkillValue", "Total"},
 		"AskView":    {"ID", "Hero", "Reading", "Stats", "Skills", "SkillValue", "Rows"},
@@ -565,16 +561,11 @@ func TestHiddenPage(t *testing.T) {
 }
 
 func TestHands(t *testing.T) {
-	w, s, d := start(t)
+	_, s, d := start(t)
 	ctx := context.Background()
 	if _, err := s.Hand(ctx, "c", vessas, "torren", true); code(err) != 403 {
 		t.Errorf("someone else's hero: %v", err)
 	}
-	w.paused = true
-	if _, err := s.Hand(ctx, "c", vessas, "vessa", true); code(err) != 409 {
-		t.Errorf("while paused: %v", err)
-	}
-	w.paused = false
 	if p, err := s.Hand(ctx, "c", vessas, "vessa", true); err != nil || !p.Heroes[0].Hand {
 		t.Fatalf("%v %+v", err, p)
 	}

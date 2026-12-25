@@ -32,7 +32,6 @@ type PlayerView struct {
 	// Heroes are the viewer's own.
 	Heroes []OwnHero `json:"heroes,omitempty"`
 	Ask    *AskView  `json:"ask,omitempty"`
-	Paused bool      `json:"paused,omitempty"`
 }
 
 // Known is one thing the Director told the players.
@@ -185,7 +184,7 @@ func (s *Service) playerView(ctx context.Context, campaignID string, v Viewer, r
 	}
 	name := short(p.Name)
 	out := &PlayerView{On: true, Name: p.Name, Short: name, Near: r.step(sh.Interest), Candle: r.step(sh.Patience),
-		Manner: manner(r, name, sh), Over: sh.Over, Paused: s.paused(ctx, campaignID)}
+		Manner: manner(r, name, sh), Over: sh.Over}
 	if p.Picture != "" {
 		out.Picture = pictureURL(campaignID, p.Picture)
 	}
@@ -281,7 +280,6 @@ type DirectorView struct {
 	Speakers int           `json:"speakers"`
 	Ask      *DirectorAsk  `json:"ask,omitempty"`
 	Heroes   []TableHero   `json:"heroes"`
-	Paused   bool          `json:"paused,omitempty"`
 	Rules    DirectorRules `json:"rules"`
 }
 
@@ -355,7 +353,7 @@ func (s *Service) Director(ctx context.Context, campaignID, entityID string, v V
 	out := &DirectorView{EntityID: p.ID, Name: p.Name, Short: name, Link: "/campaigns/" + campaignID + "/entities/" + p.ID, Hidden: !p.Players,
 		Rev: sh.Talk.Rev, Interest: sh.Interest, Patience: sh.Patience, Min: r.Min, Max: r.Max, Near: r.step(sh.Interest), Candle: r.step(sh.Patience),
 		Manner: manner(r, name, sh), Over: sh.Over, Attitude: r.attitude(sh.Attitude), Offer: r.Offers[sh.Interest], Turns: sh.Talk.Turns,
-		CanUndo: len(sh.Talk.Undo) > 0, Repeat: sh.Talk.Plain && r.RepeatTier > 0, Speakers: sh.Speakers, Paused: s.paused(ctx, campaignID),
+		CanUndo: len(sh.Talk.Undo) > 0, Repeat: sh.Talk.Plain && r.RepeatTier > 0, Speakers: sh.Speakers,
 		Rules: DirectorRules{Attitudes: r.Attitudes, Motivations: r.Motivations, Language: r.Language, Ranges: r.ranges(), Natural: r.Natural, Words: r.Words, Effects: r.effects()}}
 	if out.Turns == nil {
 		out.Turns = []Turn{}

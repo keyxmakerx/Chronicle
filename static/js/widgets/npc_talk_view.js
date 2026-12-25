@@ -226,7 +226,7 @@
           (rest.length ? '<select class="tks-sel" aria-label="Another skill"><option value="">' + (talk.length ? 'Another skill' : 'No skill') + '</option>' + rest.map(function (s) {
             return '<option value="' + at(s.name) + '"' + (skill === s.name ? ' selected' : '') + '>' + esc(s.name) + '</option>';
           }).join('') + '</select>' : '') + '</div>' : '') +
-        (d.paused ? '<p>The table is paused. Your roll waits.</p>' : '<button type="button" class="tks-btn tks-big" data-tka="roll"' + (known && !busy ? '' : ' disabled') + '>Roll the dice ' + (total < 0 ? '− ' + -total : '+ ' + total) + '</button>') +
+        '<button type="button" class="tks-btn tks-big" data-tka="roll"' + (known && !busy ? '' : ' disabled') + '>Roll the dice ' + (total < 0 ? '− ' + -total : '+ ' + total) + '</button>' +
         rows(a.rows, 0) + '</div>';
     }
     function rows(list, hit) {
@@ -241,8 +241,8 @@
       var name = d.link ? '<a class="tks-name" href="' + at(d.link) + '">' + esc(d.name) + '</a>' : '<span class="tks-name">' + esc(d.name) + '</span>';
       redraw(sc.ui, '<div class="tks-say"><h3>' + name + '</h3><button type="button" class="tks-manner tks-w" data-tkx="manner">' + esc(d.manner) + '</button>' +
         (d.known && d.known.length ? '<p class="tks-known">You have learned: ' + d.known.map(function (m, i) { return word('know:' + i, m.name); }).join(', ') + '</p>' : '') +
-        (d.paused && !t ? '<p class="tks-known">The table is paused.</p>' : '') + '</div>' + t +
-        (t ? '' : '<div class="tks-mine">' + (d.over || d.paused ? '' : (d.heroes || []).map(function (h) {
+        '</div>' + t +
+        (t ? '' : '<div class="tks-mine">' + (d.over ? '' : (d.heroes || []).map(function (h) {
           var who = d.heroes.length > 1 ? ' for ' + h.name : '';
           return '<button type="button" class="tks-tb tks-hand" data-tka="hand:' + at(h.id) + '" aria-pressed="' + !!h.hand + '"' + (busy ? ' disabled' : '') + '>' + (h.hand ? 'Lower your hand' : 'Raise your hand to speak') + esc(who) + '</button>';
         }).join('')) + link('away', 'Step away') + '</div>'));
@@ -448,7 +448,7 @@
           (x.natural && naturalText() ? rowButton(3, x.natural, naturalText() + ' on the dice', true) : '') + '</div><p class="tks-mu tks-sm">Rolled real dice? Tap the row it landed on.</p>';
         if (wait) b += '<p class="tks-wt"><span class="tks-dot"></span>' + esc(d.ask.heroName) + ' is choosing how to roll, on their own screen.</p>' + link('unask', 'Take it back');
         else {
-          b += h && h.asks ? button('ask', 'Ask ' + n + ' to roll', busy || d.paused) + (d.paused ? '<p>The table is paused, so nobody can roll.</p>' : '') :
+          b += h && h.asks ? button('ask', 'Ask ' + n + ' to roll', busy) :
             '<p>' + (d.live ? 'No player rolls for ' + esc(n) + ', so roll at the table.' : 'Start the talk to let ' + esc(n) + ' roll on their own screen.') + '</p>';
           b += '<div class="tks-qs">' + (x.kind !== 'read' ? link('great', 'So good it needs no roll') : '') + (x.kind === 'none' && d.repeat ? link('same', 'Same argument as before') : '') + '</div>';
         }
