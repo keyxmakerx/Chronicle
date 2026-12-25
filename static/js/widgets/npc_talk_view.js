@@ -129,11 +129,12 @@
   // redraw puts new markup in and hands focus back to the same control.
   function redraw(ui, html) {
     var f = document.activeElement, key = f && ui.contains(f) ? f.getAttribute('data-tka') || f.getAttribute('data-tkx') : null;
-    var top = ui.scrollTop;
+    var mid = ui.querySelector('.tks-mid'), top = mid ? mid.scrollTop : 0;
     shutCard();
     still = true;
     ui.innerHTML = html;
-    ui.scrollTop = top;
+    mid = ui.querySelector('.tks-mid');
+    if (mid) mid.scrollTop = top;
     if (!key) return;
     var next = Array.prototype.filter.call(ui.querySelectorAll('[data-tka],[data-tkx]'), function (n) {
       return !n.disabled && (n.getAttribute('data-tka') === key || n.getAttribute('data-tkx') === key);
@@ -272,7 +273,7 @@
       C.apiAction(base + '/roll', { method: 'POST', body: { ask: a.id, stat: stat, skill: skill } }).then(function (res) {
         busy = false;
         roll = { roll: res.roll, row: res.row, words: res.words, rows: list, spin: !calm() };
-        if (!roll.spin) { show(res.talk); return; }
+        if (!roll.spin) { put(res.talk); return; }
         // The picture answers when the dice have landed, not before.
         var held = res.talk, faces, end = res.roll.dice;
         draw();
@@ -284,13 +285,15 @@
         timers.push(spin, setTimeout(function () {
           clearInterval(spin);
           roll.spin = false;
-          show(d.next || held);
+          put(d.next || held);
         }, 1000));
       }, function (e) { busy = false; say(e); W.dispatchEvent(new CustomEvent('chronicle:talk-did')); draw(); });
     }
 
-    function show(v) {
-      over = null;
+    function show(v) { over = null; put(v); }
+    // put draws a view without deciding whether the talk is still on: a roll's
+    // own answer can come after the talk has ended.
+    function put(v) {
       if (roll && roll.spin) { d.next = v; return; }
       // A Director's page also carries which NPC is on; a player's never does.
       var a = v.ask;
@@ -313,8 +316,8 @@
 
     return {
       show: show,
-      // The talk ended. A roll on show stays until it is closed.
-      ended: function (drop) { if (roll) over = drop; else drop(); },
+      // The talk ended. A roll on show, or on its way, stays until it is closed.
+      ended: function (drop) { if (roll || busy && d.ask) over = drop; else drop(); },
       destroy: function () { timers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); unbind(); frame.gone(); }
     };
   }
@@ -326,7 +329,7 @@
     o = o || {};
     var base = '/campaigns/' + encodeURIComponent(campaignId) + '/talk', mine = base + '/npc/' + encodeURIComponent(entityId);
     var frame = o.host ? null : stageRoot('A talk you are running', 'tks-dir'), root = frame ? frame.el : o.host, sc = scene(root);
-    var d = null, step = 'ask', who = '', pick = '', same = false, warn = false, busy = false, drag = null, later = null, last = '', loading = 0, dead = false;
+    var d = null, step = 'ask', who = '', pick = '', same = false, warn = false, busy = false, drag = null, later = null, last = '', loading = 0, dead = false, shownStep = 'ask';
     var owner = { glass: true, explain: explain, quiet: function () { return !!drag; } };
     var unbind = explains(root, owner);
 
@@ -419,8 +422,8 @@
     }
     function heroes() {
       if (!d.heroes.length) return '<p>No one has a hero in this campaign yet.</p>';
-      return '<div class="tks-hrs" role="group" aria-label="Who is speaking">' + d.heroes.map(function (h, i) {
-        return '<button type="button" class="tks-hr" data-tka="who:' + at(h.id) + '" aria-pressed="' + (who === h.id) + '"><span class="tks-av" style="background:' + FACES[i % FACES.length] + '" aria-hidden="true">' + esc(Array.from(h.name)[0] || '') + '</span><span>' + esc(h.name) + '</span>' + (h.hand ? '<span class="tks-up1">hand up</span>' : '') + '</button>';
+      return '<div class="tks-hrs' + (d.heroes.length > 4 ? ' tks-many' : '') + '" role="group" aria-label="Who is speaking">' + d.heroes.map(function (h, i) {
+        return '<button type="button" class="tks-hr' + (h.hand ? ' tks-hd' : '') + '" data-tka="who:' + at(h.id) + '" aria-pressed="' + (who === h.id) + '"><span class="tks-av" style="background:' + FACES[i % FACES.length] + '" aria-hidden="true">' + esc(Array.from(h.name)[0] || '') + '</span><span>' + esc(h.name) + '</span>' + (h.hand ? '<span class="tks-up1">hand up</span>' : '') + '</button>';
       }).join('') + '</div>';
     }
     function tile(x) {
@@ -528,10 +531,17 @@
       var set = d.options.filter(function (x) { return mot(x.pick); }), other = d.options.filter(function (x) { return !mot(x.pick); });
       var cut = Math.min(4, Math.ceil(set.length / 2)), left = set.slice(0, cut), right = set.slice(cut).concat(other);
       root.classList.toggle('tks-busy', !!panel);
-      redraw(sc.ui, '<div class="tks-left">' + top() + (panel ? '' : '<div class="tks-mks">' + left.map(tile).join('') + '</div>') + '</div>' +
-        '<div class="tks-right">' + (panel ? '<div class="tks-pop tks-glass">' + panel + '</div>' : startBox() + '<div class="tks-mks">' + right.map(tile).join('') + '</div>') + '</div>' +
-        (panel ? '' : '<div class="tks-foot"><p>' + (set.length ? 'Drag the hero who spoke onto what they brought up. Or tap the hero, then tap that.' : 'Nothing moves ' + esc(d.short) + ' yet. Set what they care about first.') + '</p>' + heroes() +
+      redraw(sc.ui, '<div class="tks-mid"><div class="tks-left">' + top() + (panel ? '' : '<div class="tks-mks">' + left.map(tile).join('') + '</div>') + '</div>' +
+        '<div class="tks-right">' + (panel ? '<div class="tks-pop tks-glass">' + panel + '</div>' : startBox() + '<div class="tks-mks">' + right.map(tile).join('') + '</div>') + '</div></div>' +
+        (panel ? '' : '<div class="tks-foot"><p>' + (set.length ? '<span class="tks-long">Drag the hero who spoke onto what they brought up. Or tap the hero, then tap that.</span><span class="tks-short">Drag a hero onto what they brought up, or tap both.</span>' : 'Nothing moves ' + esc(d.short) + ' yet. Set what they care about first.') + '</p>' + heroes() +
           '<div class="tks-qs">' + link('setup', set.length ? 'Change what moves them' : 'Set what moves them') + (d.canUndo ? link('undo', 'Undo') : '') + (begun() ? link('over', 'Start over') : '') + '</div></div>'));
+      // On a phone this part scrolls: a new panel starts at its own top, and
+      // the subjects at theirs.
+      if (step !== shownStep) {
+        var mid = sc.ui.querySelector('.tks-mid');
+        mid.scrollTop = panel ? mid.querySelector('.tks-right').offsetTop - mid.offsetTop : 0;
+        shownStep = step;
+      }
     }
 
     // --- doing ---
@@ -632,13 +642,31 @@
         root.classList.add('tks-dragging');
       }
       drag.ghost.style.transform = 'translate(' + (e.clientX - 22) + 'px,' + (e.clientY - 22) + 'px)';
-      var u = document.elementFromPoint(e.clientX, e.clientY), t = u && u.closest ? u.closest('.tks-tl:not([disabled])') : null;
+      drag.at = [e.clientX, e.clientY];
+      aim();
+      if (!drag.roll) drag.roll = requestAnimationFrame(roll);
+    }
+    function aim() {
+      var u = document.elementFromPoint(drag.at[0], drag.at[1]), t = u && u.closest ? u.closest('.tks-tl:not([disabled])') : null;
       if (t && !root.contains(t)) t = null;
       if (t !== drag.over) {
         if (drag.over) drag.over.classList.remove('tks-over');
         if (t) t.classList.add('tks-over');
         drag.over = t;
       }
+    }
+    // roll brings the subjects past the edge into reach while a hero is held
+    // near it, as a list does when a row is dragged.
+    function roll() {
+      if (!drag || !drag.ghost) return;
+      var x = drag.at[0], y = drag.at[1];
+      root.querySelectorAll('.tks-mid, .tks-mks').forEach(function (n) {
+        var r = n.getBoundingClientRect(), was = n.scrollTop;
+        if (n.scrollHeight <= n.clientHeight || x < r.left || x > r.right || y < r.top - 24 || y > r.bottom) return;
+        n.scrollTop += y < r.top + 40 ? -7 : y > r.bottom - 40 ? 7 : 0;
+        if (n.scrollTop !== was) aim();
+      });
+      drag.roll = requestAnimationFrame(roll);
     }
     function drop(land) {
       var g = drag;
@@ -647,6 +675,7 @@
       W.removeEventListener('pointerup', onUp);
       W.removeEventListener('pointercancel', onCancel);
       if (!g || !g.ghost) return;
+      cancelAnimationFrame(g.roll);
       g.ghost.remove();
       g.el.classList.remove('tks-lifted');
       root.classList.remove('tks-dragging');

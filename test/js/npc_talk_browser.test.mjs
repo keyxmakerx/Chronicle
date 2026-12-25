@@ -54,9 +54,9 @@ window.Chronicle = {
 
 let browser = null;
 after(async () => { if (browser) await browser.close(); });
-async function open(view) {
+async function open(view, size = { width: 1280, height: 800 }) {
   browser = browser || await pw.chromium.launch({ executablePath: chromePath });
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const p = await browser.newPage({ viewport: size });
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   await p.route('http://t.test/**', (r) => r.fulfill({ contentType: 'text/html', body: page(view) }));
@@ -122,6 +122,69 @@ test('a player rolls once, and names are never markup', { skip }, async () => {
   assert.equal(await p.evaluate(() => document.getElementById('beside-row').inert), false, 'the page behind is usable again');
   assert.deepEqual(errors, []);
   await p.close();
+});
+
+// held presses the roll and leaves the server's answer waiting.
+async function held() {
+  const { p, errors } = await open(playerView({ ask: ask('a1') }));
+  await p.evaluate(() => { window.Chronicle.reducedMotion = () => false; window.Chronicle.apiAction = () => new Promise((yes, no) => { window.__yes = yes; window.__no = no; }); });
+  await p.click('[data-tka="roll"]');
+  return { p, errors, res: { roll: { dice: [6, 5], stat: 'Presence', statValue: 2, skill: '', skillValue: 0, total: 13 }, row: 2, words: 'Hadrun is listening.', talk: playerView() } };
+}
+const closes = async (p) => {
+  await p.waitForSelector('text=Hadrun is listening.');
+  await p.waitForTimeout(100);
+  assert.equal(await p.locator('.tks-tray').count(), 1, 'the result is still there to read');
+  await p.click('[data-tka="close"]');
+  await p.waitForSelector('.tks-stage', { state: 'detached', timeout: 3000 });
+  assert.equal(await p.evaluate(() => document.getElementById('beside-row').inert), false);
+};
+
+test('a talk that ends while the dice are rolling still shows the roll, and closing it closes the talk', { skip }, async () => {
+  for (const when of ['before the answer', 'while they tumble']) {
+    const { p, errors, res } = await held();
+    if (when === 'before the answer') await p.evaluate(() => window.__tell({ on: false }));
+    else { await p.evaluate((v) => window.__yes(v), res); await p.waitForSelector('.tks-spin'); await p.evaluate(() => window.__tell({ on: false })); }
+    await p.waitForTimeout(100);
+    if (when === 'before the answer') await p.evaluate((v) => window.__yes(v), res);
+    await closes(p);
+    assert.deepEqual(errors, [], when);
+    await p.close();
+  }
+  // Too late to count: there is no result, so nothing holds the page.
+  const { p } = await held();
+  await p.evaluate(() => window.__tell({ on: false }));
+  await p.waitForTimeout(100);
+  await p.evaluate(() => window.__no(new Error('The talk is over.')));
+  await p.waitForSelector('.tks-stage', { state: 'detached', timeout: 3000 });
+  await p.close();
+});
+
+test('on a phone the heroes stay in view with a subject to drag them to, below the face', { skip }, async () => {
+  const many = { ...directorView, options: ['legacy', 'a', 'b', 'c', 'd', 'e', 'f', 'g'].map((pick) => ({ ...directorView.options[0], pick })).concat(directorView.options[1]) };
+  many.rules = { ...many.rules, motivations: many.options.slice(0, 8).map((x) => ({ slug: x.pick, name: 'Subject ' + x.pick, cares: '', offends: '' })) };
+  many.heroes = ['Vessa', 'Nib', 'Corvane of the Long Road', 'Orrin Vale'].map((name, i) => ({ id: 'h' + (i + 1), name, asks: true, hand: i === 2 }));
+  for (const size of [{ width: 390, height: 800 }, { width: 360, height: 600 }]) {
+    const { p } = await open(many, size);
+    const box = (sel) => p.locator(sel).first().boundingBox();
+    const [hand, tile, mid] = [await box('.tks-hd'), await box('.tks-tl'), await box('.tks-mid')];
+    const at = JSON.stringify({ size, hand, tile, mid });
+    assert.ok(hand.x >= 0 && hand.x + hand.width <= size.width && hand.y + hand.height <= size.height, 'the raised hand is in view ' + at);
+    assert.ok(tile.y + tile.height <= mid.y + mid.height, 'a whole subject is in view ' + at);
+    assert.ok(mid.y - 50 >= 150, 'the face has the top ' + at);
+    // Held at the edge, the list moves until its last subject is in reach.
+    await p.mouse.move(hand.x + 20, hand.y + 20);
+    await p.mouse.down();
+    await p.mouse.move(80, mid.y + mid.height - 12, { steps: 5 });
+    await p.waitForFunction(() => { const m = document.querySelector('.tks-mid'); return m.scrollTop > 0 && m.scrollTop + m.clientHeight >= m.scrollHeight - 1; });
+    const last = await box('[data-tka="pick:none"]');
+    await p.mouse.move(last.x + 30, last.y + 20, { steps: 3 });
+    await p.mouse.up();
+    await p.waitForSelector('text=Something else');
+    await p.click('[data-tka="ask"]');
+    assert.deepEqual((await sent(p)).map((s) => [s[1].hero, s[1].pick]), [['h3', 'none']]);
+    await p.close();
+  }
 });
 
 test('stepping away leaves a way back, and being asked to roll brings the talk back', { skip }, async () => {

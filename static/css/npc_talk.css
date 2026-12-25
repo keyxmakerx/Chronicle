@@ -92,9 +92,11 @@
    at the right, heroes along the bottom, the NPC's face between them. */
 .tks-ui { position: absolute; inset: 0; }
 .tks-dir .tks-ui { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 340px) minmax(0, 1fr) minmax(0, 400px); gap: 12px; padding: 18px 20px 16px; }
+.tks-mid { display: contents; }
 .tks-left, .tks-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .tks-right { grid-column: 3; align-items: flex-end; }
 .tks-foot { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; text-align: center; }
+.tks-short { display: none; }
 .tks-foot > p { font-size: 15px; color: #fff; text-shadow: 0 1px 3px #000; }
 .tks-foot .tks-qs { justify-content: center; }
 .tks-foot .tks-lk { color: var(--tks-soft); font-weight: 400; text-shadow: 0 1px 3px #000; }
@@ -231,14 +233,15 @@
   .tks-start .tks-btn { padding: 0 12px; }
 }
 
-/* A phone: the face keeps the top of the screen, and everything else comes
-   after it. */
+/* A phone: the face keeps the top of the screen and the heroes its foot, where
+   a thumb is. What they are dragged onto scrolls between the two. */
 @container tks (max-width: 600px) {
-  .tks-dir .tks-ui, .tks-dir.tks-busy .tks-ui { position: absolute; display: flex; flex-direction: column; gap: 10px; padding: min(300px, 38vh) 12px 14px; overflow-y: auto; }
+  .tks-dir .tks-ui, .tks-dir.tks-busy .tks-ui { position: absolute; display: flex; flex-direction: column; gap: 8px; padding: min(236px, 28vh) 12px 8px; }
+  .tks-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; margin: 0 -12px; padding: 0 12px; overflow-y: auto; overscroll-behavior: contain; }
   .tks-dir .tks-art { bottom: auto; height: min(520px, 70vh); }
   .tks-dir .tks-shade { background: linear-gradient(180deg, rgb(9 12 18 / 0) 200px, rgb(9 12 18 / 0.8) 420px, rgb(9 12 18 / 0.96) 560px); }
   .tks-dir .tks-candle { display: none; }
-  .tks-left, .tks-right { flex: none; width: 100%; gap: 10px; align-items: stretch; }
+  .tks-left, .tks-right { flex: none; width: 100%; gap: 8px; align-items: stretch; }
   .tks .tks-mks { justify-items: stretch; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin: 0; padding: 0; overflow: visible; }
   .tks .tks-mks .tks-tl:nth-child(n) { width: auto; margin-inline: 0; }
   .tks-pop { max-height: none; }
@@ -246,7 +249,18 @@
   .tks-top > :is(.tks-tp, h3, .tks-ofr) { grid-column: 1 / -1; }
   .tks-mt.tks-w { grid-template-columns: 1fr auto; gap: 0 6px; min-height: 44px; }
   .tks-ps { grid-column: 1 / -1; grid-row: 2; }
-  .tks-foot { margin-top: auto; }
+  .tks-foot { flex: none; gap: 6px; }
+  .tks-foot > p { font-size: 13px; }
+  .tks-foot > p > .tks-long { display: none; }
+  .tks-foot > p > .tks-short { display: inline; }
+  .tks-hrs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .tks-hr { text-align: left; font-size: 14px; line-height: 1.2; }
+  .tks-hr > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+  .tks-hr:only-child { grid-column: 1 / -1; justify-self: center; }
+  /* More than four stand in two rows that slide sideways, raised hands first. */
+  .tks-many { grid-template: repeat(2, minmax(44px, auto)) / none; grid-auto-flow: column; grid-auto-columns: 46%; justify-content: start; padding-top: 9px; overflow-x: auto; overscroll-behavior: contain; }
+  .tks-many .tks-hr { touch-action: pan-x; }
+  .tks-many .tks-hd { order: -1; }
   .tks-grd { grid-template-columns: 1fr 1fr; }
   .tks :is(.tks-lk, .tks-rw, .tks-tb, .tks-sel) { min-height: 44px; }
   .tks-player .tks-candle { left: 16px; bottom: 122px; transform: scale(0.7); }
@@ -260,6 +274,20 @@
   .tks-tray { bottom: 12px; padding: 12px 14px 14px; max-height: calc(100% - 200px); }
   .tks-trs span { padding: 6px 7px; font-size: 12px; }
   .tks-big { width: 100%; }
+}
+
+/* A short phone: one row of heroes, so there is a subject in view to drag to. */
+@media (max-height: 740px) {
+  @container tks (max-width: 600px) {
+    .tks-dir .tks-ui, .tks-dir.tks-busy .tks-ui { padding-top: min(160px, 26vh); gap: 4px; }
+    .tks-stage .tks-top h3 { position: absolute; clip-path: inset(50%); }
+    .tks-top { padding-block: 4px 8px; }
+    .tks-top .tks-ofr { margin: 0; padding-top: 4px; }
+    .tks-foot { gap: 2px; }
+    .tks-hrs:has(> :nth-child(3)) { grid-template: minmax(44px, auto) / none; grid-auto-flow: column; grid-auto-columns: 46%; justify-content: start; padding-top: 9px; overflow-x: auto; overscroll-behavior: contain; }
+    .tks-hrs:has(> :nth-child(3)) .tks-hr { touch-action: pan-x; }
+    .tks-hrs:has(> :nth-child(3)) .tks-hd { order: -1; }
+  }
 }
 
 html:is([data-motion="calm"], [data-motion="off"], [data-view-motion="calm"], [data-cz-reduce]) .tks :is(.tks-art, .tks-wax, .tks-flame, .tks-tl, .tks-btn) { transition: none; }
