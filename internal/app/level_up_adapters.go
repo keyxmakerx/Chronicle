@@ -116,7 +116,110 @@ func (a levelTableAdapter) Row(ctx context.Context, campaignID string, hero dmsc
 	if err != nil {
 		return nil, err
 	}
+	row = a.addChoices(ctx, campaignID, hero, userID, level, row)
 	return a.addNumbers(ctx, campaignID, hero, userID, level, row), nil
+}
+
+// addChoices puts the abilities the package's class features give at the level
+// after the row's own, and asks for the ones the player picks. Level 1 is the
+// hero creator's, which asks and gives its own. A hero synced to a Foundry
+// actor is left alone: Foundry's own level-up asks the same choices, and
+// answering both would give the hero each one twice. A class table that asks
+// its own choices at this level is the Director's word on them.
+func (a levelTableAdapter) addChoices(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int, row *dmscreen.LevelRow) *dmscreen.LevelRow {
+	if a.sys == nil || level < 2 || (row != nil && len(row.Asks) > 0) {
+		return row
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.Info() == nil || s.DataProvider() == nil {
+		return row
+	}
+	decl := s.Info().CreatorFeatures
+	if !decl.Valid() || s.Info().DirectorOnly(decl.Category()) {
+		return row
+	}
+	if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
+		return row
+	}
+	features, err := s.DataProvider().List(decl.Category())
+	if err != nil {
+		slog.Warn("class features unreadable for a level-up", "campaign", campaignID, "error", err)
+		return row
+	}
+	lists := map[string][]systems.ReferenceItem{"feature": features}
+	list := func(kind string) []systems.ReferenceItem {
+		if _, ok := lists[kind]; !ok {
+			lists[kind] = levelUpSkills{sys: a.sys}.list(ctx, campaignID, kind)
+		}
+		return lists[kind]
+	}
+	has := map[string]map[string]bool{}
+	held := func(kind, name string) bool {
+		if has[kind] == nil {
+			has[kind] = map[string]bool{}
+			addListNames(has[kind], hero.Fields[dmscreen.ListField(kind)])
+		}
+		return has[kind][wordKey(name)]
+	}
+	class, sub := a.classWords(ctx, campaignID, decl, hero, userID), pickWords(hero.Fields[decl.SubclassField])
+
+	given := decl.LevelAbilities(level, features, class, sub, list("ability"))
+	asks := decl.LevelChoices(level, features, class, sub, list, held)
+	if row == nil {
+		row = &dmscreen.LevelRow{Level: level}
+	}
+	for _, g := range given {
+		if !held("ability", g.Name) {
+			row.Gives = append(row.Gives, printedAbility(g))
+		}
+	}
+	for _, c := range asks {
+		la := dmscreen.LevelAsk{ID: c.ID, Kind: c.Kind, Count: c.Count, Distinct: true}
+		for _, o := range c.Options {
+			lo := dmscreen.LevelOption{Name: o.Name, Group: o.Group}
+			switch c.Kind {
+			case "ability":
+				lo.Ability, lo.Printed = shownBookAbility(o), true
+			case "feature":
+				lo.Description = dmscreen.PlainRefs(o.Item.Description)
+				for _, g := range decl.GrantedAbilities(o.Item, list("ability")) {
+					lo.Gives = append(lo.Gives, printedAbility(g))
+				}
+			default:
+				lo.Description = dmscreen.PlainRefs(o.Item.Description)
+				la.From = append(la.From, o.Name)
+			}
+			la.Options = append(la.Options, lo)
+		}
+		row.Asks = append(row.Asks, la)
+	}
+	if len(row.Gives)+len(row.Asks) == 0 {
+		return nil
+	}
+	return row
+}
+
+func printedAbility(o systems.LevelChoiceOption) dmscreen.LevelGive {
+	return dmscreen.LevelGive{Kind: "ability", Name: o.Name, Ability: shownBookAbility(o), Printed: true}
+}
+
+// shownBookAbility is a package ability as the story reads one: each part's
+// plain-text twin where the package has it.
+func shownBookAbility(o systems.LevelChoiceOption) map[string]any {
+	out := map[string]any{"name": o.Name, "flavor": dmscreen.PlainRefs(o.Item.Description)}
+	for k, v := range o.Item.Properties {
+		if strings.HasSuffix(k, "_display") {
+			continue
+		}
+		if t, ok := o.Item.Properties[k+"_display"].(string); ok && t != "" {
+			v = t
+		}
+		if t, ok := v.(string); ok {
+			v = dmscreen.PlainRefs(t)
+		}
+		out[k] = v
+	}
+	return out
 }
 
 func (a levelTableAdapter) featureRow(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int) (*dmscreen.LevelRow, error) {
@@ -231,6 +334,21 @@ func (a levelTableAdapter) addNumbers(ctx context.Context, campaignID string, he
 	h.Holds = func(name string) bool { return held[wordKey(name)] }
 
 	incs, asks := preset.LevelNumbers(level, h, decl, features, a.classKey(ctx, campaignID))
+	// A feature picked at this very level may raise a number at once.
+	if row != nil {
+		for i := range row.Asks {
+			if !row.Asks[i].Distinct || row.Asks[i].Kind != "feature" {
+				continue
+			}
+			for j := range row.Asks[i].Options {
+				o := &row.Asks[i].Options[j]
+				with := h
+				with.Holds = func(name string) bool { return held[wordKey(name)] || wordKey(name) == wordKey(o.Name) }
+				raised, _ := preset.LevelNumbers(level, with, decl, features, a.classKey(ctx, campaignID))
+				o.Gives = append(o.Gives, extraRaises(raised, incs)...)
+			}
+		}
+	}
 	if len(incs)+len(asks) == 0 {
 		return row
 	}
@@ -251,6 +369,21 @@ func (a levelTableAdapter) addNumbers(ctx context.Context, campaignID string, he
 		row.Asks = append(row.Asks, la)
 	}
 	return row
+}
+
+// extraRaises is what one list of raises has over another, field by field.
+func extraRaises(with, without []systems.LevelIncrease) []dmscreen.LevelGive {
+	had := map[string]int{}
+	for _, in := range without {
+		had[in.Field] = in.Amount
+	}
+	var out []dmscreen.LevelGive
+	for _, in := range with {
+		if n := in.Amount - had[in.Field]; n != 0 {
+			out = append(out, dmscreen.LevelGive{Kind: "increase", Stat: in.Field, Amount: n, Quiet: in.Quiet})
+		}
+	}
+	return out
 }
 
 // picked is the properties of the entries the hero holds at a step, read as

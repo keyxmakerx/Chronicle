@@ -50,11 +50,11 @@ func richText(a map[string]any, k string) string {
 	if v := textPart(a, k+"_display"); v != "" {
 		return v
 	}
-	return plainRefs(textPart(a, k))
+	return PlainRefs(textPart(a, k))
 }
 
-// plainRefs reduces reference markup to the words a reader would see.
-func plainRefs(s string) string {
+// PlainRefs reduces reference markup to the words a reader would see.
+func PlainRefs(s string) string {
 	return strings.TrimSpace(abilityRefMarkup.ReplaceAllStringFunc(s, func(m string) string {
 		sub := abilityRefMarkup.FindStringSubmatch(m)
 		if d := strings.TrimSpace(sub[2]); d != "" {
