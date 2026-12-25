@@ -59,6 +59,11 @@
       "type": "string",
       "description": "Foundry VTT game.system.id (e.g., 'dnd5e', 'draw-steel', 'pf2e')."
     },
+    "foundry_item_prefer": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "number", "boolean"] },
+      "description": "Which of several same-named Foundry items sync takes, as item path to value, when the game system ships two editions side by side (for example {\"system.source.rules\": \"2024\"})."
+    },
     "tooltip_template": {
       "type": "string",
       "description": "Custom HTML template for tooltips (Go text/template syntax)."
@@ -522,6 +527,24 @@
             "type": "string"
           },
           "description": "Output key to Foundry item path, for each projected item."
+        },
+        "foundry_item_added": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["value"],
+            "properties": {
+              "value": {
+                "type": ["string", "number", "boolean"],
+                "description": "What the path holds on an added item."
+              },
+              "when": {
+                "type": "string",
+                "description": "An item path that must hold something other than 0, empty text or false."
+              }
+            }
+          },
+          "description": "On a list with foundry_writable: values an item starts with when sync adds it, as item path to value. An item already on the hero is never touched."
         },
         "foundry_item_single": {
           "type": "boolean",

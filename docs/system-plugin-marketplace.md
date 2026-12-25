@@ -45,6 +45,7 @@ refuses some keys below.
 | `version` | Leave it out: installing sets it from the release tag. Missing loads as `0.0.0` |
 | `description`, `author`, `license`, `icon` | Shown in pickers; `icon` is a Font Awesome class |
 | `foundry_system_id` | Foundry's `game.system.id`, so the module can find this system |
+| `foundry_item_prefer` | Which of several same-named Foundry items sync takes when the game ships two editions side by side: `{"system.source.rules": "2024"}` |
 | `categories` | Up to 40 kinds of reference content (see "Categories and data files") |
 | `director_data` | Data files with no category, such as `"role-templates.json"`, that only Directors may read raw |
 | `entity_presets` | Up to 10 page types with fields (see "Entity presets") |
@@ -152,6 +153,7 @@ and the hero creator for the category.
 | `foundry_format` | How the module converts the value, such as `set`, `integer` or `size`. The module skips a format it does not know |
 | `foundry_collection`, `foundry_item_type` | Read the actor's `items` (or `effects`) of these types instead of a path |
 | `foundry_item_fields` | Which item paths fill each entry: `{"name": "name", "keywords": "system.keywords"}` |
+| `foundry_item_added` | On a list with `foundry_writable: true`: values an item starts with when sync adds it, `{"system.prepared": {"value": 1, "when": "system.level"}}`. `when` names a path that must hold something other than 0, empty text or false. An item already on the hero is never touched |
 | `foundry_item_single` | Take the first matching item's name instead of a list (a class, a kit) |
 | `foundry_item_join` | With `foundry_item_single`, take every matching item's name, joined with `", "` |
 

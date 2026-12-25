@@ -83,6 +83,12 @@ type SystemManifest struct {
 	// game system, enabling character sync for custom-uploaded systems.
 	FoundrySystemID string `json:"foundry_system_id,omitempty"`
 
+	// FoundryItemPrefer says which of several same-named Foundry items the
+	// module takes, as item path to value, for a game system that ships two
+	// editions side by side ({"system.source.rules": "2024"}). A bad entry is
+	// dropped at load (added_items.go).
+	FoundryItemPrefer map[string]any `json:"foundry_item_prefer,omitempty"`
+
 	// TooltipTemplate is read from the manifest but not used: the tooltip is
 	// drawn from the category's fields.
 	TooltipTemplate string `json:"tooltip_template,omitempty"`
@@ -463,6 +469,12 @@ type FieldDef struct {
 	// outKey -> dot-path on the item (e.g. {"name":"name","keywords":"system.keywords"}).
 	// Omit for a default {id,name,type} projection.
 	FoundryItemFields map[string]string `json:"foundry_item_fields,omitempty"`
+
+	// FoundryItemAdded gives the values an item starts with when the module
+	// adds it from this list, as item path to value: a spell picked in
+	// Chronicle comes out prepared. An item already on the hero is never
+	// touched. Only for a list with foundry_writable (added_items.go).
+	FoundryItemAdded map[string]AddedValueDef `json:"foundry_item_added,omitempty"`
 
 	// FoundryItemSingle, when true, collapses a collection mapping to the FIRST
 	// matching item's name (a scalar string) instead of a JSON array — for the
@@ -1037,6 +1049,7 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 			FoundryCollection: f.FoundryCollection,
 			FoundryItemType:   f.FoundryItemType,
 			FoundryItemFields: f.FoundryItemFields,
+			FoundryItemAdded:  f.FoundryItemAdded,
 			FoundryItemSingle: f.FoundryItemSingle,
 			FoundryItemJoin:   f.FoundryItemJoin,
 
@@ -1051,6 +1064,7 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 		PresetSlug:        preset.Slug,
 		PresetName:        preset.Name,
 		FoundrySystemID:   m.FoundrySystemID,
+		FoundryItemPrefer: m.FoundryItemPrefer,
 		FoundryActorType:  preset.FoundryActorType,
 		FoundryItemType:   preset.FoundryItemType,
 		FoundryPullFields: preset.FoundryPullFields,
@@ -1105,6 +1119,8 @@ type CharacterFieldsResponse struct {
 	PresetName       string `json:"preset_name"`
 	FoundrySystemID  string `json:"foundry_system_id,omitempty"`
 	FoundryActorType string `json:"foundry_actor_type,omitempty"`
+	// FoundryItemPrefer: see SystemManifest.FoundryItemPrefer.
+	FoundryItemPrefer map[string]any `json:"foundry_item_prefer,omitempty"`
 	// FoundryItemType is the Foundry Item type an item preset's pages
 	// become; empty for actor presets.
 	FoundryItemType string `json:"foundry_item_type,omitempty"`
@@ -1137,6 +1153,8 @@ type CharacterFieldExport struct {
 	FoundryItemFields map[string]string `json:"foundry_item_fields,omitempty"`
 	FoundryItemSingle bool              `json:"foundry_item_single,omitempty"`
 	FoundryItemJoin   bool              `json:"foundry_item_join,omitempty"`
+	// FoundryItemAdded: see FieldDef.FoundryItemAdded.
+	FoundryItemAdded map[string]AddedValueDef `json:"foundry_item_added,omitempty"`
 	// FoundryEntryFields: see FieldDef.FoundryEntryFields.
 	FoundryEntryFields map[string]EntryFieldDef `json:"foundry_entry_fields,omitempty"`
 	// FoundryEntryEffects: see FieldDef.FoundryEntryEffects.
@@ -1415,6 +1433,7 @@ func ValidateManifest(m *SystemManifest) error {
 	m.sanitizeEntryFields()
 	m.sanitizeEntryEffects()
 	m.sanitizeEntryItems()
+	m.sanitizeAddedItems()
 
 	// Validate widgets.
 	if len(m.Widgets) > maxWidgets {
