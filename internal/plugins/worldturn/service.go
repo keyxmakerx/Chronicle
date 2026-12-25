@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // Service owns every rule about the world turn. Everything but NewsForPlayers,
@@ -97,11 +98,18 @@ func clean(s string, limit int, what string) (string, error) {
 	return s, nil
 }
 
-func (s *service) today(ctx context.Context, campaignID string) string {
+// Who a date is read as. Everyone's date is a visitor's, so it is empty unless
+// every reader of the news may read the calendar it comes from.
+var (
+	asDirector = Viewer{Role: permissions.RoleOwner, Director: true}
+	asEveryone = Viewer{Role: permissions.RolePlayer}
+)
+
+func (s *service) today(ctx context.Context, campaignID string, v Viewer) string {
 	if s.day == nil {
 		return ""
 	}
-	label, err := s.day.Today(ctx, campaignID)
+	label, err := s.day.Today(ctx, campaignID, v)
 	if err != nil {
 		// An undated turn is better than none.
 		slog.Warn("worldturn: the date could not be read", slog.String("campaign_id", campaignID), slog.Any("error", err))
@@ -140,7 +148,7 @@ func (s *service) TimePassed(ctx context.Context, campaignID, cause string) erro
 	if err != nil || !on {
 		return err
 	}
-	today := s.today(ctx, campaignID)
+	today := s.today(ctx, campaignID, asDirector)
 	if cause == CauseNight && today != "" {
 		last, err := s.repo.Latest(ctx, campaignID)
 		if err != nil {
@@ -167,7 +175,7 @@ func (s *service) TimePassed(ctx context.Context, campaignID, cause string) erro
 	}
 	ahead := byFaction(ms)
 	sortByName(fs, names)
-	t := Turn{Cause: cause, GameLabel: today}
+	t := Turn{Cause: cause, GameLabel: today, NewsLabel: s.today(ctx, campaignID, asEveryone)}
 	for _, f := range fs {
 		if _, live := names[f.EntityID]; !live || f.Pace == PaceWait {
 			continue
@@ -660,7 +668,7 @@ func (s *service) AddNews(ctx context.Context, campaignID string, v Viewer, body
 	if err != nil {
 		return err
 	}
-	if err := s.repo.AddNews(ctx, campaignID, News{Body: body, GameLabel: s.today(ctx, campaignID)}); err != nil {
+	if err := s.repo.AddNews(ctx, campaignID, News{Body: body, GameLabel: s.today(ctx, campaignID, asEveryone)}); err != nil {
 		return internal(err)
 	}
 	return nil
@@ -711,5 +719,15 @@ func (s *service) NewsForPlayers(ctx context.Context, campaignID string) ([]News
 		return nil, 0, false, err
 	}
 	list, older, err := s.news(ctx, campaignID)
-	return list, older, err == nil, err
+	if err != nil {
+		return nil, 0, false, err
+	}
+	// A line can outlive the calendar its date came from, or arrive with a
+	// copy, so the dates are asked about again at every read.
+	if len(list) > 0 && s.today(ctx, campaignID, asEveryone) == "" {
+		for i := range list {
+			list[i].GameLabel = ""
+		}
+	}
+	return list, older, true, nil
 }

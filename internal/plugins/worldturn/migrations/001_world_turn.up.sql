@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS world_turn_factions (
 
 -- open_slot is 1 while a turn waits and NULL after, so the unique key allows
 -- one waiting turn per campaign however many presses arrive at once.
+-- game_label is the Director's date; news_label is the one its news carries.
 CREATE TABLE IF NOT EXISTS world_turns (
     id          BIGINT       NOT NULL AUTO_INCREMENT,
     campaign_id CHAR(36)     NOT NULL,
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS world_turns (
     status      VARCHAR(8)   NOT NULL DEFAULT 'open',
     open_slot   TINYINT      NULL,
     game_label  VARCHAR(120) NOT NULL DEFAULT '',
+    news_label  VARCHAR(120) NOT NULL DEFAULT '',
     created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     closed_at   DATETIME     NULL,
     closed_by   CHAR(36)     NULL,

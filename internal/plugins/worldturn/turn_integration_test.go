@@ -13,6 +13,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-sql-driver/mysql"
@@ -39,6 +40,7 @@ type world struct {
 	next   int64
 	refuse bool
 	day    string
+	hidden bool // the calendar is the Director's only
 	on     bool
 }
 
@@ -77,7 +79,12 @@ func (w *world) Untick(_ context.Context, _ string, id int64, _ Viewer) error {
 	c.Value--
 	return nil
 }
-func (w *world) Today(context.Context, string) (string, error) { return w.day, nil }
+func (w *world) Today(_ context.Context, _ string, v Viewer) (string, error) {
+	if w.hidden && !v.Director {
+		return "", nil
+	}
+	return w.day, nil
+}
 
 type clocksOf struct{ *world }
 
@@ -323,6 +330,51 @@ func TestDB_WorldTurn(t *testing.T) {
 	if len(doc.Factions) != 2 || len(doc.News) != 1 || !doc.Factions[0].Clock {
 		t.Errorf("export = %+v", doc)
 	}
+
+	// Under a calendar that is the Director's only, no line carries a date: not
+	// one told before, not one a turn drafted then tells later. The Director's
+	// card keeps its date, and a played night still finds the day it has had.
+	dates := func() string {
+		t.Helper()
+		var out []string
+		for _, n := range news() {
+			out = append(out, n.GameLabel)
+		}
+		return strings.Join(out, "|")
+	}
+	if got := dates(); got != "3 Frost" {
+		t.Fatalf("dates before hiding = %q", got)
+	}
+	w.hidden, w.day = true, "9 Frost"
+	if got := dates(); got != "" {
+		t.Errorf("a hidden calendar's date is told: %q", got)
+	}
+	ok(svc.AddNews(ctx, camp, dir, "Posted by hand."))
+	ok(svc.AddMove(ctx, camp, dir, ash, MoveInput{Body: ptr("Wait"), News: ptr("Drafted while hidden.")}))
+	ok(svc.TimePassed(ctx, camp, CauseDay))
+	tv := screen().Turn
+	if tv == nil {
+		t.Fatal("no turn under a hidden calendar")
+	}
+	if last, err := svc.repo.Latest(ctx, camp); err != nil || last.GameLabel != "9 Frost" || last.NewsLabel != "" {
+		t.Errorf("stored turn = %+v, %v", last, err)
+	}
+	w.hidden = false
+	in := make([]StepInput, 0, len(tv.Steps))
+	for _, st := range tv.Steps {
+		in = append(in, StepInput{ID: st.ID, Keep: ptr(true), News: ptr("Told later.")})
+	}
+	_, err = svc.Keep(ctx, camp, dir, tv.ID, in)
+	ok(err)
+	if got, n := dates(), len(news()); n < 3 || strings.Trim(got, "|") != "3 Frost" {
+		t.Errorf("dates after showing the calendar again = %q over %d lines", got, n)
+	}
+	w.hidden = true
+	ok(svc.TimePassed(ctx, camp, CauseNight))
+	if screen().Turn != nil {
+		t.Error("a hidden calendar's day was given a second turn")
+	}
+	w.hidden = false
 
 	// Off means off, for the players' block too.
 	w.on = false

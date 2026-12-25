@@ -185,8 +185,8 @@ func (r *sqlRepository) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 
 func (r *sqlRepository) OpenTurn(ctx context.Context, campaignID string, t Turn) error {
 	return r.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO world_turns (campaign_id, cause, status, open_slot, game_label) VALUES (?, ?, 'open', 1, ?)`,
-			campaignID, t.Cause, t.GameLabel)
+		res, err := tx.ExecContext(ctx, `INSERT INTO world_turns (campaign_id, cause, status, open_slot, game_label, news_label) VALUES (?, ?, 'open', 1, ?, ?)`,
+			campaignID, t.Cause, t.GameLabel, t.NewsLabel)
 		if err != nil {
 			return err
 		}
@@ -214,8 +214,8 @@ func (r *sqlRepository) Latest(ctx context.Context, campaignID string) (*Turn, e
 
 func (r *sqlRepository) turn(ctx context.Context, campaignID, extra string) (*Turn, error) {
 	var t Turn
-	err := r.db.QueryRowContext(ctx, `SELECT id, cause, status, game_label FROM world_turns WHERE campaign_id = ? `+extra+` ORDER BY id DESC LIMIT 1`, campaignID).
-		Scan(&t.ID, &t.Cause, &t.Status, &t.GameLabel)
+	err := r.db.QueryRowContext(ctx, `SELECT id, cause, status, game_label, news_label FROM world_turns WHERE campaign_id = ? `+extra+` ORDER BY id DESC LIMIT 1`, campaignID).
+		Scan(&t.ID, &t.Cause, &t.Status, &t.GameLabel, &t.NewsLabel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -298,7 +298,7 @@ func (r *sqlRepository) Keep(ctx context.Context, campaignID string, t Turn, use
 			}
 			if s.News != "" {
 				if _, err := tx.ExecContext(ctx, `INSERT INTO world_turn_news (campaign_id, turn_id, body, game_label) VALUES (?, ?, ?, ?)`,
-					campaignID, t.ID, s.News, t.GameLabel); err != nil {
+					campaignID, t.ID, s.News, t.NewsLabel); err != nil {
 					return err
 				}
 			}

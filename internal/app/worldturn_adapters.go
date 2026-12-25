@@ -168,8 +168,8 @@ func (a *worldTurnClocks) Untick(ctx context.Context, campaignID string, entryID
 // worldTurnDay implements worldturn.GameDay over the default calendar.
 type worldTurnDay struct{ svc calendar.CalendarService }
 
-func (a *worldTurnDay) Today(ctx context.Context, campaignID string) (string, error) {
-	cal, err := a.svc.GetDefaultCalendarForViewer(ctx, campaignID, permissions.RequestViewer(permissions.RoleOwner, ""))
+func (a *worldTurnDay) Today(ctx context.Context, campaignID string, v worldturn.Viewer) (string, error) {
+	cal, err := a.svc.GetDefaultCalendarForViewer(ctx, campaignID, permissions.RequestViewer(v.Role, v.UserID))
 	if err != nil {
 		if isNotFound(err) {
 			return "", nil

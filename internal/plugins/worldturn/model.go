@@ -67,10 +67,13 @@ type Move struct {
 
 // Turn is one passing of time offered to the Director.
 type Turn struct {
-	ID        int64
-	Cause     string
-	Status    string
+	ID     int64
+	Cause  string
+	Status string
+	// GameLabel is the Director's date. NewsLabel is the date its news
+	// carries, "" when players had none to read.
 	GameLabel string
+	NewsLabel string
 	Steps     []Step
 }
 
@@ -144,9 +147,10 @@ type Clocks interface {
 	Untick(ctx context.Context, campaignID string, entryID int64, v Viewer) error
 }
 
-// GameDay names today in the campaign's calendar; "" without one.
+// GameDay names today in the campaign's calendar as v reads it; "" when v has
+// none.
 type GameDay interface {
-	Today(ctx context.Context, campaignID string) (string, error)
+	Today(ctx context.Context, campaignID string, v Viewer) (string, error)
 }
 
 // Switch says whether the campaign has the add-on on.
