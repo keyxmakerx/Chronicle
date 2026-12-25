@@ -49,7 +49,7 @@
           return;
         }
         res.json().then(function (d) {
-          Chronicle.notify(d.error || 'Failed to update session', 'error');
+          Chronicle.notify(d.message || d.error || 'Failed to update session', 'error');
         }).catch(function () {
           Chronicle.notify('Failed to update session', 'error');
         });

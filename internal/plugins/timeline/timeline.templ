@@ -247,6 +247,7 @@ templ timelineShowContent(cc *campaigns.CampaignContext, data TimelineViewData) 
 					<a
 						href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/timelines", data.CampaignID)) }
 						class="text-fg-muted hover:text-fg transition-colors"
+						aria-label="Back to timelines"
 					>
 						<i class="fa-solid fa-arrow-left"></i>
 					</a>
