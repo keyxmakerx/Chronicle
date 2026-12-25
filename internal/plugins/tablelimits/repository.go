@@ -1,7 +1,7 @@
 // Hand-written SQL for the limits and the pause.
 //
-// SECURITY: only ListOwn and Set take a user id, and it is always the caller's
-// own. Combined is the one read across members, and it selects no user id,
+// SECURITY: ListOwn and Set take the caller's own user id. CopyToMember takes
+// a guest's and the account they just proved is theirs. Combined is the one read across members, and it selects no user id,
 // count or order that would tell them apart.
 package tablelimits
 
@@ -24,8 +24,12 @@ type Repository interface {
 	// Combined returns every topic limited by a member who is not the owner,
 	// at the strictest level asked for.
 	Combined(ctx context.Context, campaignID string) ([]Row, error)
-	// OtherMembers counts the members who are not the owner.
-	OtherMembers(ctx context.Context, campaignID string) (int, error)
+	// OtherMembers returns the user ids of the members who are not the owner,
+	// to tell a lone player that a list without names still names them.
+	OtherMembers(ctx context.Context, campaignID string) ([]string, error)
+	// CopyToMember adds one member's limits to another member's, the stricter
+	// answer winning. It does nothing when the target is not a member.
+	CopyToMember(ctx context.Context, campaignID, fromUserID, toUserID string) error
 
 	// AskPause keeps that someone asked, and when.
 	AskPause(ctx context.Context, campaignID string, at time.Time) error
@@ -97,7 +101,7 @@ func (s *sqlRepository) Set(ctx context.Context, campaignID, userID string, r Ro
 
 func (s *sqlRepository) Combined(ctx context.Context, campaignID string) ([]Row, error) {
 	return s.rows(ctx, "list the table's limits",
-		`SELECT l.own, MIN(l.topic), MAX(l.level)
+		`SELECT l.own, l.topic, MAX(l.level)
 		   FROM table_limits l
 		   JOIN campaign_members m ON m.campaign_id = l.campaign_id AND m.user_id = l.user_id
 		  WHERE l.campaign_id = ? AND m.role <> 'owner'
@@ -105,14 +109,40 @@ func (s *sqlRepository) Combined(ctx context.Context, campaignID string) ([]Row,
 		campaignID)
 }
 
-func (s *sqlRepository) OtherMembers(ctx context.Context, campaignID string) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM campaign_members WHERE campaign_id = ? AND role <> 'owner'`, campaignID).Scan(&n)
+func (s *sqlRepository) OtherMembers(ctx context.Context, campaignID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT user_id FROM campaign_members WHERE campaign_id = ? AND role <> 'owner'`, campaignID)
 	if err != nil {
-		return 0, dbError("count members", err)
+		return nil, dbError("list members", err)
 	}
-	return n, nil
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, dbError("list members", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbError("list members", err)
+	}
+	return ids, nil
+}
+
+func (s *sqlRepository) CopyToMember(ctx context.Context, campaignID, fromUserID, toUserID string) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO table_limits (campaign_id, user_id, own, topic, level)
+		 SELECT l.campaign_id, m.user_id, l.own, l.topic, l.level
+		   FROM table_limits l
+		   JOIN campaign_members m ON m.campaign_id = l.campaign_id AND m.user_id = ?
+		  WHERE l.campaign_id = ? AND l.user_id = ?
+		 ON DUPLICATE KEY UPDATE level = GREATEST(table_limits.level, VALUES(level))`,
+		toUserID, campaignID, fromUserID)
+	if err != nil {
+		return dbError("move limits", err)
+	}
+	return nil
 }
 
 func (s *sqlRepository) AskPause(ctx context.Context, campaignID string, at time.Time) error {

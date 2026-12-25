@@ -101,6 +101,7 @@ test('the notice waits for Got it, takes no focus and survives a click elsewhere
   await p.evaluate(() => { window.__fail = null; });
   await p.click('[data-tt-gotit]');
   await p.waitForSelector('#tt-pause', { state: 'detached' });
+  assert.equal(await p.evaluate(() => document.activeElement.hasAttribute('data-tt-tab')), true, 'focus was lost with the notice');
   await close();
 });
 

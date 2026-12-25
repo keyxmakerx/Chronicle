@@ -16,6 +16,7 @@ import (
 type fakeRepo struct {
 	rows    map[string][]Row
 	asked   []string
+	members []string
 	pauseAt time.Time
 	err     error
 }
@@ -48,7 +49,8 @@ func (f *fakeRepo) Combined(context.Context, string) ([]Row, error) {
 	return out, f.err
 }
 
-func (f *fakeRepo) OtherMembers(context.Context, string) (int, error) { return len(f.rows), f.err }
+func (f *fakeRepo) OtherMembers(context.Context, string) ([]string, error)     { return f.members, f.err }
+func (f *fakeRepo) CopyToMember(context.Context, string, string, string) error { return f.err }
 func (f *fakeRepo) AskPause(_ context.Context, _ string, at time.Time) error {
 	f.pauseAt = at
 	return f.err
@@ -108,7 +110,7 @@ func TestWhoMay(t *testing.T) {
 		}, map[string]int{"owner": 403, "coDM": 0, "player": 0, "visitor": 403}},
 		{"read the table's", func(s *service, v Viewer) error { _, err := s.Table(ctx, "c1", v); return err },
 			map[string]int{"owner": 0, "coDM": 0, "player": 404, "visitor": 404}},
-		{"ask to pause", func(s *service, v Viewer) error { return s.AskPause(ctx, "c1", v) },
+		{"ask to pause", func(s *service, v Viewer) error { _, err := s.AskPause(ctx, "c1", v); return err },
 			map[string]int{"owner": 403, "coDM": 403, "player": 0, "visitor": 403}},
 		{"read the pause", func(s *service, v Viewer) error { _, err := s.PauseWaiting(ctx, "c1", v); return err },
 			map[string]int{"owner": 0, "coDM": 0, "player": 404, "visitor": 404}},
@@ -196,14 +198,14 @@ func TestPause(t *testing.T) {
 	now := time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	for range askBurst {
-		if err := s.AskPause(ctx, "c1", player); err != nil {
+		if _, err := s.AskPause(ctx, "c1", player); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.AskPause(ctx, "c1", player); status(err) != http.StatusTooManyRequests {
+	if _, err := s.AskPause(ctx, "c1", player); status(err) != http.StatusTooManyRequests {
 		t.Errorf("one more = %v", err)
 	}
-	if err := s.AskPause(ctx, "c1", quinn); err != nil {
+	if _, err := s.AskPause(ctx, "c1", quinn); err != nil {
 		t.Errorf("someone else was held up: %v", err)
 	}
 	if len(pub.sent) != askBurst+1 {
@@ -216,7 +218,7 @@ func TestPause(t *testing.T) {
 	if yes, _ := s.PauseWaiting(ctx, "c1", owner); yes {
 		t.Error("an old ask still waits")
 	}
-	if err := s.AskPause(ctx, "c1", player); err != nil {
+	if _, err := s.AskPause(ctx, "c1", player); err != nil {
 		t.Errorf("after the wait = %v", err)
 	}
 	if len(s.asks.seen) != 1 {
@@ -227,5 +229,49 @@ func TestPause(t *testing.T) {
 	}
 	if yes, _ := s.PauseWaiting(ctx, "c1", owner); yes {
 		t.Error("Got it did not clear it for the owner")
+	}
+}
+
+// TestAlone: who has nobody to be mistaken for.
+func TestAlone(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name    string
+		v       Viewer
+		members []string
+		want    bool
+	}{
+		{"one player", player, []string{"u-pat"}, true},
+		{"two players", player, []string{"u-pat", "u-quinn"}, false},
+		{"a player and a co-DM", Viewer{UserID: "u-pat", Member: true, CoDMs: []string{"u-co"}}, []string{"u-pat", "u-co"}, true},
+		{"a co-DM and a player", Viewer{UserID: "u-co", Member: true, Director: true, CoDMs: []string{"u-co"}}, []string{"u-pat", "u-co"}, false},
+	} {
+		s, repo, _ := newSvc()
+		repo.members = tt.members
+		if got, err := s.OnlyPlayer(ctx, "c1", tt.v); err != nil || got != tt.want {
+			t.Errorf("%s = %v, %v, want %v", tt.name, got, err, tt.want)
+		}
+	}
+}
+
+// TestCapitals: the same words in other capitals are one limit, for a member
+// and in the list, and two emoji are two.
+func TestCapitals(t *testing.T) {
+	ctx := context.Background()
+	s, repo, _ := newSvc()
+	for _, in := range []SetInput{{Own: "Clowns", Level: "fade"}, {Own: "clowns", Level: "no"}, {Own: "🕷", Level: "no"}, {Own: "🐍", Level: "no"}} {
+		if _, err := s.Set(ctx, "c1", player, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Set(ctx, "c1", quinn, SetInput{Own: "CLOWNS", Level: "fade"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.rows[player.UserID]) != 3 {
+		t.Errorf("rows = %+v", repo.rows[player.UserID])
+	}
+	l, err := s.Table(ctx, "c1", owner)
+	if err != nil || len(l.No) != 3 || len(l.Fade) != 0 {
+		t.Errorf("table = %+v, %v", l, err)
 	}
 }

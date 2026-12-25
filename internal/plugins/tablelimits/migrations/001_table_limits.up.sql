@@ -9,8 +9,9 @@ CREATE TABLE IF NOT EXISTS table_limits (
     campaign_id CHAR(36)         NOT NULL,
     user_id     CHAR(36)         NOT NULL,
     -- 0: topic is the key of one of Chronicle's topics. 1: the member's words.
+    -- Compared byte for byte: unicode_ci holds any two emoji to be the same.
     own         TINYINT(1)       NOT NULL,
-    topic       VARCHAR(80)      NOT NULL,
+    topic       VARCHAR(80)      CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     -- 1 fade out, 2 not at all. No row means fine.
     level       TINYINT UNSIGNED NOT NULL,
     PRIMARY KEY (campaign_id, user_id, own, topic),

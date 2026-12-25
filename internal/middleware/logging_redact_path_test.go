@@ -23,8 +23,8 @@ func TestRedactPath(t *testing.T) {
 	}
 }
 
-// A member's limits and an ask to pause are logged without the visitor's
-// address, and nothing else is.
+// A member's limits and an ask to pause stay out of the log, and
+// nothing else does.
 func TestHidesVisitor(t *testing.T) {
 	for in, want := range map[string]bool{
 		"/campaigns/c1/table-limits":                     true,
@@ -44,12 +44,21 @@ func TestHidesVisitor(t *testing.T) {
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	defer slog.SetDefault(prev)
-	req := httptest.NewRequest(http.MethodPost, "/campaigns/c1/table-pause", nil)
-	c := echo.New().NewContext(req, httptest.NewRecorder())
-	if err := RequestLogger()(func(c *echo.Context) error { return c.NoContent(http.StatusNoContent) })(c); err != nil {
-		t.Fatal(err)
+	line := func(path string, status int) string {
+		buf.Reset()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, path, nil), httptest.NewRecorder())
+		if err := RequestLogger()(func(c *echo.Context) error { return c.NoContent(status) })(c); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
 	}
-	if out := buf.String(); !strings.Contains(out, "table-pause") || strings.Contains(out, "remote_ip") || strings.Contains(out, "192.0.2.1") {
-		t.Errorf("log line = %s", out)
+	if out := line("/campaigns/c1/table-pause", http.StatusOK); out != "" {
+		t.Errorf("an ask was logged: %s", out)
+	}
+	if out := line("/campaigns/c1/table-limits", http.StatusInternalServerError); !strings.Contains(out, "table-limits") || strings.Contains(out, "192.0.2.1") {
+		t.Errorf("a server error's line = %s", out)
+	}
+	if out := line("/login?redirect=%2Fcampaigns%2Fc1%2Ftable-limits", http.StatusOK); out == "" || strings.Contains(out, "table-limits") {
+		t.Errorf("the way back after signing in = %s", out)
 	}
 }

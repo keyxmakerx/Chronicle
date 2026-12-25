@@ -131,6 +131,24 @@ func TestLimitsIntegration(t *testing.T) {
 		t.Fatalf("a non-member's limit = %v", err)
 	}
 
+	// Two emoji are two topics.
+	set(other, quinn, Row{Own: true, Topic: "🕷", Level: No})
+	set(other, quinn, Row{Own: true, Topic: "🐍", Level: No})
+	if l := combined(other); len(l.No) != 3 {
+		t.Fatalf("emoji = %+v", l)
+	}
+	// A guest who is a member already keeps the stricter of the two answers,
+	// and one who isn't is left to the membership's move.
+	set(other, pat, Row{Topic: "torture", Level: No})
+	set(other, quinn, Row{Topic: "torture", Level: Fade})
+	for _, to := range []string{quinn, account} {
+		if err := repo.CopyToMember(ctx, other, pat, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mine, _ = repo.ListOwn(ctx, other, quinn); len(mine) != 4 || mine[0] != (Row{Topic: "torture", Level: No}) {
+		t.Fatalf("after the merge = %+v", mine)
+	}
 	// A guest's place becoming an account's carries the limits with it.
 	exec(`UPDATE campaign_members SET user_id = ? WHERE campaign_id = ? AND user_id = ?`, account, camp, pat)
 	if mine, _ = repo.ListOwn(ctx, camp, account); len(mine) != 1 {

@@ -3451,6 +3451,11 @@ func (a *App) RegisterRoutes() {
 	campaignHandler.SetInviteBox(inviteService, guestCodeService, a.Config.BaseURL)
 	auth.ConfigureGuests(authService, guestCodeService)
 	campaigns.ConfigureVisitPasses(campaignService, guestCodeService)
+	// Before the membership step: when the account is a member already, that
+	// one deletes the guest's membership, and their table limits go with it.
+	if a.PluginHealth.IsHealthy(tablelimits.PluginSlug) {
+		auth.OnGuestMerged(authService, tablelimits.NewRepository(a.DB).CopyToMember)
+	}
 	auth.OnGuestMerged(authService, guestCodeService.MoveGuestMembership)
 	campaigns.OnMemberRemoved(campaignService, authService.EndGuest)
 	campaigns.OnCampaignDeleted(campaignService, authService.EndCampaignGuests)

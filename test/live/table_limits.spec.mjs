@@ -154,7 +154,7 @@ test('a Director looking as a player is still told', async () => {
   const { owner, player, cid, pause } = await table();
   await owner.api(`/campaigns/${cid}/toggle-view-mode`, { method: 'POST' });
   await owner.go(`/campaigns/${cid}`);
-  assert.equal((await player.api(pause, { method: 'POST' })).status, 204);
+  assert.equal((await player.api(pause, { method: 'POST' })).status, 200);
   await owner.page.locator('#tt-pause').waitFor();
   await owner.page.locator('#tt-pause [data-tt-gotit]').click();
   await owner.page.locator('#tt-pause').waitFor({ state: 'detached' });

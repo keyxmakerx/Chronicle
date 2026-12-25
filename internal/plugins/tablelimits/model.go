@@ -71,6 +71,8 @@ type Viewer struct {
 	Owner  bool
 	// Director is the owner or a member with DM access.
 	Director bool
+	// CoDMs are the user ids with DM access.
+	CoDMs []string
 }
 
 // Row is one stored limit, without whose it is.

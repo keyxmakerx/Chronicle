@@ -20,12 +20,13 @@ type Service interface {
 	Set(ctx context.Context, campaignID string, v Viewer, in SetInput) (*SetResult, error)
 	// Table returns the combined list; Directors only.
 	Table(ctx context.Context, campaignID string, v Viewer) (*Listing, error)
-	// OnlyPlayer reports whether the caller is the one member besides the
-	// owner, so a list without names still says whose it is.
+	// OnlyPlayer reports whether nobody else could have set the caller's
+	// limits, so a list without names still says whose they are.
 	OnlyPlayer(ctx context.Context, campaignID string, v Viewer) (bool, error)
 
-	// AskPause tells the Directors that someone asked to pause.
-	AskPause(ctx context.Context, campaignID string, v Viewer) error
+	// AskPause tells the Directors that someone asked to pause. It reports
+	// whether the caller is the only one who could have.
+	AskPause(ctx context.Context, campaignID string, v Viewer) (bool, error)
 	// PauseWaiting reports whether a pause is unanswered; Directors only.
 	PauseWaiting(ctx context.Context, campaignID string, v Viewer) (bool, error)
 	// SettlePause answers it for every Director; Directors only.
@@ -111,9 +112,15 @@ func mineOf(rows []Row) *Mine {
 func byName(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
 
 // listing names the rows and sorts them, so the order never follows who set
-// what or when. A topic Chronicle no longer offers is left out.
+// what or when. Words that differ only in capitals are one topic at the
+// strictest level, spelled the same way whoever is asking. A topic Chronicle
+// no longer offers is left out.
 func listing(rows []Row) Listing {
-	out := Listing{No: []string{}, Fade: []string{}}
+	type entry struct {
+		name  string
+		level Level
+	}
+	byKey := map[string]entry{}
 	for _, r := range rows {
 		name := r.Topic
 		if !r.Own {
@@ -123,11 +130,21 @@ func listing(rows []Row) Listing {
 			}
 			name = t.Name
 		}
-		switch r.Level {
+		key := strings.ToLower(name)
+		e, seen := byKey[key]
+		if !seen || name < e.name {
+			e.name = name
+		}
+		e.level = max(e.level, r.Level)
+		byKey[key] = e
+	}
+	out := Listing{No: []string{}, Fade: []string{}}
+	for _, e := range byKey {
+		switch e.level {
 		case No:
-			out.No = append(out.No, name)
+			out.No = append(out.No, e.name)
 		case Fade:
-			out.Fade = append(out.Fade, name)
+			out.Fade = append(out.Fade, e.name)
 		}
 	}
 	slices.SortFunc(out.No, byName)
@@ -197,15 +214,18 @@ func (s *service) Set(ctx context.Context, campaignID string, v Viewer, in SetIn
 	if err != nil {
 		return nil, apperror.NewInternal(err)
 	}
-	if r.Own && level != Fine {
+	if r.Own {
 		kept, have := 0, false
 		for _, b := range before {
 			if b.Own {
 				kept++
-				have = have || strings.EqualFold(b.Topic, r.Topic)
+				if strings.EqualFold(b.Topic, r.Topic) {
+					// The same words in other capitals change the limit kept.
+					have, r.Topic, res.Name = true, b.Topic, b.Topic
+				}
 			}
 		}
-		if !have && kept >= MaxOwn {
+		if level != Fine && !have && kept >= MaxOwn {
 			return nil, apperror.NewValidation("you have 30 topics of your own; remove one first")
 		}
 	}
@@ -236,28 +256,39 @@ func (s *service) OnlyPlayer(ctx context.Context, campaignID string, v Viewer) (
 	if err := mayHaveOwn(v); err != nil {
 		return false, err
 	}
-	n, err := s.repo.OtherMembers(ctx, campaignID)
+	return s.alone(ctx, campaignID, v)
+}
+
+// alone reports whether no other member could be behind what the caller does
+// without a name. A co-DM knows their own limits and never asks for a pause,
+// so to a player they are no cover.
+func (s *service) alone(ctx context.Context, campaignID string, v Viewer) (bool, error) {
+	ids, err := s.repo.OtherMembers(ctx, campaignID)
 	if err != nil {
 		return false, apperror.NewInternal(err)
 	}
-	return n <= 1, nil
+	return !slices.ContainsFunc(ids, func(id string) bool {
+		return id != v.UserID && (v.Director || !slices.Contains(v.CoDMs, id))
+	}), nil
 }
 
-func (s *service) AskPause(ctx context.Context, campaignID string, v Viewer) error {
+func (s *service) AskPause(ctx context.Context, campaignID string, v Viewer) (bool, error) {
 	if !v.Member || v.UserID == "" {
-		return errNotAMember
+		return false, errNotAMember
 	}
 	if v.Director {
-		return apperror.NewForbidden("You run this table, so nothing was sent.")
+		return false, apperror.NewForbidden("You run this table, so nothing was sent.")
 	}
 	if !s.asks.allow(campaignID+"/"+v.UserID, s.now()) {
-		return apperror.NewTooManyRequests("You asked a few times just now. If play doesn’t stop, say “pause” out loud.")
+		return false, apperror.NewTooManyRequests("You asked a few times just now. If play doesn’t stop, say “pause” out loud.")
 	}
 	if err := s.repo.AskPause(ctx, campaignID, s.now()); err != nil {
-		return apperror.NewInternal(err)
+		return false, apperror.NewInternal(err)
 	}
 	s.pub.PauseChanged(campaignID)
-	return nil
+	only, err := s.alone(ctx, campaignID, v)
+	// The ask went out, so a failure here must not read as one that didn't.
+	return err == nil && only, nil
 }
 
 func (s *service) PauseWaiting(ctx context.Context, campaignID string, v Viewer) (bool, error) {

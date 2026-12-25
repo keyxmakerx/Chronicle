@@ -31,7 +31,8 @@ func viewerOf(c *echo.Context) (*campaigns.CampaignContext, Viewer, error) {
 		return nil, Viewer{}, apperror.NewMissingContext()
 	}
 	return cc, Viewer{UserID: auth.GetUserID(c), Member: cc.IsMember,
-		Owner: cc.MemberRole >= campaigns.RoleOwner, Director: cc.CanAuthorDmOnly()}, nil
+		Owner: cc.MemberRole >= campaigns.RoleOwner, Director: cc.CanAuthorDmOnly(),
+		CoDMs: cc.Campaign.ParseSettings().DmGrantIDs}, nil
 }
 
 // PageView is what the limits page shows. Table is set for a Director only,
@@ -106,10 +107,11 @@ func (h *Handler) AskPause(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.svc.AskPause(c.Request().Context(), cc.Campaign.ID, v); err != nil {
+	only, err := h.svc.AskPause(c.Request().Context(), cc.Campaign.ID, v)
+	if err != nil {
 		return err
 	}
-	return c.NoContent(http.StatusNoContent)
+	return c.JSON(http.StatusOK, map[string]bool{"onlyPlayer": only})
 }
 
 // PauseWaiting handles GET /campaigns/:id/table-pause.

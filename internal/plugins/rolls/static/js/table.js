@@ -2162,11 +2162,12 @@
     if (this.asking) return;
     this.asking = true;
     C.apiFetch(this.pauseURL(), { method: 'POST' }).then(function (res) {
-      if (res.ok) {
-        self.asked = { text: 'Asked. The ' + self.gm + '’s Chronicle shows it now, without your name. If play doesn’t stop, they may not have it open.' };
-        return;
-      }
       return res.json().catch(function () { return {}; }).then(function (d) {
+        if (res.ok) {
+          self.asked = { text: 'Asked. The ' + self.gm + '’s Chronicle shows it now, ' +
+            (d.onlyPlayer ? 'but with no other players they’ll know it’s you.' : 'without your name.') + ' If play doesn’t stop, they may not have it open.' };
+          return;
+        }
         self.asked = { text: (res.status === 403 || res.status === 429) && d.message ? d.message : out, bad: true };
       });
     }).catch(function () { self.asked = { text: out, bad: true }; }).then(function () {
@@ -2231,11 +2232,11 @@
   };
 
   Table.prototype.settlePause = function (btn) {
-    var self = this;
+    // Read before the button is off: a disabled button gives up its focus.
+    var self = this, held = btn === document.activeElement;
     btn.disabled = true;
     C.apiFetch(this.pauseURL(), { method: 'DELETE' }).then(function (res) {
       if (!res.ok) throw new Error('status ' + res.status);
-      var box = document.getElementById('tt-pause'), held = box && box.contains(document.activeElement);
       self.pauseSeq++;
       self.setPause(false);
       var back = self.sheet ? $('[data-tt-grab]') : self.tab;
@@ -2244,7 +2245,7 @@
       self.pauseErr = 'That did not go through. Try again.';
       self.paintPause(false);
       var box = document.getElementById('tt-pause'), p = box && $('.tt-err', box);
-      if (p) { p.textContent = self.pauseErr; p.hidden = false; $('.tt-go', box).disabled = false; }
+      if (p) { p.textContent = self.pauseErr; p.hidden = false; $('.tt-go', box).disabled = false; if (held) $('.tt-go', box).focus(); }
     });
   };
 
