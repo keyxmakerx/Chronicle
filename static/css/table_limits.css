@@ -1,0 +1,58 @@
+/* table_limits.css: the Table limits page (internal/plugins/tablelimits). A
+   reading page: rows with hairline rules and no box around them. The one framed
+   part is the fact panel saying what the Director sees. */
+.tl-cols { display: grid; grid-template-columns: minmax(0, 42rem); gap: 24px 48px; align-items: start; }
+@media (min-width: 1100px) { .tl-cols { grid-template-columns: minmax(0, 42rem) minmax(0, 20rem); } }
+.tl-lead { margin: 0 0 4px; max-width: 65ch; font-size: 14px; line-height: 1.6; color: var(--color-text-body); }
+.tl-key { margin: 0 0 16px; max-width: 65ch; font-size: 12.5px; line-height: 1.6; color: var(--color-text-secondary); }
+.tl-key b { font-weight: 600; color: var(--color-text-primary); }
+.tl-h { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--color-border); font-size: 16px; font-weight: 600; color: var(--color-text-primary); }
+.tl-h + .tl-list > li:first-child { border-top: 0; }
+.tl-list { list-style: none; margin: 0; padding: 0; }
+.tl-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 48px; padding: 7px 0; border-top: 1px solid var(--color-border-light); }
+.tl-name { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: 14px; color: var(--color-text-primary); }
+.tl-ok { font-size: 12.5px; color: rgb(var(--color-ok-rgb)); }
+.tl-err { flex-basis: 100%; margin: 0; font-size: 12.5px; color: rgb(var(--color-bad-rgb)); }
+.tl-seg { display: inline-flex; flex: none; border: 1px solid var(--color-border); border-radius: var(--shape-r-ctl, 8px); background: var(--color-bg-secondary); overflow: hidden; }
+.tl-seg button { min-height: 32px; padding: 6px 12px; border: 0; border-left: 1px solid var(--color-border); background: none; font: inherit; font-size: 13px; color: var(--color-text-body); cursor: pointer; }
+.tl-seg button:first-child { border-left: 0; }
+.tl-seg button:hover { background: var(--color-bg-tertiary); }
+.tl-seg button:active { background: var(--color-bg-tertiary); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.15); }
+.tl-seg button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.tl-seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--color-accent) 14%, transparent); color: var(--color-accent-link, var(--color-accent)); font-weight: 600; }
+.tl-seg button:disabled { cursor: default; color: var(--color-text-faint); }
+.tl-word { min-height: 32px; padding: 4px 2px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
+.tl-word:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tl-x { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--color-text-secondary); cursor: pointer; }
+.tl-x:hover { border-color: var(--color-border); color: var(--color-text-primary); }
+.tl-x svg { width: 14px; height: 14px; }
+.tl-add { padding: 10px 0 0; border-top: 1px solid var(--color-border-light); }
+.tl-add form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tl-add input { flex: 1 1 14rem; min-width: 0; min-height: 34px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--shape-r-ctl, 8px); background: var(--color-bg-primary); color: var(--color-text-primary); font: inherit; font-size: 14px; }
+.tl-add input:focus { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+.tl-hint { flex-basis: 100%; margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--color-text-secondary); }
+.tl-panel { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: var(--shape-r-panel, 12px); background: var(--color-bg-secondary); box-shadow: var(--elev-resting); font-size: 13px; line-height: 1.55; color: var(--color-text-body); }
+.tl-panel h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent-link, var(--color-accent)); }
+.tl-panel dl { margin: 0; }
+.tl-panel dt { font-weight: 600; color: var(--color-text-primary); }
+.tl-panel dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+.tl-panel p { margin: 8px 0 0; font-size: 12.5px; color: var(--color-text-secondary); }
+.tl-group { margin-bottom: 28px; }
+.tl-group .tl-row { min-height: 40px; }
+.tl-table { max-width: 42rem; }
+.tl-lead-list { margin-bottom: 20px; }
+.tl-panel p.tl-none { margin: 0 0 8px; font-size: 13px; color: var(--color-text-body); }
+.tl-add [hidden], .tl-panel [hidden] { display: none; }
+.tl-foot { max-width: 65ch; margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--color-text-secondary); }
+@media (pointer: coarse), (max-width: 639px) {
+  .tl-seg button, .tl-word, .tl-add input { min-height: 44px; }
+  .tl-x { width: 44px; height: 44px; }
+}
+@media (max-width: 479px) { .tl-seg:not(.tl-seg-own) { flex: 1 1 100%; } .tl-seg:not(.tl-seg-own) button { flex: 1; } .tl-row { padding: 10px 0; } }
+.tl-list[data-inert] .tl-seg { opacity: 0.6; }
+.tl-note { margin: 0 0 16px; max-width: 65ch; padding: 8px 12px; border-left: 2px solid var(--color-accent); font-size: 13px; line-height: 1.5; color: var(--color-text-body); }
+.tl-own-h { margin-top: 40px; margin-bottom: 12px; }
+.tl-ok { transition: opacity var(--dur-standard) var(--ease-in); }
+.tl-ok[data-gone] { opacity: 0; }
+html[data-motion="off"] .tl-ok { transition: none; }
+@media (prefers-reduced-motion: reduce) { .tl-ok { transition: none; } }
