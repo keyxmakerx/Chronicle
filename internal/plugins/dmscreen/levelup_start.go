@@ -112,6 +112,7 @@ func (s *service) StartingGives(ctx context.Context, campaignID, userID string, 
 		use, chosen := &LevelRow{Level: lv}, &LevelUpPicks{}
 		if row != nil {
 			use.Gives = row.Gives
+			use.Sums = row.Sums
 		}
 		if lv == 1 && len(picks) > 0 {
 			if row != nil {

@@ -57,7 +57,7 @@ func numbersTable(linked bool) (levelTableAdapter, *numberChoices) {
 					{Field: "hp", Step: "kit", Property: "hp_bonus", At: []int{4}},
 				},
 				FeatureKinds: []string{"feature", "score"},
-				Traits:       []systems.CreatorSumPart{{Step: "ancestry", Property: "traits"}},
+				Traits:       []systems.LevelTraitList{{Step: "ancestry", Property: "traits"}},
 				Follow:       []systems.LevelFollow{{Field: "hp_now", Of: "hp"}, {Field: "half", Of: "hp", Half: true}},
 			}},
 		}}}
@@ -188,4 +188,112 @@ func TestLevelNumbersOwnTable(t *testing.T) {
 	if got := increasesOf(row)["hp"]; got != 10 {
 		t.Errorf("hp = %d, want the table's 4 and the subclass's 6", got)
 	}
+}
+
+// scoreTable is a system whose hp follows a score's modifier and whose heroes
+// choose a path at level 3.
+func scoreTable(linked bool) levelTableAdapter {
+	a, choices := numbersTable(linked)
+	m := a.sys.(fakeSkillSystem).sys.(skillSystem).m
+	p := &m.EntityPresets[0]
+	p.Fields = append(p.Fields, systems.FieldDef{Key: "subclass", Label: "Path", Type: "string",
+		Creator: &systems.CreatorDef{At: 3, From: &systems.CreatorFrom{Step: "class", Property: "paths"}}})
+	p.CreatorNumbers.Modifier = &systems.CreatorModifierDef{Base: 10, Per: 2}
+	p.CreatorNumbers.Levels.Parts = []systems.LevelNumberPart{
+		{Field: "hp", ModifierOf: "wits", From: 2}, {Field: "half", By: 1, At: []int{5}}}
+	p.CreatorNumbers.Levels.Follow = []systems.LevelFollow{
+		{Field: "hp", Of: "brawn", Modifier: true, PerLevel: true}, {Field: "hp_now", Of: "hp"}}
+	choices.lists["subclass"] = []systems.Choice{
+		{Name: "Stone", Parent: "Brute", Description: "Hard."}, {Name: "Air", Parent: "Brute", State: systems.ChoiceStateAskFirst}, {Name: "Ink", Parent: "Sage"}}
+	return a
+}
+
+func TestLevelPicksAndModifiers(t *testing.T) {
+	ctx := context.Background()
+	h := brute()
+	delete(h.Fields, "subclass")
+	h.Fields["wits"] = float64(15)
+	a := scoreTable(false)
+
+	row, err := a.Row(ctx, "c1", h, "p1", 2)
+	if err != nil || row == nil || len(row.Asks) != 0 || increasesOf(row)["hp"] != 2 {
+		t.Fatalf("level 2 = %+v %v, want 2 hp and no path yet", row, err)
+	}
+	row, _ = a.Row(ctx, "c1", h, "p1", 3)
+	if len(row.Asks) != 1 || row.Asks[0].Kind != "pick" || row.Asks[0].Field != "subclass" || row.Asks[0].Verb != "Choose your path" {
+		t.Fatalf("level 3 asks = %+v", row.Asks)
+	}
+	// Only a path of the hero's own class, and not one to ask for first. Tough
+	// is due at level 2, before a path can be had, so it is not caught up.
+	if o := row.Asks[0].Options; len(o) != 1 || o[0].Name != "Stone" || len(o[0].Gives) == 0 || o[0].Gives[0].Stat != "hp" || o[0].Gives[0].Amount != 3 {
+		t.Errorf("options = %+v", row.Asks[0].Options)
+	}
+	// Level 4 gives the bought trait's 6 and raises brawn from 2 to 3, whose
+	// modifier does not move. A hero still without a path is asked again.
+	row, _ = a.Row(ctx, "c1", h, "p1", 4)
+	if got := increasesOf(row); got["hp"] != 8 || got["brawn"] != 1 || got["hp_now"] != 8 {
+		t.Errorf("level 4 = %v", got)
+	}
+	if row.Asks[0].Kind != "pick" || len(row.Follows) != 2 {
+		t.Fatalf("level 4 = %+v", row)
+	}
+	if n := row.Follows[0].Moves(13, 14, 0); n != 4 {
+		t.Errorf("a modifier up by one at level 4 moves hp by %d, want 4", n)
+	}
+	row, _ = a.Row(ctx, "c1", h, "p1", 5)
+	if got := increasesOf(row)["half"]; got != 1 {
+		t.Errorf("the fixed raise = %d", got)
+	}
+
+	if row, _ = scoreTable(true).Row(ctx, "c1", h, "p1", 3); row != nil && len(row.Asks) != 0 {
+		t.Errorf("a hero linked to Foundry was asked: %+v", row.Asks)
+	}
+}
+
+// A total the package keeps in step reads the class, the path and the scores
+// off the sheet as the level leaves it.
+func TestLevelKeptSums(t *testing.T) {
+	ctx := context.Background()
+	table := func(linked bool) levelTableAdapter {
+		a := scoreTable(linked)
+		p := &a.sys.(fakeSkillSystem).sys.(skillSystem).m.EntityPresets[0]
+		p.CreatorNumbers.Sums = []systems.CreatorSumDef{
+			{Fields: []string{"hp"}, Parts: []systems.CreatorSumPart{{Value: 1}}},
+			{Fields: []string{"guard"}, Keep: true, Parts: []systems.CreatorSumPart{{Value: 10}, {ModifierOf: "brawn"},
+				{Step: "class", Property: "guard_adds", Modifier: true}, {Step: "subclass", Property: "guard_adds", Modifier: true}}}}
+		lists := a.choices.(*numberChoices).lists
+		lists["class"] = append(lists["class"], systems.Choice{Name: "Monk", Source: systems.ChoiceSourcePackage, Properties: map[string]any{"guard_adds": "wits"}})
+		lists["subclass"][0].Source, lists["subclass"][0].Properties = systems.ChoiceSourcePackage, map[string]any{"guard_adds": "wits"}
+		return a
+	}
+	h := brute()
+	delete(h.Fields, "subclass")
+	row, err := table(false).Row(ctx, "c1", h, "p1", 3)
+	if err != nil || row == nil || len(row.Sums) != 1 || row.Sums[0].Fields[0] != "guard" {
+		t.Fatalf("row = %+v %v, want the one kept sum", row, err)
+	}
+	for name, tc := range map[string]struct {
+		class, path string
+		wits        any
+		want        int
+		ok          bool
+	}{
+		"the plain sum":         {"Brute", "", float64(16), 12, true},
+		"a class that adds":     {"Monk", "", float64(16), 15, true},
+		"a path that adds":      {"Brute", "Stone", float64(16), 15, true},
+		"a low score adds none": {"Monk", "", float64(6), 12, true},
+		"a score not set":       {"Monk", "", nil, 0, false},
+	} {
+		got, ok := row.Sums[0].Total(map[string]any{"class": tc.class, "subclass": tc.path, "brawn": float64(14), "wits": tc.wits})
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%s = %d %v, want %d %v", name, got, ok, tc.want, tc.ok)
+		}
+	}
+	if row, _ = table(true).Row(ctx, "c1", h, "p1", 3); row != nil && len(row.Sums) != 0 {
+		t.Error("a hero linked to Foundry keeps Foundry's own total")
+	}
+	// A hero with no fields at all still reads its paths.
+	a := table(false)
+	s := a.sys.EnabledSystem(ctx, "c1")
+	_ = a.subclassGives(ctx, "c1", dmscreen.LevelUpHero{}, "p1", s, s.Info().CharacterPreset(), "Stone", 3, 3)
 }

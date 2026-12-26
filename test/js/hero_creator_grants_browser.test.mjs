@@ -47,7 +47,7 @@ const html = `<!doctype html><html data-gm-term="Director"><head><meta charset="
 <script>window.Chronicle = { register: (n, d) => { window.hcImpl = d; document.querySelectorAll('[data-widget="' + n + '"]').forEach((el) => d.init(el)); }, escapeHtml: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), gmTerm: () => 'Director' };</script>
 <script src="/hero_rules_lines.js"></script><script src="/hero_creator.js"></script></body></html>`;
 
-async function open(t, { width = 1100, practice = false, draft = null } = {}) {
+async function open(t, { width = 1100, practice = false, draft = null, plan = PLAN } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const pg = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
@@ -58,7 +58,7 @@ async function open(t, { width = 1100, practice = false, draft = null } = {}) {
     if (p === '/hero_creator.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_creator.js') });
     if (p === '/hero_creator.css') return route.fulfill({ contentType: 'text/css', body: css() });
     if (p === '/hero_rules_lines.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_rules_lines.js') });
-    if (p === C + '/characters/new/plan') return ok(PLAN());
+    if (p === C + '/characters/new/plan') return ok(plan());
     if (p === C + '/characters/new' && req.method() === 'POST') { seen.post.push(JSON.parse(req.postData())); return ok({ id: 'e9', url: C + '/entities/e9' }, 201); }
     return route.fulfill({ contentType: 'text/html', body: html.replace('PRACTICE', String(practice)) });
   });
@@ -137,4 +137,41 @@ test('the abilities a class gives are asked like its skills, a kind the system k
   await finish(pg, 'Ada');
   assert.equal(seen.post.length, 1);
   assert.equal(seen.post[0].grantPicks, undefined);
+});
+
+test('a grant can bring its own noun', { skip }, async (t) => {
+  const { pg, seen } = await open(t, { plan: () => {
+    const p = PLAN();
+    p.steps[1].choices.push(ch('mage', 'Mage', { properties: { skill_grants: [
+      { label: 'Mage', kind: 'ability', noun: ['cantrip', 'cantrips'], count: 2, options: [opt('Light'), opt('Spark'), opt('Hush')] },
+      { label: 'Mage', kind: 'ability', noun: ['level 1 spell', 'level 1 spells'], count: 1, options: [opt('Shield')] }] } }));
+    return p;
+  } });
+  await rail(pg, 'class').click();
+  await pick(pg, 'Mage');
+  const r = (await rows(pg)).join('\n');
+  assert.match(r, /cantrips \| 2 cantrips to choose/i);
+  assert.match(r, /level 1 spell \| 1 level 1 spell to choose/i);
+  await pg.waitForFunction(() => /Choose 2 Mage cantrips/.test(document.querySelector('.hc-intro').textContent));
+  await pick(pg, 'Light');
+  await pick(pg, 'Spark');
+  await pick(pg, 'Shield');
+  await finish(pg, 'Ilse');
+  assert.deepEqual(seen.post[0].grantPicks, { 'grant:class:0': ['Light', 'Spark'], 'grant:class:1': ['Shield'] });
+});
+
+test('on a phone, choosing one of several puts the entry away so the next can be picked', { skip }, async (t) => {
+  const { pg } = await open(t, { width: 390, draft: { picks: { class: { name: 'Tactician', options: [] } }, name: '' } });
+  await pg.click('[data-mode="list"]');
+  const step = () => pg.evaluate(() => document.querySelector('[data-widget="hero-creator"]')._heroCreator.cur().label);
+  const choose = async (name) => { await pg.locator('.hc-lrow[data-i]', { hasText: name }).click(); await pg.locator('[data-act="choose"]').last().click(); };
+  await pg.evaluate(() => { const c = document.querySelector('[data-widget="hero-creator"]')._heroCreator; c.goStep(c.plan.steps.findIndex((s) => /Tactician/.test(s.label))); });
+  assert.match(await step(), /Tactician/);
+  await choose('Sneak');
+  await pg.waitForFunction(() => !document.querySelector('.hc-sheet'));
+  // The message from opening the entry can still land first, so wait for this one.
+  await pg.waitForFunction(() => /Sneak chosen\. Choose one more\./.test(document.querySelector('.hc-live')?.textContent || ''));
+  assert.match(await pg.evaluate(() => document.activeElement.textContent), /Sneak/, 'focus goes back to the list');
+  await choose('Swim');
+  await pg.waitForFunction(() => !/Tactician/.test(document.querySelector('[data-widget="hero-creator"]')._heroCreator.cur()?.label || ''));
 });

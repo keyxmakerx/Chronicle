@@ -407,6 +407,15 @@ button.hc-char:active { transform: scale(.97); }
 .hc-char.is-open { border-style: dashed; border-color: var(--hc-accent); }
 .hc-char.is-held { border-color: var(--hc-accent); box-shadow: 0 0 0 2px var(--hc-accent) inset; }
 .hc-char.is-held b { color: var(--hc-accent); }
+.hc-chars.is-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* The modifier a score gives, and how a raise made it. */
+.hc-char__m { display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hc-char__m i { font-size: 12px; font-style: normal; font-weight: 400; color: var(--hc-accent); }
+.hc-ups__t { margin: 20px 0 4px; font-size: 16px; font-weight: 600; }
+.hc-ups__say { max-width: 640px; margin: 0 0 12px; font-size: 15px; line-height: 1.5; }
+.hc-ups__more { padding-inline: 4px; margin-block: -11px; vertical-align: baseline; }
+.hc-ups__more:hover { background: transparent; text-decoration: underline; }
+@media (max-width: 560px) { .hc-chars.is-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .hc-chars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { button.hc-char:active { transform: none; } }
 .hc-hero { padding: 22px 16px 18px; border-radius: var(--hc-radius-lg); border: var(--hc-edge) solid var(--hc-line); background-color: var(--hc-surface); background-image: var(--hc-texture); box-shadow: var(--hc-shadow); overflow: hidden; }

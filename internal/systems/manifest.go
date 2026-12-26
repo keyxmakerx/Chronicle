@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -81,6 +82,12 @@ type SystemManifest struct {
 	// can automatically match this Chronicle system to the running Foundry
 	// game system, enabling character sync for custom-uploaded systems.
 	FoundrySystemID string `json:"foundry_system_id,omitempty"`
+
+	// FoundryItemPrefer says which of several same-named Foundry items the
+	// module takes, as item path to value, for a game system that ships two
+	// editions side by side ({"system.source.rules": "2024"}). A bad entry is
+	// dropped at load (added_items.go).
+	FoundryItemPrefer map[string]any `json:"foundry_item_prefer,omitempty"`
 
 	// TooltipTemplate is read from the manifest but not used: the tooltip is
 	// drawn from the category's fields.
@@ -463,6 +470,12 @@ type FieldDef struct {
 	// Omit for a default {id,name,type} projection.
 	FoundryItemFields map[string]string `json:"foundry_item_fields,omitempty"`
 
+	// FoundryItemAdded gives the values an item starts with when the module
+	// adds it from this list, as item path to value: a spell picked in
+	// Chronicle comes out prepared. An item already on the hero is never
+	// touched. Only for a list with foundry_writable (added_items.go).
+	FoundryItemAdded map[string]AddedValueDef `json:"foundry_item_added,omitempty"`
+
 	// FoundryItemSingle, when true, collapses a collection mapping to the FIRST
 	// matching item's name (a scalar string) instead of a JSON array — for the
 	// "exactly one X item" shape (e.g. a hero's class/ancestry/kit, which live as
@@ -524,6 +537,10 @@ type CreatorDef struct {
 	// one when nothing gives a number. The field keeps them joined with
 	// MultiPickSeparator, so a reader that wants one name still gets text.
 	Multi bool `json:"multi,omitempty"`
+
+	// At is the level the pick is made at. Above 1 the creator leaves the
+	// step out and the level-up to that level asks for it.
+	At int `json:"at,omitempty"`
 
 	// Levels says the entries of this step may carry a level table (the
 	// detail EntryLevelsKey) and how many levels the system has, so the
@@ -638,6 +655,7 @@ const (
 	PlayKindConditions = "conditions"
 	PlayKindChoice     = "choice"
 	PlayKindText       = "text"
+	PlayKindNames      = "names"
 )
 
 // Combat authority values: which side wins when Chronicle and Foundry disagree
@@ -772,6 +790,46 @@ type CreatorNumbersDef struct {
 
 	// Levels says what those numbers gain as the hero levels up.
 	Levels *LevelNumbersDef `json:"levels,omitempty"`
+
+	// Modifier says how a score turns into the number its parts use
+	// (modifier_of). Absent, the score is used as it is.
+	Modifier *CreatorModifierDef `json:"modifier,omitempty"`
+
+	// Figures are the numbers the creator shows on the hero as the player
+	// picks. Absent, it shows the ones it knows that some entry carries.
+	Figures []CreatorFigureDef `json:"figures,omitempty"`
+}
+
+// CreatorModifierDef is (score - Base) / Per, rounded down.
+type CreatorModifierDef struct {
+	Base int `json:"base,omitempty"`
+	Per  int `json:"per,omitempty"`
+}
+
+// Of is the modifier a score gives.
+func (d *CreatorModifierDef) Of(score int) int {
+	if d == nil {
+		return score
+	}
+	return int(math.Floor(float64(score-d.Base) / float64(max(d.Per, 1))))
+}
+
+// CreatorFigureDef is one figure: a number a sum sets (Field), or a property
+// of the entry picked at Step as it is written.
+type CreatorFigureDef struct {
+	Label    string `json:"label"`
+	Field    string `json:"field,omitempty"`
+	Step     string `json:"step,omitempty"`
+	Property string `json:"property,omitempty"`
+}
+
+// CreatorRaisesDef lets the entry picked at Step raise the placed scores its
+// Property names, by one of Spreads ("2, 1"), each to at most Max.
+type CreatorRaisesDef struct {
+	Step     string   `json:"step"`
+	Property string   `json:"property"`
+	Spreads  []string `json:"spreads"`
+	Max      int      `json:"max,omitempty"`
 }
 
 // CreatorCharacteristicsDef names the fields an array is placed on and the
@@ -784,22 +842,35 @@ type CreatorCharacteristicsDef struct {
 	FixedProperty  string   `json:"fixed_property,omitempty"`
 	FixedValue     int      `json:"fixed_value,omitempty"`
 	ArraysProperty string   `json:"arrays_property"`
+	// Raises, when set, is asked once the array is placed.
+	Raises *CreatorRaisesDef `json:"raises,omitempty"`
 }
 
 // CreatorSumDef sets each of Fields to the sum of Parts. A part whose step
 // has no pick, or whose entry lacks the number, adds nothing; a sum with no
-// part found sets nothing.
+// part found sets nothing, and neither does one that needs the modifier of a
+// score the hero does not have yet: a total missing a part would be wrong.
 type CreatorSumDef struct {
 	Fields []string         `json:"fields"`
 	Parts  []CreatorSumPart `json:"parts"`
 	// Half sets the fields to half the sum, rounded down (a winded value).
 	Half bool `json:"half,omitempty"`
+	// Keep moves the fields along with the sum at a level-up, but only while
+	// the sheet still holds exactly what the sum gave: any other number is
+	// one somebody set (worn armor).
+	Keep bool `json:"keep,omitempty"`
 }
 
-// CreatorSumPart reads a number property of the entry picked at Step.
+// CreatorSumPart is a number property of the entry picked at Step, the
+// modifier of the score in the field ModifierOf, or the fixed number Value.
+// With Modifier the property names a score field instead (a class that adds
+// Wisdom to Armor Class), whose modifier is added when it raises the sum.
 type CreatorSumPart struct {
-	Step     string `json:"step"`
-	Property string `json:"property"`
+	Step       string `json:"step,omitempty"`
+	Property   string `json:"property,omitempty"`
+	ModifierOf string `json:"modifier_of,omitempty"`
+	Value      int    `json:"value,omitempty"`
+	Modifier   bool   `json:"modifier,omitempty"`
 }
 
 // PresetSwitchDef is how a preset takes over a category the campaign already
@@ -978,6 +1049,7 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 			FoundryCollection: f.FoundryCollection,
 			FoundryItemType:   f.FoundryItemType,
 			FoundryItemFields: f.FoundryItemFields,
+			FoundryItemAdded:  f.FoundryItemAdded,
 			FoundryItemSingle: f.FoundryItemSingle,
 			FoundryItemJoin:   f.FoundryItemJoin,
 
@@ -992,6 +1064,7 @@ func (m *SystemManifest) presetFieldsForAPI(preset *EntityPresetDef) *CharacterF
 		PresetSlug:        preset.Slug,
 		PresetName:        preset.Name,
 		FoundrySystemID:   m.FoundrySystemID,
+		FoundryItemPrefer: m.FoundryItemPrefer,
 		FoundryActorType:  preset.FoundryActorType,
 		FoundryItemType:   preset.FoundryItemType,
 		FoundryPullFields: preset.FoundryPullFields,
@@ -1046,6 +1119,8 @@ type CharacterFieldsResponse struct {
 	PresetName       string `json:"preset_name"`
 	FoundrySystemID  string `json:"foundry_system_id,omitempty"`
 	FoundryActorType string `json:"foundry_actor_type,omitempty"`
+	// FoundryItemPrefer: see SystemManifest.FoundryItemPrefer.
+	FoundryItemPrefer map[string]any `json:"foundry_item_prefer,omitempty"`
 	// FoundryItemType is the Foundry Item type an item preset's pages
 	// become; empty for actor presets.
 	FoundryItemType string `json:"foundry_item_type,omitempty"`
@@ -1078,6 +1153,8 @@ type CharacterFieldExport struct {
 	FoundryItemFields map[string]string `json:"foundry_item_fields,omitempty"`
 	FoundryItemSingle bool              `json:"foundry_item_single,omitempty"`
 	FoundryItemJoin   bool              `json:"foundry_item_join,omitempty"`
+	// FoundryItemAdded: see FieldDef.FoundryItemAdded.
+	FoundryItemAdded map[string]AddedValueDef `json:"foundry_item_added,omitempty"`
 	// FoundryEntryFields: see FieldDef.FoundryEntryFields.
 	FoundryEntryFields map[string]EntryFieldDef `json:"foundry_entry_fields,omitempty"`
 	// FoundryEntryEffects: see FieldDef.FoundryEntryEffects.
@@ -1356,6 +1433,7 @@ func ValidateManifest(m *SystemManifest) error {
 	m.sanitizeEntryFields()
 	m.sanitizeEntryEffects()
 	m.sanitizeEntryItems()
+	m.sanitizeAddedItems()
 
 	// Validate widgets.
 	if len(m.Widgets) > maxWidgets {
@@ -1595,9 +1673,9 @@ func validatePlayDef(f FieldDef, siblings []FieldDef) string {
 		return fmt.Sprintf("unknown edit %q (valid: owner, gm, none)", p.Edit)
 	}
 	switch p.Kind {
-	case PlayKindCounter, PlayKindResource, PlayKindConditions, PlayKindChoice, PlayKindText:
+	case PlayKindCounter, PlayKindResource, PlayKindConditions, PlayKindChoice, PlayKindText, PlayKindNames:
 	default:
-		return fmt.Sprintf("unknown kind %q (valid: counter, resource, conditions, choice, text)", p.Kind)
+		return fmt.Sprintf("unknown kind %q (valid: counter, resource, conditions, choice, text, names)", p.Kind)
 	}
 	switch p.CombatAuthority {
 	case "", PlayAuthorityFoundry, PlayAuthorityChronicle:

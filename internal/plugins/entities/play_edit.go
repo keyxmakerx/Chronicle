@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -23,6 +26,7 @@ const (
 	playKindCounter    = "counter"
 	playKindResource   = "resource"
 	playKindConditions = "conditions"
+	playKindNames      = "names"
 	playNumberLimit    = 1e9 // larger than any stat; keeps stored numbers exact
 )
 
@@ -77,6 +81,62 @@ func checkPlayConditions(f FieldDefinition, v any) error {
 			return apperror.NewBadRequest(fmt.Sprintf("%s lists a condition twice", fieldName(f)))
 		}
 		seen[strings.ToLower(name)] = true
+	}
+	return nil
+}
+
+// playOwnerNames reports whether f is a list of names the owner chooses for
+// their hero, such as its spells or weapons.
+func playOwnerNames(f *FieldDefinition) bool {
+	return f != nil && !f.GMOnly && f.Play != nil && f.Play.Edit == playEditOwner && f.Play.Kind == playKindNames
+}
+
+// A names list is bounded in entries, and each new name in characters.
+const (
+	maxPlayNames      = 200
+	maxPlayNameLength = 100
+)
+
+// checkPlayNames checks an owner's list of names: a JSON list as text, each
+// entry a plain name or an entry the hero already holds, unchanged (Foundry
+// sends objects with a name and more). So an owner adds and takes off names,
+// and can never write anything else into an entry.
+func checkPlayNames(entity *Entity, f FieldDefinition, v any) error {
+	if v == nil {
+		return nil
+	}
+	text, ok := v.(string)
+	if ok && strings.TrimSpace(text) == "" {
+		return nil
+	}
+	var list []any
+	if !ok || json.Unmarshal([]byte(text), &list) != nil {
+		return apperror.NewBadRequest(fmt.Sprintf("%s takes a list of names", fieldName(f)))
+	}
+	if len(list) > maxPlayNames {
+		return apperror.NewBadRequest(fmt.Sprintf("%s holds at most %d names", fieldName(f), maxPlayNames))
+	}
+	var held []any
+	if entity != nil {
+		if s, isText := entity.FieldsData[f.Key].(string); isText {
+			_ = json.Unmarshal([]byte(s), &held)
+		}
+	}
+	seen := map[string]bool{}
+	for _, item := range list {
+		name, plain := item.(string)
+		if !plain {
+			if !slices.ContainsFunc(held, func(h any) bool { return reflect.DeepEqual(h, item) }) {
+				return apperror.NewBadRequest(fmt.Sprintf("%s takes names only", fieldName(f)))
+			}
+			obj, _ := item.(map[string]any)
+			name, _ = obj["name"].(string)
+		}
+		id := strings.ToLower(strings.TrimSpace(name))
+		if plain && (id == "" || utf8.RuneCountInString(name) > maxPlayNameLength || seen[id]) {
+			return apperror.NewBadRequest(fmt.Sprintf("%s takes different names of up to %d characters", fieldName(f), maxPlayNameLength))
+		}
+		seen[id] = true
 	}
 	return nil
 }

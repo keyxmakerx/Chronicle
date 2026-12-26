@@ -101,6 +101,8 @@ type CreatorPlan struct {
 type CreatorNumbers struct {
 	Characteristics *CreatorCharacteristics `json:"characteristics,omitempty"`
 	Sums            []CreatorSumDef         `json:"sums,omitempty"`
+	Modifier        *CreatorModifierDef     `json:"modifier,omitempty"`
+	Figures         []CreatorFigureDef      `json:"figures,omitempty"`
 }
 
 // CreatorCharacteristics is the characteristics step with each field's label.
@@ -111,6 +113,8 @@ type CreatorCharacteristics struct {
 	FixedProperty  string         `json:"fixedProperty,omitempty"`
 	FixedValue     int            `json:"fixedValue"`
 	ArraysProperty string         `json:"arraysProperty"`
+	// Raises is nil when the system declares none that can be used.
+	Raises *CreatorRaisesDef `json:"raises,omitempty"`
 }
 
 // CreatorField is one field the creator writes a number to.
@@ -142,6 +146,9 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 		// A key ending in the creator's options suffix would collide with the
 		// field that keeps another step's bought options.
 		if f.Type != "string" || !ValidChoiceFieldKey(f.Key) || strings.HasSuffix(f.Key, CreatorOptionsSuffix) {
+			continue
+		}
+		if f.Creator != nil && f.Creator.At > 1 {
 			continue
 		}
 		l, err := s.CharacterChoiceList(ctx, campaignID, f.Key)
@@ -245,6 +252,9 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 				ch.Fields = append(ch.Fields, CreatorField{Key: k, Label: label})
 			}
 		}
+		if r := c.Raises; r != nil && r.Step != "" && r.Property != "" && len(r.Spreads) > 0 {
+			ch.Raises = r
+		}
 		if len(ch.Fields) > 0 {
 			out.Characteristics = ch
 		}
@@ -258,15 +268,30 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 		}
 		var parts []CreatorSumPart
 		for _, pt := range sum.Parts {
-			if pt.Step != "" && pt.Property != "" {
+			_, scored := numeric[pt.ModifierOf]
+			switch {
+			case pt.ModifierOf != "" && !scored:
+				// A sum that misses a part it needs would be a wrong number.
+				parts, fields = nil, nil
+			case scored, pt.Value != 0, pt.Step != "" && pt.Property != "":
 				parts = append(parts, pt)
+			}
+			if fields == nil {
+				break
 			}
 		}
 		if len(fields) > 0 && len(parts) > 0 {
-			out.Sums = append(out.Sums, CreatorSumDef{Fields: fields, Parts: parts, Half: sum.Half})
+			out.Sums = append(out.Sums, CreatorSumDef{Fields: fields, Parts: parts, Half: sum.Half, Keep: sum.Keep})
 		}
 	}
-	if out.Characteristics == nil && len(out.Sums) == 0 {
+	for _, fig := range d.Figures {
+		_, known := numeric[fig.Field]
+		if strings.TrimSpace(fig.Label) != "" && (known || (fig.Step != "" && fig.Property != "")) {
+			out.Figures = append(out.Figures, fig)
+		}
+	}
+	out.Modifier = d.Modifier
+	if out.Characteristics == nil && len(out.Sums) == 0 && len(out.Figures) == 0 {
 		return nil
 	}
 	return out

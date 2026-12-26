@@ -16,6 +16,40 @@ import (
 type HeroNumbers struct {
 	Characteristics *HeroCharacteristics `json:"characteristics,omitempty"`
 	Sums            []HeroSum            `json:"sums,omitempty"`
+	Modifier        *HeroModifier        `json:"modifier,omitempty"`
+	Figures         []HeroFigure         `json:"figures,omitempty"`
+}
+
+// HeroModifier turns a score into a modifier: (score - Base) / Per, rounded
+// down. A nil one leaves the score as it is.
+type HeroModifier struct {
+	Base int `json:"base"`
+	Per  int `json:"per"`
+}
+
+func (m *HeroModifier) of(score int) int {
+	if m == nil {
+		return score
+	}
+	return int(math.Floor(float64(score-m.Base) / float64(max(m.Per, 1))))
+}
+
+// HeroFigure is a number the creator shows on the hero: a field a sum sets,
+// or a property of the entry picked at Step, as it is written.
+type HeroFigure struct {
+	Label    string `json:"label"`
+	Field    string `json:"field,omitempty"`
+	Step     string `json:"step,omitempty"`
+	Property string `json:"property,omitempty"`
+}
+
+// HeroRaises lets the entry picked at Step raise the placed scores its
+// Property names, by one of Spreads, each to at most Max.
+type HeroRaises struct {
+	Step     string   `json:"step"`
+	Property string   `json:"property"`
+	Spreads  []string `json:"spreads"`
+	Max      int      `json:"max,omitempty"`
 }
 
 // HeroCharacteristics is the creator's characteristics step: the entry
@@ -28,6 +62,7 @@ type HeroCharacteristics struct {
 	FixedProperty  string      `json:"fixedProperty,omitempty"`
 	FixedValue     int         `json:"fixedValue"`
 	ArraysProperty string      `json:"arraysProperty"`
+	Raises         *HeroRaises `json:"raises,omitempty"`
 }
 
 // HeroField is one number field the creator writes.
@@ -43,27 +78,33 @@ type HeroSum struct {
 	Half   bool          `json:"half,omitempty"`
 }
 
-// HeroSumPart reads a number property of the entry picked at Step.
+// HeroSumPart is a number property of the entry picked at Step, the modifier
+// of the score in the field ModifierOf, or the fixed number Value. With
+// Modifier the property names a score field, whose modifier is added when it
+// raises the sum.
 type HeroSumPart struct {
-	Step     string `json:"step"`
-	Property string `json:"property"`
+	Step       string `json:"step,omitempty"`
+	Property   string `json:"property,omitempty"`
+	ModifierOf string `json:"modifierOf,omitempty"`
+	Value      int    `json:"value,omitempty"`
+	Modifier   bool   `json:"modifier,omitempty"`
 }
 
 // addHeroNumbers puts the starting numbers into a new hero's fields. A pick
 // already writes the field it names, so a number never overwrites one.
 func addHeroNumbers(plan *HeroPlan, req HeroRequest, fields map[string]any) error {
 	if plan == nil {
-		return addHeroNumbersFrom(nil, nil, req.Characteristics, fields)
+		return addHeroNumbersFrom(nil, nil, req.Characteristics, req.Raises, fields)
 	}
 	resolved, err := resolveHeroPicks(plan, req.Picks, false)
 	if err != nil {
 		return err
 	}
-	return addHeroNumbersFrom(plan.Numbers, resolved, req.Characteristics, fields)
+	return addHeroNumbersFrom(plan.Numbers, resolved, req.Characteristics, req.Raises, fields)
 }
 
-func addHeroNumbersFrom(n *HeroNumbers, resolved map[string]heroPickResult, placed map[string]int, fields map[string]any) error {
-	nums, err := heroNumberFields(n, resolved, placed)
+func addHeroNumbersFrom(n *HeroNumbers, resolved map[string]heroPickResult, placed, raises map[string]int, fields map[string]any) error {
+	nums, err := heroNumberFields(n, resolved, placed, raises)
 	if err != nil {
 		return err
 	}
@@ -79,11 +120,12 @@ func addHeroNumbersFrom(n *HeroNumbers, resolved map[string]heroPickResult, plac
 // the creator resolved, and checks the characteristics the player placed:
 // every fixed one at its value and the rest exactly one of the entry's
 // arrays. Placed values are refused when nothing was picked that offers
-// arrays. An ask-first pick isn't the hero's yet, so it adds nothing.
-func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed map[string]int) (map[string]any, error) {
+// arrays, then raised as another pick allows. An ask-first pick isn't the
+// hero's yet, so it adds nothing.
+func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed, raises map[string]int) (map[string]any, error) {
 	out := map[string]any{}
 	if n == nil {
-		if len(placed) > 0 {
+		if len(placed)+len(raises) > 0 {
 			return nil, apperror.NewBadRequest("this game system's creator doesn't place characteristics")
 		}
 		return out, nil
@@ -95,17 +137,46 @@ func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed
 		}
 		return r.choice
 	}
+	scores, err := heroScores(n, entry, placed, raises)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range scores {
+		out[k] = v
+	}
 	for _, s := range n.Sums {
-		total, found := 0, false
+		// Entries' numbers may be missing one by one, but not all of them,
+		// and a score's modifier never: the total would be a wrong number.
+		total, reads, found, ready := 0, false, false, true
 		for _, p := range s.Parts {
-			if e := entry(p.Step); e != nil {
-				if v, ok := bestPropNumber(e, resolved[p.Step].choices, p.Property); ok {
-					total += v
-					found = true
+			switch {
+			case p.ModifierOf != "":
+				v, ok := scores[p.ModifierOf]
+				total += n.Modifier.of(v)
+				ready = ready && ok
+			case p.Step == "":
+				total += p.Value
+			case p.Modifier:
+				best := 0
+				for _, c := range heldChoices(entry(p.Step), resolved[p.Step].choices) {
+					if f, _ := c.Properties[p.Property].(string); f != "" {
+						v, ok := scores[f]
+						best = max(best, n.Modifier.of(v))
+						ready = ready && ok
+					}
+				}
+				total += best
+			default:
+				reads = true
+				if e := entry(p.Step); e != nil {
+					if v, ok := bestPropNumber(e, resolved[p.Step].choices, p.Property); ok {
+						total += v
+						found = true
+					}
 				}
 			}
 		}
-		if !found {
+		if !ready || (reads && !found) {
 			continue
 		}
 		if s.Half {
@@ -115,8 +186,16 @@ func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed
 			out[f] = total
 		}
 	}
+	return out, nil
+}
+
+// heroScores checks the placed scores and their raises and adds the two up.
+func heroScores(n *HeroNumbers, entry func(step string) *HeroChoice, placed, raises map[string]int) (map[string]int, error) {
 	if len(placed) == 0 {
-		return out, nil
+		if len(raises) > 0 {
+			return nil, apperror.NewBadRequest("place the numbers before raising any of them")
+		}
+		return nil, nil
 	}
 	c := n.Characteristics
 	var from *HeroChoice
@@ -155,29 +234,88 @@ func heroNumberFields(n *HeroNumbers, resolved map[string]heroPickResult, placed
 	if !matchesAnArray(got, arrays) {
 		return nil, apperror.NewBadRequest(fmt.Sprintf("those numbers aren't one of %s's arrays", from.Name))
 	}
+	out := make(map[string]int, len(placed))
 	for k, v := range placed {
 		out[k] = v
 	}
+	if len(raises) == 0 {
+		return out, nil
+	}
+	r := c.Raises
+	var by *HeroChoice
+	if r != nil {
+		by = entry(r.Step)
+	}
+	if by == nil {
+		return nil, apperror.NewBadRequest("choose the entry that raises these numbers first")
+	}
+	may := heroRaisable(c, by)
+	got = make([]int, 0, len(raises))
+	for k, v := range raises {
+		if !may[k] {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("%s doesn't raise %q", by.Name, k))
+		}
+		if r.Max > 0 && out[k]+v > r.Max {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("nothing may be raised past %d here", r.Max))
+		}
+		out[k] += v
+		got = append(got, v)
+	}
+	var spreads [][]int
+	for _, s := range r.Spreads {
+		if nums, ok := parseArray(s); ok {
+			spreads = append(spreads, nums)
+		}
+	}
+	if !matchesAnArray(got, spreads) {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("%s doesn't raise them that way", by.Name))
+	}
 	return out, nil
+}
+
+// heroRaisable is the characteristic fields the entry says it may raise, by
+// key or label, ignoring case. The property is a list, or text with commas.
+func heroRaisable(c *HeroCharacteristics, e *HeroChoice) map[string]bool {
+	names := map[string]bool{}
+	for _, v := range propList(e.Properties[c.Raises.Property]) {
+		for _, w := range strings.Split(v, ",") {
+			names[strings.ToLower(strings.TrimSpace(w))] = true
+		}
+	}
+	out := map[string]bool{}
+	for _, f := range c.Fields {
+		if names[strings.ToLower(f.Key)] || names[strings.ToLower(f.Label)] {
+			out[f.Key] = true
+		}
+	}
+	return out
 }
 
 // bestPropNumber reads a number property of a step's pick. A multi step's
 // picks don't add up: each number counts once, at the highest any gives (two
 // kits' Stamina bonuses). A pick to ask for first isn't the hero's yet.
 func bestPropNumber(first *HeroChoice, all []*HeroChoice, prop string) (int, bool) {
-	if len(all) == 0 {
-		all = []*HeroChoice{first}
-	}
 	best, found := 0, false
-	for _, c := range all {
-		if c == nil || c.State == HeroChoiceStateAskFirst {
-			continue
-		}
+	for _, c := range heldChoices(first, all) {
 		if v, ok := propNumber(c.Properties[prop]); ok && (!found || v > best) {
 			best, found = v, true
 		}
 	}
 	return best, found
+}
+
+// heldChoices is a step's picks that are the hero's already.
+func heldChoices(first *HeroChoice, all []*HeroChoice) []*HeroChoice {
+	if len(all) == 0 {
+		all = []*HeroChoice{first}
+	}
+	var out []*HeroChoice
+	for _, c := range all {
+		if c != nil && c.State != HeroChoiceStateAskFirst {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // heroArrays splits the characteristic fields into the ones the entry fixes

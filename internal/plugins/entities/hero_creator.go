@@ -267,6 +267,8 @@ type HeroRequest struct {
 	// Characteristics is where the player put the picked entry's array, by
 	// field key, fixed ones included; absent leaves them for the sheet.
 	Characteristics map[string]int `json:"characteristics,omitempty"`
+	// Raises is what another pick adds to those, by field key.
+	Raises map[string]int `json:"raises,omitempty"`
 	// LevelPicks answers the choices the class asks at level 1, by ask id.
 	LevelPicks map[string][]string `json:"levelPicks,omitempty"`
 	// GrantPicks answers the choices the picked entries leave open,

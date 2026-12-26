@@ -19,27 +19,100 @@ type LevelNumbersDef struct {
 	// names it (an option they chose).
 	FeatureKinds []string `json:"feature_kinds,omitempty"`
 	// Traits are the lists a hero buys from (an ancestry's traits).
-	Traits []CreatorSumPart `json:"traits,omitempty"`
+	Traits []LevelTraitList `json:"traits,omitempty"`
 	// Follow are fields that move with another (current and winded Stamina).
 	Follow []LevelFollow `json:"follow,omitempty"`
 }
 
-// LevelNumberPart adds a number property of the entry picked at Step to Field,
-// at the levels in At, or at every level from From.
-type LevelNumberPart struct {
-	Field    string `json:"field"`
+// LevelTraitList is the list property of the entry picked at Step.
+type LevelTraitList struct {
 	Step     string `json:"step"`
 	Property string `json:"property"`
-	From     int    `json:"from,omitempty"`
-	At       []int  `json:"at,omitempty"`
+}
+
+// LevelNumberPart adds to Field, at the levels in At or at every level from
+// From, one number: a property of the entry picked at Step, the modifier of
+// the score in the field ModifierOf, or By.
+type LevelNumberPart struct {
+	Field      string `json:"field"`
+	Step       string `json:"step,omitempty"`
+	Property   string `json:"property,omitempty"`
+	ModifierOf string `json:"modifier_of,omitempty"`
+	By         int    `json:"by,omitempty"`
+	From       int    `json:"from,omitempty"`
+	At         []int  `json:"at,omitempty"`
 }
 
 // LevelFollow keeps Field in step with Of: by the same amount, or at half of
-// it rounded down.
+// it rounded down. With Modifier it moves by what the modifier of Of moved,
+// and with PerLevel that once for every level the hero has (Constitution
+// raises the Hit Points of the levels already gained).
 type LevelFollow struct {
-	Field string `json:"field"`
-	Of    string `json:"of"`
-	Half  bool   `json:"half,omitempty"`
+	Field    string `json:"field"`
+	Of       string `json:"of"`
+	Half     bool   `json:"half,omitempty"`
+	Modifier bool   `json:"modifier,omitempty"`
+	PerLevel bool   `json:"per_level,omitempty"`
+}
+
+// Moves is what Field, now at cur, gains at a level when Of goes from was to
+// total.
+func (f LevelFollow) Moves(m *CreatorModifierDef, was, total, cur, level int) int {
+	n := total - was
+	switch {
+	case f.Modifier:
+		n = m.Of(total) - m.Of(was)
+	case f.Half:
+		return int(math.Floor(float64(total)/2)) - cur
+	}
+	if f.PerLevel {
+		n *= max(level, 1)
+	}
+	return n
+}
+
+// Total is what the sum gives a hero whose sheet numbers and picks these
+// read; false when it can't be known.
+func (d CreatorSumDef) Total(m *CreatorModifierDef, number func(field string) (int, bool), picks func(step string) []map[string]any) (int, bool) {
+	total, reads, found := 0, false, false
+	for _, p := range d.Parts {
+		switch {
+		case p.ModifierOf != "":
+			v, ok := number(p.ModifierOf)
+			if !ok {
+				return 0, false
+			}
+			total += m.Of(v)
+		case p.Step == "":
+			total += p.Value
+		default:
+			best := 0
+			for _, props := range picks(p.Step) {
+				if !p.Modifier {
+					if n, ok := featureLevel(props[p.Property]); ok {
+						best, found = max(best, n), true
+					}
+					continue
+				}
+				if f, _ := props[p.Property].(string); f != "" {
+					v, ok := number(f)
+					if !ok {
+						return 0, false
+					}
+					best = max(best, m.Of(v))
+				}
+			}
+			reads = reads || !p.Modifier
+			total += best
+		}
+	}
+	if reads && !found {
+		return 0, false
+	}
+	if d.Half {
+		total = int(math.Floor(float64(total) / 2))
+	}
+	return total, true
 }
 
 // levelRaise is one item of an entry's or feature's "increases" property: the
@@ -87,10 +160,12 @@ type LevelIncrease struct {
 	Quiet  bool
 }
 
-// LevelRaiseAsk is a choice of Count fields to raise by By.
+// LevelRaiseAsk is a choice of Count fields to raise by By, none past Max
+// when it is set.
 type LevelRaiseAsk struct {
 	Count  int
 	By     int
+	Max    int
 	Fields []CreatorField
 }
 
@@ -148,6 +223,16 @@ func (p *EntityPresetDef) LevelNumbers(level int, h LevelHero, decl *CreatorFeat
 
 	for _, pt := range d.Parts {
 		if !happens(level, 0, pt.From, pt.At) || (pt.Step == classStep && h.Told[pt.Field]) {
+			continue
+		}
+		if pt.ModifierOf != "" {
+			if v, ok := h.Number(pt.ModifierOf); ok {
+				add(pt.Field, p.CreatorNumbers.Modifier.Of(v))
+			}
+			continue
+		}
+		if pt.Step == "" {
+			add(pt.Field, pt.By)
 			continue
 		}
 		// Several picks at one step don't add up: the best counts.
@@ -216,7 +301,7 @@ func (p *EntityPresetDef) LevelNumbers(level int, h LevelHero, decl *CreatorFeat
 		if r.Choose < 1 {
 			continue
 		}
-		ask := LevelRaiseAsk{Count: r.Choose, By: r.By}
+		ask := LevelRaiseAsk{Count: r.Choose, By: r.By, Max: r.Max}
 		for _, f := range r.Fields {
 			cur, ok := score(f)
 			label, numeric := labels[f]
@@ -233,28 +318,26 @@ func (p *EntityPresetDef) LevelNumbers(level int, h LevelHero, decl *CreatorFeat
 		}
 	}
 
-	var out []LevelIncrease
-	for _, f := range order {
-		cur, _ := h.Number(f)
-		out = append(out, LevelIncrease{Field: f, Amount: now[f] - cur})
-	}
+	quiet := map[string]bool{}
 	for _, fo := range d.Follow {
 		total, moved := now[fo.Of]
 		if !moved {
 			continue
 		}
 		was, _ := h.Number(fo.Of)
-		cur, ok := h.Number(fo.Field)
-		if _, numeric := labels[fo.Field]; !ok || !numeric {
+		cur, ok := score(fo.Field)
+		if !ok {
 			continue
 		}
-		n := total - was
-		if fo.Half {
-			n = int(math.Floor(float64(total)/2)) - cur
+		if _, raised := now[fo.Field]; !raised {
+			quiet[fo.Field] = true
 		}
-		if n != 0 {
-			out = append(out, LevelIncrease{Field: fo.Field, Amount: n, Quiet: true})
-		}
+		add(fo.Field, fo.Moves(p.CreatorNumbers.Modifier, was, total, cur, level))
+	}
+	var out []LevelIncrease
+	for _, f := range order {
+		cur, _ := h.Number(f)
+		out = append(out, LevelIncrease{Field: f, Amount: now[f] - cur, Quiet: quiet[f]})
 	}
 	return out, asks
 }

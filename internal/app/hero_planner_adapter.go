@@ -217,14 +217,23 @@ func heroNumbers(n *systems.CreatorNumbers) *entities.HeroNumbers {
 		for _, f := range c.Fields {
 			ch.Fields = append(ch.Fields, entities.HeroField{Key: f.Key, Label: f.Label})
 		}
+		if r := c.Raises; r != nil {
+			ch.Raises = &entities.HeroRaises{Step: r.Step, Property: r.Property, Spreads: r.Spreads, Max: r.Max}
+		}
 		out.Characteristics = ch
 	}
 	for _, s := range n.Sums {
 		sum := entities.HeroSum{Fields: append([]string(nil), s.Fields...), Half: s.Half}
 		for _, p := range s.Parts {
-			sum.Parts = append(sum.Parts, entities.HeroSumPart{Step: p.Step, Property: p.Property})
+			sum.Parts = append(sum.Parts, entities.HeroSumPart(p))
 		}
 		out.Sums = append(out.Sums, sum)
+	}
+	if m := n.Modifier; m != nil {
+		out.Modifier = &entities.HeroModifier{Base: m.Base, Per: m.Per}
+	}
+	for _, f := range n.Figures {
+		out.Figures = append(out.Figures, entities.HeroFigure(f))
 	}
 	return out
 }

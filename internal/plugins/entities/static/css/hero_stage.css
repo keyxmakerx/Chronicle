@@ -86,22 +86,24 @@
 .hc[data-look="stage"] button.hc-por::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
 .hc[data-look="stage"] .hc-por--big { width: 96px; height: 96px; margin-bottom: 8px; font-size: 36px; }
 
-/* The four figures: Stamina, Speed, Size, Stability. */
+/* The figures the game shows, four to a row. */
 .hc[data-look="stage"] .hc-sstw { display: grid; grid-template-rows: 1fr;
   transition: grid-template-rows var(--dur-standard) var(--ease-out), margin-top var(--dur-standard) var(--ease-out), opacity var(--dur-standard) var(--ease-out); }
-.hc[data-look="stage"] .hc-sst { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hc[data-look="stage"] .hc-sst { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(4, minmax(min-content, 1fr)); gap: 6px; }
 .hc[data-look="stage"] .hc-st { min-width: 0; padding: 5px 8px 6px; border-radius: var(--hc-radius); background: var(--hc-stg-wash); }
 .hc[data-look="stage"] .hc-st span { display: block; font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--hc-stg-ink-2); white-space: nowrap; }
-.hc[data-look="stage"] .hc-st b { font-size: 19px; line-height: 1.15; font-weight: 700; color: var(--hc-stg-ink); }
+.hc[data-look="stage"] .hc-st b { font-size: 19px; white-space: nowrap; line-height: 1.15; font-weight: 700; color: var(--hc-stg-ink); }
 .hc[data-look="stage"] .hc-pv { font-style: normal; margin-left: 5px; font-size: 12.5px; font-weight: 600; color: var(--hc-stg-ink-1); white-space: nowrap; }
 /* A figure nothing gives yet shows only what this entry would give, dimmed. */
 .hc[data-look="stage"] .hc-st.is-pvonly b { display: none; }
 .hc[data-look="stage"] .hc-st.is-pvonly .hc-pv { margin-left: 0; font-size: 17px; font-weight: 500; color: var(--hc-stg-ink-2); }
-@container hc (max-width: 380px) {
+@container hc (max-width: 430px) {
   .hc[data-look="stage"] .hc-sst { gap: 4px; }
   .hc[data-look="stage"] .hc-st { padding-inline: 5px; }
   .hc[data-look="stage"] .hc-st span { letter-spacing: 0.02em; }
+  .hc[data-look="stage"] .hc-st b { font-size: 16px; }
 }
+@container hc (max-width: 350px) { .hc[data-look="stage"] .hc-sst { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Scrolled a little, the stage folds to its name and line. */
 .hc[data-look="stage"] .hc-stg.is-tuck .hc-sstw { grid-template-rows: 0fr; margin-top: -10px; opacity: 0; }

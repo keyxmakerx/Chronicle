@@ -142,6 +142,7 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 	if err := addHeroNumbers(plan, req, fields); err != nil {
 		return err
 	}
+	dropStartingSums(plan, e.FieldsData, fields)
 	about, err := heroAboutValues(heroAbout(et), req.About)
 	if err != nil {
 		return err
@@ -174,6 +175,19 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 	}
 	sort.Strings(left)
 	return c.JSON(http.StatusOK, map[string]any{"patch": patch, "left": left})
+}
+
+// dropStartingSums keeps a new hero's totals off one past level 1, whose own
+// have grown since.
+func dropStartingSums(plan *HeroPlan, had, built map[string]any) {
+	if lv, ok := propNumber(had["level"]); !ok || lv < 2 || plan.Numbers == nil {
+		return
+	}
+	for _, s := range plan.Numbers.Sums {
+		for _, f := range s.Fields {
+			delete(built, f)
+		}
+	}
 }
 
 // heroBuildPatch is the keys of built whose value differs from the hero's,

@@ -1,10 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -117,7 +119,9 @@ func (a levelTableAdapter) Row(ctx context.Context, campaignID string, hero dmsc
 		return nil, err
 	}
 	row = a.addChoices(ctx, campaignID, hero, userID, level, row)
-	return a.addNumbers(ctx, campaignID, hero, userID, level, row), nil
+	row = a.addNumbers(ctx, campaignID, hero, userID, level, row)
+	row = a.addPicks(ctx, campaignID, hero, userID, level, row)
+	return a.addSums(ctx, campaignID, hero, userID, row), nil
 }
 
 // addChoices puts the abilities the package's class features give at the level
@@ -303,36 +307,8 @@ func (a levelTableAdapter) addNumbers(ctx context.Context, campaignID string, he
 	if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
 		return row
 	}
-	h := systems.LevelHero{
-		Number: func(field string) (int, bool) { return sheetInt(hero.Fields[field]) },
-		Picks:  func(step string) []map[string]any { return a.picked(ctx, campaignID, hero, userID, step) },
-		Told:   map[string]bool{},
-	}
-	if row != nil {
-		for _, g := range row.Gives {
-			if g.Kind == "increase" {
-				h.Told[g.Stat] = true
-			}
-		}
-	}
-	held := map[string]bool{}
-	for _, t := range preset.CreatorNumbers.Levels.Traits {
-		addListNames(held, hero.Fields[t.Step+"_choices_json"])
-	}
+	h, held, features := a.levelHero(ctx, campaignID, hero, userID, s, preset, row)
 	decl := s.Info().CreatorFeatures
-	var features []systems.ReferenceItem
-	if decl.Valid() && !s.Info().DirectorOnly(decl.Category()) && s.DataProvider() != nil {
-		addListNames(held, hero.Fields[decl.Field])
-		h.Class = a.classWords(ctx, campaignID, decl, hero, userID)
-		h.Subclass = pickWords(hero.Fields[decl.SubclassField])
-		items, err := s.DataProvider().List(decl.Category())
-		if err != nil {
-			slog.Warn("class features unreadable for a level-up", "campaign", campaignID, "error", err)
-		}
-		features = items
-	}
-	h.Holds = func(name string) bool { return held[wordKey(name)] }
-
 	incs, asks := preset.LevelNumbers(level, h, decl, features, a.classKey(ctx, campaignID))
 	// A feature picked at this very level may raise a number at once.
 	if row != nil {
@@ -357,18 +333,200 @@ func (a levelTableAdapter) addNumbers(ctx context.Context, campaignID string, he
 	}
 	gives := make([]dmscreen.LevelGive, 0, len(incs)+len(row.Gives))
 	for _, in := range incs {
-		gives = append(gives, dmscreen.LevelGive{Kind: "increase", Stat: in.Field, Amount: in.Amount, Quiet: in.Quiet})
+		gives = append(gives, dmscreen.LevelGive{Kind: "increase", Stat: in.Field, Label: fieldLabel(preset, in.Field), Amount: in.Amount, Quiet: in.Quiet})
 	}
 	row.Gives = append(gives, row.Gives...)
 	for i, ask := range asks {
-		la := dmscreen.LevelAsk{ID: fmt.Sprintf("raise-%d-%d", level, i+1), Kind: "raise", Count: ask.Count, Amount: ask.By}
+		la := dmscreen.LevelAsk{ID: fmt.Sprintf("raise-%d-%d", level, i+1), Kind: "raise", Count: ask.Count, Amount: ask.By, Max: ask.Max}
 		for _, f := range ask.Fields {
 			la.From = append(la.From, f.Label)
 			la.Stats = append(la.Stats, f.Key)
+			// Where a score is read by its modifier, the player sees both.
+			if m := preset.CreatorNumbers.Modifier; m != nil {
+				v, _ := h.Number(f.Key)
+				la.Options = append(la.Options, dmscreen.LevelOption{Name: f.Label, Description: strings.Replace(fmt.Sprintf("Now %d (%+d)", v, m.Of(v)), "-", "−", 1)})
+			}
 		}
 		row.Asks = append(row.Asks, la)
 	}
+	for _, f := range preset.CreatorNumbers.Levels.Follow {
+		row.Follows = append(row.Follows, dmscreen.LevelFollow{Field: f.Field, Of: f.Of, Moves: func(was, total, cur int) int {
+			return f.Moves(preset.CreatorNumbers.Modifier, was, total, cur, level)
+		}})
+	}
 	return row
+}
+
+// addSums hands on the sums the package keeps in step with the hero (Armor
+// Class without armor), worked out over the sheet as the level leaves it.
+func (a levelTableAdapter) addSums(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, row *dmscreen.LevelRow) *dmscreen.LevelRow {
+	if row == nil || a.sys == nil || a.choices == nil {
+		return row
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.Info() == nil || s.Info().CharacterPreset() == nil || s.Info().CharacterPreset().CreatorNumbers == nil {
+		return row
+	}
+	if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
+		return row
+	}
+	n := s.Info().CharacterPreset().CreatorNumbers
+	for _, sum := range n.Sums {
+		if !sum.Keep {
+			continue
+		}
+		row.Sums = append(row.Sums, dmscreen.LevelSum{Fields: sum.Fields, Total: func(fields map[string]any) (int, bool) {
+			at := hero
+			at.Fields = fields
+			return sum.Total(n.Modifier, func(f string) (int, bool) { return sheetInt(fields[f]) },
+				func(step string) []map[string]any { return a.picked(ctx, campaignID, at, userID, step) })
+		}})
+	}
+	return row
+}
+
+func fieldLabel(p *systems.EntityPresetDef, key string) string {
+	for _, f := range p.Fields {
+		if f.Key == key {
+			return strings.TrimSpace(f.Label)
+		}
+	}
+	return ""
+}
+
+// addPicks asks for the picks a preset makes at a level rather than at the
+// start (a subclass), while the sheet has none: at that level, or at the next
+// one a hero without it reaches. Each option brings what it gives up to this
+// level. A hero synced to a Foundry actor is asked there.
+func (a levelTableAdapter) addPicks(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, level int, row *dmscreen.LevelRow) *dmscreen.LevelRow {
+	if a.sys == nil || a.choices == nil {
+		return row
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil || s.Info() == nil || s.Info().CharacterPreset() == nil {
+		return row
+	}
+	preset, decl := s.Info().CharacterPreset(), s.Info().CreatorFeatures
+	var asks []dmscreen.LevelAsk
+	for _, f := range preset.Fields {
+		if f.Creator == nil || f.Creator.At < 2 || f.Creator.At > level || len(pickWords(hero.Fields[f.Key])) > 0 {
+			continue
+		}
+		if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
+			return row
+		}
+		vctx := systems.WithChoiceViewerUser(systems.WithChoiceViewer(ctx, false), userID)
+		list, err := a.choices.CharacterChoiceList(vctx, campaignID, f.Key)
+		if err != nil || list == nil {
+			slog.Warn("pick list unreadable for a level-up", "campaign", campaignID, "field", f.Key, "error", err)
+			continue
+		}
+		parents := map[string]bool{}
+		if f.Creator.From != nil {
+			for _, w := range pickWords(hero.Fields[f.Creator.From.Step]) {
+				parents[wordKey(w)] = true
+			}
+		}
+		ask := dmscreen.LevelAsk{ID: "pick-" + f.Key, Kind: "pick", Verb: "Choose your " + strings.ToLower(strings.TrimSpace(f.Label)), Count: 1, Field: f.Key}
+		for _, c := range list.Choices {
+			if c.State == systems.ChoiceStateAskFirst || c.Status != "" || (f.Creator.From != nil && !parents[wordKey(c.Parent)]) {
+				continue
+			}
+			o := dmscreen.LevelOption{Name: c.Name, Description: dmscreen.PlainRefs(cmp.Or(c.Description, c.Summary))}
+			if decl.Valid() && f.Key == decl.SubclassField {
+				o.Gives = a.subclassGives(ctx, campaignID, hero, userID, s, preset, c.Name, f.Creator.At, level)
+				var names []string
+				for _, g := range o.Gives {
+					if g.Kind == "feature" {
+						names = append(names, g.Name)
+					}
+				}
+				if len(names) > 0 {
+					o.Description = strings.TrimSpace(o.Description + "\n\nYou gain " + strings.Join(names, ", ") + ".")
+				}
+			}
+			ask.Options = append(ask.Options, o)
+		}
+		if len(ask.Options) > 0 {
+			asks = append(asks, ask)
+		}
+	}
+	if len(asks) == 0 {
+		return row
+	}
+	if row == nil {
+		row = &dmscreen.LevelRow{Level: level}
+	}
+	row.Asks = append(asks, row.Asks...)
+	return row
+}
+
+// subclassGives is what a hero gains by taking a subclass now: its features
+// and raises from the level it is due to this one.
+func (a levelTableAdapter) subclassGives(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, s systems.System, preset *systems.EntityPresetDef, name string, from, to int) []dmscreen.LevelGive {
+	decl := s.Info().CreatorFeatures
+	with := hero
+	with.Fields = map[string]any{}
+	maps.Copy(with.Fields, hero.Fields)
+	with.Fields[decl.SubclassField] = name
+	var out []dmscreen.LevelGive
+	for lv := from; lv <= to; lv++ {
+		without := map[string]bool{}
+		for _, f := range a.packageFeatures(ctx, campaignID, hero, userID, lv) {
+			without[wordKey(f.Name)] = true
+		}
+		for _, f := range a.packageFeatures(ctx, campaignID, with, userID, lv) {
+			if !without[wordKey(f.Name)] {
+				out = append(out, dmscreen.LevelGive{Kind: "feature", Name: f.Name, Description: f.Description, Level: f.Level})
+			}
+		}
+		if preset.CreatorNumbers == nil {
+			continue
+		}
+		h, _, features := a.levelHero(ctx, campaignID, hero, userID, s, preset, nil)
+		plain, _ := preset.LevelNumbers(lv, h, decl, features, a.classKey(ctx, campaignID))
+		h.Subclass = pickWords(name)
+		raised, _ := preset.LevelNumbers(lv, h, decl, features, a.classKey(ctx, campaignID))
+		out = append(out, extraRaises(raised, plain)...)
+	}
+	return out
+}
+
+// levelHero reads the hero for LevelNumbers, with the names its lists hold
+// and the package's class features.
+func (a levelTableAdapter) levelHero(ctx context.Context, campaignID string, hero dmscreen.LevelUpHero, userID string, s systems.System, preset *systems.EntityPresetDef, row *dmscreen.LevelRow) (systems.LevelHero, map[string]bool, []systems.ReferenceItem) {
+	h := systems.LevelHero{
+		Number: func(field string) (int, bool) { return sheetInt(hero.Fields[field]) },
+		Picks:  func(step string) []map[string]any { return a.picked(ctx, campaignID, hero, userID, step) },
+		Told:   map[string]bool{},
+	}
+	if row != nil {
+		for _, g := range row.Gives {
+			if g.Kind == "increase" {
+				h.Told[g.Stat] = true
+			}
+		}
+	}
+	held := map[string]bool{}
+	if n := preset.CreatorNumbers; n != nil && n.Levels != nil {
+		for _, t := range n.Levels.Traits {
+			addListNames(held, hero.Fields[t.Step+"_choices_json"])
+		}
+	}
+	decl := s.Info().CreatorFeatures
+	var features []systems.ReferenceItem
+	if decl.Valid() && !s.Info().DirectorOnly(decl.Category()) && s.DataProvider() != nil {
+		addListNames(held, hero.Fields[decl.Field])
+		h.Class = a.classWords(ctx, campaignID, decl, hero, userID)
+		h.Subclass = pickWords(hero.Fields[decl.SubclassField])
+		items, err := s.DataProvider().List(decl.Category())
+		if err != nil {
+			slog.Warn("class features unreadable for a level-up", "campaign", campaignID, "error", err)
+		}
+		features = items
+	}
+	h.Holds = func(name string) bool { return held[wordKey(name)] }
+	return h, held, features
 }
 
 // extraRaises is what one list of raises has over another, field by field.
