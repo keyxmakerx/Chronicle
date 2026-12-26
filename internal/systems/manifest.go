@@ -559,9 +559,9 @@ type CreatorLevelsDef struct {
 	// Stats names the number fields a level may raise, in the order to
 	// offer them. Empty offers every number field but the level itself.
 	Stats []string `json:"stats,omitempty"`
-	// Lists names, per kind of word a level asks the hero to choose (skill,
-	// language, perk), the data file that lists the system's own, by its
-	// base name ("perks"). A word found there is saved the way the system
+	// Lists names, per kind of thing a level gives or asks the hero to choose
+	// (skill, language, perk, ability), the data file that lists the system's
+	// own, by its base name ("perks"). A word found there is saved the way the system
 	// spells it and with its text; any other word is saved as typed.
 	Lists map[string]string `json:"lists,omitempty"`
 }
