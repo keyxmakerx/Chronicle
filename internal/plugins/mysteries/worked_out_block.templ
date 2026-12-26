@@ -1,0 +1,68 @@
+// worked_out_block.templ draws the players' "What we've worked out" block. It
+// is handed only the lines shown to players, so no answer, count or title of
+// the Director's can reach it.
+package mysteries
+
+import (
+	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
+)
+
+// knownFolded is how many mysteries show before "Show all".
+const knownFolded = 4
+
+// showAllKnown opens the folded groups. It is an inline IIFE because the block
+// arrives by an HTMX swap, which strips script tags.
+func showAllKnown() templ.ComponentScript {
+	return templ.ComponentScript{Name: "my_all_known", Call: `(function(b){` +
+		`var s=b.closest('[data-block]'),h=s.querySelectorAll('[data-group][hidden]');` +
+		`h.forEach(function(l){l.hidden=false;});b.remove();if(h[0]){h[0].tabIndex=-1;h[0].focus();}` +
+		`})(this)`}
+}
+
+func lineCount(groups []KnownGroup) (n int) {
+	for _, g := range groups {
+		n += len(g.Lines)
+	}
+	return n
+}
+
+// workedOutBlock replaces the home's placeholder. hint is the owner's one line
+// when nothing is shown yet.
+templ workedOutBlock(groups []KnownGroup, hint string) {
+	<section class="cb-info cb-worked-out" data-block="worked-out" aria-labelledby="worked-out-h">
+		<div class="cb-info-top flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-3">
+			<h2 id="worked-out-h" class="cb-head text-sm font-semibold text-fg-secondary uppercase tracking-wider">What we've worked out</h2>
+		</div>
+		if hint != "" {
+			<p class="text-sm text-fg-muted">{ hint }</p>
+		} else {
+			<div class="cb-info-rows card cb-card px-4 py-1">
+				<ul class="divide-y divide-edge">
+					for i, g := range groups {
+						<li class="py-3 space-y-2" data-group hidden?={ i >= knownFolded }>
+							if g.Heading != "" {
+								<p class="break-words font-semibold text-fg">{ g.Heading }</p>
+							}
+							for _, l := range g.Lines {
+								<div>
+									<p class="break-words text-fg">{ l.Body }</p>
+									<p class="mt-0.5 text-xs text-fg-muted">
+										if l.Page != "" {
+											From <a class="text-accent hover:underline" href={ templ.SafeURL(l.Href) }>{ l.Page }</a>{ " · " }
+										}
+										@components.Date(l.At, timeutil.DateDay)
+									</p>
+								</div>
+							}
+						</li>
+					}
+				</ul>
+			</div>
+			if len(groups) > knownFolded {
+				<button type="button" class="mt-2 text-sm text-accent hover:underline" onclick={ showAllKnown() }>{ fmt.Sprintf("Show all %d", lineCount(groups)) }</button>
+			}
+		}
+	</section>
+}

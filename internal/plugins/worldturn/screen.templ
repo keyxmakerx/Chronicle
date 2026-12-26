@@ -1,0 +1,200 @@
+// screen.templ draws the DM Screen's World turn card from ScreenView, a
+// Director's read. world_turn.js wires it by the data-wt-* attributes; the
+// card is swapped whole when the screen refreshes, so nothing here holds state.
+package worldturn
+
+import (
+	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// ringStyle carries two integer percents worked out Go-side, never text.
+func ringStyle(r Ring) string { return fmt.Sprintf("--wt-now:%d;--wt-to:%d", r.Now, r.To) }
+
+templ ring(r Ring) {
+	if r.None {
+		<span class="wt-ring wt-none" aria-hidden="true"></span>
+	} else {
+		<span class="wt-ring" style={ templ.SafeCSS(ringStyle(r)) } aria-hidden="true"><b>{ r.Label }</b></span>
+	}
+}
+
+// Screen is the whole card.
+templ Screen(v *ScreenView) {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/worldturn/css/world_turn.css") }/>
+	<div class="wt" data-widget="world-turn" data-campaign={ v.CampaignID }>
+		if v.Turn != nil {
+			@turnCard(v.Turn)
+		} else if v.UndoID != 0 {
+			<div class="wt-acts">
+				<span class="wt-sub">The last turn is settled.</span>
+				<button type="button" class="wt-word" data-wt-undo={ fmt.Sprint(v.UndoID) }>Undo it</button>
+			</div>
+		}
+		<div>
+			<span class="dms-lbl">Factions</span>
+			if len(v.Factions) == 0 {
+				<p class="wt-sub">Add the villains and factions that act while the party is away. Next day then asks what each of them does.</p>
+			}
+			<ul class="wt-list">
+				for _, f := range v.Factions {
+					<li>
+						@factionRow(f)
+					</li>
+				}
+			</ul>
+			<button type="button" class="wt-word" data-wt-add aria-expanded="false" aria-controls="wt-find">Add a faction</button>
+			<div class="wt-find" id="wt-find" data-wt-find hidden>
+				<input type="search" class="wt-line" data-wt-q aria-label="Find a page" placeholder="Find a page by name" autocomplete="off"/>
+				<ul class="wt-found" data-wt-found aria-live="polite"></ul>
+			</div>
+		</div>
+		<div>
+			<span class="dms-lbl">News players can read</span>
+			if len(v.News) == 0 {
+				<p class="wt-sub">Nothing yet. Players read it in the “While you were away” block, once you place that on a home page.</p>
+			}
+			<ul class="wt-list">
+				for i, n := range v.News {
+					<li class="wt-news" data-wt-news={ fmt.Sprint(n.ID) } hidden?={ i >= newsFolded }>
+						<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxNews) } data-wt-save="news" aria-label="News line">{ n.Body }</textarea>
+						<button type="button" class="dms-ic" data-wt-del="news" aria-label="Remove this news" title="Remove"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+						if n.GameLabel != "" {
+							<span class="wt-sub">{ n.GameLabel }</span>
+						}
+					</li>
+				}
+			</ul>
+			if len(v.News) > newsFolded {
+				<button type="button" class="wt-word" data-wt-allnews>{ fmt.Sprintf("Show all %d", len(v.News)) }</button>
+			}
+			if v.Older > 0 {
+				<p class="wt-sub">{ fmt.Sprintf("%d older lines are kept but not listed.", v.Older) }</p>
+			}
+			<button type="button" class="wt-word" data-wt-open="newsform" aria-expanded="false">Add news</button>
+			<div class="wt-new" data-wt-form="newsform" hidden>
+				<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxNews) } data-wt-body aria-label="News for players" placeholder="What players will read"></textarea>
+				<button type="button" class="wt-word" data-wt-post="news">Post it</button>
+			</div>
+		</div>
+		<p class="wt-err" data-wt-err role="alert" hidden></p>
+	</div>
+}
+
+templ turnCard(t *TurnView) {
+	<div class="wt-turn" data-wt-turn={ fmt.Sprint(t.ID) }>
+		<div>
+			<span class="dms-lbl wt-lbl">What the world did</span>
+			<p class="wt-when">{ t.When }</p>
+		</div>
+		<ul class="wt-list">
+			for _, s := range t.Steps {
+				@stepRow(s)
+			}
+		</ul>
+		<button type="button" class="dms-lu-go" data-wt-keep>{ keepLabel(t.Steps) }</button>
+		<button type="button" class="wt-word wt-start" data-wt-drop>Nothing happened this time</button>
+	</div>
+}
+
+templ stepRow(s StepView) {
+	<li class={ "wt-step", templ.KV("wt-skipped", s.Moves && !s.Keep) } data-wt-step={ fmt.Sprint(s.ID) } data-moves={ fmt.Sprint(s.Moves) }>
+		@ring(s.Ring)
+		<div class="wt-b">
+			<div class="wt-top">
+				<a class="wt-name" href={ templ.SafeURL(s.Href) }>{ s.Name }</a>
+				if s.Moves {
+					<span class="wt-seg" role="group" aria-label={ "Keep or skip what " + s.Name + " does" }>
+						<button type="button" data-wt-pick="keep" aria-pressed={ fmt.Sprint(s.Keep) }>Keep</button>
+						<button type="button" data-wt-pick="skip" aria-pressed={ fmt.Sprint(!s.Keep) }>Skip</button>
+					</span>
+				}
+			</div>
+			if s.Moves {
+				<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxMove) } data-wt-body aria-label={ "What " + s.Name + " does" } placeholder="Nothing planned. Write what they do.">{ s.Body }</textarea>
+				if s.Clock != "" {
+					<span class="wt-sub">{ s.Clock }</span>
+				}
+				if s.Told {
+					<span class="wt-sub wt-told">Players can see this clock.</span>
+				}
+				<label class="wt-hear">
+					<span>Players will read</span>
+					<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxNews) } data-wt-tell placeholder="Nothing. Write a line to tell them.">{ s.News }</textarea>
+				</label>
+			} else {
+				<span class="wt-sub">{ fmt.Sprintf("Rolled %d, needed %d. No move this time.", s.Rolled, RollNeed) }</span>
+				<button type="button" class="wt-word wt-start" data-wt-anyway>Move anyway</button>
+			}
+		</div>
+	</li>
+}
+
+templ factionRow(f FactionView) {
+	<button type="button" class="wt-row" data-wt-plan={ f.EntityID } aria-expanded="false" aria-controls={ "wt-plan-" + f.EntityID }>
+		@ring(f.Ring)
+		<span>
+			<span class="wt-rn">{ f.Name }</span>
+			<span class="wt-sub">{ f.Next }</span>
+			if f.Lost {
+				<span class="wt-sub wt-told">Its clock is gone from its page.</span>
+			}
+		</span>
+		<i class="fa-solid fa-chevron-down wt-chev" aria-hidden="true"></i>
+	</button>
+	<div class="wt-plan" id={ "wt-plan-" + f.EntityID } data-wt-faction={ f.EntityID } data-name={ f.Name } hidden>
+		<label class="wt-f">
+			<span>They want</span>
+			<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxWants) } data-wt-save="wants" placeholder="Their goal">{ f.Wants }</textarea>
+		</label>
+		if len(f.Clocks) == 0 && !f.Lost {
+			<p class="wt-sub">No clock on <a class="dms-link" href={ templ.SafeURL(f.Href) }>its page</a>. Add a Trackers block there and make one to see it fill as they move.</p>
+		} else {
+			<label class="wt-f">
+				<span>Clock that ticks when they move</span>
+				<select class="wt-sel" data-wt-save="clock">
+					if f.Lost {
+						<option value={ f.TrackerRef } selected disabled>Gone from the page, pick another</option>
+					}
+					<option value="" selected?={ f.TrackerRef == "" }>None</option>
+					for _, c := range f.Clocks {
+						<option value={ c.Ref } selected?={ c.Ref == f.TrackerRef }>{ c.Name }</option>
+					}
+				</select>
+			</label>
+		}
+		<label class="wt-f">
+			<span>When time passes, they</span>
+			<select class="wt-sel" data-wt-save="pace">
+				<option value={ PaceAlways } selected?={ f.Pace == PaceAlways }>make their next move</option>
+				<option value={ PaceRoll } selected?={ f.Pace == PaceRoll }>{ fmt.Sprintf("roll a d6 and move on %d or more", RollNeed) }</option>
+				<option value={ PaceWait } selected?={ f.Pace == PaceWait }>wait</option>
+			</select>
+		</label>
+		<div>
+			<span class="wt-sub">Next moves, in order</span>
+			<ol class="wt-moves">
+				for i, m := range f.Moves {
+					<li data-wt-move={ fmt.Sprint(m.ID) }>
+						<span class="wt-n" aria-hidden="true">{ fmt.Sprint(i + 1) }</span>
+						<div class="wt-b">
+							<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxMove) } data-wt-save="body" aria-label={ fmt.Sprintf("Move %d", i+1) }>{ m.Body }</textarea>
+							<textarea class="wt-line wt-tell" rows="1" maxlength={ fmt.Sprint(MaxNews) } data-wt-save="news" aria-label={ fmt.Sprintf("What players will read about move %d", i+1) } placeholder="What players will read (optional)">{ m.News }</textarea>
+						</div>
+						<span class="wt-tools">
+							<button type="button" class="dms-ic" data-wt-up aria-label={ fmt.Sprintf("Move %d earlier", i+1) } title="Earlier" disabled?={ i == 0 }><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
+							<button type="button" class="dms-ic" data-wt-del="move" aria-label={ fmt.Sprintf("Remove move %d", i+1) } title="Remove"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+						</span>
+					</li>
+				}
+			</ol>
+			<button type="button" class="wt-word" data-wt-open={ "move-" + f.EntityID } aria-expanded="false">Add a move</button>
+			<div class="wt-new" data-wt-form={ "move-" + f.EntityID } hidden>
+				<textarea class="wt-line" rows="1" maxlength={ fmt.Sprint(MaxMove) } data-wt-body aria-label="Their next move" placeholder="What they do"></textarea>
+				<textarea class="wt-line wt-tell" rows="1" maxlength={ fmt.Sprint(MaxNews) } data-wt-tell aria-label="What players will read" placeholder="What players will read (optional)"></textarea>
+				<button type="button" class="wt-word" data-wt-post="move">Add it</button>
+			</div>
+		</div>
+		<button type="button" class="wt-word wt-start wt-mute" data-wt-del="faction">Take them out of the world turn</button>
+	</div>
+}

@@ -21,11 +21,11 @@ import (
 
 // ExportEntityData holds all entity-related data for export.
 type ExportEntityData struct {
-	Types     []ExportEntityType
-	Entities  []ExportEntity
-	Tags      []ExportTag
+	Types      []ExportEntityType
+	Entities   []ExportEntity
+	Tags       []ExportTag
 	EntityTags []ExportEntityTag
-	Relations []ExportRelation
+	Relations  []ExportRelation
 }
 
 // EntityExporter gathers all entity-related data for a campaign export.
@@ -124,6 +124,21 @@ type RollTableExporter interface {
 	ExportRollTables(ctx context.Context, campaignID string) (json.RawMessage, error)
 }
 
+// WorldTurnExporter returns the campaign's world turn, or nil when it has none.
+type WorldTurnExporter interface {
+	ExportWorldTurn(ctx context.Context, campaignID string) (json.RawMessage, error)
+}
+
+// MysteriesExporter returns the campaign's mysteries, or nil when it has none.
+type MysteriesExporter interface {
+	ExportMysteries(ctx context.Context, campaignID string) (json.RawMessage, error)
+}
+
+// HeroThreadsExporter returns the campaign's hero threads, or nil when it has none.
+type HeroThreadsExporter interface {
+	ExportHeroThreads(ctx context.Context, campaignID string) (json.RawMessage, error)
+}
+
 // QuestExporter gathers every quest sheet for a campaign export.
 type QuestExporter interface {
 	ExportQuests(ctx context.Context, campaignID string) ([]ExportQuest, error)
@@ -183,6 +198,21 @@ type RollTableImporter interface {
 	ImportRollTables(ctx context.Context, campaignID, userID string, data json.RawMessage, report *ImportReport) error
 }
 
+// WorldTurnImporter restores the world turn onto the pages' new copies.
+type WorldTurnImporter interface {
+	ImportWorldTurn(ctx context.Context, campaignID string, data json.RawMessage, idMap *IDMap, report *ImportReport) error
+}
+
+// MysteriesImporter restores the mysteries onto the pages' new copies.
+type MysteriesImporter interface {
+	ImportMysteries(ctx context.Context, campaignID string, data json.RawMessage, idMap *IDMap, report *ImportReport) error
+}
+
+// HeroThreadsImporter restores the hero threads onto the pages' new copies.
+type HeroThreadsImporter interface {
+	ImportHeroThreads(ctx context.Context, campaignID string, data json.RawMessage, idMap *IDMap, report *ImportReport) error
+}
+
 // QuestImporter restores quest sheets onto the imported pages, using idMap to
 // point their page, map and calendar-event references at the new campaign.
 type QuestImporter interface {
@@ -235,21 +265,24 @@ type ExportImportService struct {
 	campaigns CampaignService
 
 	// Export adapters.
-	entityExp   EntityExporter
-	calendarExp CalendarExporter
-	timelineExp TimelineExporter
-	sessionExp  SessionExporter
-	mapExp      MapExporter
-	noteExp     NoteExporter
-	addonExp    AddonExporter
-	mediaExp    MediaExporter
+	entityExp    EntityExporter
+	calendarExp  CalendarExporter
+	timelineExp  TimelineExporter
+	sessionExp   SessionExporter
+	mapExp       MapExporter
+	noteExp      NoteExporter
+	addonExp     AddonExporter
+	mediaExp     MediaExporter
 	mediaBundler MediaBundler
-	groupExp    GroupExporter
-	postExp     PostExporter
-	tableExp    RollTableExporter
-	questExp    QuestExporter
-	recipeExp   RecipeExporter
-	ruleExp     FieldRuleExporter
+	groupExp     GroupExporter
+	postExp      PostExporter
+	tableExp     RollTableExporter
+	turnExp      WorldTurnExporter
+	mystExp      MysteriesExporter
+	threadExp    HeroThreadsExporter
+	questExp     QuestExporter
+	recipeExp    RecipeExporter
+	ruleExp      FieldRuleExporter
 
 	// Import adapters.
 	entityImp   EntityImporter
@@ -262,6 +295,9 @@ type ExportImportService struct {
 	groupImp    GroupImporter
 	postImp     PostImporter
 	tableImp    RollTableImporter
+	turnImp     WorldTurnImporter
+	mystImp     MysteriesImporter
+	threadImp   HeroThreadsImporter
 	questImp    QuestImporter
 	recipeImp   RecipeImporter
 	ruleImp     FieldRuleImporter
@@ -345,6 +381,24 @@ func (s *ExportImportService) SetRollTableExporter(e RollTableExporter) { s.tabl
 
 // SetRollTableImporter wires the rolling-tables import adapter.
 func (s *ExportImportService) SetRollTableImporter(i RollTableImporter) { s.tableImp = i }
+
+// SetWorldTurnExporter wires the world turn export adapter.
+func (s *ExportImportService) SetWorldTurnExporter(e WorldTurnExporter) { s.turnExp = e }
+
+// SetWorldTurnImporter wires the world turn import adapter.
+func (s *ExportImportService) SetWorldTurnImporter(i WorldTurnImporter) { s.turnImp = i }
+
+// SetMysteriesExporter wires the mysteries export adapter.
+func (s *ExportImportService) SetMysteriesExporter(e MysteriesExporter) { s.mystExp = e }
+
+// SetHeroThreadsExporter wires the hero threads export adapter.
+func (s *ExportImportService) SetHeroThreadsExporter(e HeroThreadsExporter) { s.threadExp = e }
+
+// SetMysteriesImporter wires the mysteries import adapter.
+func (s *ExportImportService) SetMysteriesImporter(i MysteriesImporter) { s.mystImp = i }
+
+// SetHeroThreadsImporter wires the hero threads import adapter.
+func (s *ExportImportService) SetHeroThreadsImporter(i HeroThreadsImporter) { s.threadImp = i }
 
 // SetQuestExporter wires the quest sheet export adapter.
 func (s *ExportImportService) SetQuestExporter(e QuestExporter) { s.questExp = e }
@@ -553,6 +607,36 @@ func (s *ExportImportService) Export(ctx context.Context, campaignID string) (*C
 			}
 		} else {
 			export.RollTables = raw
+		}
+	}
+	if s.turnExp != nil {
+		raw, err := s.turnExp.ExportWorldTurn(ctx, campaignID)
+		if err != nil {
+			if !absent(err) {
+				return nil, partError("world turn", err)
+			}
+		} else {
+			export.WorldTurn = raw
+		}
+	}
+	if s.mystExp != nil {
+		raw, err := s.mystExp.ExportMysteries(ctx, campaignID)
+		if err != nil {
+			if !absent(err) {
+				return nil, partError("mysteries", err)
+			}
+		} else {
+			export.Mysteries = raw
+		}
+	}
+	if s.threadExp != nil {
+		raw, err := s.threadExp.ExportHeroThreads(ctx, campaignID)
+		if err != nil {
+			if !absent(err) {
+				return nil, partError("hero threads", err)
+			}
+		} else {
+			export.HeroThreads = raw
 		}
 	}
 	if s.questExp != nil {
@@ -778,6 +862,30 @@ func (s *ExportImportService) Import(ctx context.Context, userID string, data *C
 		if err := s.tableImp.ImportRollTables(ctx, campaignID, userID, data.RollTables, report); err != nil {
 			slog.Warn("import rolling tables failed", slog.Any("error", err))
 			report.Fail(SectionRollTables, KindRollTables, "", apperror.SafeMessage(err))
+		}
+	}
+
+	// Factions are pages, so they follow the pages.
+	if s.turnImp != nil && len(data.WorldTurn) > 0 {
+		if err := s.turnImp.ImportWorldTurn(ctx, campaignID, data.WorldTurn, idMap, report); err != nil {
+			slog.Warn("import world turn failed", slog.Any("error", err))
+			report.Fail(SectionWorldTurn, KindFaction, "", apperror.SafeMessage(err))
+		}
+	}
+
+	// The ways in are pages, so they follow the pages.
+	if s.mystImp != nil && len(data.Mysteries) > 0 {
+		if err := s.mystImp.ImportMysteries(ctx, campaignID, data.Mysteries, idMap, report); err != nil {
+			slog.Warn("import mysteries failed", slog.Any("error", err))
+			report.Fail(SectionMysteries, KindMystery, "", apperror.SafeMessage(err))
+		}
+	}
+
+	// They belong to the heroes' pages, so they follow the pages.
+	if s.threadImp != nil && len(data.HeroThreads) > 0 {
+		if err := s.threadImp.ImportHeroThreads(ctx, campaignID, data.HeroThreads, idMap, report); err != nil {
+			slog.Warn("import hero threads failed", slog.Any("error", err))
+			report.Fail(SectionHeroThreads, KindHeroThread, "", apperror.SafeMessage(err))
 		}
 	}
 

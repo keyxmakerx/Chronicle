@@ -187,6 +187,9 @@ templ sectionBody(v *View, id string, csrf string) {
 							}
 						</div>
 					}
+					if v.WorldTurnWaiting > 0 {
+						<button type="button" class="dms-link justify-self-start self-start" data-dms-show={ worldTurnID }>See what the world did</button>
+					}
 					<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/calendars/%s/view", v.CampaignID, v.World.CalendarID)) }>Open the calendar</a>
 				</div>
 				<div class="dms-blk">
@@ -205,6 +208,10 @@ templ sectionBody(v *View, id string, csrf string) {
 			@v.Fight
 		case "decks":
 			@v.Decks
+		case worldTurnID:
+			@v.WorldTurn
+		case "mysteries":
+			@v.Mysteries
 		case "party":
 			if len(v.Party) == 0 {
 				<p class="dms-small">No player characters yet.</p>
@@ -452,7 +459,7 @@ func plural(n int, one, many string) string {
 // folds the player's name and the remaining meters open below.
 templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 	{{ bar, chips, rest := hero.Folded() }}
-	<div class="dms-hero" data-dms-hero>
+	<div class="dms-hero" data-dms-hero={ hero.ID }>
 		<button type="button" class="dms-hrow" aria-expanded="false" data-dms-hrow>
 			<span class="dms-hero-name">
 				{ hero.Name }
@@ -478,6 +485,9 @@ templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 			</span>
 			<span class="dms-chev" aria-hidden="true">▾</span>
 		</button>
+		if hero.Story.Folded != nil {
+			@hero.Story.Folded
+		}
 		<div class="dms-hmore">
 			<div class="dms-hin">
 				if hero.Subtitle != "" || hero.PlayerName != "" {
@@ -517,6 +527,9 @@ templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 							<button type="button" class="dms-quiet dms-lu-hero" data-lu-withdraw-url={ fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/withdraw", campaignID, hero.OfferID) } onclick={ luTakeBackOnClick() }>Take it back</button>
 						}
 					</div>
+				}
+				if hero.Story.Open != nil {
+					@hero.Story.Open
 				}
 			</div>
 		</div>

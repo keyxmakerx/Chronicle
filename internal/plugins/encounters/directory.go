@@ -78,6 +78,18 @@ type FightPool struct {
 	// GrowHeroesPlusRound adds the heroes plus the round number at the
 	// start of every round, the first included.
 	GrowHeroesPlusRound bool
+	// Max is the most it holds, 0 for no limit.
+	Max int
+	// Lasts carries it from fight to fight for the whole campaign.
+	Lasts bool
+}
+
+// limit is the most the pool may hold.
+func (p *FightPool) limit() int {
+	if p.Max > 0 {
+		return min(p.Max, MaxPool)
+	}
+	return MaxPool
 }
 
 // StatBlock is a game-system widget that draws a creature's stat block, and

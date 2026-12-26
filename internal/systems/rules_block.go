@@ -19,6 +19,8 @@ type RulesBlock struct {
 	// Characteristics are the sheet fields a roll may add, in the order the
 	// system lists them.
 	Characteristics []CraftingStat `json:"characteristics,omitempty"`
+	// Pair is the roll of a game whose two dice mean different things.
+	Pair *PairRoll `json:"pair,omitempty"`
 }
 
 // RollRules is the system's core roll.
@@ -66,7 +68,7 @@ func (m *SystemManifest) RulesBlock() *RulesBlock {
 	if m == nil || m.Rules == nil {
 		return nil
 	}
-	out := RulesBlock{Characteristics: append([]CraftingStat(nil), m.Rules.Characteristics...)}
+	out := RulesBlock{Characteristics: append([]CraftingStat(nil), m.Rules.Characteristics...), Pair: m.Rules.Pair.copied()}
 	if r := m.Rules.Roll; r != nil {
 		c := *r
 		c.Tiers = make([]RollTier, len(r.Tiers))
@@ -147,6 +149,9 @@ func validateRules(b *RulesBlock) error {
 		if err := checkCraftingLabel(s.Label); err != nil || s.Label == "" {
 			return fmt.Errorf("characteristic %q: label must be up to %d plain words", s.Key, maxCraftingLabel)
 		}
+	}
+	if err := validatePair(b.Pair); err != nil {
+		return fmt.Errorf("pair: %w", err)
 	}
 	if b.Roll == nil {
 		return nil

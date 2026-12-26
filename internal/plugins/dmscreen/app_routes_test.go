@@ -195,7 +195,7 @@ func TestAppRoutes_EmbedFragmentNamesTheRightScreen(t *testing.T) {
 // The framed screens offer every card the site's screens offer: the frame
 // shows the same features, and only a card's own leaf stays on the site.
 func TestFramedViewsKeepEveryCard(t *testing.T) {
-	site := &View{CampaignID: "c1", Fight: noopComponent{}, Homebrew: noopComponent{}, Decks: noopComponent{}, DecksSummary: "x",
+	site := &View{CampaignID: "c1", Fight: noopComponent{}, Homebrew: noopComponent{}, Decks: noopComponent{}, DecksSummary: "x", WorldTurn: noopComponent{}, Mysteries: noopComponent{},
 		Downtime: &DowntimeView{Pending: 3}, Requests: &RequestsView{More: 2}}
 	framed := *site
 	framed.ForFrame()
@@ -205,7 +205,7 @@ func TestFramedViewsKeepEveryCard(t *testing.T) {
 	if got, want := sectionIDs(framed.Sections()), sectionIDs(site.Sections()); got != want {
 		t.Errorf("DM Screen cards in a frame = %s, site %s", got, want)
 	}
-	for _, id := range []string{"fight", "homebrew", "decks", trayID} {
+	for _, id := range []string{"fight", "homebrew", "decks", worldTurnID, "mysteries", trayID} {
 		if !strings.Contains(sectionIDs(framed.Sections()), id) {
 			t.Errorf("DM Screen in a frame is missing %q", id)
 		}

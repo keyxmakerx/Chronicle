@@ -26,6 +26,12 @@ type PartyLeft struct {
 	PlayedAt time.Time
 }
 
+// DirectorLeft is what a Director's pool that lasts the campaign stands at.
+type DirectorLeft struct {
+	Label  string
+	Amount int
+}
+
 // RunRepository is the persistence boundary for runs.
 type RunRepository interface {
 	// GetRun returns the campaign's run; found is false when none is on.
@@ -45,6 +51,10 @@ type RunRepository interface {
 	KeepParty(ctx context.Context, campaignID string, p PartyLeft) error
 	// LastParty returns it; found is false when no fight has left one.
 	LastParty(ctx context.Context, campaignID string) (p PartyLeft, found bool, err error)
+	// KeepDirector stores what a lasting Director's pool stands at.
+	KeepDirector(ctx context.Context, campaignID string, p DirectorLeft) error
+	// LastDirector returns it; found is false when none was kept.
+	LastDirector(ctx context.Context, campaignID string) (p DirectorLeft, found bool, err error)
 }
 
 type sqlRunRepository struct{ db *sql.DB }
@@ -147,6 +157,29 @@ func (s *sqlRunRepository) LastParty(ctx context.Context, campaignID string) (Pa
 		return PartyLeft{}, false, fmt.Errorf("read the heroes' pool: %w", err)
 	}
 	p.PlayedAt = p.PlayedAt.UTC()
+	return p, true, nil
+}
+
+func (s *sqlRunRepository) KeepDirector(ctx context.Context, campaignID string, p DirectorLeft) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO encounter_director_pools (campaign_id, label, amount) VALUES (?, ?, ?)
+		 ON DUPLICATE KEY UPDATE label = VALUES(label), amount = VALUES(amount)`,
+		campaignID, p.Label, p.Amount); err != nil {
+		return fmt.Errorf("keep the Director's pool: %w", err)
+	}
+	return nil
+}
+
+func (s *sqlRunRepository) LastDirector(ctx context.Context, campaignID string) (DirectorLeft, bool, error) {
+	var p DirectorLeft
+	err := s.db.QueryRowContext(ctx,
+		`SELECT label, amount FROM encounter_director_pools WHERE campaign_id = ?`, campaignID).Scan(&p.Label, &p.Amount)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DirectorLeft{}, false, nil
+	}
+	if err != nil {
+		return DirectorLeft{}, false, fmt.Errorf("read the Director's pool: %w", err)
+	}
 	return p, true, nil
 }
 

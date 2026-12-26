@@ -263,6 +263,15 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 			view.Respite = s.respiteView(ctx, campaignID, v, def.Respite, heroes, view.World, warn)
 		}
 		s.markTook(ctx, campaignID, view.Party, warn)
+		if s.src.HeroStories != nil && v.IsOwner() {
+			stories, err := s.src.HeroStories.HeroStories(ctx, campaignID, v)
+			if err != nil {
+				warn("hero stories", err)
+			}
+			for i := range view.Party {
+				view.Party[i].Story = stories[view.Party[i].ID]
+			}
+		}
 	}
 	view.LevelUpPicks = s.waitingLevelUps(ctx, campaignID, view.Party, warn)
 
@@ -287,6 +296,24 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 			warn("decks", err)
 		} else if ok {
 			view.Decks, view.DecksSummary = body, summary
+		}
+	}
+
+	if s.src.WorldTurn != nil && v.IsOwner() {
+		body, summary, waiting, ok, err := s.src.WorldTurn.WorldTurnSection(ctx, campaignID, v)
+		if err != nil {
+			warn("world turn", err)
+		} else if ok {
+			view.WorldTurn, view.WorldTurnSummary, view.WorldTurnWaiting = body, summary, waiting
+		}
+	}
+
+	if s.src.Mysteries != nil && v.IsOwner() {
+		body, summary, ok, err := s.src.Mysteries.MysteriesSection(ctx, campaignID, v)
+		if err != nil {
+			warn("mysteries", err)
+		} else if ok {
+			view.Mysteries, view.MysteriesSummary = body, summary
 		}
 	}
 
@@ -475,7 +502,24 @@ func (s *service) StepTime(ctx context.Context, campaignID string, v Viewer, ste
 	if s.src.World == nil {
 		return apperror.NewNotFound("the calendar is not available")
 	}
-	return s.src.World.Advance(ctx, campaignID, v, step.Hours, step.Days)
+	if err := s.src.World.Advance(ctx, campaignID, v, step.Hours, step.Days); err != nil {
+		return err
+	}
+	if step.Days > 0 {
+		s.dayPassed(ctx, campaignID)
+	}
+	return nil
+}
+
+// dayPassed offers a world turn once the date has moved. A turn that can't be
+// offered must not fail the step: pressing again would move the date twice.
+func (s *service) dayPassed(ctx context.Context, campaignID string) {
+	if s.src.WorldTurn == nil {
+		return
+	}
+	if err := s.src.WorldTurn.DayPassed(ctx, campaignID); err != nil {
+		slog.Warn("dm screen: world turn not offered", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
 }
 
 // buildMeters reads each declared meter from a hero's sheet fields. A meter
@@ -507,7 +551,11 @@ func buildMeters(defs []systems.DMScreenMeter, fields map[string]any) []MeterVie
 					m.HasMax = true
 					ratio := math.Max(0, math.Min(1, cf/mf))
 					m.Percent = int(math.Round(ratio * 100))
-					m.Low = d.WarnBelow > 0 && cf/mf < d.WarnBelow
+					left := cf / mf
+					if d.CountsUp {
+						left = 1 - left
+					}
+					m.Low = d.WarnBelow > 0 && left < d.WarnBelow
 				}
 			}
 		}

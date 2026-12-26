@@ -126,6 +126,17 @@ func (a *rollsCritAdapter) CritRules(ctx context.Context, campaignID string) []s
 	return s.Info().CritRules()
 }
 
+func (a *rollsCritAdapter) PairRoll(ctx context.Context, campaignID string) *systems.PairRoll {
+	if a.sys == nil {
+		return nil
+	}
+	s := a.sys.EnabledSystem(ctx, campaignID)
+	if s == nil {
+		return nil
+	}
+	return s.Info().PairRoll()
+}
+
 // rollsCharacterAdapter lets a Table roll name the hero it was made for. The
 // page must be a live page of this campaign and the viewer its claimed player
 // or a Director, because Foundry posts the roll as the actor linked to it. A
