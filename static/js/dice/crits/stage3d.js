@@ -26,6 +26,19 @@ export function decal(tex, size, add) {
 }
 function free(o) { o.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) { [].concat(m.material).forEach(function (mt) { if (mt.map && mt.map.userData && !mt.map.userData.shared && mt.map !== spriteTex(T)) mt.map.dispose(); mt.dispose(); }); } if (m.dispose && m.isLight) m.dispose(); }); }
 
+// Takes the tilt out of a die an effect turned, by f (0 to 1): the turn about the upright is kept, so a
+// spun or dragged die stays as it is, but it comes to lie flat with its number up and back down on the
+// table. Run over the effect's fade, and in full on its last frame, so a skipped crit (which jumps to
+// the end) leaves no die tipped either.
+var QA = new T.Quaternion(), QB = new T.Quaternion();
+function settle(x, f) {
+  if (f <= 0) return;
+  var g = x.die.group, d = QA.copy(g.quaternion).multiply(QB.copy(x.q0).invert()), tw = QB.set(0, d.y, 0, d.w), n = tw.length();
+  if (n < 1e-6) tw.identity(); else tw.normalize();
+  g.quaternion.slerp(tw.multiply(x.q0), f);
+  g.position.y += (x.rest - g.position.y) * f;
+}
+
 // The grand die's moment. o: { sub, color, fumble, key, dark, life, e0, build(x) -> tick(x) }.
 export function stage(o) {
   return function (st, die, fi) {
@@ -45,6 +58,7 @@ export function stage(o) {
       x.night = x.k * smooth(E0 - 0.3, E0 + 0.7, t) * (o.dark == null ? 1 : o.dark);
       dimmed.forEach(function (q) { q.l.intensity = q.i * (1 - 0.68 * x.night); }); if (floor) floor.m.opacity = floor.o + 0.4 * x.night;
       tick(x);
+      settle(x, t >= LIFE ? 1 : smooth(LIFE - 1.2, LIFE - 0.2, t));
       card.set(clamp01((t - E0 - 0.2) / 3.4));
       if (!lit && t > 0.05) { lit = true; glowNumeral(die, fi, o.ink || '#ffffff', o.fumble ? 0.45 : 1); }
       if (t >= LIFE) {
@@ -74,6 +88,7 @@ export function echoStage(build, beat) {
     return { update: function (dt) {
       t += dt; x.t = t; x.dt = dt; x.k = 1 - smooth(end - 1.2, end - 0.1, t);
       tick(x);
+      settle(x, t >= end ? 1 : smooth(end - 1.2, end - 0.1, t));
       if (t >= end) { objs.forEach(function (m) { st.scene.remove(m); free(m); }); drops.forEach(function (f) { f(); }); shadeDie(die, 1); tintDie(die, '#000000', 0); return false; }
       return true;
     } };

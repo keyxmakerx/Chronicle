@@ -60,7 +60,10 @@ export function titleCard(st, text, sub, color, fumble) {
   var big = document.createElement('div'), small = document.createElement('div');
   big.textContent = text; small.textContent = sub;
   small.style.cssText = 'font:600 13px/1.6 Inter,system-ui,sans-serif;letter-spacing:.3em;margin-top:8px;color:#e8e2f0;text-shadow:0 1px 2px #000';
+  d.setAttribute('data-dice-title', '');
   d.appendChild(big); d.appendChild(small); host.appendChild(d);
+  // The stage removes it if the throw ends before the crit does.
+  if (st.overlays) st.overlays.push(d);
   return { set: function (u) {
     var a = smooth(0, 0.15, u) * (1 - smooth(0.85, 1, u)), sc = fumble ? 1 : 1 + 0.5 * Math.pow(1 - smooth(0, 0.18, u), 3);
     d.style.opacity = a; d.style.transform = 'translateY(' + (fumble ? 24 * smooth(0.2, 1, u) : 0) + 'px) scale(' + sc + ')';

@@ -1859,6 +1859,9 @@ function makeStage(T, host, fixed, FX, q) {
     if (name === 'gems') st.dice.forEach(function (d) { setGemFire(d, q.gems && d.q.detail !== 'basic'); });
     if (name === 'contact') st.contactPass.show(q.contact);
   };
+  // Elements an effect put on the page beside the canvas (a crit's title). They go with the stage, so
+  // a throw cut short by a new one, or stopped, never leaves them behind.
+  st.overlays = [];
   STAGES.add(st);
   return st;
 }
@@ -1968,6 +1971,8 @@ function disposeStage(st) {
   env.pmrem.dispose(); env.rt.dispose(); if (env.jewel) { env.jewel.metal.dispose(); env.jewel.rt.dispose(); env.jewel.nrt.dispose(); env.jewel = null; } if (ENV === env) ENV = null;
   st.renderer.dispose(); try { st.renderer.forceContextLoss(); } catch (e) {}
   st.canvas.remove();
+  st.overlays.forEach(function (n) { n.remove(); });
+  st.overlays.length = 0;
   // With no table left, the shared objects are let go of every renderer that drew them; the next
   // table uploads them again.
   STAGES.delete(st);
