@@ -23,7 +23,7 @@ type Artifact struct {
 	// ModTime is the filesystem mtime, used as the "created at" label.
 	ModTime time.Time
 
-	// Kind classifies the artifact. Known kinds: "db", "media", "redis",
+	// Kind classifies the artifact. Known kinds: "db", "media", "extras", "redis",
 	// "manifest", "pre-migrate", "other". Used for grouping in the UI.
 	Kind string
 }
@@ -34,9 +34,11 @@ type Artifact struct {
 const (
 	prefixOperatorDB    = "chronicle_db_"
 	prefixOperatorMedia = "chronicle_media_"
-	prefixOperatorRedis = "chronicle_redis_"
-	prefixManifest      = "chronicle_manifest_"
-	prefixPreMigrate    = "chronicle_pre_migrate_"
+	// The media signing secret and the installed extensions.
+	prefixOperatorExtras = "chronicle_extras_"
+	prefixOperatorRedis  = "chronicle_redis_"
+	prefixManifest       = "chronicle_manifest_"
+	prefixPreMigrate     = "chronicle_pre_migrate_"
 )
 
 // ListBackups scans BACKUP_DIR for known artifact filenames and returns
@@ -88,6 +90,8 @@ func classify(name string) string {
 		return "db"
 	case strings.HasPrefix(name, prefixOperatorMedia):
 		return "media"
+	case strings.HasPrefix(name, prefixOperatorExtras):
+		return "extras"
 	case strings.HasPrefix(name, prefixOperatorRedis):
 		return "redis"
 	case strings.HasPrefix(name, prefixManifest):

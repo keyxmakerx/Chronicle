@@ -374,7 +374,7 @@ What each means is in `internal/plugins/armory/.ai.md`, "Tables":
 
 | Table | What it holds |
 |---|---|
-| `campaign_save_points`, `campaign_save_point_parts` | Copies of a whole campaign, gzipped and split so no write passes the server's packet limit. `kind`: `yours` and `before_going_back` are kept for good, `game_night` only the newest few |
+| `campaign_save_points`, `campaign_save_point_parts` | Copies of a whole campaign, gzipped and split so no write passes the server's packet limit. `kind`: `yours` are kept until deleted, `before_going_back` and `game_night` only the newest few |
 | `campaign_save_point_occasions` | Game nights that already have a save point |
 | `campaign_rewinds` | Each time a campaign went back, and the copy made just before |
 | `campaign_history_access` | Members besides the Director team who may open the history, until `until` |

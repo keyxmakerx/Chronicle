@@ -5,7 +5,7 @@
 # spinning real (but disposable) MariaDB containers -- no chronicle app
 # stack required, since --file bypasses the docker-compose discovery step
 # entirely. This is what keeps the drill kit from rotting silently: every
-# check the script makes (migrations plausibility, row counts, the FK spot
+# check the script makes (complete dump, migrations plausibility, the FK spot
 # check) has at least one fixture proving both its PASS and its FAIL path
 # actually fire.
 #
@@ -63,10 +63,16 @@ expect_case "good fixture (gzipped)" "$GOOD_GZ" 0 "RESTORE DRILL: PASS"
 # --- PASS path, plain .sql (covers the non-gz branch) ---
 expect_case "good fixture (plain sql)" "$FIXTURES/good.sql" 0 "RESTORE DRILL: PASS"
 
+# --- PASS path, a new site: signed up, no campaigns, pages or events yet ---
+expect_case "new site" "$FIXTURES/good_new_site.sql" 0 "'calendar_events' is empty"
+
 # --- FAIL paths ---
 expect_case "dirty migrations flag" "$FIXTURES/bad_dirty.sql" 1 "dirty=1"
 expect_case "orphaned FK" "$FIXTURES/bad_orphan_fk.sql" 1 "campaign_id"
-expect_case "empty core table" "$FIXTURES/bad_zero_rows.sql" 1 "0 rows"
+# The same good dump, cut off before its closing line.
+CUT_GZ="$TMPDIR_SELFTEST/cut.sql.gz"
+sed '/^-- Dump completed/d' "$FIXTURES/good.sql" | gzip -c > "$CUT_GZ"
+expect_case "cut-off dump" "$CUT_GZ" 1 "dump is incomplete"
 
 echo "---"
 echo "restore-drill self-test: $PASS_COUNT passed, $FAIL_COUNT failed"

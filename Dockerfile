@@ -39,9 +39,9 @@ FROM golang:1.27.5-alpine AS builder
 # Install templ CLI for generating Go code from .templ files. Pin to the
 # runtime version in go.mod — `@latest` drifts ahead and emits symbols
 # the pinned runtime doesn't have. Keep generator and runtime in
-# lockstep; bumping templ means go.mod, this line, ci.yml, live-checks.yml and
-# .claude/hooks/session-start.sh together.
-RUN go install github.com/a-h/templ/cmd/templ@v0.3.1100
+# lockstep; internal/wire/templ_version_guard_test.go checks every place
+# that names a version.
+RUN go install github.com/a-h/templ/cmd/templ@v0.3.1118
 
 # Install git so the Go toolchain can stamp the source revision into the
 # binary: with `git` on PATH and a checkout present, Go records vcs.revision /

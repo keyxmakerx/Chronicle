@@ -93,6 +93,10 @@ type Config struct {
 	// container). Must match the BACKUP_DIR env var the script reads.
 	BackupDir string
 
+	// DBEnv is the DB_* settings of the database Chronicle is connected to
+	// ("KEY=value"). The script knows only DB_*, not DATABASE_URL.
+	DBEnv []string
+
 	// Timeout caps a single RunBackup invocation. Default 20 minutes.
 	Timeout time.Duration
 }
@@ -160,6 +164,7 @@ func (s *service) RunBackupKeeping(ctx context.Context, keepDays int) (*RunResul
 	// The script stamps CHRONICLE_VERSION into the manifest; an image built
 	// without it would otherwise be recorded as "unknown".
 	cmd.Env = append(cmd.Environ(), "CHRONICLE_VERSION="+hostinfo.Version())
+	cmd.Env = append(cmd.Env, s.cfg.DBEnv...)
 	if s.cfg.BackupDir != "" {
 		cmd.Env = append(cmd.Env, "BACKUP_DIR="+s.cfg.BackupDir)
 	}

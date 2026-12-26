@@ -89,6 +89,8 @@ func (f *fakeUploadService) TrashFiles(ctx context.Context, batchID string, ids 
 func (f *fakeUploadService) RestoreTrashedFiles(ctx context.Context, batchID string) (int, error) {
 	return 0, nil
 }
+func (f *fakeUploadService) RestoreTrashedFile(context.Context, string, string) error { return nil }
+
 func (f *fakeUploadService) ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error) {
 	return nil, nil
 }

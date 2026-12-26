@@ -115,6 +115,7 @@ type TrashedCampaigns interface {
 type TrashedFiles interface {
 	TrashFiles(ctx context.Context, batchID string, ids []string) (count int, bytes int64, err error)
 	RestoreTrashedFiles(ctx context.Context, batchID string) (int, error)
+	RestoreTrashedFile(ctx context.Context, batchID, fileID string) error
 	ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error)
 	PurgeTrashedFile(ctx context.Context, batchID, fileID string) error
 }
@@ -123,6 +124,7 @@ type TrashedFiles interface {
 // scanner is the one place that knows what counts as unused.
 type UnusedUploadFinder interface {
 	ScanOrphanedMedia(ctx context.Context) ([]OrphanedMediaItem, error)
+	FilesInUse(ctx context.Context, ids []string) (map[string]bool, error)
 }
 
 // TrashRetention reads the retention setting.
@@ -430,11 +432,66 @@ func (s *trashService) reconcileEmpty(ctx context.Context, b TrashBatch) {
 	_ = s.batches.SetTotals(ctx, b.ID, count, size)
 }
 
+// rescueUsed takes the files something uses back out of a clean-up and says how
+// many. A file can come into use after it was trashed, and a clean-up made
+// before every use was counted may hold some that never went out of it.
+func (s *trashService) rescueUsed(ctx context.Context, batchID string) (int, error) {
+	ids, err := s.files.ListTrashedFileIDs(ctx, batchID)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	used, err := s.finder.FilesInUse(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
+	rescued := 0
+	for _, id := range ids {
+		if !used[id] {
+			continue
+		}
+		if err := s.files.RestoreTrashedFile(ctx, batchID, id); err != nil {
+			return rescued, err
+		}
+		rescued++
+	}
+	if rescued > 0 {
+		slog.Info("trash: put back files still in use", slog.String("batch_id", batchID), slog.Int("files", rescued))
+	}
+	return rescued, nil
+}
+
+// rescueAll checks every clean-up still in the Trash, so a file taken while in
+// use comes back at the next start instead of waiting out the retention broken.
+func (s *trashService) rescueAll(ctx context.Context) error {
+	s.purgeMu.Lock()
+	defer s.purgeMu.Unlock()
+	batches, err := s.batches.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, b := range batches {
+		if b.State != batchTrashed {
+			continue
+		}
+		n, err := s.rescueUsed(ctx, b.ID)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			s.reconcileEmpty(ctx, b)
+		}
+	}
+	return nil
+}
+
 // purgeBatch deletes one batch's files and then the batch. It claims the batch
 // first; after that Undo is refused, so a file can never be deleted out from
 // under a restore. It reports false, having done nothing, when the batch is
 // gone or was claimed by Undo.
 func (s *trashService) purgeBatch(ctx context.Context, batchID string, olderThan time.Time) (bool, error) {
+	if _, err := s.rescueUsed(ctx, batchID); err != nil {
+		return false, err
+	}
 	claimed, err := s.batches.Claim(ctx, batchID, batchTrashed, batchPurging, olderThan)
 	if err != nil {
 		return false, err
@@ -473,6 +530,9 @@ func (s *trashService) StartPurger(ctx context.Context) {
 		if _, err := s.PurgeDue(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			slog.Error("trash: automatic emptying failed", slog.Any("error", err))
 		}
+	}
+	if err := s.rescueAll(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		slog.Error("trash: checking for files still in use failed", slog.Any("error", err))
 	}
 	run()
 	ticker := time.NewTicker(trashPurgeInterval)

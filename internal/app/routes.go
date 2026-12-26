@@ -3764,6 +3764,7 @@ func (a *App) RegisterRoutes() {
 	backupSvc := backup.NewService(backup.Config{
 		ScriptPath: a.Config.BackupScriptPath,
 		BackupDir:  a.Config.BackupDir,
+		DBEnv:      a.Config.Database.ScriptEnv(),
 	})
 	backupHandler := backup.NewHandler(backupSvc)
 	backupHandler.SetActivityRecorder(adminActivity)
@@ -3786,6 +3787,7 @@ func (a *App) RegisterRoutes() {
 	restoreSvc := restore.NewService(restore.Config{
 		ScriptPath: a.Config.RestoreScriptPath,
 		BackupDir:  a.Config.BackupDir,
+		DBEnv:      a.Config.Database.ScriptEnv(),
 		State:      a.Maintenance,
 		Activity:   adminActivity,
 		Hooks: &restoreHooks{
@@ -6287,7 +6289,7 @@ func (a *App) RegisterRoutes() {
 		// Pictures an AI brings by link or drop link, kept as the campaign's
 		// own and put in the Trash when no token ends up using them.
 		broughtStore := connector.NewBroughtStore(a.DB)
-		bringer := connector.NewBringer(aiBroughtKeeper{svc: mediaService}, broughtStore)
+		bringer := connector.NewBringer(aiBroughtKeeper{svc: mediaService, uses: media.NewFileUses(a.DB)}, broughtStore)
 		aiConnectorEndpoint.SetBringer(bringer, aiPictureLibrary{svc: mediaService})
 		aiTokenPics = aiTokenPictures{svc: mediaService, brought: broughtStore}
 		go bringer.StartSweeper(a.ShutdownCtx)

@@ -68,7 +68,8 @@ func (a aiPicturesAdapter) SmallPicture(ctx context.Context, campaignID, mediaID
 // an existing picture never hands back that file, and the sweep that clears
 // unused brought pictures can never take one the campaign already had.
 type aiBroughtKeeper struct {
-	svc media.MediaService
+	svc  media.MediaService
+	uses *media.FileUses
 }
 
 func (k aiBroughtKeeper) Keep(ctx context.Context, campaignID, userID, name, mimeType string, data []byte) (string, error) {
@@ -82,12 +83,15 @@ func (k aiBroughtKeeper) Keep(ctx context.Context, campaignID, userID, name, mim
 	return f.ID, nil
 }
 
-func (k aiBroughtKeeper) Unused(ctx context.Context, campaignID, mediaID string) (bool, error) {
-	refs, err := k.svc.FindReferences(ctx, campaignID, mediaID)
+// Unused looks everywhere a picture can be used, not only on pages: the owner
+// may have picked it from the library for a map, a deck or a scene. The
+// request that brought it always names it, so requests don't count.
+func (k aiBroughtKeeper) Unused(ctx context.Context, _, mediaID string) (bool, error) {
+	used, err := k.uses.InUse(ctx, []string{mediaID}, "ai_connection_requests")
 	if err != nil {
 		return false, err
 	}
-	return len(refs) == 0, nil
+	return !used[mediaID], nil
 }
 
 func (k aiBroughtKeeper) Trash(ctx context.Context, campaignID, mediaID string) error {

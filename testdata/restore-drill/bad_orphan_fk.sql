@@ -25,3 +25,5 @@ INSERT INTO entities (id, campaign_id, name)
     VALUES ('33333333-3333-3333-3333-333333333333', '99999999-9999-9999-9999-999999999999', 'Orphaned Hero');
 
 SET FOREIGN_KEY_CHECKS=1;
+
+-- Dump completed

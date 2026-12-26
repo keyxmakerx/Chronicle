@@ -250,7 +250,7 @@ func backupRequired(raw, env string) bool {
 	case "0", "false":
 		return false
 	}
-	return strings.EqualFold(env, "production")
+	return config.IsProductionEnv(env)
 }
 
 // bootBackupConfig builds the pre-migration backup settings and reports
@@ -275,17 +275,36 @@ func bootBackupConfig(cfg *config.Config) (database.HealthCheckConfig, bool) {
 func setupLogging(cfg *config.Config) {
 	var handler slog.Handler
 
+	level, err := logLevel(cfg)
+	opts := &slog.HandlerOptions{Level: level}
 	if cfg.IsDevelopment() {
-		handler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-			Level: slog.LevelDebug,
-		})
+		handler = slog.NewTextHandler(os.Stdout, opts)
 	} else {
-		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
-		})
+		handler = slog.NewJSONHandler(os.Stdout, opts)
 	}
 
 	slog.SetDefault(slog.New(handler))
+	if err != nil {
+		slog.Warn("LOG_LEVEL ignored; use debug, info, warn or error", slog.String("value", cfg.LogLevel))
+	}
+}
+
+// logLevel is LOG_LEVEL when it names a level, else debug in development and
+// info otherwise. The error reports a value it could not read.
+func logLevel(cfg *config.Config) (slog.Level, error) {
+	fallback := slog.LevelInfo
+	if cfg.IsDevelopment() {
+		fallback = slog.LevelDebug
+	}
+	raw := strings.TrimSpace(cfg.LogLevel)
+	if raw == "" {
+		return fallback, nil
+	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(raw)); err != nil {
+		return fallback, err
+	}
+	return level, nil
 }
 
 // getEnvDefault reads an environment variable or returns the fallback.

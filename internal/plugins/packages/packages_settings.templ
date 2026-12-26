@@ -47,9 +47,7 @@ templ securitySettingsForm(settings PackageSecuritySettings, retention Retention
 				<h2 class="text-base font-semibold text-fg">Owners sending in packages</h2>
 				<p class="text-xs text-fg-muted">Whether campaign owners can send in GitHub addresses and upload custom game system ZIPs. Sent-in GitHub packages always land in the Review tab; only Not allowed blocks them outright.</p>
 				@settingRadio("owner_upload_policy", OwnerUploadAutoApprove, "Allowed", "Owners can send in GitHub addresses (you still review before install) and upload custom system ZIPs (installed straight away for that owner).", settings.OwnerUploadPolicy == OwnerUploadAutoApprove)
-				@settingRadio("owner_upload_policy", OwnerUploadRequireApproval, "Allowed, you review", "Works like Allowed today. Reserved for also holding custom ZIP installs for review.", settings.OwnerUploadPolicy == OwnerUploadRequireApproval)
 				@settingRadio("owner_upload_policy", OwnerUploadDisabled, "Not allowed", "Owners cannot send in packages or upload ZIPs. Only packages you add are available.", settings.OwnerUploadPolicy == OwnerUploadDisabled)
-				@settingToggle("require_approval", "Hold submissions for approval", "Submissions from campaign owners must be approved before they are fetched.", settings.RequireApproval)
 			</section>
 			<section class="card space-y-2 lg:col-span-2">
 				<h2 class="text-base font-semibold text-fg">Old versions, site-wide</h2>

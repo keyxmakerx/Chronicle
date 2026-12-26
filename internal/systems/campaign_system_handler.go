@@ -41,7 +41,7 @@ type DiagEntityType struct {
 // custom game systems. Only campaign owners can upload/remove.
 type CampaignSystemHandler struct {
 	mgr              *CampaignSystemManager
-	uploadPolicy     UploadPolicyProvider // Returns "auto_approve", "require_approval", or "disabled".
+	uploadPolicy     UploadPolicyProvider // Returns "auto_approve" or "disabled".
 	entityCounter    EntityCountProvider
 	entityTypeLister EntityTypeProvider
 }

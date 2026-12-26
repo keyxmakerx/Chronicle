@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"slices"
 	"testing"
 	"time"
 
@@ -111,6 +112,10 @@ func (f *fakeTrashFiles) RestoreTrashedFiles(_ context.Context, batchID string) 
 	delete(f.batches, batchID)
 	return n, nil
 }
+func (f *fakeTrashFiles) RestoreTrashedFile(_ context.Context, batchID, id string) error {
+	f.batches[batchID] = slices.DeleteFunc(f.batches[batchID], func(x string) bool { return x == id })
+	return nil
+}
 func (f *fakeTrashFiles) ListTrashedFileIDs(_ context.Context, batchID string) ([]string, error) {
 	return append([]string(nil), f.batches[batchID]...), nil
 }
@@ -122,7 +127,16 @@ func (f *fakeTrashFiles) PurgeTrashedFile(_ context.Context, batchID, id string)
 	return nil
 }
 
-type fakeFinder struct{ items []OrphanedMediaItem }
+type fakeFinder struct {
+	items []OrphanedMediaItem
+	// used are the files something uses; usesErr is a search that failed.
+	used    map[string]bool
+	usesErr error
+}
+
+func (f fakeFinder) FilesInUse(context.Context, []string) (map[string]bool, error) {
+	return f.used, f.usesErr
+}
 
 func (f fakeFinder) ScanOrphanedMedia(context.Context) ([]OrphanedMediaItem, error) {
 	return f.items, nil
@@ -387,6 +401,58 @@ func TestTrashUnusedUploads(t *testing.T) {
 				t.Errorf("trashing deleted files: %v", files.purged)
 			}
 		})
+	}
+}
+
+// What the Trash is about to delete for good is checked once more: a file in
+// use goes back, and when the check fails nothing is deleted.
+func TestPurge_KeepsFilesInUse(t *testing.T) {
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	batch := func() *fakeBatchRepo {
+		r := newFakeBatchRepo()
+		r.rows["b"] = &TrashBatch{ID: "b", Items: 2, State: batchTrashed, CreatedAt: old}
+		return r
+	}
+	t.Run("in use", func(t *testing.T) {
+		files := &fakeTrashFiles{batches: map[string][]string{"b": {"used", "unused"}}}
+		s := newTestTrash(&fakeTrashCampaigns{}, files, fakeFinder{used: map[string]bool{"used": true}}, batch(), 30)
+		if _, err := s.EmptyNow(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(files.purged, []string{"unused"}) {
+			t.Errorf("deleted %v, want only the unused file", files.purged)
+		}
+	})
+	t.Run("unknown", func(t *testing.T) {
+		files := &fakeTrashFiles{batches: map[string][]string{"b": {"a", "c"}}}
+		repo := batch()
+		s := newTestTrash(&fakeTrashCampaigns{}, files, fakeFinder{usesErr: errors.New("no answer")}, repo, 30)
+		res, err := s.EmptyNow(context.Background())
+		if err != nil || res.Failed != 1 || len(files.purged) != 0 {
+			t.Errorf("res=%+v err=%v deleted=%v, want one failure and nothing deleted", res, err, files.purged)
+		}
+		if repo.rows["b"] == nil || repo.rows["b"].State != batchTrashed {
+			t.Errorf("batch = %+v, want it still in the Trash and undoable", repo.rows["b"])
+		}
+	})
+}
+
+// A clean-up that took files still in use gives them back at the next start.
+func TestRescueAll(t *testing.T) {
+	files := &fakeTrashFiles{batches: map[string][]string{"mixed": {"used", "x"}, "wrong": {"used2"}}}
+	repo := newFakeBatchRepo()
+	for id, n := range map[string]int{"mixed": 2, "wrong": 1} {
+		repo.rows[id] = &TrashBatch{ID: id, Items: n, State: batchTrashed, CreatedAt: time.Now()}
+	}
+	s := newTestTrash(&fakeTrashCampaigns{}, files, fakeFinder{used: map[string]bool{"used": true, "used2": true}}, repo, 30)
+	if err := s.rescueAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := files.batches["mixed"]; !reflect.DeepEqual(got, []string{"x"}) || repo.rows["mixed"].Items != 1 {
+		t.Errorf("mixed clean-up holds %v (%d items), want only the unused file", got, repo.rows["mixed"].Items)
+	}
+	if repo.rows["wrong"] != nil {
+		t.Error("a clean-up with nothing left in it is still listed")
 	}
 }
 

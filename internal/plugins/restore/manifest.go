@@ -35,12 +35,14 @@ type ManifestSummary struct {
 	ChronicleVersion string
 	MigrationVersion string
 
-	// DBFile, MediaFile, RedisFile are the basenames of the bundled
+	// DBFile, MediaFile, ExtrasFile, RedisFile are the basenames of the bundled
 	// artifacts. An empty string means that artifact was not produced
 	// (Redis is best-effort; media may be empty if MEDIA_PATH was unset).
-	DBFile    string
-	MediaFile string
-	RedisFile string
+	// ExtrasFile holds the media signing secret and installed extensions.
+	DBFile     string
+	MediaFile  string
+	ExtrasFile string
+	RedisFile  string
 
 	// PreUpdate marks the automatic capture taken just before an update
 	// changed the database, so the list can say why it exists.
@@ -164,6 +166,8 @@ func parseManifestInto(s *ManifestSummary, path string) error {
 			s.DBFile = firstToken(line, "db_file=")
 		case strings.HasPrefix(line, "media_file="):
 			s.MediaFile = firstToken(line, "media_file=")
+		case strings.HasPrefix(line, "extras_file="):
+			s.ExtrasFile = firstToken(line, "extras_file=")
 		case strings.HasPrefix(line, "redis_file="):
 			s.RedisFile = firstToken(line, "redis_file=")
 		}

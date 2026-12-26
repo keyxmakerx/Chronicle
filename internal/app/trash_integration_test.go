@@ -53,6 +53,8 @@ func (a *trashAuth) IsReauthValid(context.Context, string, string) (bool, error)
 
 type trashFinder struct{ items []admin.OrphanedMediaItem }
 
+func (f trashFinder) FilesInUse(context.Context, []string) (map[string]bool, error) { return nil, nil }
+
 func (f trashFinder) ScanOrphanedMedia(context.Context) ([]admin.OrphanedMediaItem, error) {
 	return f.items, nil
 }

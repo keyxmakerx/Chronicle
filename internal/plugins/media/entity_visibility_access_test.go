@@ -96,6 +96,8 @@ func (f *fakeAccessMediaService) TrashFiles(ctx context.Context, batchID string,
 func (f *fakeAccessMediaService) RestoreTrashedFiles(ctx context.Context, batchID string) (int, error) {
 	return 0, nil
 }
+func (f *fakeAccessMediaService) RestoreTrashedFile(context.Context, string, string) error { return nil }
+
 func (f *fakeAccessMediaService) ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error) {
 	return nil, nil
 }

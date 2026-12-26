@@ -233,10 +233,6 @@ migrate-create: ## Create new migration (usage: make migrate-create NAME=descrip
 migrate-status: ## Show current migration version
 	migrate -path $(MIGRATIONS) -database "$(DATABASE_URL)" version
 
-.PHONY: seed
-seed: ## Seed dev database with sample data (TODO: implement cmd/seed)
-	@echo "cmd/seed not yet implemented. Default entity types are seeded automatically when creating a campaign."
-
 # --- Docker ---
 .PHONY: docker-up
 test-db-up: ## Start a local MariaDB for integration tests WITHOUT Docker (port 13306)

@@ -194,6 +194,7 @@ func TestListManifests_ParsesAndSorts(t *testing.T) {
 		"migration_version=22\n" +
 		"db_file=chronicle_db_x.sql.gz sha256=abc size=100\n" +
 		"media_file=chronicle_media_x.tar.gz sha256=def size=200\n" +
+		"extras_file=chronicle_extras_x.tar.gz sha256=fed size=30\n" +
 		"redis_file=chronicle_redis_x.rdb sha256=ghi size=300\n"
 	if err := os.WriteFile(filepath.Join(backupDir, older), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
@@ -233,6 +234,9 @@ func TestListManifests_ParsesAndSorts(t *testing.T) {
 	}
 	if got[0].MediaFile != "chronicle_media_x.tar.gz" {
 		t.Errorf("MediaFile = %q, want chronicle_media_x.tar.gz", got[0].MediaFile)
+	}
+	if got[0].ExtrasFile != "chronicle_extras_x.tar.gz" {
+		t.Errorf("ExtrasFile = %q", got[0].ExtrasFile)
 	}
 	if got[0].RedisFile != "chronicle_redis_x.rdb" {
 		t.Errorf("RedisFile = %q", got[0].RedisFile)
@@ -391,5 +395,21 @@ func TestNewService_EmptyBackupDir(t *testing.T) {
 	}
 	if svc.IsRunning() {
 		t.Error("a restore started with no backup folder")
+	}
+}
+
+// restore.sh drops the database it is told about, so it must be the one
+// Chronicle is connected to.
+func TestRunRestore_UsesChroniclesDatabase(t *testing.T) {
+	t.Setenv("DB_NAME", "stale")
+	dir := t.TempDir()
+	manifest := writeManifest(t, dir)
+	svc := NewService(Config{
+		ScriptPath: writeShim(t, `echo "db=$DB_NAME"`, 0), BackupDir: dir, Timeout: 5 * time.Second,
+		DBEnv: []string{"DB_NAME=realms"},
+	})
+	r, err := svc.RunRestore(context.Background(), manifest)
+	if err != nil || !strings.Contains(r.Stdout, "db=realms") {
+		t.Fatalf("stdout = %q, err %v; want db=realms", r.Stdout, err)
 	}
 }

@@ -44,6 +44,7 @@ func TestListBackups_SortsAndClassifies(t *testing.T) {
 	expectedKinds := map[string]string{
 		"chronicle_db_20260101T120000.sql.gz":          "db",
 		"chronicle_media_20260101T120000.tar.gz":       "media",
+		"chronicle_extras_20260101T120000.tar.gz":      "extras",
 		"chronicle_manifest_20260101T120000.txt":       "manifest",
 		"chronicle_pre_migrate_20260102T030000.sql.gz": "pre-migrate",
 		"unrelated_dump.sql":                           "other",

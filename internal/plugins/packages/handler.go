@@ -468,7 +468,7 @@ func (h *Handler) SaveSecuritySettings(c *echo.Context) error {
 	}
 
 	ownerPolicy := c.FormValue("owner_upload_policy")
-	if ownerPolicy != OwnerUploadAutoApprove && ownerPolicy != OwnerUploadRequireApproval && ownerPolicy != OwnerUploadDisabled {
+	if ownerPolicy != OwnerUploadDisabled {
 		ownerPolicy = OwnerUploadAutoApprove
 	}
 
@@ -491,7 +491,6 @@ func (h *Handler) SaveSecuritySettings(c *echo.Context) error {
 
 	settings := &PackageSecuritySettings{
 		RepoPolicy:        c.FormValue("repo_policy"),
-		RequireApproval:   c.FormValue("require_approval") == "true",
 		MaxFileSize:       maxFileSizeMB * 1024 * 1024,
 		ValidateManifest:  c.FormValue("validate_manifest") == "true",
 		ScanContent:       c.FormValue("scan_content") == "true",

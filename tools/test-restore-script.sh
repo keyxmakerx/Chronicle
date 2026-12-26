@@ -11,6 +11,10 @@
 # --manifest forms parse; `make restore` refuses while the chronicle
 # container runs and otherwise starts a one-off container.
 #
+# Also round-trips scripts/backup.sh into restore.sh: uploads, the media
+# signing secret and installed extensions all come back, and the uploads of an
+# automatic pre-update capture land in the media folder.
+#
 # Exit: 0 if every case behaved as expected, 1 otherwise.
 
 set -euo pipefail
@@ -259,6 +263,62 @@ if make_restore 0 >/dev/null && grep -q 'run --rm chronicle sh /app/scripts/rest
 else
     echo "FAIL: make restore did not run a one-off container: $(cat "$DOCKER_LOG")"; FAIL=$((FAIL + 1))
 fi
+
+# 17. backup.sh then restore.sh onto an empty folder: uploads, the signing
+# secret (owner-only) and the installed extensions come back.
+check() { # NAME CONDITION...
+    local name="$1"; shift
+    if "$@"; then echo "ok: $name"; PASS=$((PASS + 1)); else echo "FAIL: $name"; FAIL=$((FAIL + 1)); fi
+}
+SITE="$WORK/site/data"; FRESH="$WORK/fresh/data"; SETS="$WORK/sets"
+mkdir -p "$SITE/media/2026/01" "$SITE/extensions/calendar-pack" "$FRESH" "$SETS"
+echo picture > "$SITE/media/2026/01/a.png"
+echo pack > "$SITE/extensions/calendar-pack/manifest.json"
+echo the-secret > "$SITE/.signing-secret"
+backup_site() {
+    env -i PATH="$BIN:$PATH" HOME="$WORK" SQL_LOG="$SQL_LOG" DB_USER=u DB_PASSWORD=p \
+        BACKUP_DIR="$SETS" MEDIA_PATH="$SITE/media" EXTENSIONS_PATH="$SITE/extensions" \
+        sh "$SCRIPT_DIR/../scripts/backup.sh" --no-redis 2>&1
+}
+restore_fresh() { # MANIFEST [args]
+    local manifest="$1"; shift
+    env -i PATH="$BIN:$PATH" HOME="$WORK" SQL_LOG="$SQL_LOG" DB_USER=u DB_PASSWORD=p \
+        BACKUP_DIR="$SETS" MEDIA_PATH="$FRESH/media" EXTENSIONS_PATH="$FRESH/extensions" \
+        sh "$RESTORE" --manifest "$manifest" --yes --force "$@" 2>&1
+}
+backup_out="$(backup_site || true)"
+check "backup.sh finishes" grep -q '^BACKUP=ok' <<<"$backup_out"
+SET_MANIFEST="$(ls "$SETS"/chronicle_manifest_*.txt)"
+out="$(restore_fresh "$SET_MANIFEST" --db-only || true)"
+check "--db-only leaves the secret alone" test ! -e "$FRESH/.signing-secret"
+out="$(restore_fresh "$SET_MANIFEST" || true)"
+check "the backup restores" grep -q '^RESTORE=ok' <<<"$out"
+check "uploads come back" cmp -s "$SITE/media/2026/01/a.png" "$FRESH/media/2026/01/a.png"
+check "the signing secret comes back" cmp -s "$SITE/.signing-secret" "$FRESH/.signing-secret"
+check "the signing secret is owner-only" test "$(stat -c %a "$FRESH/.signing-secret" 2>/dev/null)" = 600
+check "installed extensions come back" cmp -s "$SITE/extensions/calendar-pack/manifest.json" "$FRESH/extensions/calendar-pack/manifest.json"
+check "no working folder left behind" test -z "$(find "$SETS" -name '.chronicle_extras_*' -o -name '*.partial')"
+
+# 18. The pre-update capture archives what is inside the media folder, not the
+# folder itself (internal/database/pre_migration_backup.go).
+rm -rf "$WORK/fresh"; mkdir -p "$FRESH"
+PRE="$SETS/chronicle_pre_migrate_media_20260101T000000Z.tar.gz"
+(cd "$SITE/media" && tar -czf "$PRE" 2026)
+cp "$BACKUPS/chronicle_db_20260101T000000Z.sql.gz" "$SETS/"
+printf 'chronicle_pre_migrate=1\ndb_file=chronicle_db_20260101T000000Z.sql.gz sha256=%s size=1\nmedia_file=%s sha256=%s size=1\n' \
+    "$SHA" "$(basename "$PRE")" "$(sha256sum "$PRE" | awk '{print $1}')" > "$SETS/chronicle_pre_migrate_manifest_20260101T000000Z.txt"
+out="$(restore_fresh "$SETS/chronicle_pre_migrate_manifest_20260101T000000Z.txt" || true)"
+check "a pre-update capture's uploads land in the media folder" test -f "$FRESH/media/2026/01/a.png"
+
+# 19. An unsafe archive is refused before the database is touched.
+BAD="$SETS/chronicle_media_bad.tar.gz"
+(cd "$SITE/media" && tar -P -czf "$BAD" ../extensions)
+printf 'db_file=chronicle_db_20260101T000000Z.sql.gz sha256=%s size=1\nmedia_file=%s sha256=%s size=1\n' \
+    "$SHA" "$(basename "$BAD")" "$(sha256sum "$BAD" | awk '{print $1}')" > "$SETS/chronicle_manifest_bad.txt"
+: > "$SQL_LOG"
+out="$(restore_fresh "$SETS/chronicle_manifest_bad.txt" || true)"
+check "an unsafe archive is refused" grep -q 'reason=tarball_unsafe' <<<"$out"
+expect_untouched "an unsafe archive"
 
 echo "restore.sh self-test: $PASS passed, $FAIL failed"
 [[ "$FAIL" == 0 ]]

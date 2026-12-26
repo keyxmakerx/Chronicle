@@ -56,8 +56,8 @@ Everything lives in `.env` and three Docker volumes: `chronicle-data`,
 | **The database** | volume `chronicle-dbdata` | **Yes** | Every campaign, page and account is gone. |
 | **Uploaded files, avatars included** | `/app/data/media` | **Yes** | Pictures and sounds are missing everywhere. |
 | Installed game systems and Foundry module | `/app/data/media/packages` | With the media | Install them again under Site admin > Game systems & modules. |
-| Installed extensions | `/app/data/extensions` | Not in `make backup` | Install them again under Site admin > Extensions. |
-| Signing secret, when Chronicle made its own | `/app/data/.signing-secret` | Not in `make backup` | Foundry install links stop working; make new ones. |
+| Installed extensions | `/app/data/extensions` | In every backup | Install them again under Site admin > Extensions. |
+| Signing secret, when Chronicle made its own | `/app/data/.signing-secret` | In every backup | Foundry install links stop working; make new ones. |
 | **`.env`** (`SECRET_KEY`, passwords) | on the host | **Yes, stored apart from the backups** | See "What `SECRET_KEY` protects" in §5. |
 | Backups | `/app/data/backups` | Copy them to another machine | No way back after a bad update. |
 | Redis | volume `chronicle-redisdata` | Optional | Everyone signs in again. |
@@ -98,13 +98,13 @@ cannot read are ignored without a message, and the default is used.
 | `ENV` | `development`; compose: `production` | `production` refuses to start with a missing, short or example `SECRET_KEY`, or with `DB_PASSWORD` still `chronicle`. It also turns on the security warnings in the log. |
 | `PORT` | `8080` | Leave it. To use another port, change the left side of `8080:8080` in `docker-compose.yml`. |
 | **`BASE_URL`** | `http://localhost:8080` | The address players use, starting `https://`. Email links, Foundry and the sign-in provider use it. Register `BASE_URL` + `/login/oidc/callback` with that provider. |
-| `LOG_LEVEL` | `debug` | Has no effect. Production logs at info, development at debug. |
+| `LOG_LEVEL` | `info`; in development `debug` | `debug`, `info`, `warn` or `error`. Anything else is ignored with a warning in the log. |
 | `DB_HOST` | `localhost:3306`; compose: `chronicle-db:3306` | Database address, `host:port`. |
 | `DB_USER` | `chronicle` | |
 | **`DB_PASSWORD`** | `chronicle` | The log warns about `chronicle`, `password`, `secret`, `changeme`, `root` and `admin`. |
 | `DB_NAME` | `chronicle` | |
 | `DB_TLS_MODE` | off | `skip-verify` for the bundled database, whose certificate is self-signed; `required` for a database on another host, with a certificate from a trusted authority; `preferred` uses TLS when offered. |
-| `DATABASE_URL` | empty | Replaces all the `DB_*` values. Only for running the program yourself: compose does not pass it. Under compose, set `DB_HOST` and the others. |
+| `DATABASE_URL` | empty | Replaces all the `DB_*` values, for backups made by Chronicle too. The backup and restore scripts run by hand read only `DB_*`. Only for running the program yourself: compose does not pass it. Under compose, set `DB_HOST` and the others. |
 | `DB_MAX_OPEN_CONNS` | `25` | |
 | `DB_MAX_IDLE_CONNS` | `5` | |
 | `DB_CONN_MAX_LIFETIME` | `5m` | |
@@ -371,11 +371,12 @@ make backup-list                              # show what is there
 ```
 
 Without `make`: `docker compose exec -T chronicle /app/scripts/backup.sh`. It ends
-with `BACKUP=ok`, or `BACKUP=failed` and a reason. Each run writes up to four files
+with `BACKUP=ok`, or `BACKUP=failed` and a reason. Each run writes up to five files
 to `BACKUP_DIR`:
 
 - `chronicle_db_<TS>.sql.gz`: the database.
 - `chronicle_media_<TS>.tar.gz`: uploaded files and installed packages.
+- `chronicle_extras_<TS>.tar.gz`: the signing secret Chronicle made, and installed extensions. Keep it as private as the database.
 - `chronicle_redis_<TS>.rdb`: sign-ins. A failure here does not fail the backup.
 - `chronicle_manifest_<TS>.txt`: a list with checksums. A restore starts from this file, so keep the set together.
 
@@ -412,6 +413,8 @@ the row and confirm. Everyone else sees a "Back in a few minutes" page while
 Chronicle saves the current database as a "Before a restore" backup, restores,
 and brings the old data up to date with the running version. People missing from
 the backup are signed out. Your own page follows along and shows the result.
+After restoring a backup from another server, restart Chronicle once so it uses
+the signing secret that came with it.
 
 If it fails, the site stays closed, also after a restart. Your page then shows
 what went wrong, whether the database was touched, the name of the saved copy,
@@ -456,7 +459,7 @@ Then sign in as a player whose character is older than the backup, open
 
 ### Common restore arguments
 
-- `--db-only`: leave the uploaded files alone.
+- `--db-only`: leave the uploaded files, signing secret and extensions alone.
 - `--media-only`: leave the database alone.
 - `--yes`: do not ask for `RESTORE`.
 - `--force`: allow a database that has tables, or a media folder that has files.
@@ -471,7 +474,7 @@ Then sign in as a player whose character is older than the backup, open
 | `target_not_empty` | The database or media folder has data. | Add `--force` if you mean to replace it. |
 | `safety_backup_failed` | The current database could not be saved. Nothing was changed. | Fix the disk or the error shown, or add `--no-safety-backup`. |
 | `sha_mismatch` | A file is damaged or belongs to another backup. | Use another backup. |
-| `tarball_unsafe` | The media archive would write outside its folder. | Do not use it. It is damaged or was tampered with. |
+| `tarball_unsafe` | An archive would write outside its folder. Nothing was changed. | Do not use it. It is damaged or was tampered with. |
 | `db_load_failed` | Loading stopped halfway. The database is not usable. | Fix the error shown and restore again, or restore the `chronicle_pre_restore_*` copy. |
 
 ### Redis restore

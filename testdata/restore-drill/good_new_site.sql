@@ -1,6 +1,6 @@
--- testdata/restore-drill/bad_zero_rows.sql -- campaigns table exists but is
--- empty. Proves the "row counts > 0 for core tables" check in
--- tools/restore-drill.sh actually catches an empty/truncated dump.
+-- testdata/restore-drill/good_new_site.sql -- a healthy site with one account
+-- and no campaigns, pages or calendar events yet. Proves an empty table alone
+-- does not fail the drill.
 SET FOREIGN_KEY_CHECKS=0;
 
 CREATE TABLE schema_migrations (version bigint NOT NULL, dirty boolean NOT NULL);
@@ -19,4 +19,8 @@ CREATE TABLE entities (
     CONSTRAINT fk_entities_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id)
 );
 
+CREATE TABLE calendar_events (id CHAR(36) PRIMARY KEY);
+
 SET FOREIGN_KEY_CHECKS=1;
+
+-- Dump completed
