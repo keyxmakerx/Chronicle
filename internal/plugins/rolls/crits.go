@@ -17,6 +17,9 @@ const (
 // reads another plugin's data directly. A nil source means the default rules.
 type CritSource interface {
 	CritRules(ctx context.Context, campaignID string) []systems.CritRule
+	// PairRoll is the system's roll of two dice that mean different things,
+	// nil when it has none.
+	PairRoll(ctx context.Context, campaignID string) *systems.PairRoll
 }
 
 // critRules is the campaign's rules; an unset or failing source falls back to
@@ -69,7 +72,7 @@ func runGroups(dice []Die) [][2]int {
 // only applies when its When is among them.
 func markCrits(rules []systems.CritRule, dice []Die, groups [][2]int, tags []string) {
 	for i := range dice {
-		dice[i].Crit = ""
+		dice[i].Crit, dice[i].Role = "", ""
 	}
 	for _, g := range groups {
 		if g[0] < 0 || g[1] > len(dice) || g[0] >= g[1] {

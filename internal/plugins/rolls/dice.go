@@ -18,8 +18,23 @@ type term struct {
 
 // parseFormula reads a formula like "2d10+2", "d20" or "4d6-1". It returns
 // the terms and the formula as it will be shown, or ok=false when the formula
-// is not one the roller can make. Dice are only ever added, never taken away.
+// is not one the roller can make. Dice are only ever added; parsePairFormula
+// reads the one kind of roll that may take a die away.
 func parseFormula(src string) (terms []term, shown string, ok bool) {
+	return parseTerms(src, false)
+}
+
+// parsePairFormula reads a pair roll's formula, where a die after the pair may
+// be taken away ("2d12-1d6+2"), as a disadvantage die is.
+func parsePairFormula(src string) (terms []term, shown string, ok bool) {
+	terms, shown, ok = parseTerms(src, true)
+	if !ok || !startsWithPair(terms) {
+		return nil, "", false
+	}
+	return terms, shown, true
+}
+
+func parseTerms(src string, takeAway bool) (terms []term, shown string, ok bool) {
 	s := strings.ToLower(strings.Join(strings.Fields(src), ""))
 	if s == "" || len(s) > FormulaMax {
 		return nil, "", false
@@ -46,15 +61,17 @@ func parseFormula(src string) (terms []term, shown string, ok bool) {
 				count = n
 			}
 			sides, k := digits(s, j+1)
-			if k == j+1 || count < 1 || sign < 0 || !tableSides[sides] {
+			if k == j+1 || count < 1 || (sign < 0 && !takeAway) || !tableSides[sides] {
 				return nil, "", false
 			}
 			dice += count
 			if dice > tableDiceMax {
 				return nil, "", false
 			}
-			terms = append(terms, term{sign: 1, count: count, sides: sides})
-			if b.Len() > 0 {
+			terms = append(terms, term{sign: sign, count: count, sides: sides})
+			if sign < 0 {
+				b.WriteByte('-')
+			} else if b.Len() > 0 {
 				b.WriteByte('+')
 			}
 			b.WriteString(strconv.Itoa(count) + "d" + strconv.Itoa(sides))
@@ -120,7 +137,8 @@ func cryptoRoll(n int) int {
 	return int(v.Int64()) + 1
 }
 
-// throw rolls every die of the terms and adds the constants.
+// throw rolls every die of the terms and adds the constants. A die taken away
+// is counted twice in the modifier: see Die.Minus.
 func throw(terms []term, roll func(int) int) (dice []Die, modifier, total int) {
 	for _, t := range terms {
 		if t.sides == 0 {
@@ -129,8 +147,11 @@ func throw(terms []term, roll func(int) int) (dice []Die, modifier, total int) {
 		}
 		for i := 0; i < t.count; i++ {
 			v := roll(t.sides)
-			dice = append(dice, Die{Sides: t.sides, Value: v})
+			dice = append(dice, Die{Sides: t.sides, Value: v, Minus: t.sign < 0})
 			total += v
+			if t.sign < 0 {
+				modifier -= 2 * v
+			}
 		}
 	}
 	return dice, modifier, total + modifier

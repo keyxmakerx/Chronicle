@@ -11,8 +11,9 @@ import (
 // memRunRepo is an in-memory RunRepository with the same version rules as
 // SQL.
 type memRunRepo struct {
-	rows  map[string]RunRow
-	party map[string]PartyLeft
+	rows     map[string]RunRow
+	party    map[string]PartyLeft
+	director map[string]DirectorLeft
 }
 
 func newMemRunRepo() *memRunRepo {
@@ -45,6 +46,19 @@ func (m *memRunRepo) EndRun(_ context.Context, campaignID string) (RunRow, bool,
 	r, ok := m.rows[campaignID]
 	delete(m.rows, campaignID)
 	return r, ok, nil
+}
+
+func (m *memRunRepo) KeepDirector(_ context.Context, campaignID string, p DirectorLeft) error {
+	if m.director == nil {
+		m.director = map[string]DirectorLeft{}
+	}
+	m.director[campaignID] = p
+	return nil
+}
+
+func (m *memRunRepo) LastDirector(_ context.Context, campaignID string) (DirectorLeft, bool, error) {
+	p, ok := m.director[campaignID]
+	return p, ok, nil
 }
 
 func (m *memRunRepo) KeepParty(_ context.Context, campaignID string, p PartyLeft) error {

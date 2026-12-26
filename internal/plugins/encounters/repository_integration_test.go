@@ -259,6 +259,22 @@ func TestRunRepositoryIntegration(t *testing.T) {
 	if _, found, _ := repo.LastParty(ctx, fx.other); found {
 		t.Fatal("another campaign must not read the pool")
 	}
+
+	if _, found, err := repo.LastDirector(ctx, fx.campaign); err != nil || found {
+		t.Fatalf("a Director's pool before any was kept: found=%v err=%v", found, err)
+	}
+	for _, n := range []int{4, 9} {
+		if err := repo.KeepDirector(ctx, fx.campaign, DirectorLeft{Label: "Dread", Amount: n}); err != nil {
+			t.Fatalf("keep the Director's pool: %v", err)
+		}
+	}
+	d, found, err := repo.LastDirector(ctx, fx.campaign)
+	if err != nil || !found || d != (DirectorLeft{Label: "Dread", Amount: 9}) {
+		t.Fatalf("the kept Director's pool: %+v found=%v err=%v", d, found, err)
+	}
+	if _, found, _ := repo.LastDirector(ctx, fx.other); found {
+		t.Fatal("another campaign must not read the Director's pool")
+	}
 }
 
 func TestFightRecordRepositoryIntegration(t *testing.T) {

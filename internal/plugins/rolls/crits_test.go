@@ -13,6 +13,8 @@ var drawSteelCrits = []systems.CritRule{{Dice: "2d10", Judge: "total", Succ: []i
 
 type fakeCrits struct{ rules []systems.CritRule }
 
+func (f fakeCrits) PairRoll(context.Context, string) *systems.PairRoll { return nil }
+
 func (f fakeCrits) CritRules(context.Context, string) []systems.CritRule { return f.rules }
 
 // d builds dice as sides:value pairs written like {10, 9}.

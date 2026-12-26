@@ -119,7 +119,11 @@ func rollLine(r View, layout string, director bool) string {
 			dice := make([]string, 0, len(r.Dice))
 			crit := ""
 			for _, d := range r.Dice {
-				dice = append(dice, fmt.Sprintf("d%d=%d", d.Sides, d.Value))
+				taken := ""
+				if d.Minus {
+					taken = "-"
+				}
+				dice = append(dice, fmt.Sprintf("%sd%d=%d", taken, d.Sides, d.Value))
 				switch d.Crit {
 				case "succ":
 					crit = "crit success"

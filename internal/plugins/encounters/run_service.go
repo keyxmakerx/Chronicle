@@ -207,7 +207,7 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 		return nil, apperror.NewConflict("a fight is already on; end it before starting another")
 	}
 	s.tellChanged(campaignID)
-	s.keepParty(ctx, campaignID, run)
+	s.keepPools(ctx, campaignID, run)
 	s.tellStarted(ctx, campaignID, v, run)
 	return s.Current(ctx, campaignID, v)
 }
@@ -243,6 +243,14 @@ func (s *runService) layOut(ctx context.Context, campaignID string, v Viewer, ru
 		}
 	}
 	applyRules(run, pt.Fight, fields)
+	if run.DirectorLasts {
+		last, found, err := s.repo.LastDirector(ctx, campaignID)
+		if err != nil {
+			slog.Warn("encounters: the Director's pool from the last fight is unavailable; starting it afresh", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		} else if found {
+			carryDirector(run, pt.Fight, last)
+		}
+	}
 	if run.Party == nil {
 		return
 	}
@@ -342,7 +350,7 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 		return nil, errRunChanged()
 	}
 	s.tellChanged(campaignID)
-	s.keepParty(ctx, campaignID, run)
+	s.keepPools(ctx, campaignID, run)
 	return s.Current(ctx, campaignID, v)
 }
 
@@ -368,7 +376,7 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 		return out, nil
 	}
 	out.Name = run.Name
-	s.keepParty(ctx, campaignID, run)
+	s.keepPools(ctx, campaignID, run)
 	s.keepRecord(ctx, campaignID, run)
 	if s.listen == nil || run.Kind == KindScene {
 		return out, nil
@@ -386,6 +394,17 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 		}
 	}
 	return out, nil
+}
+
+// keepPools stores the pools that outlive the fight.
+func (s *runService) keepPools(ctx context.Context, campaignID string, run *Run) {
+	s.keepParty(ctx, campaignID, run)
+	if run.Kind == KindScene || run.Director == nil || !run.DirectorLasts {
+		return
+	}
+	if err := s.repo.KeepDirector(context.WithoutCancel(ctx), campaignID, DirectorLeft{Label: run.DirectorLabel, Amount: *run.Director}); err != nil {
+		slog.Warn("encounters: the Director's pool was not kept for the next fight", slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
 }
 
 // keepParty stores what the heroes' pool stands at for the next fight, best

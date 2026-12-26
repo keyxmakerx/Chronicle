@@ -78,6 +78,10 @@ type Run struct {
 	Director      *int   `json:"director,omitempty"`
 	DirectorLabel string `json:"directorLabel,omitempty"`
 	DirectorGrows bool   `json:"directorGrows,omitempty"`
+	// DirectorMax is the most the Director's pool holds, 0 for no limit, and
+	// DirectorLasts says the next fight opens with what this one left.
+	DirectorMax   int    `json:"directorMax,omitempty"`
+	DirectorLasts bool   `json:"directorLasts,omitempty"`
 	Party         *int   `json:"party,omitempty"`
 	PartyLabel    string `json:"partyLabel,omitempty"`
 	// PartyLeft is what the pool stood at before a new session's first fight
@@ -538,11 +542,12 @@ func applyRules(run *Run, r *FightRules, fields map[string]map[string]string) {
 		if p.GrowHeroesPlusRound {
 			n += heroes + run.Round
 		}
-		n = min(max(n, 0), MaxPool)
+		n = min(max(n, 0), p.limit())
 		return &n
 	}
 	if p := r.Director; p != nil {
 		run.Director, run.DirectorLabel, run.DirectorGrows = pool(p), clipLabel(p.Label), p.GrowHeroesPlusRound
+		run.DirectorMax, run.DirectorLasts = p.Max, p.Lasts
 	}
 	if p := r.Party; p != nil {
 		run.Party, run.PartyLabel = pool(p), clipLabel(p.Label)
@@ -592,6 +597,16 @@ func carryParty(run *Run, r *FightRules, last PartyLeft, now time.Time) {
 	run.PartyLeft = &left
 }
 
+// carryDirector opens a lasting Director's pool where the campaign left it. A
+// pool of another name is another game's, so it starts afresh.
+func carryDirector(run *Run, r *FightRules, last DirectorLeft) {
+	if run.Director == nil || r == nil || r.Director == nil || !r.Director.Lasts || last.Label != run.DirectorLabel {
+		return
+	}
+	left := min(max(last.Amount, 0), r.Director.limit())
+	run.Director = &left
+}
+
 // averageOf is the heroes' average of a field, rounded down, over every
 // hero in the fight: a hero whose field is unset, unreadable or who has no
 // page counts as 0, since a fresh sheet stores no Victories at all.
@@ -634,10 +649,14 @@ func clipLabel(s string) string {
 func keepRules(run, stored *Run) {
 	run.Turns, run.DirectorLabel, run.PartyLabel, run.DirectorGrows = stored.Turns, stored.DirectorLabel, stored.PartyLabel, stored.DirectorGrows
 	run.AwardLabel = stored.AwardLabel
+	run.DirectorMax, run.DirectorLasts = stored.DirectorMax, stored.DirectorLasts
 	if stored.Director == nil {
 		run.Director = nil
 	} else if run.Director == nil {
 		run.Director = stored.Director
+	} else if run.DirectorMax > 0 && *run.Director > run.DirectorMax {
+		full := run.DirectorMax
+		run.Director = &full
 	}
 	if stored.Party == nil {
 		run.Party = nil
