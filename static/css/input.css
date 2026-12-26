@@ -6107,7 +6107,9 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
     --dms-gap: 8px; --dms-pad: 12px;
   }
   .dms-dock {
-    position: fixed; top: var(--dms-top, 3.5rem); right: 0; bottom: 0; z-index: 15;
+    /* --bottom-bar is the Table's line on a touch screen, so the last section
+       stays clear of it. */
+    position: fixed; top: var(--dms-top, 3.5rem); right: 0; bottom: var(--bottom-bar, 0px); z-index: 15;
     width: var(--dms-w, 320px); max-width: 100vw; color: var(--dms-ink);
     box-shadow: var(--elev-hover);
   }
