@@ -201,7 +201,7 @@
   /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
      is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
      keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
-  var V = 'c8c7a96095', BASE = (function () {
+  var V = '03639894ff', BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
     return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
@@ -474,8 +474,13 @@
           glow(lights, x, y, r * .42, PAL.mixLin(it.hi, [1, 1, 1], .5), 2.2 * it.k * tw); glow(lights, x, y, r * 1.5, it.col, .3 * it.k * big);
         }
       } else if (it.shape === 'doorway') {
-        var dh = H * .36 * s;
-        lights.add('sky_aether', it.x, it.y, dh * 1.2, dh, 0, 11, 1, clamp(it.open, .05, 1), NOUV, PAL.mixLin(it.col, it.hi, .5), 1.2 * it.k * br);
+        /* A painted doorway of light standing in the sky, in the owner's colour: it widens as it opens, and its light
+           breathes and pools below it. */
+        var dh = H * .36 * s, op = clamp(it.open, .05, 1), dw = dh * .8 * .764, breathe = .9 + .1 * Math.sin(t * .7 + it.seed);
+        glow(lights, it.x, it.y + dh * .15, dh * 1.1, it.col, .22 * it.k * br * op, dh * .9);
+        lights.add('fx_door', it.x, it.y, dw * (.35 + .65 * op), dh * .8, 0, 0, 1, 0, NOUV, PAL.mixLin(it.col, it.hi, .5), 1.4 * it.k * br * breathe);
+        /* A second, slightly larger copy swells in and out of time with it, so the light in the doorway shimmers. */
+        lights.add('fx_door', it.x, it.y + dh * .02, dw * (.35 + .65 * op) * 1.06, dh * .85, 0, 0, 1, 0, NOUV, it.hi, .4 * it.k * br * (.5 + .5 * Math.sin(t * 1.3 + it.seed * 2)));
       } else if (it.shape === 'rift') {
         var hh = H * .46 * s; rift = { x: it.x, y: it.y, k: it.k, c: it.col };
         glow(lights, it.x, it.y, hh * 1.5, it.col, .3 * it.k * br, hh * 1.25);
