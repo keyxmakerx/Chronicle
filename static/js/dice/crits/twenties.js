@@ -2,15 +2,25 @@
 import { registerCrit } from '../engine.js';
 import { stage, echoStage, TEN, G2, rnd, UP, T, smooth, out3, spray, spriteTex, tintDie, shadeDie, hump, at, ADD, glowNumeral, clamp01, backOut, addMat, glowSprite, shade, decal } from './stage3d.js';
 import { PIC, cloud } from './fx3d.js';
+import { pictures } from './kit.js';
 
 var BEAT = 0.55 + 0.4;
+var COIN = (await pictures('fx3d', ['coin'])).coin;
 
 // ---- Coins: a heap that piles up where they land, each one tumbling until it settles flat.
-function coins(x, n) {
-  var s = x.s, geo = new T.CylinderGeometry(0.15 * s, 0.15 * s, 0.035 * s, 20);
-  var mat = new T.MeshStandardMaterial({ color: '#ffc444', metalness: 1, roughness: 0.28, emissive: '#3a1c00', envMapIntensity: 1.6 });
+// o.gems throws cut gems instead; o.heap lets coins and gems stack on one pile.
+function coins(x, n, o) {
+  o = o || {};
+  // Stamped faces (a painted coin, also read as its relief) and a plain milled edge, so each coin shades
+  // like a coin and not a flat yellow disc.
+  var s = x.s, geo, mat;
+  if (o.gems) { geo = new T.OctahedronGeometry(0.24 * s, 0); geo.scale(1, 0.75, 1); mat = new T.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0, clearcoat: 1, emissive: '#000000', envMapIntensity: 2, flatShading: true }); }
+  else { geo = new T.CylinderGeometry(0.2 * s, 0.2 * s, 0.05 * s, 20);
+    var face = new T.MeshStandardMaterial({ map: COIN, bumpMap: COIN, bumpScale: 2.5, color: '#ffffff', metalness: 0.9, roughness: 0.38, envMapIntensity: 0.9 });
+    mat = [new T.MeshStandardMaterial({ color: '#b88420', metalness: 1, roughness: 0.45, envMapIntensity: 0.8 }), face, face]; }
   var mesh = new T.InstancedMesh(geo, mat, n); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; x.add(mesh);
-  var list = [], heap = {}, M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(1, 1, 1), flat = new T.Quaternion(), ax = new T.Vector3();
+  if (o.gems) { var GC = ['#e0103a', '#14b85a', '#1a5aff', '#b030ff'], cc = new T.Color(); for (var gi = 0; gi < n; gi++) mesh.setColorAt(gi, cc.set(GC[gi % GC.length])); }
+  var list = [], heap = o.heap || {}, M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(1, 1, 1), flat = new T.Quaternion(), ax = new T.Vector3();
   for (var i = 0; i < n; i++) { M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); }
   return { mesh: mesh, throwAt: function (i, p, v, delay) { list[i] = { p: p.clone(), v: v.clone(), q: new T.Quaternion().setFromEuler(new T.Euler(rnd() * 6, rnd() * 6, rnd() * 6)), w: new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(8 + rnd() * 10), age: -delay, rest: false, yaw: rnd() * 6 }; },
     step: function (dt, k) {
@@ -19,9 +29,9 @@ function coins(x, n) {
         if (!c.rest) {
           c.v.y -= 16 * s * dt; c.p.addScaledVector(c.v, dt);
           ax.copy(c.w).multiplyScalar(dt); Q.setFromAxisAngle(ax.clone().normalize(), ax.length()); c.q.premultiply(Q);
-          var key = Math.round(c.p.x / (0.24 * s)) + ',' + Math.round(c.p.z / (0.24 * s)), floor = 0.02 * s + (heap[key] || 0) * 0.032 * s;
+          var key = Math.round(c.p.x / (0.32 * s)) + ',' + Math.round(c.p.z / (0.32 * s)), floor = 0.025 * s + (heap[key] || 0) * 0.045 * s;
           if (c.p.y < floor && c.v.y < 0) {
-            if (c.v.y > -2.2 * s) { c.rest = true; c.p.y = floor; heap[key] = (heap[key] || 0) + 1; flat.setFromEuler(new T.Euler((rnd() - 0.5) * 0.3, c.yaw, (rnd() - 0.5) * 0.3)); c.q.copy(flat); }
+            if (c.v.y > -2.2 * s) { c.rest = true; c.p.y = floor; heap[key] = (heap[key] || 0) + 1; flat.setFromEuler(new T.Euler((rnd() - 0.5) * 0.7, c.yaw, (rnd() - 0.5) * 0.7)); c.q.copy(flat); }
             else { c.p.y = floor; c.v.y *= -0.35; c.v.x *= 0.6; c.v.z *= 0.6; c.w.multiplyScalar(0.6); }
           }
         }
@@ -33,28 +43,33 @@ function coins(x, n) {
 
 // Dragon's hoard: gold bursts up out of the table and rains down into a heap round the die.
 var hoard = stage({ sub: "DRAGON'S HOARD", color: '#ffd27a', ink: '#fff0c0', key: '#ffb050', build: function (x) {
-  var c = x.c, s = x.s, gold = coins(x, 220), sh = x.add(shade(9 * s)); sh.position.set(c.x, 0.003, c.z);
-  var glow = x.add(decal(spriteTex(T), 6 * s, true)); glow.material.color.set('#ff9a2a'); glow.position.set(c.x, 0.006, c.z);
-  for (var i = 0; i < 220; i++) { var a = rnd() * 6.283, sp = (0.5 + rnd() * rnd() * 2.6) * s, up = (5 + rnd() * 4) * s;
-    gold.throwAt(i, new T.Vector3(c.x + Math.cos(a) * 0.4 * s, 0.3 * s, c.z + Math.sin(a) * 0.4 * s), new T.Vector3(Math.cos(a) * sp, up, Math.sin(a) * sp), x.E0 + (i / 220) * 1.8); }
+  // Fewer, bigger coins read as coins at board size; thrown no higher than the key light, so they never
+  // throw giant shadows across the table.
+  var c = x.c, s = x.s, NC = 150, NG = 10, pile = {}, gold = coins(x, NC, { heap: pile }), gems = coins(x, NG, { gems: true, heap: pile }), sh = x.add(shade(9 * s)); sh.position.set(c.x, 0.003, c.z);
+  var glow = x.add(decal(spriteTex(T), 4.5 * s, true)); glow.material.color.set('#ff9a2a'); glow.position.set(c.x, 0.006, c.z);
+  // A tight, steep mound: most coins land close round the die, so the pile reads as one hoard.
+  for (var i = 0; i < NC; i++) { var a = rnd() * 6.283, sp = (0.45 + rnd() * rnd() * 1.5) * s, up = (3.6 + rnd() * 2.4) * s;
+    gold.throwAt(i, new T.Vector3(c.x + Math.cos(a) * 0.5 * s, 0.3 * s, c.z + Math.sin(a) * 0.5 * s), new T.Vector3(Math.cos(a) * sp, up, Math.sin(a) * sp), x.E0 + (i / NC) * 1.8); }
+  for (i = 0; i < NG; i++) { var ga = rnd() * 6.283, gsp = (0.5 + rnd() * 1.2) * s;
+    gems.throwAt(i, new T.Vector3(c.x + Math.cos(ga) * 0.5 * s, 0.3 * s, c.z + Math.sin(ga) * 0.5 * s), new T.Vector3(Math.cos(ga) * gsp, (4 + rnd() * 2) * s, Math.sin(ga) * gsp), x.E0 + 0.3 + (i / NG) * 1.4); }
   var warm = x.add(new T.PointLight('#ffb24a', 0, 5 * s, 1.2));
   var dust = cloud(x.st, { n: 26, tex: PIC.mist, color: '#ffc46a', add: true, center: 0.5, drag: 0.8, g: -0.1 * s, fade: 0.5, op: 0.3,
     spawn: function () { var a = rnd() * 6.283, v = (0.8 + rnd() * 1.6) * s; return { p: [c.x, 0.4 * s, c.z], v: [Math.cos(a) * v, (0.6 + rnd()) * s, Math.sin(a) * v], size: (0.8 + rnd() * 0.6) * s, grow: 2, life: 2 + rnd() * 1.5, delay: x.E0 + rnd() * 0.5, spin: (rnd() - 0.5) * 0.6, f0: rnd() * 16, rate: 0 }; } });
   x.drop(function () { dust.drop(); });
   return function (x) {
-    dust.step(x.dt, x.k, false); warm.position.set(c.x, 0.6 * s, c.z); warm.intensity = 14 * x.k * smooth(0, 0.3, x.e) * (0.9 + 0.1 * Math.sin(x.t * 4.1));
-    gold.step(x.dt, x.k); sh.material.opacity = 0.7 * x.night; glow.material.opacity = 0.35 * x.night * (0.85 + 0.15 * Math.sin(x.t * 3));
-    x.key.intensity = 24 * x.night * (0.9 + 0.1 * Math.sin(x.t * 2.3)); x.key.position.y = 2.6 * s;
-    if (x.e > 0) x.once('g', function () { x.fx(spray(x.st, { n: 120, colors: ['#fff2b0', '#ffd36a', '#ffffff'], size: s * 0.05, life: [0.6, 1.6], drag: 1, g: 2, blend: 'add',
+    dust.step(x.dt, x.k, false); warm.position.set(c.x, 1.4 * s, c.z); warm.intensity = 5 * x.k * smooth(0, 0.3, x.e) * (0.9 + 0.1 * Math.sin(x.t * 4.1));
+    gold.step(x.dt, x.k); gems.step(x.dt, x.k); sh.material.opacity = 0.7 * x.night; glow.material.opacity = 0.18 * x.night * (0.85 + 0.15 * Math.sin(x.t * 3));
+    x.key.intensity = 14 * x.night * (0.9 + 0.1 * Math.sin(x.t * 2.3)); x.key.position.y = 3.4 * s;
+    if (x.e > 0) x.once('g', function () { x.fx(spray(x.st, { n: 60, colors: ['#fff2b0', '#ffd36a', '#ffffff'], size: s * 0.05, life: [0.6, 1.6], drag: 1, g: 2, blend: 'add',
       spawn: function (j, r) { var a = r() * 6.283, v = (1 + r() * 3) * s; return { p: [c.x, 0.4 * s, c.z], v: [Math.cos(a) * v, (3 + r() * 4) * s, Math.sin(a) * v], delay: r() * 1.2 }; } })); });
-    tintDie(x.die, '#ffb040', 0.08 * x.night);
+    tintDie(x.die, '#ffb040', 0.04 * x.night);
   };
 } });
 // Another 20: a stream of coins arcs over from the hoard and buries its feet; each one that lands jolts it.
 var hoardEcho = echoStage(function (x) {
-  var gold = coins(x, 70), s = x.s, gl = x.add(new T.PointLight('#ffc060', 0, 5 * s, 1.3));
-  for (var i = 0; i < 70; i++) { var tgt = new T.Vector3(x.p0.x + (rnd() - 0.5) * 2.6 * s, 0, x.p0.z + (rnd() - 0.5) * 2.6 * s), from = new T.Vector3(x.gc.x, 0.6 * s, x.gc.z), T1 = 0.9 + rnd() * 0.3;
-    var v = tgt.clone().sub(from).divideScalar(T1); v.y = (0 - 0.6 * s + 0.5 * 16 * s * T1 * T1) / T1; gold.throwAt(i, from, v, 0.1 + i * 0.02); }
+  var gold = coins(x, 48), s = x.s, gl = x.add(new T.PointLight('#ffc060', 0, 5 * s, 1.3));
+  for (var i = 0; i < 48; i++) { var tgt = new T.Vector3(x.p0.x + (rnd() - 0.5) * 1.8 * s, 0, x.p0.z + (rnd() - 0.5) * 1.8 * s), from = new T.Vector3(x.gc.x, 0.6 * s, x.gc.z), T1 = 0.9 + rnd() * 0.3;
+    var v = tgt.clone().sub(from).divideScalar(T1); v.y = (0 - 0.6 * s + 0.5 * 16 * s * T1 * T1) / T1; gold.throwAt(i, from, v, 0.1 + i * 0.03); }
   return function (x) {
     gold.step(x.dt, x.k); var j = Math.max(0, Math.sin(x.t * 31)) * hump(x.t, 1.0, 1.1, 2.2, 2.5) * 0.04 * s;
     x.die.group.position.y = x.rest + j; gl.position.set(x.p0.x, 1.4 * s, x.p0.z); gl.intensity = 8 * x.k * smooth(0.8, 1.3, x.t);
@@ -102,10 +117,13 @@ var storm = stage({ sub: 'THUNDERSTRUCK', color: '#cfe4ff', ink: '#e8f4ff', key:
   var sky = cloud(x.st, { n: 40, tex: PIC.mist, color: '#262c3a', center: 0.5, drag: 0, fade: 0.7, op: 0.6,
     spawn: function () { var a = rnd() * 6.283, r = (0.5 + rnd() * 3.2) * s; return { p: [c.x + Math.cos(a) * r, (3.4 + rnd() * 1.4) * s, c.z + Math.sin(a) * r], v: [-Math.sin(a) * 0.9 * s, 0, Math.cos(a) * 0.9 * s], size: (2.4 + rnd() * 1.6) * s, grow: 0.2, life: 6 + rnd() * 2, delay: rnd() * 0.5, spin: 0.25, f0: rnd() * 16, rate: 0 }; } });
   x.drop(function () { sky.drop(); });
-  var main = bolt(x, 18, '#7aa8ff', 6), core = bolt(x, 18, '#cfe0ff', 0), st = charge(x, 7, '#8ab4ff'), ground = charge(x, 4, '#6a9aff');
-  var scorch = x.add(decal(G2.burst_crack, 4.6 * s, true)); scorch.material.color.set('#3a6aff'); scorch.position.set(c.x, 0.005, c.z);
+  var main = bolt(x, 18, '#7aa8ff', 6), core = bolt(x, 18, '#cfe0ff', 0), st = charge(x, 10, '#8ab4ff'), ground = charge(x, 5, '#6a9aff');
+  var scorch = x.add(decal(G2.burst_crack, 6 * s, true)); scorch.material.color.set('#4a7aff'); scorch.position.set(c.x, 0.005, c.z);
   var sh = x.add(shade(10 * s, '#02030a')); sh.position.set(c.x, 0.003, c.z);
-  var aura = x.add(glowSprite('#9ac0ff', 3.4 * s)), live0 = x.add(new T.PointLight('#9ac0ff', 0, 5 * s, 1.3));
+  var aura = x.add(glowSprite('#9ac0ff', 2.2 * s)), live0 = x.add(new T.PointLight('#9ac0ff', 0, 6 * s, 1.3));
+  // Discharges: now and then the stored charge leaps from the die to the table, a thick arc with its own
+  // light, never more than one a second, so the die stays alive after the strike.
+  var arc = bolt(x, 9, '#8ab4ff', 2), arcCore = bolt(x, 9, '#e8f2ff', 0), pop = x.add(new T.PointLight('#b8d4ff', 0, 5 * s, 1.3)), dis = { next: 0.9, on: -1, to: new T.Vector3() };
   return function (x) {
     var e = x.e, k = x.k, gather = smooth(0, 1.0, x.t) * k;
     sky.step(x.dt, gather, true); sh.material.opacity = 0.8 * x.night;
@@ -120,12 +138,16 @@ var storm = stage({ sub: 'THUNDERSTRUCK', color: '#cfe4ff', ink: '#e8f4ff', key:
     d.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromEuler(new T.Euler(0.14 * hit * Math.sin(e * 61), 0.1 * hit * Math.sin(e * 47), 0.14 * hit * Math.sin(e * 53 + 1))));
     // Then it is live: arcs crawl over it, now and then one jumps down to the table.
     var live = k * smooth(0.15, 0.5, e), cp = new T.Vector3(c.x, d.position.y + 0.05 * s, c.z);
-    st(cp, 1.05 * s, x.t, live * 0.85, 0.014 * s);
-    ground(new T.Vector3(c.x, 0.25 * s, c.z), 1.6 * s, x.t, live * 0.35, 0.01 * s);
+    st(cp, 1.05 * s, x.t, live * 0.9, 0.026 * s);
+    ground(new T.Vector3(c.x, 0.25 * s, c.z), 1.9 * s, x.t, live * 0.5, 0.018 * s);
     var buzz = 0.75 + 0.25 * Math.sin(x.t * 37) * Math.sin(x.t * 23);
-    aura.position.copy(cp); aura.material.opacity = 0.32 * live * buzz;
-    live0.position.set(c.x, d.position.y + 1.1 * s, c.z); live0.intensity = 10 * live * buzz;
-    scorch.material.opacity = 0.6 * live * (0.75 + 0.25 * Math.sin(x.t * 6));
+    aura.position.copy(cp); aura.material.opacity = 0.22 * live * buzz;
+    if (e > dis.next && x.t < x.LIFE - 1.6) { var da = rnd() * 6.283, dr = (1.6 + rnd() * 0.9) * s; dis.to.set(c.x + Math.cos(da) * dr, 0.02 * s, c.z + Math.sin(da) * dr); dis.on = e; dis.next = e + 1.0 + rnd() * 0.5; }
+    var dk = dis.on < 0 ? 0 : (1 - smooth(0.05, 0.16, e - dis.on)) * (e - dis.on < 0.03 ? 1 : 0.7) * live, dtop = new T.Vector3(c.x, d.position.y + 0.6 * s, c.z);
+    arc.set(dtop, dis.to, 0.03 * s, dk, x.t, 0.5 * s, 1); arcCore.set(dtop, dis.to, 0.012 * s, dk, x.t, 0.5 * s, 1);
+    pop.position.copy(dis.to).setY(0.5 * s); pop.intensity = 22 * dk;
+    live0.position.set(c.x, d.position.y + 1.1 * s, c.z); live0.intensity = (14 + 10 * dk) * live * buzz;
+    scorch.material.opacity = (0.75 + 0.25 * dk) * live * (0.8 + 0.2 * Math.sin(x.t * 6));
     x.key.position.set(c.x + 0.6 * s, 3.6 * s, c.z - 0.6 * s); x.key.intensity = x.night * (4 + 110 * flash + 4 * live);
     if (e > 0) x.once('s', function () { x.fx(spray(x.st, { n: 180, colors: ['#ffffff', '#cfe0ff', '#7aa8ff'], size: s * 0.045, life: [0.5, 1.2], drag: 2.4, g: 14, blend: 'add',
       spawn: function (j, r) { var a = r() * 6.283, v = (3 + r() * 5) * s; return { p: [c.x, 0.15 * s, c.z], v: [Math.cos(a) * v, (0.6 + r() * 2.2) * s, Math.sin(a) * v] }; } })); });
@@ -215,7 +237,7 @@ var starsEcho = echoStage(function (x) {
 // ---- Crystals: faceted shards that grow out of the table, coloured from inside.
 function crystals(x, n, color, glow) {
   var geo = new T.OctahedronGeometry(1, 0); geo.scale(0.36, 1, 0.36); geo.translate(0, 0.8, 0);
-  var mat = new T.MeshPhysicalMaterial({ color: color, emissive: glow, emissiveIntensity: 0.6, roughness: 0.08, metalness: 0, transmission: 0.35, thickness: 0.8, ior: 1.5, clearcoat: 1, envMapIntensity: 1.8, flatShading: true });
+  var mat = new T.MeshPhysicalMaterial({ color: color, emissive: glow, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.05, transmission: 0.2, thickness: 0.8, ior: 1.5, clearcoat: 1, envMapIntensity: 1.4, flatShading: true });
   var mesh = new T.InstancedMesh(geo, mat, n); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; x.add(mesh);
   var M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3();
   for (var i = 0; i < n; i++) { M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); }
@@ -223,7 +245,7 @@ function crystals(x, n, color, glow) {
 }
 // Geode: the table splits into a ring of amethyst that lifts the die up on a crystal throne.
 var geode = stage({ sub: 'GEODE', color: '#e2c4ff', ink: '#f4e8ff', key: '#b47aff', build: function (x) {
-  var c = x.c, s = x.s, N = 46, cr = crystals(x, N, '#b98aff', '#5a1ab0'), list = [];
+  var c = x.c, s = x.s, N = 46, cr = crystals(x, N, '#8a3aff', '#4a0aa0'), list = [];
   for (var i = 0; i < N; i++) { var a = rnd() * 6.283, inner = i < 10, r = (inner ? 0.2 + rnd() * 0.6 : 1.1 + rnd() * 1.6) * s;
     list.push({ p: new T.Vector3(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r), d: new T.Vector3(Math.cos(a) * (inner ? 0.15 : 0.35 + rnd() * 0.5), 1, Math.sin(a) * (inner ? 0.45 : 0.35 + rnd() * 0.5)).normalize(), len: (inner ? 0.42 : (0.6 + rnd() * 1.3) * (i % 6 === 0 ? 2.2 : 1)) * s, w: (inner ? 0.55 : (0.25 + rnd() * 0.25) * (i % 6 === 0 ? 1.8 : 1)) * s, at: (inner ? 0 : r / s * 0.12) + rnd() * 0.1 }); }
   var sh = x.add(shade(8 * s, '#08020e')); sh.position.set(c.x, 0.003, c.z);
@@ -234,8 +256,8 @@ var geode = stage({ sub: 'GEODE', color: '#e2c4ff', ink: '#f4e8ff', key: '#b47af
     list.forEach(function (q, i) { var g = backOut(clamp01((e - q.at) / 0.4)) * x.k; cr.put(i, q.p, q.d, q.len * g, q.w * Math.min(1, g)); }); cr.done();
     x.die.group.position.y = x.rest + 0.75 * s * backOut(clamp01(e / 0.45)) * x.k;
     x.die.group.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromAxisAngle(UP, 0.5 * smooth(0, 3, e)));
-    cr.mesh.material.emissiveIntensity = 0.5 + 0.25 * Math.sin(x.t * 2.2);
-    sh.material.opacity = 0.7 * x.night; glow.material.opacity = 0.35 * x.night; x.key.position.set(c.x + 0.2 * s, 1.0 * s, c.z + 0.3 * s); x.key.intensity = 20 * x.night * (0.9 + 0.1 * Math.sin(x.t * 1.6));
+    cr.mesh.material.emissiveIntensity = 0.28 + 0.12 * Math.sin(x.t * 2.2);
+    sh.material.opacity = 0.7 * x.night; glow.material.opacity = 0.35 * x.night; x.key.position.set(c.x + 0.4 * s, 2.8 * s, c.z + 0.6 * s); x.key.intensity = 22 * x.night * (0.9 + 0.1 * Math.sin(x.t * 1.6));
     if (e > 0) x.once('c', function () { x.fx(spray(x.st, { n: 90, colors: ['#f0e0ff', '#b47aff'], size: s * 0.05, life: [0.8, 1.8], drag: 1.2, g: 1, blend: 'add',
       spawn: function (j, r) { var a = r() * 6.283, v = (1 + r() * 2.5) * s; return { p: [c.x, 0.3 * s, c.z], v: [Math.cos(a) * v, (1.5 + r() * 2.5) * s, Math.sin(a) * v] }; } })); });
     tintDie(x.die, '#a060ff', 0.08 * x.night);
@@ -243,7 +265,7 @@ var geode = stage({ sub: 'GEODE', color: '#e2c4ff', ink: '#f4e8ff', key: '#b47af
 } });
 // Another 20: crystals sprout in a path from the throne to it, and a pillar grows under it and lifts it too.
 var geodeEcho = echoStage(function (x) {
-  var s = x.s, N = 24, cr = crystals(x, N, '#b98aff', '#5a1ab0'), list = [], from = new T.Vector3(x.gc.x, 0, x.gc.z);
+  var s = x.s, N = 24, cr = crystals(x, N, '#8a3aff', '#4a0aa0'), list = [], from = new T.Vector3(x.gc.x, 0, x.gc.z);
   for (var i = 0; i < N; i++) { var u = i < 18 ? (i + 1) / 19 : 1, P = from.clone().lerp(new T.Vector3(x.p0.x, 0, x.p0.z), u).addScaledVector(x.side, (rnd() - 0.5) * 0.9 * s);
     if (i >= 18) { var a = rnd() * 6.283; P = new T.Vector3(x.p0.x + Math.cos(a) * 0.3 * s, 0, x.p0.z + Math.sin(a) * 0.3 * s); }
     list.push({ p: P, d: new T.Vector3((rnd() - 0.5) * 0.6, 1, (rnd() - 0.5) * 0.6).normalize(), len: (i >= 18 ? 0.34 : 0.3 + rnd() * 0.5) * s, w: (i >= 18 ? 0.45 : 0.15 + rnd() * 0.12) * s, at: i >= 18 ? 0.75 : u * 0.7 }); }
@@ -271,10 +293,16 @@ function shaft(x, rTop, rBot, h, color) {
 var dawn = stage({ sub: 'DAWN HALO', color: '#ffe6a8', ink: '#fff6dc', key: '#ffe2a0', build: function (x) {
   var c = x.c, s = x.s, sh = shaft(x, 1.6 * s, 1.5 * s, 12 * s, '#ffd78a'), core = shaft(x, 0.8 * s, 0.75 * s, 12 * s, '#fff2d0');
   sh.position.set(c.x, 0, c.z); core.position.set(c.x, 0, c.z);
-  var halo = x.add(new T.Mesh(new T.TorusGeometry(0.85 * s, 0.07 * s, 12, 64), new T.MeshStandardMaterial({ color: '#ffd36a', emissive: '#ffc04a', emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.3 })));
+  // The halo is a solid gold ring wider than the die, so from above it frames the die instead of covering
+  // it; its glow stays a thin band on the ring, never a wash over the number.
+  var halo = x.add(new T.Mesh(new T.TorusGeometry(1.2 * s, 0.09 * s, 14, 72), new T.MeshStandardMaterial({ color: '#ffcf5a', emissive: '#ffb83a', emissiveIntensity: 1.6, metalness: 0.8, roughness: 0.22 })));
   halo.rotation.x = Math.PI / 2; halo.castShadow = true;
-  var hg = x.add(glowSprite('#ffd890', 3.2 * s));
-  var pool = x.add(decal(spriteTex(T), 5.5 * s, true)); pool.material.color.set('#ffcf7a'); pool.position.set(c.x, 0.006, c.z);
+  var band = x.add(new T.Mesh(new T.TorusGeometry(1.2 * s, 0.22 * s, 8, 72), addMat({ color: '#ffd890', opacity: 0 }))); band.rotation.x = Math.PI / 2;
+  // Sparks that run round the ring.
+  var SN = 24, sp = new Float32Array(SN * 3), sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
+  var sm = new T.PointsMaterial({ map: spriteTex(T), color: '#fff4d0', size: x.st.ptSize(s * 0.14), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }); Object.assign(sm, ADD);
+  var sparks = x.add(new T.Points(sg, sm)); sparks.frustumCulled = false;
+  var pool = x.add(decal(spriteTex(T), 3.6 * s, true)); pool.material.color.set('#ffcf7a'); pool.position.set(c.x, 0.006, c.z);
   var sh2 = x.add(shade(10 * s)); sh2.position.set(c.x, 0.003, c.z);
   var fe = cloud(x.st, { n: 26, tex: PIC.feather, color: '#fff6e6', add: true, center: 0.5, drag: 0.4, g: -0.05 * s, fade: 0.6,
     spawn: function () { var a = rnd() * 6.283, r = rnd() * 2.2 * s; return { p: [c.x + Math.cos(a) * r, (3 + rnd() * 3) * s, c.z + Math.sin(a) * r], v: [(rnd() - 0.5) * 0.4 * s, -0.5 * s, (rnd() - 0.5) * 0.4 * s], size: (0.35 + rnd() * 0.25) * s, life: 4 + rnd() * 2, delay: rnd() * 2.5, spin: (rnd() - 0.5) * 1.2, f0: rnd() * 16, rate: 0 }; } });
@@ -291,14 +319,16 @@ var dawn = stage({ sub: 'DAWN HALO', color: '#ffe6a8', ink: '#fff6dc', key: '#ff
     sh.material.opacity = 0.3 * beam; core.material.opacity = 0.45 * beam * (0.9 + 0.1 * Math.sin(x.t * 2)); 
     var y = x.rest + 0.65 * s * up * x.k + 0.05 * s * Math.sin(x.t * 1.4) * up;
     x.die.group.position.y = y; x.die.group.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromAxisAngle(UP, 0.6 * smooth(0, 4, e)));
-    var hk = backOut(clamp01((e - 0.6) / 0.6)) * x.k; halo.position.set(c.x, y + (1.25 + 0.06 * Math.sin(x.t * 1.8)) * s, c.z); halo.scale.setScalar(Math.max(0.001, hk)); halo.rotation.z = x.t * 0.4;
-    hg.position.copy(halo.position); hg.material.opacity = 0.45 * hk;
-    pool.material.opacity = 0.55 * beam; sh2.material.opacity = 0.75 * x.night;
+    var hk = backOut(clamp01((e - 0.6) / 0.6)) * x.k; halo.position.set(c.x, y + (0.95 + 0.06 * Math.sin(x.t * 1.8)) * s, c.z); halo.scale.setScalar(Math.max(0.001, hk)); halo.rotation.z = x.t * 0.4;
+    band.position.copy(halo.position); band.scale.setScalar(Math.max(0.001, hk)); band.material.opacity = 0.16 * hk * (0.85 + 0.15 * Math.sin(x.t * 2.6));
+    for (var j = 0; j < SN; j++) { var sa = j / SN * 6.283 + x.t * (j % 2 ? 1.1 : -0.7), sr = 1.2 * s * hk + 0.04 * s * Math.sin(x.t * 5 + j); sp[j * 3] = c.x + Math.cos(sa) * sr; sp[j * 3 + 1] = halo.position.y + 0.05 * s * Math.sin(x.t * 3 + j * 1.7); sp[j * 3 + 2] = c.z + Math.sin(sa) * sr; }
+    sg.attributes.position.needsUpdate = true; sm.opacity = 0.9 * hk * smooth(0.9, 1.4, e);
+    pool.material.opacity = 0.35 * beam; sh2.material.opacity = 0.75 * x.night;
     fe.step(x.dt, x.k * smooth(0.3, 1.2, e), true);
     ms.forEach(function (q, i) { var hh = (q.h + x.t * q.v) % (5 * s), aa = q.a + x.t * q.w; V.set(Math.cos(aa) * q.r, hh, Math.sin(aa) * q.r).applyMatrix4(tilt); mp[i * 3] = c.x + V.x; mp[i * 3 + 1] = V.y; mp[i * 3 + 2] = c.z + V.z; });
     mg.attributes.position.needsUpdate = true; mm.opacity = 0.8 * beam;
-    x.key.position.set(c.x, 4 * s, c.z - 3 * s); x.key.intensity = 40 * beam;
-    tintDie(x.die, '#ffd070', 0.1 * beam);
+    x.key.position.set(c.x, 4 * s, c.z - 3 * s); x.key.intensity = 24 * beam;
+    tintDie(x.die, '#ffd070', 0.05 * beam);
   };
 } });
 // Another 20: a thinner shaft finds it, and it rises into the light beside the first.
@@ -307,9 +337,9 @@ var dawnEcho = echoStage(function (x) {
   var pool = x.add(decal(spriteTex(T), 3 * s, true)); pool.material.color.set('#ffcf7a');
   return function (x) {
     var beam = smooth(0, 0.5, x.t) * x.k, up = smooth(0.3, 1.5, x.t);
-    sh.position.set(x.p0.x, 0, x.p0.z); sh.material.opacity = 0.24 * beam; pool.position.set(x.p0.x, 0.006, x.p0.z); pool.material.opacity = 0.35 * beam;
+    sh.position.set(x.p0.x, 0, x.p0.z); sh.material.opacity = 0.24 * beam; pool.position.set(x.p0.x, 0.006, x.p0.z); pool.material.opacity = 0.22 * beam;
     x.die.group.position.y = x.rest + 0.5 * s * up * x.k + 0.05 * s * Math.sin(x.t * 1.6 + x.order);
-    l.position.set(x.p0.x, 3 * s, x.p0.z); l.intensity = 10 * beam;
+    l.position.set(x.p0.x, 3 * s, x.p0.z); l.intensity = 7 * beam;
     if (x.t > 0.3) x.once('n', function () { glowNumeral(x.die, x.fi, '#fff6dc', 0.9); });
   };
 }, BEAT);

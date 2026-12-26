@@ -5,7 +5,7 @@ import { PIC, cloud, frameTex, setFrame } from './fx3d.js';
 import { grower, garden, bloom, vine, FEYTX } from './feybloom.js';
 
 var BEAT = 0.55 + 0.9;
-var BROWN = new T.Color('#7a5034'), PINK = new T.Color('#d23a8c'), DRYLEAF = new T.Color('#7a6030'), LEAF = new T.Color('#7fa078');
+var BROWN = new T.Color('#4a2a18'), PINK = new T.Color('#d23a8c'), DRYLEAF = new T.Color('#4a3418'), LEAF = new T.Color('#7fa078'), WHITE = new T.Color('#ffffff'), DEAD = new T.Color('#3a2a1a');
 
 // A reaching tendril (vine or tentacle) from a root to a die, ending in a coil round it.
 function reach(root, Q, s, side, bend, lift, turns) {
@@ -39,12 +39,17 @@ var wilt = stage({ sub: 'WILTING GARDEN', color: '#b8a888', ink: '#c8b890', fumb
     sick.position.set(c.x, 0.8 * s, c.z); sick.intensity = 10 * x.k * w * (0.8 + 0.2 * Math.sin(x.t * 5.3) * Math.sin(x.t * 2.1));
     gr.list.forEach(function (o, i) {
       var ch = o.obj.children[0], m = o.obj.isGroup ? ch : o.obj; if (!m || !m.material) return;
-      if (m.material.map === FEYTX.petal) { ch.rotation.x += 1.0 * w + 0.2 * w * Math.sin(i); ch.scale.y *= 1 - 0.35 * w; ch.scale.x *= 1 - 0.3 * w; m.material.color.copy(PINK).lerp(BROWN, w); m.material.emissive.set('#000000'); }
-      else if (o.obj.isGroup) { m.material.color.setScalar(1 - 0.75 * w); m.material.emissiveIntensity = 0.9 * (1 - w); o.obj.children.forEach(function (sp, j) { if (j) sp.material.opacity *= 1 - w; }); }
-      else { m.material.color.copy(LEAF).lerp(DRYLEAF, w); m.scale.x *= 1 - 0.45 * w; }
+      // Dying reads by shape as well as colour: petals droop flat and shrivel, the small flowers wither
+      // to brown husks on the table, and the leaves shrink to dry slivers.
+      if (m.material.map === FEYTX.petal) { ch.rotation.x += 1.3 * w + 0.2 * w * Math.sin(i); ch.scale.y *= 1 - 0.5 * w; ch.scale.x *= 1 - 0.4 * w; m.material.color.copy(PINK).lerp(BROWN, w); m.material.emissive.set('#000000'); }
+      else if (o.obj.isGroup) { ch.scale.multiplyScalar(1 - 0.5 * w); m.material.color.copy(WHITE).lerp(DEAD, w); m.material.emissiveIntensity = 0.9 * (1 - w); o.obj.children.forEach(function (sp, j) { if (j) sp.material.opacity *= 1 - w; }); }
+      else { m.material.color.copy(LEAF).lerp(DRYLEAF, w); m.scale.x *= 1 - 0.6 * w; m.scale.y *= 1 - 0.2 * w; }
     });
     x.die.group.position.y = x.rest - 0.12 * s * w; shadeDie(x.die, 1 - 0.35 * w);
     sh.material.opacity = 0.7 * x.night; x.key.position.set(c.x + 0.3 * s, 2.2 * s, c.z + 0.4 * s); x.key.intensity = x.night * (16 - 10 * w);
+    // Dead petals flake off and fall as the flower dies.
+    if (w > 0.2) x.once('p', function () { x.fx(spray(x.st, { n: 40, colors: ['#5a2a1e', '#7a3a2a', '#3a2418'], size: s * 0.08, life: [1.8, 2.8], drag: 1.2, g: 1.2, blend: 'normal',
+      spawn: function (j, r) { var a = r() * 6.283, rr = (0.6 + r() * 1.4) * s; return { p: [c.x + Math.cos(a) * rr, (0.4 + r() * 0.6) * s, c.z + Math.sin(a) * rr], v: [Math.cos(a) * 0.4 * s, 0.2 * s, Math.sin(a) * 0.4 * s], delay: r() * 1.4 }; } })); });
     if (w > 0.4) x.once('f', function () { x.fx(spray(x.st, { n: 26, colors: ['#1a140c'], size: s * 0.07, life: [3.5, 4.5], drag: 0.3, g: 0, blend: 'normal', swirl: { x: c.x, z: c.z, k: 3 },
       spawn: function (j, r) { var a = r() * 6.283, rr = (0.8 + r() * 1.2) * s; return { p: [c.x + Math.cos(a) * rr, (0.4 + r() * 1.2) * s, c.z + Math.sin(a) * rr], v: [-Math.sin(a) * 1.5 * s, (r() - 0.5) * 0.4 * s, Math.cos(a) * 1.5 * s], delay: r() * 1.5 }; } })); });
   };
@@ -138,12 +143,18 @@ var brokenEcho = echoStage(function (x) {
 // From the void: a round hole opens onto nothing under the die. Tentacles rise out of it, sway over
 // the die, then slap down across its top and drag it half into the dark. Nothing passes through a die:
 // tentacles rest on the top of the die, never through it.
-var tentMat = function () { var t = TEN.tentacle.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true; return new T.MeshPhysicalMaterial({ map: t, color: '#6a4a7a', emissive: '#5aff6a', emissiveMap: t, emissiveIntensity: 0.12, roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.4 }); };
+// Wet green skin with a bright rim where it turns away from the eye, so a tentacle stands out against a dark
+// die and the dark pit instead of melting into them.
+var tentMat = function () { var t = TEN.tentacle.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true;
+  var m = new T.MeshPhysicalMaterial({ map: t, color: '#3f9a66', emissive: '#5aff6a', emissiveMap: t, emissiveIntensity: 0.3, roughness: 0.4, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.3 });
+  m.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float tRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5); totalEmissiveRadiance += vec3(0.45, 1.0, 0.5) * tRim * 0.65;'); };
+  m.customProgramCacheKey = function () { return 'tentRim'; };
+  return m; };
 var voidF = stage({ sub: 'FROM THE VOID', color: '#b8a4d8', ink: '#9aff8a', fumble: true, key: '#8aff7a', build: function (x) {
   var c = x.c, s = x.s, R = 2.2 * s, D = 1.4 * s;
   var vt = TEN.void.clone(); vt.needsUpdate = true; var fm = new T.MeshBasicMaterial({ map: vt, color: '#ffffff' });
   var h = pit(x, R, D, { wall: '#000000', glow: '#2a1a3a', floor: fm, jag: 0.25 }); h.group.position.set(c.x, 0, c.z); h.wall.material.roughness = 1; h.wall.material.envMapIntensity = 0;
-  var edge = new T.Mesh(new T.TorusGeometry(1, 0.012, 8, 96), addMat({ color: '#8aff7a', opacity: 0 })); edge.rotation.x = Math.PI / 2; x.add(edge); edge.position.set(c.x, 0.01, c.z);
+  var edge = new T.Mesh(new T.TorusGeometry(1, 0.02, 8, 96), addMat({ color: '#8aff7a', opacity: 0 })); edge.rotation.x = Math.PI / 2; x.add(edge); edge.position.set(c.x, 0.01, c.z);
   var sh = x.add(shade(11 * s, '#04020a')); sh.position.set(c.x, 0.003, c.z);
   var below = x.add(new T.PointLight('#7aff6a', 0, 6 * s, 1.0));
   var N = 4, ts = [];
@@ -165,10 +176,10 @@ var voidF = stage({ sub: 'FROM THE VOID', color: '#b8a4d8', ink: '#9aff8a', fumb
       var arch = new T.Vector3(d.x + ca * 1.25 * s, topY + 0.55 * s, d.z + sa * 1.25 * s), rest = new T.Vector3(d.x + ca * 0.25 * s, topY + 0.12 * s, d.z + sa * 0.25 * s);
       var tip = upTip.clone().lerp(rest, down), crest = upTip.clone().lerp(arch, down);
       var pts = [root, new T.Vector3(c.x + ca * 1.6 * s, -0.6 * s, c.z + sa * 1.6 * s), mid, crest, tip];
-      q.v.set(new T.CatmullRomCurve3(pts, false, 'centripetal'), g * k, 0.3 * s);
+      q.v.set(new T.CatmullRomCurve3(pts, false, 'centripetal'), g * k, 0.36 * s);
     });
-    below.position.set(c.x, -1.3 * s, c.z); below.intensity = 4 * open * k * (0.85 + 0.15 * Math.sin(x.t * 1.6));
-    sh.material.opacity = 0.85 * x.night; x.key.position.set(c.x + 1 * s, 2.6 * s, c.z + 1.2 * s); x.key.intensity = 6 * x.night; shadeDie(x.die, 1 - 0.3 * sink);
+    below.position.set(c.x, -0.4 * s, c.z); below.intensity = 10 * open * k * (0.85 + 0.15 * Math.sin(x.t * 1.6));
+    sh.material.opacity = 0.85 * x.night; x.key.position.set(c.x + 1 * s, 2.6 * s, c.z + 1.2 * s); x.key.intensity = 9 * x.night; shadeDie(x.die, 1 - 0.3 * sink);
   };
 } });
 // Another 1: a tentacle rises out of the hole, arches high over the table, lands on top of it and drags it
@@ -189,7 +200,8 @@ var voidEcho = echoStage(function (x) {
 
 // ---- Chains: iron links laid along a curve, each turned a quarter from the last.
 function chain(x, n, s) {
-  var geo = new T.TorusGeometry(0.13 * s, 0.038 * s, 8, 16), mat = new T.MeshStandardMaterial({ color: '#4a4a52', metalness: 1, roughness: 0.42, envMapIntensity: 1.4 });
+  // Thick, pale iron, so the links catch the light and hold their shape at board size.
+  var geo = new T.TorusGeometry(0.17 * s, 0.058 * s, 8, 16), mat = new T.MeshStandardMaterial({ color: '#a4a8b4', metalness: 1, roughness: 0.3, envMapIntensity: 1.8 });
   var mesh = new T.InstancedMesh(geo, mat, n); mesh.castShadow = true; mesh.frustumCulled = false; x.add(mesh);
   var M = new T.Matrix4(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), P = new T.Vector3(), Tn = new T.Vector3(), S = new T.Vector3(1, 1, 1), Z = new T.Vector3(1, 0, 0);
   return { set: function (curve, shown) {
@@ -202,10 +214,13 @@ function span(a, b, sag) { var m = a.clone().lerp(b, 0.5); m.y -= sag; return ne
 // Bound in chains: iron stakes punch up round the die and chains lash it down tight.
 var chains = stage({ sub: 'BOUND IN CHAINS', color: '#b0b4c0', ink: '#ff5a4a', fumble: true, key: '#c0c8e0', build: function (x) {
   var c = x.c, s = x.s, n = 4, cs = [], stakes = [];
-  var sg = new T.ConeGeometry(0.16 * s, 0.9 * s, 6); sg.translate(0, 0.45 * s, 0); var sm = new T.MeshStandardMaterial({ color: '#3a3a40', metalness: 0.9, roughness: 0.5 });
-  for (var i = 0; i < n; i++) { var a = i / n * 6.283 + 0.4; cs.push({ ch: chain(x, 22, s), a: a, at: 0.15 + i * 0.1 }); var st = x.add(new T.Mesh(sg, sm)); st.castShadow = true; st.position.set(c.x + Math.cos(a) * 2.9 * s, 0, c.z + Math.sin(a) * 2.9 * s); st.scale.setScalar(0.001); stakes.push(st); }
+  var sg = new T.ConeGeometry(0.24 * s, 1.3 * s, 6); sg.translate(0, 0.65 * s, 0); var sm = new T.MeshStandardMaterial({ color: '#7a7c86', metalness: 0.95, roughness: 0.35, emissive: '#ff3a10', emissiveIntensity: 0 });
+  for (var i = 0; i < n; i++) { var a = i / n * 6.283 + 0.4; cs.push({ ch: chain(x, 16, s), a: a, at: 0.15 + i * 0.1 }); var st = x.add(new T.Mesh(sg, sm)); st.castShadow = true; st.position.set(c.x + Math.cos(a) * 2.9 * s, 0, c.z + Math.sin(a) * 2.9 * s); st.scale.setScalar(0.001); stakes.push(st); }
   var sh = x.add(shade(9 * s)); sh.position.set(c.x, 0.003, c.z);
   var red = x.add(new T.PointLight('#ff2a1a', 0, 4 * s, 1.2));
+  // A heavy iron shackle snaps shut round the die where the chains meet, red-hot from the forge, then cools.
+  var shk = x.add(new T.Mesh(new T.TorusGeometry(1.0 * s, 0.11 * s, 10, 48), new T.MeshStandardMaterial({ color: '#8a8c96', metalness: 1, roughness: 0.32, emissive: '#ff3010', emissiveIntensity: 0 })));
+  shk.rotation.x = Math.PI / 2; shk.castShadow = true; shk.scale.setScalar(0.001);
   return function (x) {
     var e = x.e, k = x.k, d = x.die.group.position, taut = smooth(0.9, 1.25, e);
     red.position.set(d.x, 0.15 * s, d.z); red.intensity = 14 * k * taut * (0.85 + 0.15 * Math.sin(x.t * 3));
@@ -213,19 +228,22 @@ var chains = stage({ sub: 'BOUND IN CHAINS', color: '#b0b4c0', ink: '#ff5a4a', f
       spawn: function (j, r) { var a = r() * 6.283, v = (0.6 + r() * 1.4) * s; return { p: [P.x, 0.05 * s, P.z], v: [Math.cos(a) * v, (1 + r() * 2) * s, Math.sin(a) * v] }; } })); }); });
     cs.forEach(function (q, i) { var g = out3(clamp01((e - q.at) / 0.4)), st = stakes[i];
       st.scale.setScalar(Math.max(0.001, backOut(clamp01((e - q.at + 0.15) / 0.25)) * k)); st.rotation.z = 0.25 * Math.cos(q.a); st.rotation.x = -0.25 * Math.sin(q.a);
-      var top = st.position.clone().setY(0.75 * s), on = new T.Vector3(d.x + Math.cos(q.a) * 0.75 * s, d.y + 0.15 * s, d.z + Math.sin(q.a) * 0.75 * s);
+      var top = st.position.clone().setY(1.1 * s), on = new T.Vector3(d.x + Math.cos(q.a) * 1.0 * s, d.y + 0.15 * s, d.z + Math.sin(q.a) * 1.0 * s);
       q.ch.set(span(top, on, (0.9 - 0.85 * taut) * s), g * k); });
     // Pulled down hard when the chains go tight, then shuddering against them.
+    var lock = backOut(clamp01((e - 0.95) / 0.3)), heat = (1 - smooth(1.4, 4, e)) * lock;
+    shk.position.set(d.x, d.y + 0.15 * s, d.z); shk.scale.setScalar(Math.max(0.001, (1.5 - 0.5 * lock) * lock * k)); shk.material.emissiveIntensity = 1.4 * heat;
+    sm.emissiveIntensity = 0.5 * hump(e, 0.15, 0.3, 0.7, 1.6);
     d.y = x.rest - 0.1 * s * taut * k; var jig = Math.sin(x.t * 37) * 0.03 * hump(e, 1.2, 1.25, 2, 2.6) + Math.sin(x.t * 23) * 0.012 * smooth(2, 3, e) * k;
     x.die.group.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), jig));
-    sh.material.opacity = 0.7 * x.night; x.key.position.set(c.x - 0.6 * s, 3 * s, c.z + 0.8 * s); x.key.intensity = 16 * x.night; shadeDie(x.die, 1 - 0.3 * taut); tintDie(x.die, '#ff2a1a', 0.06 * taut);
+    sh.material.opacity = 0.7 * x.night; x.key.position.set(c.x - 0.6 * s, 3 * s, c.z + 0.8 * s); x.key.intensity = 26 * x.night; shadeDie(x.die, 1 - 0.3 * taut); tintDie(x.die, '#ff2a1a', 0.06 * taut);
     if (taut > 0.95) x.once('k', function () { x.fx(spray(x.st, { n: 60, colors: ['#ffd08a', '#ff8a3a'], size: s * 0.04, life: [0.3, 0.7], drag: 1, g: 8, blend: 'add',
-      spawn: function (j, r) { var a = (Math.floor(r() * 4) / 4) * 6.283 + 0.4, v = (1 + r() * 2) * s; return { p: [d.x + Math.cos(a) * 0.75 * s, d.y + 0.15 * s, d.z + Math.sin(a) * 0.75 * s], v: [Math.cos(a) * v + (r() - 0.5) * s, (1 + r() * 2) * s, Math.sin(a) * v + (r() - 0.5) * s] }; } })); });
+      spawn: function (j, r) { var a = (Math.floor(r() * 4) / 4) * 6.283 + 0.4, v = (1 + r() * 2) * s; return { p: [d.x + Math.cos(a) * 1.0 * s, d.y + 0.15 * s, d.z + Math.sin(a) * 1.0 * s], v: [Math.cos(a) * v + (r() - 0.5) * s, (1 + r() * 2) * s, Math.sin(a) * v + (r() - 0.5) * s] }; } })); });
   };
 } });
 // Another 1: a chain shoots from the bound die, catches it and drags it in, shackled to the first.
 var chainsEcho = echoStage(function (x) {
-  var s = x.s, ch = chain(x, 30, s), to = x.clearTo(x.p0.clone().addScaledVector(x.dir, -Math.max(0, x.dist - 2.4 * x.gs)));
+  var s = x.s, ch = chain(x, 22, s), to = x.clearTo(x.p0.clone().addScaledVector(x.dir, -Math.max(0, x.dist - 2.4 * x.gs)));
   return function (x) {
     var shot = out3(clamp01(x.t / 0.45)), u = drag(x, to, 0.65, 0.7, 0.35), a = new T.Vector3(x.gc.x, x.gs * 0.9, x.gc.z).addScaledVector(x.dir, 0.6 * x.gs), b = x.die.group.position.clone().addScaledVector(x.dir, -0.6 * s);
     ch.set(span(a, b, (0.5 - 0.45 * smooth(0.5, 0.75, x.t) + 0.2 * smooth(1.35, 1.8, x.t)) * s), shot * x.k);
@@ -236,12 +254,18 @@ var chainsEcho = echoStage(function (x) {
 // Candles snuffed: a ring of candles rises and lights round the die, then a cold wind puts them out one by one.
 var candles = stage({ sub: 'CANDLES SNUFFED', color: '#a8b4c8', ink: '#ff4a3a', fumble: true, key: '#ffb060', build: function (x) {
   var c = x.c, s = x.s, N = 9, list = [], wax = new T.MeshStandardMaterial({ color: '#e8dcc4', roughness: 0.6, emissive: '#3a2410', emissiveIntensity: 0.4 });
-  for (var i = 0; i < N; i++) { var a = i / N * 6.283 + 0.2, h = (0.8 + rnd() * 0.7) * s, g = new T.CylinderGeometry(0.16 * s, 0.18 * s, h, 14); g.translate(0, h / 2, 0);
-    var m = x.add(new T.Mesh(g, wax)); m.castShadow = true; m.receiveShadow = true; m.position.set(c.x + Math.cos(a) * 2.1 * s, 0, c.z + Math.sin(a) * 2.1 * s); m.scale.set(1, 0.001, 1);
+  // Each candle is turned from a profile: a thick foot, a body, and a melted lip round a sunken top, with a
+  // dark wick that glows as an ember for a moment after the flame goes out.
+  var wick = new T.MeshStandardMaterial({ color: '#1a1410', roughness: 0.9, emissive: '#ff3a10', emissiveIntensity: 0 });
+  for (var i = 0; i < N; i++) { var a = i / N * 6.283 + 0.2, h = (1.0 + rnd() * 0.8) * s, r = 0.22 * s;
+    var prof = [[0, 0], [r * 1.12, 0], [r * 1.08, 0.06 * s], [r, 0.14 * s], [r * 0.98, h - 0.1 * s], [r * 1.04, h - 0.03 * s], [r * 0.9, h], [r * 0.55, h - 0.06 * s], [0, h - 0.07 * s]].map(function (q) { return new T.Vector2(q[0], q[1]); });
+    var g = new T.LatheGeometry(prof, 16);
+    var m = x.add(new T.Mesh(g, wax)); m.castShadow = true; m.receiveShadow = true; m.position.set(c.x + Math.cos(a) * 1.75 * s, 0, c.z + Math.sin(a) * 1.75 * s); m.scale.set(1, 0.001, 1);
+    var wm = wick.clone(), wk = new T.Mesh(new T.CylinderGeometry(0.025 * s, 0.025 * s, 0.16 * s, 6), wm); wk.position.y = h - 0.02 * s; m.add(wk);
     var ft = frameTex(PIC.flame), fm = new T.SpriteMaterial({ map: ft, color: '#ffb04a', transparent: true, opacity: 0, depthWrite: false, toneMapped: false }); Object.assign(fm, ADD);
     var f = x.add(new T.Sprite(fm)); f.center.set(0.5, 0.08);
     var l = x.add(new T.PointLight('#ffa04a', 0, 3.2 * s, 1.3));
-    list.push({ m: m, h: h, a: a, f: f, ft: ft, l: l, out: 0.9 + ((i * 4) % N) * 0.22, ph: rnd() * 16 }); }
+    list.push({ m: m, wm: wm, h: h + 0.06 * s, a: a, f: f, ft: ft, l: l, out: 0.9 + ((i * 4) % N) * 0.22, ph: rnd() * 16 }); }
   var smoke = cloud(x.st, { n: 54, tex: PIC.mist, color: '#8a8c94', center: 0.5, drag: 0.4, g: 0.2 * s, fade: 0.5, op: 0.32,
     spawn: function (j) { var q = list[j % N]; return { p: [q.m.position.x, q.h + 0.1 * s, q.m.position.z], v: [0.3 * s, 0.6 * s, 0.1 * s], size: (0.25 + rnd() * 0.2) * s, grow: 3, life: 2.4 + rnd(), delay: q.out + x.E0 + 0.05 + Math.floor(j / N) * 0.25, spin: (rnd() - 0.5), f0: rnd() * 16, rate: 0 }; } });
   var wind = cloud(x.st, { n: 26, tex: PIC.mist, color: '#9ab0d0', center: 0.5, add: true, drag: 0, fade: 0.4, op: 0.5,
@@ -255,9 +279,11 @@ var candles = stage({ sub: 'CANDLES SNUFFED', color: '#a8b4c8', ink: '#ff4a3a', 
       q.m.scale.y = Math.max(0.001, rise); q.m.visible = rise > 0.02; q.f.position.set(q.m.position.x, q.h * rise, q.m.position.z);
       var lean = smooth(q.out - 0.35, q.out, e); q.f.material.rotation = -0.6 * lean; q.f.scale.set(0.42 * s * (1 - 0.3 * lean), 0.95 * s * fl * (1 - 0.5 * lean), 1);
       q.f.material.opacity = on; setFrame(q.ft, q.ph + x.t * 16); q.l.position.set(q.m.position.x, q.h * rise + 0.3 * s, q.m.position.z); q.l.intensity = 6 * on * fl; lit += on;
+      q.wm.emissiveIntensity = 2.4 * hump(e, q.out, q.out + 0.1, q.out + 0.8, q.out + 2.2) * k * (0.75 + 0.25 * Math.sin(x.t * 9 + q.ph));
     });
     smoke.step(x.dt, k, false); wind.step(x.dt, k, false);
     sh.material.opacity = 0.8 * x.night; var left = lit / N;
+    wax.emissiveIntensity = 0.25 + 0.5 * left * smooth(0.1, 0.3, e);
     x.key.position.set(c.x, 1.4 * s, c.z); x.key.intensity = 12 * x.night * left;
     shadeDie(x.die, 1 - 0.4 * (1 - left) * smooth(0, 1, e)); tintDie(x.die, '#ff2a1a', 0.08 * (1 - left) * smooth(1, 2, e));
   };
