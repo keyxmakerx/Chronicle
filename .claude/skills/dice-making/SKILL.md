@@ -6,21 +6,27 @@ description: Making or changing a Chronicle dice set or crit effect, including h
 # Making dice sets and crit effects
 
 Read `static/js/dice.ai.md` first: how the engine loads, the quality levels and what
-`Chronicle.dice` offers. Dice are painted in code. Two things use pictures: the crits
-(`dice/tex/grim/`) and the painted stones (`dice/tex/stone/`).
+`Chronicle.dice` offers. Dice are painted in code. Pictures are used by the painted crits
+(`dice/tex/grim/`), the 3D crits (`dice/tex/fx3d/`), the crit stills on the Dice tab
+(`dice/tex/stills/`) and the painted stones (`dice/tex/stone/`).
 
 ## Where things live
 
 - A set is one file, `static/js/dice/sets/<key>.js`. It imports helpers from `../engine.js` and
   calls `registerSet(def)` once. Jewelled, Confetti glass and Acrylic are built into `engine.js`.
 - A crit is one file, `static/js/dice/crits/<key>.js`. It calls `registerCrit`. What crits share is
-  in `crits/kit.js` (`critScene`, `numeral`, `pictures`, `paint`).
+  in `crits/kit.js` (`critScene`, `numeral`, `pictures`, `paint`). The 3D crits build on
+  `crits/stage3d.js` and `crits/fx3d.js`, and their key files only import the file that registers
+  them (`twenties.js`, `ones.js`, `feybloom.js`).
+- Every crit has a still, `static/js/dice/tex/stills/<key>.webp`: a 192 px square of the crit at
+  its height, cut from a recording of it on the board. The Dice tab's shelf shows it.
 - **A new key goes in three places:**
   1. `SET_KEYS` or `CRIT_KEYS` in `engine.js`.
   2. `DiceSetKeys` or the crit lists in `internal/plugins/rolls/model.go`.
      `TestDiceKeysMatchEngine` fails if they differ.
-  3. The Foundry module's `scripts/_dice-engine.mjs` (`DICE_SET_FILES`, `DICE_CRIT_FILES`), then
-     refresh its copied files. Skip this and the set can't be thrown in Foundry.
+  3. The Foundry module's `scripts/_dice-engine.mjs` (`DICE_SET_FILES`, `DICE_CRIT_FILES`, and the
+     picture lists), then refresh its copied files. Skip this and the set can't be thrown in
+     Foundry.
 
 ## Building a set
 

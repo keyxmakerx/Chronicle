@@ -68,19 +68,20 @@
 .dcz-word:hover { text-decoration-color: currentColor; }
 .dcz-word:active { opacity: 0.7; }
 
-/* A pick from a list: the whole row is the control. */
-.dcz-rows { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--dcz-r); background: var(--color-bg-secondary); overflow: hidden; }
-.dcz-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 9px 12px; cursor: pointer; border-top: 1px solid var(--color-border); transition: background-color var(--dur-micro); }
-.dcz-row:first-child { border-top: 0; }
-.dcz-row:hover { background: var(--color-bg-tertiary); }
-.dcz-row.is-on { background: rgb(var(--color-accent-rgb) / 0.1); }
-.dcz-row:has(input:focus-visible), .dcz-chk:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
-/* The forms plugin paints a checked radio or box in its own blue (its colour,
-   not accent-color): both are set to the campaign's accent. */
-.dcz-row input[type="radio"], .dcz-chk input { accent-color: var(--color-accent); color: var(--color-accent-link, var(--color-accent)); width: 18px; height: 18px; flex: none; margin: 0; background-color: var(--color-bg-primary); border-color: var(--color-text-muted, var(--color-border)); }
-.dcz-row input[type="radio"]:checked, .dcz-chk input:checked { background-color: currentColor; border-color: transparent; }
+/* A crit is a tile too, its picture a still of the crit at its height: the shelf
+   never moves, and the tray plays the one picked or pointed at. */
+.dcz-shelf { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.dcz-ctile { padding: 8px 8px 10px; }
+.dcz-cpic { display: block; width: 88px; height: 88px; border-radius: calc(var(--dcz-r) - 2px); overflow: hidden; background: #0d0c12; }
+.dcz-cpic-img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+
+.dcz-chk:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+/* The forms plugin paints a checked box in its own blue (its colour, not
+   accent-color): it is set to the campaign's accent. */
+.dcz-chk input { accent-color: var(--color-accent); color: var(--color-accent-link, var(--color-accent)); width: 18px; height: 18px; flex: none; margin: 0; background-color: var(--color-bg-primary); border-color: var(--color-text-muted, var(--color-border)); }
+.dcz-chk input:checked { background-color: currentColor; border-color: transparent; }
 .dcz-chk input:disabled:checked { background-color: var(--color-text-muted, currentColor); }
-.dcz-row input[type="radio"]:focus, .dcz-chk input:focus { --tw-ring-color: transparent; box-shadow: none; }
+.dcz-chk input:focus { --tw-ring-color: transparent; box-shadow: none; }
 
 .dcz-seg { display: inline-flex; flex-wrap: wrap; align-self: flex-start; border: 1px solid var(--color-border); border-radius: var(--dcz-r); background: var(--color-bg-secondary); box-shadow: var(--elev-resting); overflow: hidden; }
 .dcz-seg button { border: 0; border-left: 1px solid var(--color-border); background: none; padding: 8px 14px; min-height: 44px; cursor: pointer; font: inherit; font-size: 13.5px; color: var(--color-text-body); transition: background-color var(--dur-micro); }
@@ -114,6 +115,6 @@
 /* Calm: colours and fades only. Off: everything changes at once. */
 html[data-motion="calm"] .dcz-track::after, html[data-motion="off"] .dcz-track::after { transition: none; }
 html[data-motion="calm"] .dcz-tile:active, html[data-motion="calm"] .dcz-col:active { transform: none; }
-html[data-motion="off"] .dcz-row, html[data-motion="off"] .dcz-col, html[data-motion="off"] .dcz-seg button, html[data-motion="off"] .dcz-track,
+html[data-motion="off"] .dcz-col, html[data-motion="off"] .dcz-seg button, html[data-motion="off"] .dcz-track,
 html[data-motion="off"] .dcz-tile, html[data-motion="off"] .dcz-pic-img, html[data-motion="off"] .dcz-still, html[data-motion="off"] .dcz-word { transition: none; }
 html[data-motion="off"] .dcz-tile:active, html[data-motion="off"] .dcz-col:active { transform: none; }

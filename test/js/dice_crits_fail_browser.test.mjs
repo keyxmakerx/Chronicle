@@ -11,5 +11,5 @@ import assert from 'node:assert/strict';
 import { skip, playCrits } from './_dice_page.mjs';
 
 test('every crit failure plays its grand and its echo, without an error', { skip, timeout: 600000 }, async (t) => {
-  assert.deepEqual(await playCrits(t, 'fail'), ['pit', 'rift', 'rot']);
+  assert.deepEqual(await playCrits(t, 'fail'), ['brokentable', 'candles', 'chains', 'pit', 'rift', 'rot', 'void', 'voidhunger', 'wilt']);
 });

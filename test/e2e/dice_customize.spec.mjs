@@ -29,8 +29,8 @@ const SETS = ['jewelled', 'oak', 'bone'].map((k) => ({ ...key(k), note: 'A note 
 const CATALOGUE = {
   sets: SETS,
   crits: {
-    succ: ['godlight', 'seal'].map((k) => ({ ...key(k), what: 'What ' + k + ' does' })),
-    fail: ['rift', 'pit'].map((k) => ({ ...key(k), what: 'What ' + k + ' does' })),
+    succ: ['godlight', 'seal'].map((k) => ({ ...key(k), what: 'What ' + k + ' does', still: '/stills/' + k + '.webp' })),
+    fail: ['rift', 'pit'].map((k) => ({ ...key(k), what: 'What ' + k + ' does', still: '/stills/' + k + '.webp' })),
   },
   defaults: { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto' },
 };
@@ -147,10 +147,10 @@ test('a save the server refuses puts the pick back and says why', async () => {
 test('every set is a tile with a picture of its die, in one radio group, however many sets there are', async () => {
   const { p, close } = await open();
   const got = await p.evaluate(() => ({
-    tiles: [...document.querySelectorAll('.dcz-tile')].map((t) => t.textContent.trim()),
-    radios: [...document.querySelectorAll('.dcz-tile input[type="radio"]')].map((i) => i.name),
-    pictured: [...document.querySelectorAll('.dcz-tile img')].filter((i) => /^data:image\//.test(i.getAttribute('src') || '')).length,
-    on: document.querySelector('.dcz-tile.is-on').textContent.trim(),
+    tiles: [...document.querySelectorAll('.dcz-die .dcz-tile')].map((t) => t.textContent.trim()),
+    radios: [...document.querySelectorAll('.dcz-die .dcz-tile input[type="radio"]')].map((i) => i.name),
+    pictured: [...document.querySelectorAll('.dcz-die .dcz-tile img')].filter((i) => /^data:image\//.test(i.getAttribute('src') || '')).length,
+    on: document.querySelector('.dcz-die .dcz-tile.is-on').textContent.trim(),
     note: document.querySelector('.dcz-die').textContent.includes('A note for jewelled'),
     oldTry: document.querySelectorAll('[data-dcz-roll="2d10"], [data-dcz-roll="d20"]').length,
   }));
@@ -201,11 +201,37 @@ test('the tray throws the campaign\'s die inside itself on each pick and each wo
   assert.equal(label, 'Oak · Colour c');
 });
 
+test('the crits rest as stills on two shelves: only the tray plays, for a pick or a mouse resting on one', async () => {
+  const { p, close } = await open();
+  const shelf = await p.evaluate(() => ({
+    stills: [...document.querySelectorAll('.dcz-shelf img')].map((i) => i.getAttribute('src')),
+    moving: document.querySelectorAll('.dcz-shelf video, .dcz-shelf canvas').length,
+  }));
+  await p.click('[data-dcz-succ="seal"]');
+  // A sweep across the shelf plays nothing; resting on one plays it once, without saving it.
+  await p.hover('[data-dcz-key="rift"]');
+  await p.hover('[data-dcz-key="godlight"]');
+  await p.waitForTimeout(150);
+  await p.hover('[data-dcz-key="pit"]');
+  await p.waitForTimeout(900);
+  const rolls = await p.evaluate(() => window.__rolls);
+  const sent = await puts(p);
+  const hint = await p.textContent('.dcz-sec:has(#dcz-h-succ) .dcz-hint');
+  await close();
+  assert.deepEqual(shelf.stills, ['/stills/godlight.webp', '/stills/seal.webp', '/stills/rift.webp', '/stills/pit.webp']);
+  assert.equal(shelf.moving, 0, 'nothing on the shelf moves');
+  assert.deepEqual(rolls.map((r) => [r.groups[0].dice[0].crit, r.opts.table.succ, r.opts.table.fail, r.opts.inTray]), [
+    ['succ', 'seal', 'rift', true], ['fail', 'seal', 'pit', true],
+  ]);
+  assert.deepEqual(sent, [{ critSucc: 'seal' }]);
+  assert.match(hint, /Seal: What seal does/);
+});
+
 test('on a phone it folds to one column with no sideways scroll, and every control is 44 tall', async () => {
   const { p, close } = await open({ viewport: { width: 360, height: 800 } });
   const got = await p.evaluate(() => ({
     over: document.documentElement.scrollWidth - innerWidth,
-    small: [...document.querySelectorAll('.dcz-row, .dcz-seg button, .dcz-col, .dcz-chk, .dcz-tile, .dcz-switch')].filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.className + ':' + Math.round(e.getBoundingClientRect().height)),
+    small: [...document.querySelectorAll('.dcz-seg button, .dcz-col, .dcz-chk, .dcz-tile, .dcz-switch')].filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.className + ':' + Math.round(e.getBoundingClientRect().height)),
   }));
   await close();
   assert.ok(got.over <= 0, `scrolls sideways by ${got.over}px`);

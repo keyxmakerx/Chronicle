@@ -3312,7 +3312,10 @@ function portrait(o) {
 var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
   'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass'];
-var CRIT_KEYS = { succ: ['godlight', 'dragoneye', 'seal'], fail: ['rot', 'pit', 'rift'] };
+var CRIT_KEYS = {
+  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo'],
+  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger']
+};
 // Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
 // name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).
 var CRIT_MOVED = {
@@ -3352,7 +3355,11 @@ function catalogue() {
   var crits = CRIT_KEYS.succ.concat(CRIT_KEYS.fail).map(function (k) { return loadCrits([k]).catch(function () {}); });
   return Promise.all([loadSets(SET_KEYS)].concat(crits)).then(function () {
     function has(k) { return !!CRITS[k]; }
-    function crit(k) { var c = CRITS[k]; return { key: k, name: c.name, what: c.what || '', echoWhat: c.echoWhat || '' }; }
+    // still: a picture of the crit at its height, for a picker that keeps every crit at rest.
+    function crit(k) {
+      var c = CRITS[k];
+      return { key: k, name: c.name, what: c.what || '', echoWhat: c.echoWhat || '', still: new URL('./tex/stills/' + k + '.webp', import.meta.url).href };
+    }
     return {
       sets: SET_KEYS.map(function (k) {
         var K = kindOf(k);

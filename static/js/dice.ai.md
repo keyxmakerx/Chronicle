@@ -24,9 +24,14 @@ file loads only when a roll needs it. Nothing else counts toward the page weight
   shows (how a landed number lights up), the crit rules, quality and the catalogue.
 - `dice/settings.js`: the metal and small stones that can hold a gem.
 - `dice/sets/<key>.js`: one file for every other set. Each calls `registerSet`.
-- `dice/crits/<key>.js`: one file for each crit. Each calls `registerCrit`. `kit.js` holds what
-  they share.
-- `dice/tex/`: painted pictures, `grim/` for crits and `stone/` for stones.
+- `dice/crits/<key>.js`: one file for each crit, loaded by its key. The painted crits each call
+  `registerCrit` and share `kit.js`. The 3D crits share a stage: `fx3d.js` (flipbook clouds, title,
+  lights) and `stage3d.js` (the room dims, a shadow-casting key light takes over, cleanup, and
+  `clearTo`, which stops a pulled die short of every other die). Their key files only import
+  `twenties.js` (natural 20s), `ones.js` (natural 1s) or `feybloom.js`, which register them.
+- `dice/tex/`: painted pictures, `grim/` for the painted crits, `fx3d/` for the 3D crits,
+  `stills/` for a still of each crit (the catalogue gives its URL as `still`) and `stone/` for
+  stones.
 
 `dice.js`, `engine.js`, `settings.js`, the crits and most sets are copied unchanged into the
 Foundry module, so a change here needs its copy refreshed. That copy lists its files in
@@ -42,8 +47,16 @@ can't be thrown in Foundry.
   must be same-origin paths.
 - **Two lists must match.** A new key goes in `engine.js` and in the rolls plugin's `model.go`,
   which is what the server accepts as a saved pick. `TestDiceKeysMatchEngine` checks them.
-- **Retired crits.** Six crits exist: God-light, Dragon's eye and Burning seal for a success; Rot,
-  Grasping pit and Rift for a fail. An old name in a saved pick or roll plays its nearest one
+- **3D crits stay in 3D.** The camera never moves. Every piece is a mesh or depth-tested sprite at a
+  real depth round the die; a painted picture lying on the table reads as flat. A hole in the table
+  is `pit()`: walls, a floor and a depth-only sheet with the hole cut out, so nothing under the
+  see-through table shows outside the opening. Keep pits shallow or the floor shifts off the rim.
+  A die that is pulled stops short of every other die (`clearTo`). Additive layers never write the
+  canvas's alpha (`ADD`). The key light casts shadows except at Basic quality.
+- **Retired crits.** Eighteen crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
+  hoard, Thunderstruck, Constellation, Geode and Dawn halo for a success; Rot, Grasping pit, Rift,
+  Wilting garden, Broken table, From the void, Bound in chains, Candles snuffed and Void hunger for a
+  fail. An old name in a saved pick or roll plays its nearest one
   (`CRIT_MOVED` here, `retiredCrits` in the rolls plugin; keep the two equal).
 - **Shared objects.** Each throw has its own renderer, freed when the dice go. Anything several
   tables reuse is made with `share()`. `disposeStage` lets shared objects go once no table is

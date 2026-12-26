@@ -11,9 +11,11 @@
  *
  * Each set is a tile with a picture of its own d20, drawn once by the dice
  * engine (Chronicle.dice.portrait) and kept for the page; without WebGL the
- * tile shows a flat d20 in the set's colours. The tray beside the tiles shows
- * the chosen die and throws it inside itself whenever a set or colour is
- * picked, or Roll again, Crit or Fumble is pressed. Its dice are given the
+ * tile shows a flat d20 in the set's colours. The crits sit on two shelves of
+ * still pictures: only one thing ever plays, in the tray. The tray beside the
+ * tiles shows the chosen die and throws it inside itself whenever a set,
+ * colour or crit is picked, a crit is pointed at for a moment, or Roll again,
+ * Crit or Fumble is pressed. Its dice are given the
  * campaign's look explicitly, so the owner's own personal picks never stand
  * in for it. Under Calm the die is set down and fades in; with motion Off it
  * is shown at rest on its number.
@@ -36,6 +38,9 @@
   var SAVED_STAY = 2200;
   // Picture sizes in CSS pixels: a tile's, and the tray's die at rest.
   var TILE_PX = 72, TRAY_PX = 140;
+  // How long a mouse rests on a crit before the tray plays it, in ms: long enough that sweeping
+  // across the shelf plays nothing.
+  var POINT_WAIT = 600;
 
   function esc(s) { return C.escapeHtml(s); }
 
@@ -107,6 +112,7 @@
   Dice.prototype.destroy = function () {
     this.alive = false;
     clearTimeout(this.timer);
+    clearTimeout(this.pointTimer);
     this.handlers.forEach(function (h) { h[2].removeEventListener(h[0], h[1]); });
     this.handlers = [];
     // The tray's dice hold a WebGL context until they are cleared.
@@ -265,13 +271,18 @@
     }).join('');
   };
 
-  Dice.prototype.critRows = function (kind) {
-    var cur = this.curCrit(kind).key, name = 'dcz-' + kind;
-    return this.cat.crits[kind].map(function (c) {
-      var on = c.key === cur;
-      return '<label class="dcz-row' + (on ? ' is-on' : '') + '"><input type="radio" name="' + name + '" value="' + esc(c.key) + '" data-dcz-' + kind + '="' + esc(c.key) + '"' + (on ? ' checked' : '') + '>' +
-        '<span class="dcz-main"><span class="dcz-nm">' + esc(c.name) + '</span><span class="dcz-what">' + esc(c.what) + '</span></span></label>';
+  // A shelf of crits, each a still picture of it at its height; the chosen one's words sit below.
+  Dice.prototype.critShelf = function (kind, label) {
+    var cur = this.curCrit(kind), name = 'dcz-' + kind;
+    var tiles = this.cat.crits[kind].map(function (c) {
+      var on = c.key === cur.key;
+      return '<label class="dcz-tile dcz-ctile' + (on ? ' is-on' : '') + '" data-dcz-point="' + kind + '" data-dcz-key="' + esc(c.key) + '">' +
+        '<input class="dcz-tile-in" type="radio" name="' + name + '" value="' + esc(c.key) + '" data-dcz-' + kind + '="' + esc(c.key) + '"' + (on ? ' checked' : '') + '>' +
+        '<span class="dcz-cpic">' + (c.still ? '<img class="dcz-cpic-img" alt="" src="' + esc(c.still) + '" loading="lazy" draggable="false">' : '') + '</span>' +
+        '<span class="dcz-tile-nm">' + esc(c.name) + '</span></label>';
     }).join('');
+    return '<div class="dcz-tiles dcz-shelf" role="radiogroup" aria-label="' + esc(label) + '">' + tiles + '</div>' +
+      '<p class="dcz-hint"><span class="dcz-strong">' + esc(cur.name) + ':</span> ' + esc(cur.what) + '</p>';
   };
 
   function seg(attr, list, cur, label) {
@@ -336,10 +347,10 @@
       seg('data-dcz-quality', QUALITIES, s.quality || 'auto', 'Detail') + '<p class="dcz-hint">' + QUALITY_NOTE[s.quality || 'auto'] + '</p></section>' +
 
       '<section class="dcz-sec" aria-labelledby="dcz-h-succ"><h2 id="dcz-h-succ" class="dcz-h">Crit success</h2>' +
-      '<div class="dcz-rows" role="radiogroup" aria-label="Crit success">' + this.critRows('succ') + '</div></section>' +
+      this.critShelf('succ', 'Crit success') + '</section>' +
 
       '<section class="dcz-sec" aria-labelledby="dcz-h-fail"><h2 id="dcz-h-fail" class="dcz-h">Crit fail</h2>' +
-      '<div class="dcz-rows" role="radiogroup" aria-label="Crit fail">' + this.critRows('fail') + '</div></section>' +
+      this.critShelf('fail', 'Crit fail') + '</section>' +
 
       '<section class="dcz-sec" aria-labelledby="dcz-h-players"><h2 id="dcz-h-players" class="dcz-h">Players</h2>' +
       '<label class="dcz-switch"><input type="checkbox" role="switch" data-dcz-picks' + (s.playersPick ? ' checked' : '') + '><span class="dcz-track" aria-hidden="true"></span>' +
@@ -414,6 +425,13 @@
     this.throwTray('again');
   };
 
+  // Picking a crit plays it in the tray, so the shelf's pictures never need to move.
+  Dice.prototype.pickCrit = function (kind, key) {
+    this.save(kind === 'succ' ? { critSucc: key } : { critFail: key });
+    this.lastCrit = key;
+    this.throwTray(kind);
+  };
+
   Dice.prototype.toggleOffer = function (key, on) {
     var cur = this.offeredKeys(), own = this.curSet().key;
     var next = this.cat.sets.map(function (x) { return x.key; }).filter(function (k) { return k === own || (k === key ? on : cur.indexOf(k) >= 0); });
@@ -437,14 +455,16 @@
   // Throws the chosen die inside the tray: a random number, or a crit or a fumble shown with the
   // campaign's crit animations. Off, or without WebGL, the die is shown at rest on its number. The
   // number is read out by Chronicle.dice either way.
-  Dice.prototype.throwTray = function (what) {
-    var self = this, d = C.dice;
+  // A crit key given with a crit or a fumble plays that crit in place of the campaign's.
+  Dice.prototype.throwTray = function (what, crit) {
+    var self = this, d = C.dice, look = this.look();
+    if (crit && (what === 'succ' || what === 'fail')) look[what] = crit;
     if (!this.stage || !d || typeof d.roll !== 'function') return;
     var die = what === 'succ' ? { sides: 20, value: 20, crit: 'succ' } : what === 'fail' ? { sides: 20, value: 1, crit: 'fail' } : { sides: 20 };
     var drawn = motion() !== 'off' && hasGL(), n = ++this.throwN;
     if (drawn) this.still.hidden = true;
     d.roll([{ label: 'Test throw', dice: [die] }], {
-      host: drawn ? this.stage : null, keep: true, skippable: false, table: this.look(),
+      host: drawn ? this.stage : null, keep: true, skippable: false, table: look,
       describe: function (g, v) { return 'Test throw: ' + (v || []).join(', ') + '.'; },
       // A throw that didn't draw (its files were late or failed) leaves the die at rest instead.
       onEnd: function () { if (self.alive && n === self.throwN && drawn && !self.stage.querySelector('canvas')) self.trayRest(self.lastValue); }
@@ -460,8 +480,8 @@
       var t = ev.target, a;
       if (!self.s || !t || !t.getAttribute) return;
       if ((a = t.getAttribute('data-dcz-set')) !== null) self.pickSet(a);
-      else if ((a = t.getAttribute('data-dcz-succ')) !== null) self.save({ critSucc: a });
-      else if ((a = t.getAttribute('data-dcz-fail')) !== null) self.save({ critFail: a });
+      else if ((a = t.getAttribute('data-dcz-succ')) !== null) self.pickCrit('succ', a);
+      else if ((a = t.getAttribute('data-dcz-fail')) !== null) self.pickCrit('fail', a);
       else if (t.hasAttribute('data-dcz-picks')) self.save({ playersPick: !!t.checked });
       else if ((a = t.getAttribute('data-dcz-offer')) !== null) self.toggleOffer(a, !!t.checked);
     });
@@ -472,6 +492,23 @@
       else if ((a = b.getAttribute('data-dcz-quality')) !== null) self.save({ quality: a });
       else if ((a = b.getAttribute('data-dcz-look')) !== null) self.save({ look: a });
       else if ((a = b.getAttribute('data-dcz-roll')) !== null) self.throwTray(a);
+    });
+    // A mouse resting on a crit plays it in the tray once, without picking it. Touch and pens pick
+    // by tapping, which plays it too.
+    this.on('pointerover', function (ev) {
+      var t = ev.pointerType === 'mouse' && ev.target.closest ? ev.target.closest('[data-dcz-point]') : null;
+      if (!t || t === self.pointAt) return;
+      self.pointAt = t;
+      clearTimeout(self.pointTimer);
+      var kind = t.getAttribute('data-dcz-point'), key = t.getAttribute('data-dcz-key');
+      self.pointTimer = setTimeout(function () {
+        if (self.alive && self.pointAt === t && key !== self.lastCrit) { self.lastCrit = key; self.throwTray(kind, key); }
+      }, POINT_WAIT);
+    });
+    this.on('pointerout', function (ev) {
+      if (!self.pointAt || (ev.relatedTarget && self.pointAt.contains(ev.relatedTarget))) return;
+      self.pointAt = null;
+      clearTimeout(self.pointTimer);
     });
   };
 
