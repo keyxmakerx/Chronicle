@@ -200,3 +200,22 @@ test('stepping away leaves a way back, and being asked to roll brings the talk b
   assert.equal(await p.locator('.tks-pill').count(), 0);
   await p.close();
 });
+
+test("the person's own Screen and what opens from the top bar stay over the talk", { skip }, async () => {
+  const { p } = await open(playerView({ ask: ask() }));
+  await p.evaluate(() => {
+    // Where these sit without a talk on the page: static/css/input.css and the bar's z-20.
+    document.getElementById('app-topbar').style.cssText += ';position:relative;isolation:isolate';
+    document.head.insertAdjacentHTML('beforeend', '<style>#app-topbar{z-index:20}.dms-dock{position:fixed;z-index:15;top:50px;right:0;bottom:0;width:320px}</style>');
+    document.getElementById('app-topbar').insertAdjacentHTML('beforeend', '<div id="opened" style="position:absolute;top:100%;left:300px;width:200px;height:200px"></div>');
+    document.body.insertAdjacentHTML('beforeend', '<aside class="dms-dock"></aside>');
+    document.documentElement.classList.add('dms-docked');
+  });
+  const over = (x, y) => p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.id || e.className; }, [x, y]);
+  assert.equal(await over(400, 150), 'opened');
+  assert.equal(await over(1200, 400), 'dms-dock');
+  const stage = await p.locator('.tks-stage').boundingBox(), tray = await p.locator('.tks-tray').boundingBox();
+  assert.equal(stage.x + stage.width, 960, 'the talk ends where the Screen begins');
+  assert.ok(tray.x + tray.width <= 960, 'the roll is not under the Screen');
+  await p.close();
+});

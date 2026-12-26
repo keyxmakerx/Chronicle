@@ -31,7 +31,17 @@
 .tks button, .tks-pill { font: inherit; }
 .tks :focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 6px; }
 .tks h4:focus { outline: none; }
-.tks-stage { position: fixed; inset: 0 0 var(--bottom-bar, 0px); z-index: calc(var(--z-scrim) - 1); animation: tks-in var(--dur-large) var(--ease-out); }
+.tks-stage { position: fixed; inset: 0 0 var(--bottom-bar, 0px); z-index: calc(var(--z-scrim) - 3); animation: tks-in var(--dur-large) var(--ease-out); }
+/* The top bar and the person's own Screen stay over the talk: the Table, with
+   its rolls and "Pause or skip", opens from them. */
+body:has(> .tks-stage) #app-topbar { z-index: calc(var(--z-scrim) - 1); }
+body:has(> .tks-stage) .dms-dock { z-index: calc(var(--z-scrim) - 2); }
+@media (min-width: 701px) {
+  html.dms-docked .tks-stage { right: var(--dms-w, 320px); }
+}
+@media (min-width: 701px) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion]) .tks-stage { transition: right var(--dur-standard) var(--ease-standard); }
+}
 .tks-box { height: 640px; border-radius: var(--perm-panel-r, 12px); }
 @keyframes tks-in { from { opacity: 0; } }
 

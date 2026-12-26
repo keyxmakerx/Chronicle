@@ -114,6 +114,44 @@ export async function checkTalk(s, socks, RUN) {
     if (!heard.length) bad(`${who}'s screen was never told of the talk (live check is blind)`);
     if (who !== 'owner' && socks[who].messages.some((x) => x.includes(words.name) || (x.includes('"talk.changed"') && (x.includes(name) || x.includes(s.ids.npc))))) bad(`${who}'s socket carried the talk itself`);
   }
+
+  // Someone asks for a pause: what a player sees of the talk, and what comes
+  // of their roll, is the same as before.
+  if (!s.ids.heroA) throw new Error('no hero to roll for');
+  r = await s.owner.put(`${C}/entities/${s.ids.heroA}/fields`, { json: { fields_data: { presence: 1 } } });
+  if (r.status >= 400) throw new Error(`the hero's sheet -> ${r.status}`);
+  const pause = async (method) => (await s.owner.req(method, `${C}/table-pause`, { headers: { Accept: 'application/json' }, follow: false }));
+  const round = async (between) => {
+    const rev = JSON.parse((await get(s.owner, N)).text).rev;
+    const asked = await say(s.owner, N, { do: 'ask', hero: s.ids.heroA, pick: 'none', rev });
+    if (asked.status !== 200) throw new Error(`asking the hero to roll -> ${asked.status} ${asked.text.slice(0, 160)}`);
+    const before = (await get(s.player, T)).text;
+    await between();
+    const after = (await get(s.player, T)).text;
+    const hand = await say(s.player, `${T}/hand`, { hero: s.ids.heroA, up: true });
+    const roll = await say(s.player, `${T}/roll`, { ask: JSON.parse(after).ask.id, stat: 'presence' });
+    return { before, after, answers: [hand.status, Object.keys(JSON.parse(hand.text)).sort(), roll.status, Object.keys(JSON.parse(roll.text)).sort()].join(' ') };
+  };
+  await pause('DELETE');
+  if (JSON.parse((await pause('GET')).text).waiting) throw new Error('a pause still waits');
+  const quiet = await round(async () => {});
+  if (!/ 200 /.test(quiet.answers)) bad(`a player could not roll (the check is blind): ${quiet.answers}`);
+  const told = () => socks.player.messages.filter((x) => x.includes('"talk.changed"')).length;
+  await new Promise((res) => setTimeout(res, 800));
+  let more = 0;
+  const paused = await round(async () => {
+    await new Promise((res) => setTimeout(res, 800));
+    const was = told();
+    const p = await say(s.player2, `${C}/table-pause`, {});
+    if (p.status >= 400 || !JSON.parse((await pause('GET')).text).waiting) bad(`nobody could ask for a pause during a talk (the check is blind): ${p.status}`);
+    await new Promise((res) => setTimeout(res, 800));
+    more = told() - was;
+  });
+  if (paused.before !== paused.after) bad("a player's talk changed when someone asked for a pause");
+  if (paused.answers !== quiet.answers) bad(`a player's hand or roll went differently after someone asked for a pause: ${quiet.answers} / ${paused.answers}`);
+  if (more) bad("players' screens were told of the talk when someone asked for a pause");
+  console.log(`  a pause asked for during the talk: hand and roll answered ${paused.answers}`);
+  await pause('DELETE');
   await say(s.owner, `${T}/end`, {});
   return wrong.length;
 }
