@@ -337,3 +337,20 @@ test('the Table\'s own throw draws a die at full motion and nothing at Off', { s
   assert.equal(await drawn('calm'), 1, 'Calm sets it down with a fade');
   assert.equal(await drawn('off'), 0, 'Off draws nothing and still resolves');
 });
+
+test('the edge row fits a narrow card with every step whole', { skip }, async (t) => {
+  const pg = await open(t);
+  for (const width of [200, 232, 290, 360]) {
+    const cut = await pg.evaluate((w) => {
+      const box = document.querySelector('.tt-power');
+      box.style.boxSizing = 'border-box';
+      box.style.width = w + 'px';
+      const row = box.querySelector('.tt-pedge').getBoundingClientRect();
+      const inner = box.getBoundingClientRect().right - 10;
+      return Array.from(box.querySelectorAll('.tt-pedge button'))
+        .filter((b) => b.getBoundingClientRect().right > Math.min(row.right, inner) + 1 || b.scrollWidth > b.clientWidth + 1)
+        .map((b) => b.getAttribute('aria-label'));
+    }, width);
+    assert.deepEqual(cut, [], `steps cut off at ${width}px`);
+  }
+});
