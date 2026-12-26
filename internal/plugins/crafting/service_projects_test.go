@@ -522,6 +522,24 @@ func TestRollProject_ReachesTheRollLog(t *testing.T) {
 	}
 }
 
+// Everyone reads the roll log, so a recipe that has to be learned is not
+// named in it.
+func TestOpenRecipeName(t *testing.T) {
+	open, learned, draft := &Recipe{Who: "all"}, &Recipe{Who: "learned"}, &Recipe{Who: "all", Draft: true}
+	for _, tt := range []struct {
+		name string
+		r    *Recipe
+		want string
+	}{
+		{"known to all", open, "Poison"}, {"to be learned", learned, "a recipe"},
+		{"made a draft since", draft, "a recipe"}, {"deleted since", nil, "a recipe"},
+	} {
+		if got := openRecipeName(Project{RecipeName: "Poison"}, tt.r); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestRollProject_Refusals(t *testing.T) {
 	cases := []struct {
 		name  string

@@ -1,5 +1,5 @@
 /*
- * Chronicle calendar generators (Calendar V5 mockup engine).
+ * Chronicle calendar generators.
  *
  * Plain JavaScript, no dependencies. Load it with a <script> tag, paste it inline, or require() it in Node:
  * it defines one global, ChronicleGen (and module.exports when there is a module system).
@@ -929,7 +929,7 @@ function generatorList() {
 
 /* ── Name themes ────────────────────────────────────────────────────────────────────────────────────
    Each theme has two voices: a TONGUE (syllable inventories for invented words, like the elven preset's
-   Aevel and Sithrel) and WORDS (English compounds from curated banks, like the mockup's Seedtide and
+   Aevel and Sithrel) and WORDS (English compounds from curated banks, like Seedtide and
    Driftfall). Month parts are sorted by season so a month's name fits the time of year it falls in.
    Token lists are "item:weight" strings; a bare item weighs 1. Everything here was written to be read
    aloud at the table: nothing borrowed from a published setting, nothing that is a real calendar. */
@@ -1780,7 +1780,7 @@ function runNames(opts) {
 
 /* ── Moons ──────────────────────────────────────────────────────────────────────────────────────────
    Phase maths mirrors Moon.MoonPhase in model.go (0 new, 0.5 full, over AbsoluteDay). A full or new moon
-   belongs to the one day nearest the instant the phase crosses it, as the moon-graph mockup draws it, so
+   belongs to the one day nearest the instant the phase crosses it, so
    each cycle marks exactly one full moon. */
 
 function moonPhaseAt(m, abs) {
@@ -1873,7 +1873,7 @@ function jitterHex(hex, rng, amount) {
   var c = hexToRgb(hex);
   return rgbToHex(c[0] + rng.range(-amount, amount), c[1] + rng.range(-amount, amount), c[2] + rng.range(-amount, amount));
 }
-/* A surface in the v5 mockup's SURF shape, so its moon renderer can draw it. */
+/* A surface in the shape of sky_moon.js's library entries. */
 function makeSurface(rng, preset, color, tint) {
   function sea(rMin, rMax, shade) {
     var a = rng.range(0, Math.PI * 2), d = Math.sqrt(rng.next()) * 0.7;
@@ -2024,7 +2024,7 @@ function runHiddenMoon(opts) {
    the features the engine reasons with: how cloudy, wet and energetic it is (neighbouring presets are
    likelier successors, so weather changes gradually), how long it tends to persist, its precipitation
    in Calendaria's type vocabulary, and how it shifts the day's temperature in winter and summer.
-   glyph is the calendar mockup's six-icon vocabulary (clear, cloud, rain, snow, storm, fog).
+   glyph is one of six icons (clear, cloud, rain, snow, storm, fog).
    Fields: [label, category, glyph, colour, cloud, wet, energy, persistence, precipType, intensity,
             dT winter, dT summer, diurnal factor, wind add kph, forced kph, switch, effect]. effect is the
             preset's id in the sky-effect vocabulary (the EFFECTS list, under "Your own weather" below), so
@@ -2965,7 +2965,7 @@ function phaseFor(id, T, C) {
 }
 
 /* ── Weather in words ───────────────────────────────────────────────────────────────────────────────
-   One short reading per day, the way the mockup writes it ("Sleet by evening", "Hard frost, still air").
+   One short reading per day ("Sleet by evening", "Hard frost, still air").
    The words must agree with the numbers: nothing is "warm" at 4 C, and "by evening" is only said when the
    next day really is wet. Each candidate is a phrase plus a weight; the weather generator walks a spell
    through them so neighbouring days read differently, the same however long the range. */
@@ -4743,6 +4743,38 @@ function runSky(opts) {
   events.sort(function (a, b) { return cal.absOf(a) - cal.absOf(b) || (a.start_hour || 0) - (b.start_hour || 0); });
   return { generator: 'sky', seed: seed, recipe: recipe, scope: { label: scope.label, days: scope.days.length, kind: scope.kind, moons: moons.map(function (m) { return m.name; }) }, events: events, summary: skySummary(cal, events, recipe, scope, moons, notes, latitude), stats: countBy(events, function (e) { return e.gen.kind; }), warnings: scope.moonWarnings.concat(notes) };
 }
+/* The payload an event stores for the sky pane to draw (the calendar plugin's SkyEventPayload), from a generated
+   sky event. moons: the calendar's own [{ id, name }], because the pane finds a moon by its id. Null when there is
+   nothing to draw: a moon the calendar doesn't have, or a dimming too faint to see. */
+var SKY_STORED = { 'blood-moon': 'blood', 'eclipse-lunar': 'eclipse', 'harvest-moon': 'harvest' };
+var SKY_ON_MOON = { blood: 1, eclipse: 1, harvest: 1, conjunction: 1, 'hunters-moon': 1, 'blue-moon': 1 };
+var SKY_PLACED = { comet: 1, 'meteor-shower': 1, 'meteor-storm': 1, 'shooting-star': 1, 'star-fall': 1, aurora: 1, 'arcane-aurora': 1 };
+function skyPayload(ev, moons) {
+  var s = ev && ev.sky;
+  if (!s || !s.type || s.subtype === 'penumbral') return null;
+  var type = SKY_STORED[s.type] || s.type, p = { type: type }, hex = function (c) { return /^#[0-9a-f]{6}$/i.test(c || ''); };
+  var names = s.moons || (s.moon ? [s.moon] : []);
+  var ids = names.map(function (n) { var m = (moons || []).filter(function (x) { return x && x.name === n && x.id != null; })[0]; return m ? m.id : null; })
+    .filter(function (id) { return id != null; }).slice(0, 8);
+  if (SKY_ON_MOON[type] && !ids.length) return null;
+  if (ids.length) p.moons = ids;
+  if (typeof s.intensity === 'number') p.intensity = clamp(s.intensity, 0, 1);
+  if (SKY_PLACED[type]) {
+    if (s.direction) p.direction = { compass: s.direction.compass, altitude: s.direction.altitude };
+    if (hex(s.color)) p.color = s.color;
+    if (s.colors && s.colors.length) p.colors = s.colors.filter(hex).slice(0, 2);
+  }
+  if (s.rate_per_hour) p.rate_per_hour = clamp(Math.round(s.rate_per_hour), 1, 2000);
+  // Moonlight belongs to one night, so a shower that comes back every year doesn't carry it.
+  if (s.moonlit && !ev.is_recurring) p.moonlit = true;
+  if (s.tail_degrees) p.tail_degrees = clamp(s.tail_degrees, 1, 90);
+  if (type === 'eclipse-solar') {
+    p.subtype = s.subtype;
+    if (s.magnitude) p.magnitude = clamp(s.magnitude, 0.1, 0.98);
+    if (s.duration && s.duration.minutes) p.duration_minutes = clamp(Math.round(s.duration.minutes), 1, 600);
+  }
+  return p;
+}
 function countBy(list, f) { var o = {}; list.forEach(function (x) { var k = f(x); o[k] = (o[k] || 0) + 1; }); return o; }
 function skySummary(cal, events, recipe, scope, moons, notes, latitude) {
   var by = countBy(events, function (e) { return e.gen.kind; }), parts = [];
@@ -6132,7 +6164,7 @@ var API = {
     presets: presetList, validateKind: validateWeatherKind, effects: weatherEffects,
     systems: function () { return ownKeys(SYSTEMS).map(function (k) { return { id: k, label: SYSTEMS[k].label, switch: SYSTEMS[k].group, days: SYSTEMS[k].len.slice() }; }); }
   },
-  sky: { generate: function (o) { return run('sky', o); }, kinds: function () { return clone(SKY_KINDS); } },
+  sky: { generate: function (o) { return run('sky', o); }, kinds: function () { return clone(SKY_KINDS); }, toPayload: skyPayload },
   events: { generate: function (o) { return run('events', o); }, kinds: function () { return clone(EVENT_SWITCHES); }, categories: EVENT_KINDS.slice(), validateKind: validateEventKind, validateCategories: checkCategories },
   tables: {
     builtIn: function () { return clone(STARTER_TABLES); }, validate: validateTables, roll: rollTableOnce, generate: function (o) { return run('table', o); },

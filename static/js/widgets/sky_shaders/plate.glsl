@@ -33,6 +33,8 @@ void main(){
   float edge = 4.0 * a * (1.0 - a), thin = uPm.y > 0.0 ? 1.0 - smoothstep(.5, 2.2, (g - uPm.x) / (uPm.y - uPm.x)) : 0.0;
   a *= uPm.z * smoothstep(0.0, max(uPw.z, 1e-3), h) * (1.0 - smoothstep(1.0 - max(uPw.w, 1e-3), 1.0, h));
   if (uPw.y > 0.0) a *= exp(-pow((vP.x - uPw.x) / uPw.y, 2.0) * 1.6);
+  /* The blood moon is what the night is about: cloud thins to almost nothing before it. */
+  if (uMoonD.w > 0.0){ vec2 bd = (vP - uMoonD.xy) / (uP.y * .24); a *= 1.0 - .97 * uMoonD.w * exp(-pow(dot(bd, bd), 2.0)); }
   if (a < .002) discard;
   float night = uSunDir.w, lowS = 1.0 - smoothstep(.05, .5, uSunDir.y);
   /* Which way a lump faces: its picture read once more, a little toward the sun. */
@@ -47,6 +49,8 @@ void main(){
   c = mix(c, vec3(luma(c)) * vec3(.96, .98, 1.02), smoothstep(.6, .95, uWx.x) * .6);
   vec3 cn = mix(uNs, uNl, .15 + .7 * g) * (.2 + .3 * g) + uMoonL * (g * g * mix(.7, 1.6, face) + near * uMoonD.z * (.8 * edge + 1.4 * g)) * 1.5;
   c = mix(c, cn, night);
+  /* Under a blood moon cloud is black, and only its frayed edges near the moon catch the red. */
+  if (uMoonD.w > 0.0) c = mix(c, vec3(.0035, .0028, .0034) + vec3(.42, .062, .048) * pow(g, 1.5) * (exp(-far * far / (uP.y * uP.y * .5)) + .16 * exp(-far / (uP.y * 1.2))), uMoonD.w);
   c *= 1.0 - uWx.y * mix(.62, .22, g);
   /* The layer's own colour: lit like the cloud, keeping its hue. */
   c = mix(c, mix(uPt.rgb, uPt2, sat(1.15 - h * 1.15)) * (.3 + 1.0 * g), uPt.a);

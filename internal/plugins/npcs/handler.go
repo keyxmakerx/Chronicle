@@ -22,7 +22,7 @@ import (
 // VisibilityToggler toggles an entity's is_private flag and returns the new
 // state, scoped to the caller's campaign. Injected from the entities plugin to
 // avoid circular imports. campaignID is the authorization boundary: the entity
-// must belong to it or the toggle fails with NotFound (SEC-IDOR-1).
+// must belong to it or the toggle fails with NotFound.
 type VisibilityToggler interface {
 	TogglePrivate(ctx context.Context, entityID, campaignID string) (newPrivate bool, err error)
 }
@@ -43,9 +43,8 @@ func (h *Handler) SetVisibilityToggler(vt VisibilityToggler) {
 	h.visToggler = vt
 }
 
-// Index used to render the standalone NPC gallery; that page folded into the
-// unified entities Characters page (NPCs/Monsters section). The route now
-// redirects so existing links/bookmarks keep working.
+// Index redirects to the Characters page, which holds the NPC section, so
+// existing links and bookmarks keep working.
 func (h *Handler) Index(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -155,10 +154,10 @@ func (h *Handler) ToggleReveal(c *echo.Context) error {
 		return apperror.NewInternal(nil)
 	}
 
-	// Scope the toggle to this campaign so a Scribe in one campaign can't flip
-	// visibility on another campaign's entity by UUID (SEC-IDOR-1). A campaign
-	// mismatch surfaces as NotFound from the toggler; return it verbatim (a 404)
-	// rather than masking it as a 500.
+	// Scope the toggle to this campaign so the owner of one campaign can't flip
+	// visibility on another campaign's entity by UUID. A campaign mismatch
+	// surfaces as NotFound from the toggler; return it verbatim (a 404) rather
+	// than masking it as a 500.
 	newPrivate, err := h.visToggler.TogglePrivate(c.Request().Context(), entityID, cc.Campaign.ID)
 	if err != nil {
 		return err

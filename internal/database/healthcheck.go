@@ -25,17 +25,16 @@ type HealthCheckConfig struct {
 	CriticalColumns map[string][]string
 
 	// BackupDir is where pre-migration backups are stored. Empty disables
-	// the entire pre-migration capture subsystem (legacy behavior).
+	// the entire pre-migration capture subsystem.
 	BackupDir string
 
-	// BackupMaxAge is how long to keep old backups. Defaults to 7 days.
+	// BackupMaxAge is how long to keep old pre-migration backups. Zero means
+	// 7 days, which is what the server runs with.
 	BackupMaxAge time.Duration
 
-	// BackupRequired switches PreMigrationBackup from fail-open
-	// (legacy: log a warning, return nil so migrations proceed) to
-	// fail-closed (return an error). main() surfaces the error as a
-	// startup failure when this flag is true. Use in production where
-	// no rollback story is acceptable.
+	// BackupRequired makes a failed backup stop the migration and the boot.
+	// When false, the failure is logged and migrations still run. main sets it
+	// from BACKUP_REQUIRED; unset, it is on in production.
 	BackupRequired bool
 
 	// MediaPath is the on-disk root of the media tree. When set, the
@@ -45,10 +44,11 @@ type HealthCheckConfig struct {
 
 	// RedisURL is the connection string passed to `redis-cli --rdb`
 	// during pre-migration capture. Empty skips redis capture
-	// (sessions only; recoverable). Format matches REDIS_URL env var.
+	// (sessions and caches; recoverable). Format matches REDIS_URL env var.
 	RedisURL string
 
-	// DSN is the database connection string (needed for mysqldump).
+	// DSN is the database connection string. Nothing reads it: mysqldump is
+	// given the separate DB* fields below.
 	DSN string
 
 	// DBName is the database name (needed for mysqldump).
@@ -67,6 +67,11 @@ type HealthCheckConfig struct {
 	// Empty or "disabled" means no TLS. Used by security checks to warn
 	// about unencrypted database traffic in production.
 	DBTLSMode string
+
+	// MediaSigningSecretLen is how many bytes MEDIA_SIGNING_SECRET has, 0
+	// when it is unset and Chronicle made its own. The secret itself has no
+	// business here.
+	MediaSigningSecretLen int
 
 	// Env is the runtime environment ("development" or "production").
 	Env string
@@ -102,16 +107,16 @@ type HealthCheckConfig struct {
 // and scans into the real Go struct. If the scan fails (wrong column count,
 // type mismatch, etc.), the server refuses to start.
 type SmokeTest struct {
-	Name string                  // Human-readable label (e.g. "campaigns.list_scan").
+	Name string                 // Human-readable label (e.g. "campaigns.list_scan").
 	Fn   func(db *sql.DB) error // Runs the query and scan. sql.ErrNoRows = pass.
 }
 
 // HealthCheckResult aggregates all check outcomes.
 type HealthCheckResult struct {
-	Checks  []CheckOutcome
-	Errors  int
-	Warns   int
-	Passed  int
+	Checks []CheckOutcome
+	Errors int
+	Warns  int
+	Passed int
 }
 
 // CheckOutcome represents a single check's result.
@@ -127,14 +132,14 @@ type CheckOutcome struct {
 // same checks on demand.
 func RunHealthChecks(db *sql.DB, cfg HealthCheckConfig) *HealthCheckResult {
 	result := &HealthCheckResult{}
-	checkMigrationVersion(db, cfg, result)       // 1. Migration version.
-	checkCriticalColumns(db, cfg, result)        // 2. Critical schema columns.
-	checkDBHealth(db, result)                    // 3. Connectivity + performance.
-	checkSecurity(db, cfg, result)               // 4. Security audit.
-	checkSmokeTests(db, cfg, result)             // 5. SELECT+Scan smoke tests.
-	checkDataHygiene(db, result)                 // 6. Data-shape hygiene.
-	checkPluginSchemas(cfg, result)              // 7. Feature schemas.
-	checkResources(db, cfg, result)              // 8. Disk, memory, size, Redis.
+	checkMigrationVersion(db, cfg, result) // 1. Migration version.
+	checkCriticalColumns(db, cfg, result)  // 2. Critical schema columns.
+	checkDBHealth(db, result)              // 3. Connectivity + performance.
+	checkSecurity(db, cfg, result)         // 4. Security audit.
+	checkSmokeTests(db, cfg, result)       // 5. SELECT+Scan smoke tests.
+	checkDataHygiene(db, result)           // 6. Data-shape hygiene.
+	checkPluginSchemas(cfg, result)        // 7. Feature schemas.
+	checkResources(db, cfg, result)        // 8. Disk, memory, size, Redis.
 	return result
 }
 
@@ -197,8 +202,8 @@ func checkMigrationVersion(db *sql.DB, cfg HealthCheckConfig, result *HealthChec
 		fmt.Sprintf("at version %d (expected >=%d)", version, cfg.ExpectedMigrationVersion))
 }
 
-// checkCriticalColumns verifies that expected tables and columns exist.
-// This catches the exact bug where code references columns from unapplied migrations.
+// checkCriticalColumns verifies that expected tables and columns exist, so
+// code never runs against a schema whose migrations were not applied.
 func checkCriticalColumns(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult) {
 	if len(cfg.CriticalColumns) == 0 {
 		return
@@ -233,7 +238,8 @@ func checkCriticalColumns(db *sql.DB, cfg HealthCheckConfig, result *HealthCheck
 		fmt.Sprintf("all %d critical columns verified across %d tables", total, len(cfg.CriticalColumns)))
 }
 
-// checkDBHealth verifies basic database connectivity and responsiveness.
+// checkDBHealth pings the database and warns when it is slow or the
+// connection pool is nearly full.
 func checkDBHealth(db *sql.DB, result *HealthCheckResult) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -266,6 +272,32 @@ func checkDBHealth(db *sql.DB, result *HealthCheckResult) {
 	addPass(result, "db_connectivity", fmt.Sprintf("ping %dms, pool %d/%s connections",
 		pingMs, stats.OpenConnections, limit))
 }
+
+// knownTLSModes are the DB_TLS_MODE values config.DatabaseConfig acts on; any
+// other value means no encryption.
+var knownTLSModes = map[string]bool{"required": true, "true": true, "skip-verify": true, "preferred": true, "disabled": true}
+
+// dbEncrypted reports whether the database connection is encrypted. The
+// server's own answer counts, since the mode may be mistyped, "preferred" may
+// have fallen back, and DATABASE_URL ignores it; the mode is used only when
+// the server can't be asked.
+func dbEncrypted(db *sql.DB, mode string) bool {
+	if db != nil {
+		var name, cipher string
+		if err := db.QueryRow(`SHOW SESSION STATUS LIKE 'Ssl_cipher'`).Scan(&name, &cipher); err == nil {
+			return cipher != ""
+		}
+	}
+	switch strings.ToLower(mode) {
+	case "required", "true", "skip-verify":
+		return true
+	}
+	return false
+}
+
+// minSigningSecret is the shortest MEDIA_SIGNING_SECRET, in bytes, that
+// doesn't earn a warning.
+const minSigningSecret = 32
 
 // checkSecurity runs security-related startup audits.
 func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult) {
@@ -300,10 +332,21 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 	// verifies the certificate against the system's trusted authorities, so
 	// it refuses MariaDB's own self-signed certificate and Chronicle would not
 	// start; the advice names skip-verify for that case.
-	tlsMode := strings.ToLower(cfg.DBTLSMode)
-	if isProd && (tlsMode == "" || tlsMode == "disabled") {
-		addWarn(result, "security_db_tls",
-			"database connection is unencrypted in production — set DB_TLS_MODE=skip-verify for a database on the same host or Docker network, or required when its certificate is signed by a trusted authority")
+	if isProd && !dbEncrypted(db, cfg.DBTLSMode) {
+		msg := "database connection is unencrypted in production"
+		if m := strings.ToLower(cfg.DBTLSMode); m != "" && !knownTLSModes[m] {
+			msg += fmt.Sprintf(" (DB_TLS_MODE is %q, which isn't a mode it knows)", cfg.DBTLSMode)
+		}
+		addWarn(result, "security_db_tls", msg+
+			" — set DB_TLS_MODE=skip-verify for a database on the same host or Docker network, or required when its certificate is signed by a trusted authority")
+	}
+
+	// Anyone who guesses the secret can sign their own picture links and
+	// Foundry tokens. It only warns: refusing to start would lock a site out
+	// over a setting it has run with.
+	if isProd && cfg.MediaSigningSecretLen > 0 && cfg.MediaSigningSecretLen < minSigningSecret {
+		addWarn(result, "security_media_secret",
+			fmt.Sprintf("MEDIA_SIGNING_SECRET is shorter than %d characters — set a longer random one, or leave it empty and Chronicle makes its own; either way, links already given to Foundry must be copied again", minSigningSecret))
 	}
 
 	// Server-wide rights let a stolen database password reach other
@@ -323,11 +366,6 @@ func checkSecurity(db *sql.DB, cfg HealthCheckConfig, result *HealthCheckResult)
 		addPass(result, "security_audit", "production security checks completed")
 	}
 }
-
-// PreMigrationBackup and the helpers it relies on now live in
-// pre_migration_backup.go. Kept here as a doc anchor — the function's
-// signature changed in the symmetry refactor (now takes *sql.DB and
-// returns error so the caller can fail-closed when BACKUP_REQUIRED=1).
 
 // checkSmokeTests runs each registered smoke test to verify that critical
 // query+scan patterns work end-to-end. An empty table (sql.ErrNoRows) is

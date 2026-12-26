@@ -279,7 +279,7 @@ if [ "$ASSUME_YES" = "0" ]; then
     [ "$DB_ONLY" = "0" ] && [ -n "$EXTRAS_FILE" ] && \
         printf '  - put back the media signing secret and installed extensions\n'
     [ -n "$REDIS_FILE" ] && \
-        printf '  - replace Redis dataset (manual step; see deployment.md)\n'
+        printf '  - leave Redis alone (it holds sign-ins and short-lived data only)\n'
     printf 'Type RESTORE to proceed: '
     read -r confirm
     [ "$confirm" = "RESTORE" ] || fail_op confirmation_declined "did not type RESTORE"
@@ -411,14 +411,10 @@ if [ "$DB_ONLY" = "0" ] && [ -n "$EXTRAS_FILE" ]; then
     fi
 fi
 
-# Redis is intentionally manual: replacing the .rdb requires stopping
-# the redis container, swapping the file in the volume, and restarting.
-# The deployment doc walks the operator through it; doing it here would
-# require docker access from inside the chronicle container, which is
-# out of scope.
+# Redis is left alone: it holds sign-ins and short-lived data only, and the
+# bundled one starts from its append-only files, not from a copied dump.
 if [ -n "$REDIS_FILE" ]; then
-    printf 'step=redis_skipped reason=manual_only file=%s\n' "$REDIS_FILE"
-    printf 'note=See docs/deployment.md \xc2\xa79 for the Redis-restore steps.\n'
+    printf 'step=redis_skipped reason=sign_ins_only file=%s\n' "$REDIS_FILE"
 fi
 
 # A restore finished by hand supersedes a maintenance marker Chronicle left

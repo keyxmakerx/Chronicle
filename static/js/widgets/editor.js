@@ -4,7 +4,7 @@
  * TipTap-based WYSIWYG editor with autosave, mounted on
  * data-widget="editor". Config: data-endpoint (required),
  * data-campaign-id (required for @mentions and pictures), data-editable
- * (default false), data-autosave seconds (default 30, 0 disables),
+ * (default false), data-autosave seconds (default 30),
  * data-outline (an "On this page" outline, editor_outline.js),
  * data-local (the host keeps the text: always editing, no endpoint, no
  * saving, and a Hint button; read and set it through Chronicle.EditorText).
@@ -64,7 +64,20 @@
         },
       }];
     },
-    onUpdate: function (p) { clearWrittenPrompts(this.editor, p && p.transaction); },
+    // A phone keyboard composes each word on the line, and redrawing the line
+    // under it doubles letters, so the prompt waits for the word to be done.
+    onCreate: function () {
+      var editor = this.editor, storage = this.storage;
+      editor.view.dom.addEventListener('compositionend', function () {
+        setTimeout(function () {
+          if (!editor.isDestroyed && !editor.view.composing) clearWrittenPrompts(editor, storage.cause);
+        }, 50);
+      });
+    },
+    onUpdate: function (p) {
+      this.storage.cause = p && p.transaction;
+      if (!this.editor.view.composing) clearWrittenPrompts(this.editor, this.storage.cause);
+    },
   });
 
   /**
@@ -253,8 +266,8 @@
       }
 
       // Checklists. In the schema for every reader so a page holding one loads
-      // as a checklist; the boxes are display-only until per-player ticks
-      // exist (TODO(#2389)).
+      // as a checklist. A reader can't tick a box: nothing keeps ticks per
+      // player (TODO(#2388)).
       if (TaskList && TaskItem) {
         extensions.push(TaskList, TaskItem.configure({ nested: true }));
       }
@@ -271,7 +284,7 @@
 
       // Add inline secrets mark if extension is loaded.
       if (Chronicle.SecretMark && allowSecrets) {
-        extensions.push(Chronicle.SecretMark);
+        extensions.push(Chronicle.SecretMark, Chronicle.SecretBlock);
       }
 
       // Pictures inside the text. Always in the schema so a page holding

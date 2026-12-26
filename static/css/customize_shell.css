@@ -208,7 +208,7 @@
 .czs-head-row { display: flex; align-items: flex-end; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
 @keyframes czs-settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* A note that a part still saves by itself until its rebuild lands. */
+/* A note that a part saves each change by itself, outside the save bar. */
 .czs-note {
   display: flex;
   gap: 10px;

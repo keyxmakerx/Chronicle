@@ -21,10 +21,9 @@
  * Director's: dice or a rolling table each night the event lands on. Its
  * settings save after the event, with the same Save.
  *
- * The mockup's linked pages and RSVPs are not here: the events API has no
- * write surface for either yet (see the calendar plugin's .ai.md, "Honest
- * gaps"), so the drawer leaves them out rather than show controls that
- * would not save.
+ * Linked pages are not here: they are added on the event's own page
+ * (calendar_view.js), since a link needs a saved event. RSVPs belong to game
+ * nights (calendar_game_night.js); an event has none.
  */
 (function () {
   'use strict';

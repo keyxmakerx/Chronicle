@@ -36,6 +36,7 @@ func (f *fakeRoleCapturingNPCService) SetTagLister(TagLister)   {}
 func (f *fakeRoleCapturingNPCService) SetPartyCheck(PartyCheck) {}
 
 func (f *fakeRoleCapturingNPCService) SetStandInPicker(StandInPicker) {}
+func (f *fakeRoleCapturingNPCService) SetFieldHider(FieldHider)       {}
 
 func coDMContext() *campaigns.CampaignContext {
 	return &campaigns.CampaignContext{

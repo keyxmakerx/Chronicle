@@ -1,5 +1,5 @@
-// campaign_card.templ draws a campaign's card, for My campaigns and for the
-// preview in Campaign settings.
+// campaign_card.templ draws a campaign's card, for My campaigns, Discover and
+// the preview in Campaign settings.
 
 package campaigns
 
@@ -41,9 +41,9 @@ templ CampaignCard(campaign *Campaign, card CampaignCardView, owned bool) {
 }
 
 // campaignCardFace is what is on the card: the campaign's cover, emblem, name,
-// description, a few faces and whether it is private. In the preview the words
-// follow the fields as they are typed; on My campaigns the name is a heading,
-// so a screen reader can step from campaign to campaign.
+// description, and the row below. In the preview the words follow the fields
+// as they are typed; elsewhere the name is a heading, so a screen reader can
+// step from campaign to campaign.
 templ campaignCardFace(c CampaignCardView, preview bool) {
 	if c.Cover != "" {
 		<img class="sb-pcard-cover" src={ layouts.MediaURL(ctx, c.Cover) } alt="" loading="lazy"/>
@@ -60,26 +60,42 @@ templ campaignCardFace(c CampaignCardView, preview bool) {
 			<p class="sb-pname stg-face" data-sb-bind="name">{ c.Name }</p>
 			<p class="sb-pdesc" data-sb-bind="description">{ c.Description }</p>
 		} else {
-			<p class="sb-pname stg-face" role="heading" aria-level="2">{ c.Name }</p>
+			<p class="sb-pname stg-face" role="heading" aria-level={ cardHeadingLevel(c) }>{ c.Name }</p>
 			<p class="sb-pdesc">{ c.Description }</p>
 		}
-		<div class="sb-prow">
-			<span class="sb-avrow">
-				for _, f := range c.Faces {
-					if f.Avatar != "" {
-						<img class="sb-av sb-av-sm" src={ layouts.MediaThumbURL(ctx, f.Avatar, "300") } alt="" loading="lazy"/>
-					} else {
-						<span class={ "sb-av", "sb-av-sm", "sb-h" + itoa(f.Hue) } aria-hidden="true">{ f.Initial() }</span>
-					}
-				}
-			</span>
-			<span class="stg-pill" data-settings-access?={ preview }>
-				if c.Public {
-					Public
+		if !c.Visitor {
+			@campaignCardRow(c, preview)
+		}
+	</div>
+}
+
+// cardHeadingLevel sits a card's name under its list's own heading: the page's
+// title on My campaigns, "More worlds" on Discover.
+func cardHeadingLevel(c CampaignCardView) string {
+	if c.Visitor {
+		return "3"
+	}
+	return "2"
+}
+
+// campaignCardRow is the card's foot: a few faces, and whether it is private.
+templ campaignCardRow(c CampaignCardView, preview bool) {
+	<div class="sb-prow">
+		<span class="sb-avrow">
+			for _, f := range c.Faces {
+				if f.Avatar != "" {
+					<img class="sb-av sb-av-sm" src={ layouts.MediaThumbURL(ctx, f.Avatar, "300") } alt="" loading="lazy"/>
 				} else {
-					Private
+					<span class={ "sb-av", "sb-av-sm", "sb-h" + itoa(f.Hue) } aria-hidden="true">{ f.Initial() }</span>
 				}
-			</span>
-		</div>
+			}
+		</span>
+		<span class="stg-pill" data-settings-access?={ preview }>
+			if c.Public {
+				Public
+			} else {
+				Private
+			}
+		</span>
 	</div>
 }

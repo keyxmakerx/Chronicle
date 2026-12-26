@@ -15,8 +15,8 @@ import (
 
 // Terrain kinds a hex may carry. The set is an allowlist enforced here (the
 // column is a plain VARCHAR) so a new kind is a code change, not a migration.
-// It matches the viewer's palette; "road" is drawn as a line through its hexes
-// rather than as a fill.
+// It matches the viewer's palette. "road" is the old way to paint a road: still
+// accepted, and turned into a road line at boot (ReconcileOldRoadHexes).
 const (
 	TerrainPlains   = "plains"
 	TerrainForest   = "forest"
@@ -128,8 +128,7 @@ const (
 
 // HexLayer is the per-map hex settings row. A map without a row has an
 // implicit layer at version 0 (see DefaultHexLayer); the row appears on the
-// first write. Fields past the cells are carried now so later slices (fog,
-// party, travel, pinning to a picture) need no schema change.
+// first write.
 type HexLayer struct {
 	MapID           string  `json:"map_id"`
 	AnchorDrawingID *string `json:"anchor_drawing_id"`

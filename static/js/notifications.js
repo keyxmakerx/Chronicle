@@ -11,8 +11,8 @@
  *   Chronicle.notify('New relation added', 'info');
  *   Chronicle.notify('Unsaved changes', 'warning', { duration: 10000 });
  *
- * Also listens for HTMX `afterRequest` events to show success/error toasts
- * based on HTTP response status when HTMX requests complete.
+ * Also shows a toast for a server's chronicle:notify trigger, and for an HTMX
+ * request that failed without one.
  */
 (function () {
   'use strict';

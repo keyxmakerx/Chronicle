@@ -13,10 +13,9 @@ import (
 
 // RegisterOwnerRoutes mounts the per-campaign routes the AI Workspace
 // plugin owns. Caller passes the same /campaigns/:id group +
-// RequireRole(RoleOwner) middleware used elsewhere. /ai-export/generate's
-// URL is preserved byte-for-byte from its original campaigns-plugin
-// registration so operator bookmarks + external monitoring keep
-// working. Each route's owner-gate is AST-pinned in internal/wire/
+// RequireRole(RoleOwner) middleware used elsewhere. Keep
+// /ai-export/generate's URL as it is: operator bookmarks and external
+// monitoring use it. Each route's owner-gate is AST-pinned in internal/wire/
 // (ai_export_route_test.go, ai_workspace_prompt_route_test.go,
 // ai_workspace_import_parse_route_test.go,
 // ai_workspace_import_commit_route_test.go,

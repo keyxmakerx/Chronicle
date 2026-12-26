@@ -76,7 +76,8 @@ func registerVariantParts(reg *homebrew.Registry, states variantStates, pages va
 			return reg.RegisterPart(homebrew.PartKind{Name: "creature-mark", Label: "Creature mark", ForceSee: "director", Check: v.checkMark, Share: shareCreatureMark})
 		},
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: "creature.dies", Label: "A marked creature dies", PartKinds: marks, Check: none})
+			// TODO(#2042): fire it when a marked creature dies in a fight.
+			return reg.RegisterEvent(homebrew.EventDef{Name: "creature.dies", Label: "A marked creature dies", PartKinds: marks, Unfired: true, Check: none})
 		},
 		func() error {
 			return reg.RegisterAction(homebrew.ActionDef{Name: "rise-as-variant", Label: "Rise as its variant", PartKinds: marks, ClientRun: true, Check: none})

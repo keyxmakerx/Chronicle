@@ -28,13 +28,15 @@ func StartupHealthCheckConfig(cfg *config.Config) database.HealthCheckConfig {
 			"tag_permissions":  {"id", "tag_id", "subject_type", "subject_id", "created_by", "created_at"},
 			"entity_types":     {"id", "campaign_id", "name", "slug", "claimable"},
 		},
-		Env:        cfg.Env,
-		BaseURL:    cfg.BaseURL,
-		DBTLSMode:  cfg.Database.TLSMode,
-		DBPassword: cfg.Database.Password,
-		DBHost:     cfg.Database.Host,
-		DBUser:     cfg.Database.User,
-		DBName:     cfg.Database.Name,
+		Env:       cfg.Env,
+		BaseURL:   cfg.BaseURL,
+		DBTLSMode: cfg.Database.TLSMode,
+
+		MediaSigningSecretLen: len(cfg.Upload.SigningSecret),
+		DBPassword:            cfg.Database.Password,
+		DBHost:                cfg.Database.Host,
+		DBUser:                cfg.Database.User,
+		DBName:                cfg.Database.Name,
 		// Uploads and installed game systems share MEDIA_PATH; backups go
 		// to BACKUP_DIR. The database's own volume is in its container.
 		DiskPaths: []database.DiskPath{

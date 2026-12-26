@@ -1,9 +1,13 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/aiplug"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 )
 
@@ -102,4 +106,34 @@ func longText(n int) string {
 		b[i] = 'a'
 	}
 	return string(b)
+}
+
+// Nothing fires these events yet, so a new rule on one would never run. The
+// Workshop and the AI are told, and a saved rule still checks.
+func TestEventsNothingFiresAreNotOffered(t *testing.T) {
+	reg := homebrew.NewRegistry()
+	if err := registerCalendarHomebrew(reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerVariantParts(reg, nil, nil, func(context.Context, string) string { return "" }); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range reg.Catalog().Events {
+		if !e.Unfired {
+			t.Errorf("%s is offered, and nothing fires it", e.Name)
+		}
+	}
+	svc := homebrew.NewService(&memRecipes{stored: map[string]homebrew.Recipe{}}, reg, nil, nil)
+	_, text, err := homebrew.NewAI(svc).Answer(context.Background(), "camp", aiplug.Actor{UserID: "dm", Role: permissions.RoleOwner}, aiplug.Record{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"moon.changed", "calendar.roll", "creature.dies"} {
+		if strings.Contains(text, name) {
+			t.Errorf("the AI is offered %s", name)
+		}
+	}
+	if !strings.Contains(text, "`party.effect`") {
+		t.Error("the AI lost the party effect, which other rules can use")
+	}
 }

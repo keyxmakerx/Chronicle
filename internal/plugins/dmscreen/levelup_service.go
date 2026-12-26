@@ -128,7 +128,7 @@ func (s *service) groupsNamed(ctx context.Context, campaignID string, extras []L
 	return set, nil
 }
 
-// WithdrawLevelUp sets one hero's open level-up aside.
+// WithdrawLevelUp sets one hero's open or waiting level-up aside.
 func (s *service) WithdrawLevelUp(ctx context.Context, campaignID string, v Viewer, id string) error {
 	if !v.IsOwner() {
 		return apperror.NewForbidden("the DM Screen is for the people running this campaign")

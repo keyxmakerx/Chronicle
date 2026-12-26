@@ -53,8 +53,10 @@ type SpoilStore interface {
 	// MarkKnown records an identified item; an item already known keeps who
 	// identified it and gains Recipes if this study showed them.
 	MarkKnown(ctx context.Context, campaignID string, k KnownItem) error
-	// StartStudy writes a study's row before its roll, unless the hero
-	// already studied that item since the last respite; ok is false then.
+	// StartStudy writes a study's row before its roll, unless the hero has
+	// an uncleared try: on that line, whenever made, when it retries only
+	// on the Director's say; on that item since the last respite otherwise.
+	// ok is false then.
 	StartStudy(ctx context.Context, campaignID string, st Study) (id int64, ok bool, err error)
 	// DeleteUnfinishedStudy removes a study row that never got its outcome.
 	DeleteUnfinishedStudy(ctx context.Context, campaignID string, id int64) error

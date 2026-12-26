@@ -24,7 +24,7 @@ func writeManifestDir(t *testing.T, base, name, id, version string) string {
 }
 
 // TestForceLoad_RollbackBeatsNewerLoaded pins the rollback fix: a normal
-// load of an OLDER version is skipped by the WS-6 highest-version policy,
+// load of an OLDER version is skipped by the highest-version policy,
 // but a forced load (explicit admin install) replaces the newer copy.
 func TestForceLoad_RollbackBeatsNewerLoaded(t *testing.T) {
 	base := t.TempDir()
@@ -37,8 +37,7 @@ func TestForceLoad_RollbackBeatsNewerLoaded(t *testing.T) {
 		t.Fatalf("loading newer: %v", err)
 	}
 
-	// Normal (non-forced) load of the older copy must be skipped — the
-	// pre-existing WS-6 behavior that made rollbacks silent no-ops.
+	// A normal (non-forced) load of the older copy must be skipped.
 	if err := l.loadSingleSystem(older); err != nil {
 		t.Fatalf("non-forced older load errored: %v", err)
 	}

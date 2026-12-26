@@ -411,10 +411,9 @@ func (cc *CampaignContext) CanControlWorldState() bool {
 }
 
 // CanAuthorDmOnly reports whether the user may CREATE/mark dm_only content.
-// Same co-DM capability as world-state control. Distinct from CanSeeDmOnly
-// (read) — authoring is the write side a DmGrant also confers. Route the
-// calendar create/edit and visibility UI through this so the grant is
-// honored (not just VisibilityRole).
+// Same co-DM capability as world-state control: a DM grant confers writing
+// dm_only content as well as reading it (VisibilityRole). Gate create, edit
+// and visibility controls on this, so the grant is honoured.
 func (cc *CampaignContext) CanAuthorDmOnly() bool {
 	return cc.MemberRole >= RoleOwner || cc.IsDmGranted
 }
@@ -803,10 +802,10 @@ func (c *Campaign) ParseOwnerDashboardLayout() *DashboardLayout {
 // the campaigns.settings column. Accent color, display preferences, etc.
 type CampaignSettings struct {
 	AccentColor       string       `json:"accent_color,omitempty"`        // Hex color, e.g. "#6366f1". "Site accent": overall feel — nav/chrome, links, selection, today ring.
-	AccentSurface1    string       `json:"accent_surface_1,omitempty"`    // Legacy surface-pair accent A (primary) for themed content surfaces. Empty = inherit AccentColor. Kept for back-compat; AccentApp takes precedence where both are consumed.
-	AccentSurface2    string       `json:"accent_surface_2,omitempty"`    // Legacy surface-pair accent B (secondary). Empty = inherit AccentColor. Kept for back-compat as the optional 4th slot, defaulting to AccentApp when unused.
-	AccentAction      string       `json:"accent_action,omitempty"`       // "Action highlight" slot: primary buttons, hover/press states, FABs. Empty = inherit AccentColor.
-	AccentApp         string       `json:"accent_app,omitempty"`          // "App accent" slot: per-app identity — character pages, calendar app, other apps. Empty = inherit AccentSurface1, then AccentColor.
+	AccentSurface1    string       `json:"accent_surface_1,omitempty"`    // Customize's "Headers and events" colour. Empty = inherit AccentColor.
+	AccentSurface2    string       `json:"accent_surface_2,omitempty"`    // Customize's "Tags and marks" colour. Empty = inherit AccentColor.
+	AccentAction      string       `json:"accent_action,omitempty"`       // Older slot for primary buttons; a Customize save clears it. Empty = inherit AccentColor.
+	AccentApp         string       `json:"accent_app,omitempty"`          // Older slot for per-app identity; a Customize save clears it. Empty = inherit AccentSurface1, then AccentColor.
 	DmGrantIDs        []string     `json:"dm_grant_ids,omitempty"`        // User IDs granted dm_only visibility.
 	RemovedMemberIDs  []string     `json:"removed_member_ids,omitempty"`  // People the owner removed; the join link turns them away.
 	BrandName         string       `json:"brand_name,omitempty"`          // Custom sidebar brand name (replaces campaign name).
@@ -921,15 +920,13 @@ func (r *HeroChangeRule) Validate() error {
 // --- Default visibility for newly created content ---
 
 // DefaultVisibility* are the accepted values of
-// CampaignSettings.DefaultVisibility, as written by the campaign settings
-// page (internal/plugins/campaigns/settings.templ). Empty is the fourth,
-// unnamed state: "Everyone", the shipped default for a campaign that has
-// never touched the setting.
+// CampaignSettings.DefaultVisibility besides empty, which is "Everyone": what
+// a stored campaign that never chose reads as. A new campaign starts on
+// dm_only (newCampaignSettings).
 //
-// The settings UI describes DM Only and Private as two different
-// behaviours, but the storage layer has exactly one flag —
-// entities.is_private — so both resolve to "start hidden" here. That is a
-// known copy/product discrepancy, not a bug in this resolution.
+// The Campaign tab offers only Everyone and DM only. "private" is an older
+// stored value: entities.is_private is the only flag there is, so it means
+// "start hidden" just as dm_only does (ADR-056).
 const (
 	DefaultVisibilityDMOnly  = "dm_only"
 	DefaultVisibilityPrivate = "private"
@@ -1002,11 +999,12 @@ type TopbarStyle struct {
 
 // TopbarContent configures what the owner wants displayed in the topbar center area.
 type TopbarContent struct {
-	Mode  string       `json:"mode"`            // "none", "links", "quote".
+	Mode  string       `json:"mode"`            // "none", "links", "quote", or "widgets" when the first widget is neither.
 	Quote string       `json:"quote,omitempty"` // Text to display in quote mode (max 200 chars).
 	Links []TopbarLink `json:"links,omitempty"` // Quick-link buttons in links mode (max 8).
-	// Widgets is the header's widgets in order ("links", "text"), written by
-	// the Customize page. Nil means an older save: Mode alone decides.
+	// Widgets is the header's widgets in order (names from AppearanceWidgets),
+	// written by the Customize page. Nil means an older save: Mode alone
+	// decides.
 	Widgets []string `json:"widgets,omitempty"`
 }
 
@@ -1042,10 +1040,8 @@ const (
 	BlockPinnedPages     = "pinned_pages"     // Pinned entities grid.
 	BlockCalendarPreview = "calendar_preview" // Upcoming calendar events.
 	BlockTimelinePreview = "timeline_preview" // Timeline visualization preview.
-	// BlockMapPreview ("map_preview") was retired — superseded by the
-	// per-entity map_editor block (entity templates) and BlockMapFull
-	// (dashboards). Constant removed; existing layouts with the type
-	// silently drop the block at render via the case-handler removal.
+	// "map_preview" is not a block type: a saved layout that still holds one
+	// draws nothing for it.
 	BlockRelationsGraph = "relations_graph" // Entity relations force-directed graph.
 	BlockCalendarFull    = "calendar_full"    // Full interactive calendar grid view.
 	BlockTimelineFull    = "timeline_full"    // Full timeline visualization with D3.
@@ -1287,8 +1283,6 @@ func (o ListOptions) Offset() int {
 	}
 	return (o.Page - 1) * o.PerPage
 }
-
-// --- Slug Generation ---
 
 // --- Campaign Groups ---
 

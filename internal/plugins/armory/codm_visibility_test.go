@@ -40,7 +40,8 @@ func (f *fakeRoleCapturingService) ListItems(ctx context.Context, campaignID str
 	return nil, 0, errStopAfterCapture
 }
 
-func (f *fakeRoleCapturingService) SetTagLister(TagLister) {}
+func (f *fakeRoleCapturingService) SetTagLister(TagLister)   {}
+func (f *fakeRoleCapturingService) SetFieldHider(FieldHider) {}
 
 func (f *fakeRoleCapturingService) ListTagOptions(context.Context, string, int, string) ([]ItemTagInfo, error) {
 	return nil, nil
@@ -56,7 +57,7 @@ func (f *fakeRoleCapturingService) GetItemTypes(ctx context.Context, campaignID 
 	return nil, nil
 }
 
-// errStopAfterCapture is a sentinel error used only to short-circuit Index
+// stopAfterCaptureErr is a sentinel error used only to short-circuit Index
 // right after it calls ListItems, before rendering.
 type stopAfterCaptureErr struct{}
 

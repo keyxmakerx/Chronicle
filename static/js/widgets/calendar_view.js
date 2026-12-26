@@ -10,7 +10,7 @@
  *   data-campaign-id, data-calendar-id, data-can-edit, data-can-author-dm-only,
  *   data-role (numeric campaigns.Role), data-api-base
  *
- * calendar_editor.js (loaded only when data-can-edit="true") augments this
+ * calendar_editor.js (active only where data-can-edit="true") augments this
  * widget after it mounts: it reads `el.calendarView` (the API this file
  * attaches to the mount element once init() finishes) or listens for the
  * 'calendarv5:ready' event if it runs first for any reason.
@@ -582,8 +582,8 @@
   // world's current date is the real today, and every other day's real
   // date follows by day count (AbsoluteDay). Game nights are real-life
   // dates, so tonight's night belongs on the world's today wherever the
-  // story's clock has been moved to; a fixed link set once drifted off as
-  // soon as the world's date moved faster or slower than the real one.
+  // story's clock has been moved to; a fixed link would drift off as soon
+  // as the world's date moved faster or slower than the real one.
   // A real-time calendar needs none and returns null. now (ms) is for
   // tests; the real today is the viewer's own.
   function realAnchor(cal, now) {
@@ -1117,8 +1117,8 @@
   }
 
   // ---------------------------------------------------------------
-  // The day's card and the era's card (the signed calendar mockup,
-  // #829). On a desktop each is two leaves of paper, laid out at its
+  // The day's card and the era's card (the signed calendar mockup).
+  // On a desktop each is two leaves of paper, laid out at its
   // final size and place: the leaf nearer what was pressed turns out
   // from behind its edge, the other unfolds from behind that one, and
   // closing runs the film backwards. What was pressed gives a little
@@ -1994,14 +1994,26 @@
 
     // A private look at another day's sky, for viewers with DM access: only
     // this page's sky changes; the campaign's date and what players see stay.
+    // A day with something in its sky opens at the hour it shows: a blood
+    // moon looked at from noon would be under the horizon.
     previewSky: function (y, m, d) {
       if (!this.skyDock || !this.canAuthorDmOnly) return;
       var self = this, c = this.cal, p = this._skyPrev;
-      this._skyPrev = { y: y, m: m, d: d, h: p ? p.h : c.current_hour || 0, min: p ? p.min : c.current_minute || 0 };
+      var look = { y: y, m: m, d: d, h: p ? p.h : c.current_hour || 0, min: p ? p.min : c.current_minute || 0 };
+      var show = function () {
+        if (self._skyPrev !== look) return;
+        var h24 = window.SkyEvents && self.eventsByMonth[self.monthKey(y, m)] ? SkyEvents.bestHour(c, self.eventsOnDay(y, m, d), y, m, d) : null;
+        if (h24 != null) {
+          var mph = self._minutesPerHour(), t = Math.round(h24 / 24 * self._hoursPerDay() * mph);
+          look.h = Math.floor(t / mph); look.min = t % mph;
+        }
+        self._skyDay();
+      };
+      this._skyPrev = look;
       if (!this.skyDock.S.layout) this.skyDock.fold(true);
       this._timeUp = true;
-      this.fetchMonth(y, m).then(function () { if (self._skyPrev && self._skyPrev.d === d) self._skyDay(); });
-      this._skyDay();
+      this.fetchMonth(y, m).then(show);
+      show();
       this._announce('Showing the sky on ' + this._dateLabel(y, m, d) + '. Only you see this.');
     },
     // Saved weather redraws the sky: the dock reads the shown day again.
@@ -2888,7 +2900,7 @@
           return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
         })
         .then(function (res) {
-          if (!res.ok && res.status !== 409) throw new Error((res.body && (res.body.error || res.body.message)) || 'Could not make the game night. Try again.');
+          if (!res.ok && res.status !== 409) throw new Error((res.body && (res.body.message || res.body.error)) || 'Could not make the game night. Try again.');
           // A 409 means a night for it appeared meanwhile: the strip drops it either way.
           self._gnCands = (self._gnCands || []).filter(function (r) { return r.eventId !== id; });
           // Re-read the nights so the open panel lists the new one now, not after a reload.
@@ -6229,9 +6241,8 @@
     _moonSilSVG: function (phase) {
       // A flat lunar-phase disc: a silhouette circle with a lit crescent
       // clipped by an ellipse whose horizontal radius encodes phase —
-      // simpler than the mockups' seeded crater/sea texture (a real
-      // reduction in fidelity, called out in .ai.md), same silhouette
-      // idea and the same --sil* custom properties for blood-moon tint.
+      // simpler than the mockups' seeded crater/sea texture, with the
+      // same --sil* custom properties for blood-moon tint.
       // width/height keep it small until the stylesheet sizes it (see
       // moon_silhouette.templ).
       var path = MoonMath.litPath(phase, 6);
@@ -7811,8 +7822,8 @@
     },
 
     // --------------------------------------------------------------
-    // Moon view: a day-tick strip standing in for the signed ambient
-    // canvas graph, TODO(#794).
+    // Moon view: a day-tick strip. The signed ambient canvas graph is
+    // not built.
     // --------------------------------------------------------------
     openMoonView: function () {
       var moons = this.cal.moons || [];
@@ -7985,11 +7996,10 @@
         });
         // .gtick, not the mockup's .gx: .gx is an absolutely-positioned
         // LABEL meant to overlay a canvas graph (position:absolute, no
-        // flow height of its own) — the ambient canvas it was designed for
-        // is #794, not built here. Reusing it directly collapses .gframe
-        // to zero height (every child pulled out of flow, nothing left to
-        // size the container). .gtick is this strip's own flow-layout
-        // class instead, styled fresh further down calendar-view.css.
+        // flow height of its own). Reusing it collapses .gframe to zero
+        // height (every child pulled out of flow, nothing left to size the
+        // container). .gtick is this strip's own flow-layout class,
+        // styled further down calendar-view.css.
         var tag = pick ? 'button type="button" data-mv-day="' + dayKey(y, m, d) + '" aria-pressed="' + (d === sel.d) + '"' : 'div';
         var marked = pick && MoonMath.markOn(moon, abs) && (moon._marks || []).some(function (x) { return x.abs === abs; });
         ticks += '<' + tag + ' class="gtick' + (d === todayD ? ' today' : '') + (pick && d === sel.d ? ' sel' : '') + (marked ? ' mkd' : '') + '"' + badge +

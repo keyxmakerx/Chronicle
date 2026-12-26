@@ -1,6 +1,8 @@
-// Package config handles loading application configuration from environment
-// variables. All config is centralized here so no other package reads env
-// vars directly. Sensible defaults are provided for development.
+// Package config loads application configuration from environment variables,
+// with defaults for development. A few settings are read where they are used
+// instead: BACKUP_REQUIRED and BOOT_FAIL_BACKOFF in cmd/server,
+// CHRONICLE_VERSION in hostinfo, and GITHUB_TOKEN by the code that calls
+// GitHub.
 package config
 
 import (
@@ -201,7 +203,8 @@ type UploadConfig struct {
 	MediaPath string
 
 	// SigningSecret is the HMAC-SHA256 key for signing media URLs.
-	// Auto-generated on first boot if not set. Must be at least 32 bytes.
+	// Auto-generated on first boot if not set. Fewer than 32 bytes earns a
+	// startup warning.
 	SigningSecret string
 
 	// SigningSecretFile is where an auto-generated signing secret is

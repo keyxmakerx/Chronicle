@@ -235,7 +235,7 @@ const TREE = {
 test('impact_tree registers through the API boot.js actually exposes', () => {
   const app = boot();
   assert.equal(typeof app.Chronicle.register, 'function');
-  // The regression itself: the widget aimed at a name that has never existed.
+  // registerWidget is a name boot.js does not have, so a call to it does nothing.
   assert.equal(app.Chronicle.registerWidget, undefined,
     'boot.js exposes no registerWidget; widgets register through ' +
     'Chronicle.register. If that changes, this widget is not the place to ' +
@@ -260,8 +260,8 @@ test('the impact tree paints when the preview fragment is swapped in', () => {
 });
 
 test('a mount swapped in after load is never reported as an unmatched widget', () => {
-  // Stage 9 added the once-per-name console.warn for widgets whose JS ships on
-  // no page. impact_tree must no longer trip it, in either lifecycle.
+  // boot.js warns once per name about a widget whose script is on no page.
+  // impact_tree must not trip that, in either lifecycle.
   const app = boot();
   app.afterSettle(JSON.stringify(TREE));
   assert.deepEqual(app.warnings.filter((w) => w.includes('impact_tree')), []);

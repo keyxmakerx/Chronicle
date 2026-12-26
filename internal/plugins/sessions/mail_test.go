@@ -82,14 +82,18 @@ func TestNightReminderEmail(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		recurring bool
-		wantMaybe bool
+		wantNight string
 	}{
-		{"a one-off night answers in one press", false, true},
-		{"a repeating night opens the calendar", true, false},
+		{"a one-off night answers in one press", false, ""},
+		{"a repeating night's answers name that night", true, "2026-11-07"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mailer := &captureMailer{}
-			repo, tokens := tokenRecorder()
+			tokens := map[string]*RSVPToken{}
+			repo := &mockSessionRepo{createRSVPTokenFn: func(_ context.Context, t *RSVPToken) error {
+				tokens[t.Action] = t
+				return nil
+			}}
 			h := &Handler{svc: NewSessionService(repo, nil, nil), mailer: mailer, baseURL: "https://x.test"}
 			session := &Session{ID: "s1", CampaignID: "c1", Name: `<b>Night</b>`}
 			night := GameNight{Date: "2026-11-07", Time: "19:00", TZ: "America/Chicago", Recurring: tc.recurring}
@@ -98,9 +102,18 @@ func TestNightReminderEmail(t *testing.T) {
 
 			calendar := "Answer on the calendar: https://x.test" + nightsLink("c1", "s1", "2026-11-07")
 			assertBodies(t, mailer, []string{"Kara asked whether you're coming on Sat Nov 7 at 7:00 PM (America/Chicago).", calendar}, []string{"&lt;b&gt;Night"})
-			gotMaybe := strings.Contains(mailer.lastPlain, "Maybe: https://x.test/rsvp/")
-			if gotMaybe != tc.wantMaybe || (tc.wantMaybe && tokens[RSVPTentative] == "") {
-				t.Errorf("Maybe offered = %v, want %v:\n%s", gotMaybe, tc.wantMaybe, mailer.lastPlain)
+			for _, action := range []string{RSVPAccepted, RSVPTentative, RSVPDeclined} {
+				tok := tokens[action]
+				if tok == nil {
+					t.Errorf("no %s link was made", action)
+					continue
+				}
+				if !strings.Contains(mailer.lastPlain, "https://x.test/rsvp/"+tok.Token) {
+					t.Errorf("the email lacks its %s link:\n%s", action, mailer.lastPlain)
+				}
+				if tok.Night != tc.wantNight {
+					t.Errorf("the %s link answers night %q, want %q", action, tok.Night, tc.wantNight)
+				}
 			}
 			if strings.Contains(mailer.lastHTML, "<b>Night") {
 				t.Error("the game night's name reached the HTML unescaped")

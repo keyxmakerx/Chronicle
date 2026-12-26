@@ -213,8 +213,8 @@ func TestCreateCalendarFromImport_NoEventsIsANoOp(t *testing.T) {
 	}
 }
 
-// TestCreateCalendarFromImport_PropagatesMode covers the Mode round-trip
-// fix alongside #779: a Chronicle import specifying reallife mode must
+// TestCreateCalendarFromImport_PropagatesMode covers the Mode round-trip: a
+// Chronicle import specifying reallife mode must
 // create a reallife calendar, and one that leaves Mode unspecified (every
 // external format) must still default to fantasy exactly like a manual
 // CreateCalendar call with no mode does.

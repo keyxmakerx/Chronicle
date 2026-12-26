@@ -75,8 +75,8 @@ func TestGroupRowsFollowMembership_Integration(t *testing.T) {
 		t.Fatal("a removed member kept their group row")
 	}
 
-	// A row left by a removal from before the fix is cleared by the pruner,
-	// and a current member's row is not touched.
+	// A stray row for someone who is not a member is cleared by the pruner, and
+	// a current member's row is not touched.
 	navPinsExec(t, db, `INSERT INTO campaign_group_members (group_id, user_id) VALUES (?, ?), (?, ?)`,
 		group.ID, player, group.ID, owner)
 	if _, err := groups.PruneNonMemberGroupRows(ctx); err != nil {

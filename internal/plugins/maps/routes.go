@@ -34,12 +34,12 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Campaign-wide map frame, set from the Customize page's Maps tab.
 	cg.PUT("/maps/frame-style", h.SetCampaignFrameAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Marker CRUD (Player can list, Scribe+ can create/edit; delete is Scribe+ but the service limits a
+	// Marker CRUD (Player can list; Scribes and co-DMs create and edit; they delete too, but the service limits
 	// Scribe to markers it created, Owner deletes any).
 	cg.GET("/maps/:mid/markers", h.ListMarkersAPI, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/maps/:mid/markers", h.CreateMarkerAPI, campaigns.RequireRole(campaigns.RoleScribe))
-	cg.PUT("/maps/:mid/markers/:mkid", h.UpdateMarkerAPI, campaigns.RequireRole(campaigns.RoleScribe))
-	cg.DELETE("/maps/:mid/markers/:mkid", h.DeleteMarkerAPI, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.POST("/maps/:mid/markers", h.CreateMarkerAPI, scribeOrCoDM)
+	cg.PUT("/maps/:mid/markers/:mkid", h.UpdateMarkerAPI, scribeOrCoDM)
+	cg.DELETE("/maps/:mid/markers/:mkid", h.DeleteMarkerAPI, scribeOrCoDM)
 
 	// The tree of linked maps (pins that open other maps), filtered for the
 	// viewer exactly as their marker lists are. Session-only: the static
@@ -60,7 +60,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	pub.GET("/maps/:mid/viewer", h.Viewer, campaigns.RequireViewAccess())
 	// The picture for viewers who must not get the original of a shadowed map.
 	pub.GET("/maps/:mid/player-image", h.PlayerImage, campaigns.RequireViewAccess())
-	// Read-only map data for the embeddable map-widget / entity-map blocks on
+	// Read-only map data for the map-widget block and the map viewer on
 	// public campaigns. meta = image + dimensions + visibility-filtered
 	// markers; markers also exposed standalone. Both reuse the existing
 	// role/visibility filtering and are empty-userID safe. Drawings/tokens
@@ -71,8 +71,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 }
 
 // RegisterDrawingRoutes sets up API routes for drawings, tokens, layers, and fog.
-// These are the real-time map collaboration endpoints used by both the Chronicle
-// web UI and the Foundry VTT sync module.
+// The web UI uses them; the Foundry module has its own under /api/v1
+// (internal/plugins/syncapi/map_api_handler.go).
 func RegisterDrawingRoutes(e *echo.Echo, dh *DrawingHandler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService, addonSvc addons.AddonService) {
 	// All drawing/token/layer/fog routes require authentication and campaign access.
 	cg := e.Group("/campaigns/:id",
@@ -85,10 +85,10 @@ func RegisterDrawingRoutes(e *echo.Echo, dh *DrawingHandler, campaignSvc campaig
 	// Drawings (Scribe+ can create/edit; delete is Scribe+ but the service limits a
 	// Scribe to drawings it created, Owner deletes any).
 	cg.GET("/maps/:mid/drawings", dh.ListDrawings, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/maps/:mid/drawings", dh.CreateDrawing, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.POST("/maps/:mid/drawings", dh.CreateDrawing, scribeOrCoDM)
 	cg.GET("/maps/:mid/drawings/:did", dh.GetDrawing, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.PUT("/maps/:mid/drawings/:did", dh.UpdateDrawing, campaigns.RequireRole(campaigns.RoleScribe))
-	cg.DELETE("/maps/:mid/drawings/:did", dh.DeleteDrawing, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.PUT("/maps/:mid/drawings/:did", dh.UpdateDrawing, scribeOrCoDM)
+	cg.DELETE("/maps/:mid/drawings/:did", dh.DeleteDrawing, scribeOrCoDM)
 
 	// Tokens (Scribe+ can create/edit/move, Owner can delete).
 	cg.GET("/maps/:mid/tokens", dh.ListTokens, campaigns.RequireRole(campaigns.RolePlayer))
@@ -111,10 +111,10 @@ func RegisterDrawingRoutes(e *echo.Echo, dh *DrawingHandler, campaignSvc campaig
 	cg.DELETE("/maps/:mid/fog/:fid", dh.DeleteFog, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.POST("/maps/:mid/fog/reset", dh.ResetFog, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Public-capable READ-ONLY drawings + tokens, so the embeddable map-widget /
-	// entity-map blocks render on public campaigns. Both list handlers already
-	// filter by role (GM-only items hidden from players) and need no userID,
-	// so anonymous public visitors are safe. Writes stay in cg above; FOG and
+	// Public-capable READ-ONLY drawings + tokens, so the map-widget block
+	// and the map viewer work on public campaigns. Both list handlers filter
+	// for the viewer, who may be a visitor with no account, so anonymous public
+	// visitors are safe. Writes stay in cg above; FOG and
 	// LAYERS are intentionally NOT exposed (GM tools).
 	pub := e.Group("/campaigns/:id",
 		auth.OptionalAuth(authSvc),

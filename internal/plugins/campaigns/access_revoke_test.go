@@ -99,9 +99,9 @@ func TestForceTransferOwnership_DropsPreviousOwnersLiveConnection(t *testing.T) 
 	}
 }
 
-// TestForceTransferOwnership_NoPriorOwner_DoesNotRevoke keeps the fix
-// scoped: a campaign with no current owner row (shouldn't normally happen,
-// but FindOwnerMember can 404) has nobody to drop.
+// TestForceTransferOwnership_NoPriorOwner_DoesNotRevoke: a campaign with no
+// current owner row (shouldn't normally happen, but FindOwnerMember can 404)
+// has nobody to drop.
 func TestForceTransferOwnership_NoPriorOwner_DoesNotRevoke(t *testing.T) {
 	repo := &mockCampaignRepo{
 		forceTransferOwnershipFn: func(context.Context, string, string) error { return nil },

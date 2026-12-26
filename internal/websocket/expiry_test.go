@@ -1,7 +1,7 @@
 // expiry_test.go pins that a Client whose carried API-key ExpiresAt has
 // passed stops receiving broadcasts immediately and gets its socket closed
-// on the next ping tick — expiry was previously only checked at connect, so
-// a key that expired mid-connection kept a Foundry socket alive forever.
+// on the next ping tick, so a key that expires mid-connection does not keep
+// a Foundry socket alive.
 package websocket
 
 import (

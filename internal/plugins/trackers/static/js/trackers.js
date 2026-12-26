@@ -237,10 +237,47 @@
     init: function (el, cfg) {
       var S = { el: el, cfg: cfg, view: null, open: {}, who: null, notes: {}, adding: false, menu: null, busy: false, status: '', statusErr: false };
       el._tk = S;
+      S.onLive = function () { follow(S, 300); };
+      window.addEventListener('chronicle:trackers-changed', S.onLive);
       load(S);
     },
-    destroy: function (el) { el._tk = null; }
+    destroy: function (el) {
+      var S = el._tk;
+      if (S) {
+        window.removeEventListener('chronicle:trackers-changed', S.onLive);
+        clearTimeout(S.follow);
+        S.gone = true;
+      }
+      el._tk = null;
+    }
   });
+
+  // follow reads the block again after a change elsewhere. It waits while the
+  // viewer has something open or is typing, so nothing is redrawn under them.
+  function follow(S, delay) {
+    clearTimeout(S.follow);
+    S.follow = setTimeout(function () {
+      if (S.gone || !S.view) return;
+      if (inUse(S)) { follow(S, 1500); return; }
+      var url = S.cfg.owner ? S.cfg.endpoint + '?owner=' + encodeURIComponent(S.cfg.owner) : S.cfg.endpoint;
+      api(url).then(function (v) {
+        if (S.gone || inUse(S)) { follow(S, 1500); return; }
+        if (JSON.stringify(v) === JSON.stringify(S.view)) return;
+        var buttons = Array.prototype.slice.call(S.el.querySelectorAll('button'));
+        var at = buttons.indexOf(document.activeElement);
+        S.view = v;
+        draw(S);
+        var again = at >= 0 && S.el.querySelectorAll('button')[at];
+        if (again) again.focus({ preventScroll: true });
+      }).catch(function () { /* the next change tries again */ });
+    }, delay);
+  }
+
+  function inUse(S) {
+    var a = document.activeElement;
+    return S.busy || S.adding || S.menu !== null || S.who !== null ||
+      !!(a && S.el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
 
   function load(S) {
     // An owned view (a recipe's block) reads only the kinds owned under its

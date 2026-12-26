@@ -78,7 +78,7 @@ func TestStartHereHandler(t *testing.T) {
 				}
 				cp := *e
 				return &cp, nil
-			}}
+			}, filterViewableFn: func([]string) (map[string]bool, error) { return nil, nil }}
 			h := &Handler{service: NewEntityService(entityRepo, typeRepo, &mockPermissionRepo{})}
 			c, rec := advCtx(tt.role, false, http.MethodGet, "/campaigns/c1/start-here?page="+tt.page)
 			if err := h.StartHere(c); err != nil {

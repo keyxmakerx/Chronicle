@@ -35,8 +35,8 @@ func pickerHostType(hostType string) string {
 
 // inlineSizeHosts is the set of widget types whose BlockHost wrapper carries
 // `container-type: inline-size`. It is an opt-in, not an unconditional
-// declaration, so only the one widget type actually sized by container
-// queries takes on containment; the other host types are unaffected.
+// declaration, so only a widget type actually sized by container queries takes
+// on containment. No registered type declares itself today.
 // `container-type: inline-size` does NOT imply `contain: layout` in
 // practice (measured in Chromium; despite what the spec text suggests), so
 // it does not trap fixed/absolutely-positioned descendants such as the maps

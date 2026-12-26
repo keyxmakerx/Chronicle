@@ -37,13 +37,14 @@ type CustomizeArea struct {
 	// the areas holding unsaved changes. Empty for areas that save by
 	// themselves.
 	Section string `json:"section,omitempty"`
-	// Parts are what the tab's drawer lists: the Look's rooms, every
-	// category with its kinds, each home. Empty for an area with none.
+	// Parts are what the area's drawer lists: every category with its kinds,
+	// for Categories (customizeParts); empty for the other areas.
 	Parts []CustomizePart `json:"-"`
 	// Part names the part open now, shown after the tab's label.
 	Part string `json:"-"`
-	// Blurb is what the area holds, for its Overview card, and Finds are the
-	// named things inside it for Find. Both come from a plugin's tab.
+	// Blurb is what the area holds, for its picture's line on the wall, and
+	// Finds are the named things inside it for Find. Both come from a plugin's
+	// tab.
 	Blurb string          `json:"-"`
 	Finds []CustomizeFind `json:"-"`
 }
@@ -126,7 +127,7 @@ type customizeBarTab struct {
 	Current          bool
 }
 
-// customizeCatBar is a category's bar: the way back to Categories, its name
+// customizeCatBar is a category's bar: the way back to the wall, its name
 // (which opens the Categories drawer to switch to another), and its tabs.
 // customize_categories.js keeps the name and the tabs' marks in step with the
 // draft.

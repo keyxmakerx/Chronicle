@@ -27,13 +27,25 @@ type CampaignLookup interface {
 	CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*entities.EffectivePermission, error)
 }
 
-// Classification is the per-page outcome of Classify. Stored on the
-// review-row struct that ReviewScreen renders; the commit handler
-// consumes the same struct to decide create vs map vs skip / rename
-// / overwrite.
+// ClimateLister is a CampaignLookup or EntityCreator that also knows the
+// climates a place can take, so the review names a wrong one before the save
+// does.
+type ClimateLister interface {
+	Climates() []entities.ClimateChoice
+}
+
+// climatesOf is src's climates, nil when it doesn't list them.
+func climatesOf(src any) []entities.ClimateChoice {
+	if l, ok := src.(ClimateLister); ok {
+		return l.Climates()
+	}
+	return nil
+}
+
+// Classification is the per-page outcome of Classify, which the review
+// screen draws each row from.
 type Classification struct {
-	// Status is the upgraded value (StatusNew / StatusConflict /
-	// StatusNewCategory / StatusParseError). StatusParseError is
+	// Status is the upgraded value (see ParseStatus). StatusParseError is
 	// carried over from the parser without re-checking.
 	Status ParseStatus
 
@@ -43,8 +55,8 @@ type Classification struct {
 	ResolvedSlug string
 
 	// ConflictEntity is non-nil when an entity with ResolvedSlug
-	// already exists in the campaign. The commit handler reads this
-	// to drive the Rename / Overwrite handling.
+	// already exists in the campaign. The review offers Skip, Rename or
+	// Update for it.
 	ConflictEntity *entities.Entity
 
 	// GMOnly counts the GM-only parts of ConflictEntity's current text. The
@@ -72,9 +84,9 @@ type Classification struct {
 	// classifier to avoid N+1 fetches per page.
 	AvailableTypes []entities.EntityType
 
-	// Reason is the human-readable explanation for StatusActionMismatch
-	// rows, rendered verbatim by the review-screen templ. Empty for
-	// all other statuses.
+	// Reason is the human-readable explanation for an action mismatch, a
+	// parent or folder problem or a field problem, rendered verbatim by the
+	// review-screen templ. Empty for all other statuses.
 	Reason string
 
 	// FieldsSummary is the review line for the row's `fields:`, checked
@@ -251,7 +263,7 @@ func (c *Classifier) checkFields(pages []ParsedPage, cls []Classification) {
 			cls[i].FieldsSummary = fmt.Sprintf("Sets %d sheet %s, checked against the category picked here", n, pluralWord(n, "field", "fields"))
 			continue
 		}
-		checked, problems := CheckFields(et.Fields, p.FrontMatter.Fields)
+		checked, problems := CheckFields(et.Fields, p.FrontMatter.Fields, climatesOf(c.lookup))
 		if len(problems) > 0 {
 			cls[i].Status = StatusFieldProblem
 			cls[i].Reason = "These sheet fields don't fit the " + et.Name + " category: " + strings.Join(problems, " ")

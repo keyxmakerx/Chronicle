@@ -32,8 +32,8 @@ const (
 
 // deckPartData is a deck part's data: the deck's id, which the actions use,
 // and its name as the campaign spells it, kept for display and for a message
-// that can still name the deck once the id means nothing (a recipe moved to
-// another campaign, or the deck deleted).
+// that can still name the deck once it is deleted. Neither leaves the campaign
+// (shareDeckPart).
 type deckPartData struct {
 	DeckID string `json:"deckId"`
 	Name   string `json:"name,omitempty"`
@@ -53,6 +53,10 @@ func (s *decksStory) checkDeckPart(ctx context.Context, campaignID string, raw j
 	}
 	d.DeckID = strings.TrimSpace(d.DeckID)
 	d.Name = strings.Join(strings.Fields(d.Name), " ")
+	if d.DeckID == "" && homebrew.Waiting(ctx, pickDeck) {
+		// A recipe from the Store waits for the Director to pick the deck.
+		return json.Marshal(deckPartData{})
+	}
 	if d.DeckID == "" {
 		return nil, apperror.NewValidation("pick one of the campaign's decks")
 	}

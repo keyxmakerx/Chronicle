@@ -9,8 +9,7 @@
 #
 # A DRILL, not a real restore: only reads scripts/backup.sh's output, never
 # touches the chronicle-db container/volume or the live deployment. For an
-# actual DR restore see docs/RESTORE-DRILL.md's "restore FOR REAL" section
-# (scripts/restore.sh).
+# actual restore see docs/deployment.md §9 (scripts/restore.sh).
 #
 # Usage: ./tools/restore-drill.sh [--file <manifest or dump path>]
 #

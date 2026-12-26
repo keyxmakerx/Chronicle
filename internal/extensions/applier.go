@@ -2,7 +2,8 @@
 // When a campaign owner enables an extension, the applier reads the manifest's
 // contributes section and creates the declared content (entity types, tags,
 // entity packs) in the campaign. All created records are tracked via
-// provenance so they can be identified and optionally removed on uninstall.
+// provenance, so a second enable does not create them again. Uninstalling
+// leaves them in the campaign.
 package extensions
 
 import (
@@ -42,6 +43,7 @@ type EntityTypeCreateInput struct {
 	Icon           string
 	Color          string
 	PresetCategory string // Optional preset category (e.g., "character", "item").
+	Fields         []TemplateField
 }
 
 // EntityTypeResult is the minimal result needed from entity type creation.
@@ -146,9 +148,8 @@ func (a *contentApplier) Apply(ctx context.Context, campaignID, userID string, e
 		a.applyEntityPacks(context.WithoutCancel(ctx), campaignID, userID, ext, c.EntityPacks, done)
 	}
 
-	// Calendar presets are not applied: a turned-on pack should offer them in
-	// the new-calendar wizard rather than create a calendar unasked.
-	// TODO(#1882)
+	// Calendar presets are not applied: a pack must not create a calendar
+	// unasked, and the new-calendar wizard does not offer a pack's presets.
 	if len(c.CalendarPresets) > 0 {
 		slog.Info("extension calendar presets are not applied",
 			slog.String("ext_id", ext.ExtID),
@@ -211,6 +212,7 @@ func (a *contentApplier) applyEntityTypeTemplates(
 			Icon:           icon,
 			Color:          t.Color,
 			PresetCategory: t.Category,
+			Fields:         t.Fields,
 		}
 
 		result, err := a.entityTypes.CreateEntityType(ctx, campaignID, input)
@@ -404,6 +406,7 @@ func (a *contentApplier) registerWidgets(
 			"icon":        w.Icon,
 			"script_url":  "/extensions/" + extID + "/assets/" + w.File,
 			"config":      w.Config,
+			"tile_sizes":  w.TileSizes,
 		})
 		if err != nil {
 			continue

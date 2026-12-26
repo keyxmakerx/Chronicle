@@ -559,30 +559,39 @@ func (s *shopRollService) Roll(ctx context.Context, campaignID, shopEntityID str
 			res.Outcome = nothingMoreToSeeLabel
 		}
 	}
-	res.RollID = s.logRoll(ctx, campaignID, shopEntityID, rel.TargetEntityID, a, ch, logLabel, rules.Dice, dice, modifier, total, res)
+	res.RollID = s.logRoll(ctx, campaignID, shopEntityID, rel, a, ch, logLabel, rules.Dice, dice, modifier, total, res)
 	return res, nil
 }
 
 // logRoll adds the roll to the public log and returns the log's id. The log
 // holds the dice and the outcome only, never a note or extra: its outcome for a
-// look is the same whether or not the owner wrote anything.
-func (s *shopRollService) logRoll(ctx context.Context, campaignID, shopID, itemID string, a Actor, ch *EntityRef, label, formula string, dice []RollDie, modifier, total int, res *RollResult) string {
+// look is the same whether or not the owner wrote anything. Everyone at the
+// table reads it, so it names the good and the shop only when every player may
+// see their pages; the roller seeing them is not enough.
+func (s *shopRollService) logRoll(ctx context.Context, campaignID, shopID string, listing *RelationInfo, a Actor, ch *EntityRef, label, formula string, dice []RollDie, modifier, total int, res *RollResult) string {
 	if s.Log == nil {
 		return ""
 	}
-	good, shop := "an item", "the shop"
-	if e, err := s.Stash.Directory.GetEntity(ctx, campaignID, itemID); err == nil && e != nil && e.Name != "" {
-		good = e.Name
+	hero, good, shop := "A hero", "an item", "the shop"
+	if s.Stash.playersSee(ctx, campaignID, ch.ID) {
+		hero = ch.Name
 	}
-	if e, err := s.Stash.Directory.GetEntity(ctx, campaignID, shopID); err == nil && e != nil && e.Name != "" {
-		shop = e.Name
+	if !listing.DmOnly && s.Stash.playersSee(ctx, campaignID, listing.TargetEntityID) {
+		if e, err := s.Stash.Directory.GetEntity(ctx, campaignID, listing.TargetEntityID); err == nil && e != nil && e.Name != "" {
+			good = e.Name
+		}
+	}
+	if s.Stash.playersSee(ctx, campaignID, shopID) {
+		if e, err := s.Stash.Directory.GetEntity(ctx, campaignID, shopID); err == nil && e != nil && e.Name != "" {
+			shop = e.Name
+		}
 	}
 	outcome := res.Outcome
 	if res.Action == RollLook && res.Tier < 2 {
 		outcome = "Nothing more"
 	}
 	return s.Log.Rolled(context.WithoutCancel(ctx), campaignID, ShopRollLogEntry{
-		RollerID: a.UserID, RollerName: ch.Name, Label: label + good, Formula: formula,
+		RollerID: a.UserID, RollerName: hero, Label: label + good, Formula: formula,
 		Dice: dice, Modifier: modifier, Total: total, Outcome: outcome, From: shop,
 	})
 }

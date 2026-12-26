@@ -1,14 +1,6 @@
-// dashboard_blocks.templ defines Templ components for each dashboard block type.
-// Called from the campaign show page when a custom dashboard_layout JSON is set.
-// Each block receives the campaign context and its config map for customization.
-//
-// Block types:
-//   welcome_banner — Campaign name + description hero section
-//   category_grid  — Quick-nav grid of entity types with counts
-//   recent_pages   — Recently updated entities (configurable limit)
-//   entity_list    — Filtered entity list by category
-//   text_block     — Custom rich text / HTML content
-//   pinned_pages   — The Director's pins and the viewer's own (entities plugin)
+// dashboard_blocks.templ draws every block a campaign home can hold
+// (DashboardBlockSwitch). Each block gets the campaign context and its own
+// settings map. The entities plugin draws the same blocks on ordinary pages.
 
 package campaigns
 
@@ -242,8 +234,8 @@ templ dashWelcomeBanner(cc *CampaignContext) {
 }
 
 // dashQuickActions renders the All Pages / Members / Categories shortcut
-// cards lifted from the legacy defaultDashboard. Members and Categories are
-// the owner's pages, so everyone else gets All Pages alone.
+// cards. Members and Categories are the owner's pages, so everyone else gets
+// All Pages alone.
 templ dashQuickActions(cc *CampaignContext) {
 	<div class="cb-shortcuts grid grid-cols-1 md:grid-cols-3 gap-4">
 		<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities", cc.Campaign.ID)) } class="cb-shortcut card p-5 hover:shadow-elev-hover block group">
@@ -491,7 +483,7 @@ templ dashPinnedPages(cc *CampaignContext) {
 // even though nothing is actually wrong for them. The underlying reasons
 // (calendar addon off for this campaign, or its plugin degraded so its
 // routes were never registered) are calendar-plugin facts this package may
-// not name directly (plugin isolation, T-B2); internal/app/routes.go
+// not name directly (plugin isolation); internal/app/routes.go
 // resolves both into layouts.SetUpcomingEventsAvailable, one neutral flag
 // this reads back via the request's Templ context, the same way every
 // other addon-gated conditional in this codebase's templates reads layout
@@ -513,11 +505,8 @@ templ calendarCardUnavailableState(minHeightPx int) {
 }
 
 // dashCalendarPreview renders a card that lazy-loads upcoming calendar
-// events from the calendar plugin's own embed route (calendar-v5, #778) —
-// the same hx-get="/campaigns/:id/<plugin>/..." pattern dashTimelinePreview
-// and dashActivityFeed already use for their own
-// dashboard cards, since campaigns cannot import the calendar plugin
-// directly (plugin isolation) and each plugin owns its own embed fragment.
+// events from the calendar plugin's own embed route, since campaigns cannot
+// import the calendar plugin and each plugin owns its own embed fragment.
 // Only the owner is shown the card while the calendar is off, since only they
 // can turn it on. The calendar app is members-only, so a visitor gets no
 // link into it, and a fragment with nothing for them drops the card.
@@ -710,13 +699,9 @@ func dashGraphHeight(config map[string]any) int {
 	return height
 }
 
-// dashCalendarFull renders the full-calendar dashboard block. Its old
-// /calendars/embed fragment route (an interactive month grid) was deleted
-// with the V4 calendar plugin and is not resurrected here (calendar-v5,
-// #778) — a full interactive month view is real UI work of its own,
-// pending a signed mockup, not a re-wiring. Until then this renders the
-// same upcoming-events list dashCalendarPreview does, just roomier (a
-// higher default limit and a taller card): real V5 data, not a placeholder.
+// dashCalendarFull renders the full-calendar dashboard block: the same
+// upcoming-events list as dashCalendarPreview with a higher default limit and
+// a taller card. It is not a month grid.
 // Config: limit (int, default 10, max 20), height (int, default 400).
 templ dashCalendarFull(cc *CampaignContext, config map[string]any) {
 	if !calendarCardUnavailable(ctx) || OwnerCardVisible(ctx, cc) {

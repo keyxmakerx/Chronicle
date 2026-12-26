@@ -59,9 +59,9 @@ func HasSecretMarkerText(s string) bool {
 // the visibility role, which already folds a co-DM grant into the owner tier.
 func secretWriter(v Viewer) bool { return v.Role >= int(campaigns.RoleOwner) }
 
-// blockTags end any open GM-only passage: the editor's secret is inline, so a
-// passage can never straddle a block boundary. An unclosed marker therefore
-// hides the rest of its block and no more (failing closed).
+// blockTags are where a passage must already be closed: the editor's secret is
+// inline, so it can never straddle a block boundary. A marker still open at one
+// refuses the whole body (ErrSecretUnbalanced) rather than publish its tail.
 var blockTags = map[string]bool{
 	"p": true, "li": true, "ul": true, "ol": true, "blockquote": true,
 	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
@@ -215,13 +215,21 @@ func convertSecretMarkers(htmlIn string) (string, error) {
 }
 
 // secretPassages returns the plain text of each outermost GM-only span in
-// HTML, whitespace-collapsed, empty ones dropped.
+// HTML, whitespace-collapsed, empty ones dropped. A secret that holds whole
+// lines counts one passage a line, since that is how its lines come back
+// through markdown.
 func secretPassages(src string) []string {
 	var (
 		res   []string
 		cur   strings.Builder
 		depth int
 	)
+	endLine := func(tag string) {
+		if depth > 0 && blockTags[tag] {
+			res = append(res, cur.String())
+			cur.Reset()
+		}
+	}
 	z := htmltok.NewTokenizer(strings.NewReader(src))
 	for {
 		switch z.Next() {
@@ -233,6 +241,7 @@ func secretPassages(src string) []string {
 		case htmltok.StartTagToken:
 			name, hasAttr := z.TagName()
 			if string(name) != "span" {
+				endLine(string(name))
 				continue
 			}
 			if depth > 0 {
@@ -242,11 +251,14 @@ func secretPassages(src string) []string {
 				cur.Reset()
 			}
 		case htmltok.EndTagToken:
-			if name, _ := z.TagName(); depth > 0 && string(name) == "span" {
+			name, _ := z.TagName()
+			if depth > 0 && string(name) == "span" {
 				depth--
 				if depth == 0 {
 					res = append(res, cur.String())
 				}
+			} else {
+				endLine(string(name))
 			}
 		case htmltok.TextToken:
 			if depth > 0 {

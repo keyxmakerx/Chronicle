@@ -1,6 +1,6 @@
 /* The sun as a camera records it: a small core too bright to hold any colour but the air's, a tight bloom and a broad
    glare; near the horizon a deep orange disc one could look at. In an eclipse the disc is seen as through dark glass,
-   full size, with the moon's bite out of it; a black sun is a hole with a crown of light. */
+   full size, with the moon's bite out of it and the glare coming only from what is left; a black sun is a hole with a crown of light. */
 uniform sampler2D uTex;  /* a photographed corona */
 uniform vec4 uSunK;      /* how much shows, how much is covered, totality, blackness */
 uniform vec4 uSunS;      /* a white rim, 1 when the corona is in, low cloud over it, 0 */
@@ -35,9 +35,12 @@ void main(){
     float mu = sqrt(max(0.0, 1.0 - r0 * r0 / (R * R)));
     vec3 face = mix(vec3(1.0, .52, .16), vec3(1.0, .82, .48), mu) * uStar * (2.6 + 3.0 * uSunK.y);
     c += ek * face * in1 * out1;
+    /* What is left of the sun still dazzles, and its glare spills over the moon's edge. */
+    float sd = max(max(r0 - R, uEcl.z - dm), 0.0) / R, left = 1.0 - smoothstep(.93, 1.0, uSunK.y);
+    c += ek * left * hue * mix(vec3(1.0), vec3(1.0, .86, .66), uSunK.y) * (1.5 * exp(-sd * 16.0) + .34 * exp(-sd * 4.2) + .1 * exp(-sd * 1.1)) * mix(1.0, .5, uSunK.y);
     /* The moon's own disc: as dark as the sky round it lets a silhouette be. */
     float mo = 1.0 - out1;
-    a = max(a, ek * max(in1, mo * smoothstep(.55, 1.0, uSunK.y)) * mix(.2, .985, uSunK.y * uSunK.y));
+    a = max(a, ek * max(in1 * out1, mo * smoothstep(.55, 1.0, uSunK.y)) * mix(.2, .985, uSunK.y * uSunK.y));
     /* The last bead of sun before and after totality. */
     vec2 lp = normalize(uSun.xy - uEcl.xy + 1e-4) * uEcl.z + uEcl.xy;
     float dia = smoothstep(.955, .985, uSunK.y) * (1.0 - smoothstep(.9985, 1.0, uSunK.y)), dl = length(vP - lp) / R;

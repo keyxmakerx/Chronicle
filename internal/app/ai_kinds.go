@@ -557,11 +557,6 @@ type aiAddonChecker interface {
 	IsEnabledForCampaign(ctx context.Context, campaignID, addonSlug string) (bool, error)
 }
 
-// aiFeatureGate names, by kind, the features a campaign has switched off,
-// using the same add-ons their pages are gated on: the calendar and what is
-// written onto it, game nights (which need the calendar too), maps, Player
-// Notes, Crafting, card decks and cut scenes. A failed check counts the feature as on, so a lookup
-// error never blocks an import; the feature's own routes still gate it.
 // noteNights is the game night entry lookup for note blocks, none without
 // the notes widget.
 func noteNights(svc notes.NoteService) records.NoteNightsAPI {
@@ -571,6 +566,12 @@ func noteNights(svc notes.NoteService) records.NoteNightsAPI {
 	return aiNoteNightsAdapter{notes: svc}
 }
 
+// aiFeatureGate names, by kind, the features a campaign has switched off,
+// using the same add-ons their pages are gated on: the calendar and what is
+// written onto it, game nights (which need the calendar too), maps, Player
+// Notes, Crafting, card decks and cut scenes. A failed check counts the feature
+// as on, so a lookup error never blocks an import; the feature's own routes
+// still gate it.
 func aiFeatureGate(addons aiAddonChecker) func(ctx context.Context, campaignID string) records.OffFeatures {
 	return func(ctx context.Context, campaignID string) records.OffFeatures {
 		off := func(slug string) bool {

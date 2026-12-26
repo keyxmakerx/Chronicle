@@ -577,6 +577,7 @@ func TestPublish_ResolvesSystemFromSourceCampaign(t *testing.T) {
 	svc.SetCampaignSystemFetcher(&mockSystemFetcher{
 		getFn: func(_ context.Context, _ string) (string, error) { return "drawsteel", nil },
 	})
+	svc.SetCampaignRoleChecker(&mockRoleChecker{})
 
 	pub, err := svc.Publish(context.Background(), "user-1", CreatePublicationInput{
 		Name:             "Goblin",
@@ -1105,7 +1106,7 @@ func TestImport_RejectsUnavailableVisibility(t *testing.T) {
 		t.Run(vis, func(t *testing.T) {
 			repo := &mockBestiaryRepo{
 				getByIDFn: func(_ context.Context, _ string) (*Publication, error) {
-					return &Publication{ID: "p1", Visibility: vis, StatblockJSON: validStatblock("Goblin")}, nil
+					return &Publication{ID: "p1", CreatorID: "user-1", Visibility: vis, StatblockJSON: validStatblock("Goblin")}, nil
 				},
 			}
 			svc := newTestBestiaryService(repo)
@@ -1610,5 +1611,41 @@ func TestUnescapePtr(t *testing.T) {
 	}
 	if unescapePtr(nil) != nil {
 		t.Error("nil must stay nil")
+	}
+}
+
+// Importing or forking one that isn't published reads as missing, so an id
+// can't be tried to learn that a draft exists. Its creator is told the truth.
+func TestImportFork_UnpublishedReadsAsMissing(t *testing.T) {
+	repo := &mockBestiaryRepo{getByIDFn: func(_ context.Context, id string) (*Publication, error) {
+		return &Publication{ID: id, CreatorID: "maker", Visibility: VisibilityDraft}, nil
+	}}
+	svc := newTestBestiaryService(repo)
+	svc.entities, svc.roles = &mockEntityCreator{}, &mockRoleChecker{}
+	for user, want := range map[string]int{"stranger": 404, "maker": 403} {
+		for name, call := range map[string]func(context.Context, string, string, string) (*ImportResult, error){"import": svc.Import, "fork": svc.Fork} {
+			_, err := call(context.Background(), user, "pub-1", "camp-1")
+			var ae *apperror.AppError
+			if !errors.As(err, &ae) || ae.Code != want {
+				t.Errorf("%s by %s: %v, want %d", name, user, err, want)
+			}
+		}
+	}
+}
+
+// The campaign a creature is published from must be one of the creator's own.
+func TestPublish_SourceCampaignNeedsMembership(t *testing.T) {
+	in := func() CreatePublicationInput {
+		id := "camp-9"
+		return CreatePublicationInput{Name: "Goblin", StatblockJSON: validStatblock("Goblin"), Visibility: VisibilityDraft, SourceCampaignID: &id}
+	}
+	for _, member := range []bool{true, false} {
+		stored := false
+		svc := newTestBestiaryService(&mockBestiaryRepo{createPublicationFn: func(context.Context, *Publication) error { stored = true; return nil }})
+		svc.roles = &mockRoleChecker{hasMinRoleFn: func(context.Context, string, string, int) (bool, error) { return member, nil }}
+		_, err := svc.Publish(context.Background(), "user-1", in())
+		if (err == nil) != member || stored != member {
+			t.Errorf("member %v: stored %v, err %v", member, stored, err)
+		}
 	}
 }

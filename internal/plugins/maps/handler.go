@@ -35,7 +35,7 @@ func NewHandler(svc MapService) *Handler {
 	return &Handler{svc: svc}
 }
 
-// Index lists all maps for a campaign, or redirects to the first map.
+// Index lists the campaign's maps this viewer may see.
 // GET /campaigns/:id/maps
 func (h *Handler) Index(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
@@ -174,7 +174,7 @@ func (h *Handler) mapViewData(c *echo.Context, cc *campaigns.CampaignContext) (M
 		CampaignID: cc.Campaign.ID,
 		Map:        m,
 		Markers:    markers,
-		IsScribe:   cc.MemberRole >= campaigns.RoleScribe,
+		IsScribe:   writeRole(cc) >= campaigns.RoleScribe,
 		IsOwner:    cc.MemberRole >= campaigns.RoleOwner,
 		IsDM:       cc.CanAuthorDmOnly(),
 		UserID:     userID,
@@ -514,7 +514,7 @@ func (h *Handler) UpdateMarkerAPI(c *echo.Context) error {
 	}
 	// Only Owners can set per-player visibility rules. A non-Owner's request
 	// is dropped to ABSENT, not to null: refusing a write is not authority to
-	// erase the Owner's existing rules, which is what it used to do.
+	// erase the Owner's existing rules.
 	visRules := req.VisibilityRules
 	if cc.MemberRole < campaigns.RoleOwner && !cc.IsSiteAdmin {
 		visRules = patch.Absent[string]()
@@ -549,16 +549,15 @@ func (h *Handler) DeleteMarkerAPI(c *echo.Context) error {
 	}
 
 	canAuthorDmOnly := cc.CanAuthorDmOnly() || cc.IsSiteAdmin
-	if err := h.svc.DeleteMarker(ctx, markerID, ParseExpectedUpdatedAt(c), canAuthorDmOnly, getUserID(c), int(cc.MemberRole)); err != nil {
+	if err := h.svc.DeleteMarker(ctx, markerID, ParseExpectedUpdatedAt(c), canAuthorDmOnly, getUserID(c), int(writeRole(cc))); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusOK)
 }
 
-// GetMapMetaAPI returns the public-capable JSON the embeddable map widget needs
-// (image id + dimensions + visibility-filtered markers) so map-widget /
-// entity-map blocks render on public campaigns without the /api/v1 (Foundry /
-// API-key) path. Role/visibility filtering matches ListMarkersAPI and is
+// GetMapMetaAPI returns the JSON the map widget and the map viewer need (image
+// id, dimensions and visibility-filtered markers), on public campaigns too,
+// without the /api/v1 (Foundry, API key) path. Role/visibility filtering matches ListMarkersAPI and is
 // empty-userID safe (anonymous public visitors).
 // GET /campaigns/:id/maps/:mid/meta
 func (h *Handler) GetMapMetaAPI(c *echo.Context) error {
@@ -696,3 +695,17 @@ func (h *Handler) PutMeasureScaleAPI(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, map[string]any{"scale": ms})
 }
+
+// writeRole is the role a viewer writes pins and drawings as: a co-DM writes at
+// least as a Scribe does, whatever their member role.
+func writeRole(cc *campaigns.CampaignContext) campaigns.Role {
+	if cc.IsDmGranted && cc.MemberRole < campaigns.RoleScribe {
+		return campaigns.RoleScribe
+	}
+	return cc.MemberRole
+}
+
+// scribeOrCoDM gates the pin and drawing writes.
+var scribeOrCoDM = campaigns.RequireCapability(func(cc *campaigns.CampaignContext) bool {
+	return writeRole(cc) >= campaigns.RoleScribe
+}, "you cannot change this map")

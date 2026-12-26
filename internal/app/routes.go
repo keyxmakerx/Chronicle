@@ -81,6 +81,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/smtp"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
+	"github.com/keyxmakerx/chronicle/internal/plugins/tablelimits"
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
@@ -225,7 +226,7 @@ func (a *bestiaryEntityCreatorAdapter) creatureType(ctx context.Context, campaig
 // JSON text when the type declares one, else to the key itself: a list of
 // plain values (keywords) as comma text, anything else as JSON text. Keys the
 // type does not declare are left out; the whole statblock is kept under
-// statblock_json, as before, so nothing in it is lost. statblock_json is not a
+// statblock_json, so nothing in it is lost. statblock_json is not a
 // declared field, so nothing strips it for players: a key the type marks
 // GM-only or owner-only is kept in its own field and left out of the copy.
 func creatureFields(defs []entities.FieldDefinition, statblock json.RawMessage) map[string]any {
@@ -554,13 +555,12 @@ func (a *systemListerAdapter) ListSystems() []campaigns.SystemOption {
 }
 
 // addonListerAdapter wraps addons.AddonService to implement the
-// campaigns.AddonLister interface for the plugin hub page.
+// campaigns.AddonLister interface for Game & features (/extensions).
 type addonListerAdapter struct {
 	svc addons.AddonService
 }
 
-// ListForPluginHub returns all addons formatted for the plugin hub page and
-// the top-level Extensions hub. HasDashboard comes from the campaigns
+// ListForPluginHub returns all addons as Game & features shows them. HasDashboard comes from the campaigns
 // plugin's dashboard-page table (internal/plugins/campaigns/extensions_hub.go).
 func (a *addonListerAdapter) ListForPluginHub(ctx context.Context, campaignID string) ([]campaigns.PluginHubAddon, error) {
 	addonList, err := a.svc.ListForCampaign(ctx, campaignID)
@@ -873,7 +873,7 @@ type entityTagFetcherAdapter struct {
 }
 
 // GetEntityTagsBatch returns minimal tag info for multiple entities.
-// includeDmOnly controls whether dm_only tags are included (true for Scribes+).
+// includeDmOnly adds dm_only tags, which only the owner and co-DMs may see.
 func (a *entityTagFetcherAdapter) GetEntityTagsBatch(ctx context.Context, entityIDs []string, includeDmOnly bool) (map[string][]entities.EntityTagInfo, error) {
 	tagsMap, err := a.svc.GetEntityTagsBatch(ctx, entityIDs, includeDmOnly)
 	if err != nil {
@@ -1001,19 +1001,11 @@ func (a *entityVisibilityFilterAdapter) FilterViewableEntityIDs(ctx context.Cont
 	return a.svc.FilterViewableEntityIDs(ctx, campaignID, entityIDs, role, userID)
 }
 
-// CALV5-PLACEHOLDER: V5 must still re-implement six cross-plugin bridge
-// adapters against its own service, toward the calendar:
-// timelineForCalendarAdapter, calendarSyncLinkAdapter,
-// calendarEntityCreatorAdapter, calendarAvailabilityAdapter (member
-// zones, exception dates, offered windows), calendarBenchScheduleAdapter,
-// calendarOwnWeekAdapter. Each is a narrow interface owned by the consuming
-// plugin, not a shared type — keep that shape so the rebuild stays
-// surgical. TODO(#778)
-//
-// The three below feed timeline away from the calendar (selector, event
-// picker, era bands); calendarEventLinkListerAdapter after them is a
-// separate seam, timeline's calendar-name display and its own
-// timeline_event_links -> calendar_events resolution.
+// The three adapters below give the timeline what it needs from the calendar:
+// the calendar selector, the event picker and the era bands. Each implements a
+// narrow interface that the timeline plugin owns.
+// calendarEventLinkListerAdapter, after them, supplies the calendar's name and
+// the events that timeline_event_links points at.
 
 // calendarListerAdapter powers the create-form's calendar selector
 // (GET /campaigns/:id/timelines/calendars) — Owner-gated at the route, and
@@ -1063,8 +1055,8 @@ func (a *calendarEventListerAdapter) ListEventsForCalendar(ctx context.Context, 
 	return refs, nil
 }
 
-// calendarEraListerAdapter powers the D3 timeline visualization's era
-// background bands. CalendarService.ListErasForCalendar gates on role alone
+// calendarEraListerAdapter powers the timeline's era background bands.
+// CalendarService.ListErasForCalendar gates on role alone
 // — eras are calendar structure, Owner/co-DM only regardless of the bound
 // calendar's own visibility.
 type calendarEraListerAdapter struct {
@@ -1084,26 +1076,16 @@ func (a *calendarEraListerAdapter) ListEras(ctx context.Context, campaignID, cal
 }
 
 // calendarEventLinkListerAdapter feeds timeline's calendar-name display and
-// its timeline_event_links -> calendar_events resolution — a separate seam
-// from the three adapters above (see the CALV5-PLACEHOLDER comment).
+// its timeline_event_links -> calendar_events resolution.
 type calendarEventLinkListerAdapter struct {
 	svc calendar.CalendarService
 }
 
-// CalendarName implements timeline.CalendarEventLinkLister. A real,
-// role-gated read — NOT a system bypass — because unlike EventsByIDs'
-// per-event visibility (which the deleted JOIN already enforced), the
-// calendar's OWN visibility was never checked at this seam before: a
-// dm_only calendar's real name would otherwise leak to a Player/anonymous
-// timeline viewer through this display-only field. Built as a role-only
-// RequestViewer, matching EventsByIDs' own convention just below (the
-// interface carries no per-request user id, so a calendar's per-user
-// visibility_rules allow/deny list is not evaluated here — role alone is
-// enough to keep a dm_only calendar's name away from anyone who isn't at
-// least an Owner/co-DM). Best-effort — any miss (not found, or hidden from
-// this role) degrades to an empty name rather than surfacing as a page
-// error, matching the deleted `LEFT JOIN` + `COALESCE(c.name, "")`'s own
-// failure-to-empty behavior.
+// CalendarName implements timeline.CalendarEventLinkLister. The read is
+// role-gated so a dm_only calendar's name never reaches a player or an
+// anonymous viewer. The interface carries no user id, so a calendar's per-user
+// visibility_rules are not evaluated here. Any miss (not found, or hidden from
+// this role) gives an empty name rather than a page error.
 func (a *calendarEventLinkListerAdapter) CalendarName(ctx context.Context, campaignID, calendarID string, role int) string {
 	if calendarID == "" {
 		return ""
@@ -1116,14 +1098,11 @@ func (a *calendarEventLinkListerAdapter) CalendarName(ctx context.Context, campa
 	return name
 }
 
-// EventsByIDs implements timeline.CalendarEventLinkLister. Built as a plain
-// role-only RequestViewer (no per-request user id — the interface carries
-// none, matching CalendarEventLister's existing picker convention above):
-// this is STRICTER than the deleted JOIN's own `ce.visibility = 'everyone'`
-// check, never looser, since it also runs a calendar event's own
-// visibility_rules and redacts a hidden linked entity, both of which a plain
-// SQL join cannot. One batch read serves every id, so cost does not grow with
-// link count.
+// EventsByIDs implements timeline.CalendarEventLinkLister. The interface
+// carries no user id, so the viewer is role-only. The calendar service still
+// applies each event's own visibility_rules and redacts a hidden linked
+// entity. One batch read serves every id, so cost does not grow with link
+// count.
 func (a *calendarEventLinkListerAdapter) EventsByIDs(ctx context.Context, calendarID, campaignID string, eventIDs []string, role int) ([]timeline.CalendarEventRef, error) {
 	if calendarID == "" || len(eventIDs) == 0 {
 		return nil, nil
@@ -2262,7 +2241,7 @@ func (a *foundryCampaignSettingsAdapter) CampaignExists(ctx context.Context, cam
 
 // foundryCampaignOwnerLookupAdapter resolves a campaign's owner email
 // for foundry_vtt's NotifyOlderCampaigns SMTP fan-out. Pulls the
-// creator's user row, then their email from the auth service.
+// owner's user row, then their email from the auth service.
 // Best-effort — soft-fails to ("", "", err) which the notify path
 // treats as "skip email but still log the audit event."
 type foundryCampaignOwnerLookupAdapter struct {
@@ -2281,10 +2260,8 @@ func (a *foundryCampaignOwnerLookupAdapter) GetCampaignOwnerEmail(ctx context.Co
 	if c == nil {
 		return "", "", nil
 	}
-	// Campaign's original creator is treated as the primary owner for
-	// notify emails. Campaigns can have multiple RoleOwner members but
-	// the notify path is "tell THE owner" — multi-owner emailing is
-	// a future iteration.
+	// CreatedBy is the current owner, not the first one: every change of
+	// owner rewrites it along with the member roles.
 	user, err := a.authSvc.GetUser(ctx, c.CreatedBy)
 	if err != nil || user == nil {
 		return "", "", err
@@ -3474,24 +3451,14 @@ func (a *App) RegisterRoutes() {
 	campaignHandler.SetInviteBox(inviteService, guestCodeService, a.Config.BaseURL)
 	auth.ConfigureGuests(authService, guestCodeService)
 	campaigns.ConfigureVisitPasses(campaignService, guestCodeService)
+	// Before the membership step: when the account is a member already, that
+	// one deletes the guest's membership, and their table limits go with it.
+	if a.PluginHealth.IsHealthy(tablelimits.PluginSlug) {
+		auth.OnGuestMerged(authService, tablelimits.NewRepository(a.DB).CopyToMember)
+	}
 	auth.OnGuestMerged(authService, guestCodeService.MoveGuestMembership)
 	campaigns.OnMemberRemoved(campaignService, authService.EndGuest)
 	campaigns.OnCampaignDeleted(campaignService, authService.EndCampaignGuests)
-
-	// Discover page (/) -- browse public campaigns. Uses OptionalAuth so
-	// authenticated users get the App layout with sidebar, while guests
-	// see a standalone page with signup CTA.
-	e.GET("/", func(c *echo.Context) error {
-		publicCampaigns, err := campaignService.ListPublic(c.Request().Context(), 24)
-		if err != nil {
-			slog.Warn("failed to load public campaigns for discover page", slog.Any("error", err))
-			publicCampaigns = nil
-		}
-		if auth.GetSession(c) != nil {
-			return middleware.Render(c, http.StatusOK, pages.DiscoverAuthPage(publicCampaigns))
-		}
-		return middleware.Render(c, http.StatusOK, pages.DiscoverPublicPage(publicCampaigns))
-	}, auth.OptionalAuth(authService))
 
 	// About/Welcome page -- Chronicle marketing and feature highlights.
 	e.GET("/about", func(c *echo.Context) error {
@@ -3503,6 +3470,19 @@ func (a *App) RegisterRoutes() {
 	entityService.SetSidebarNodeRepo(sidebarNodeRepo)
 	favoriteRepo := entities.NewFavoriteRepository(a.DB)
 	entityHandler := entities.NewHandler(entityService)
+
+	// Discover page (/) -- browse public campaigns. Uses OptionalAuth so
+	// authenticated users get the App layout with sidebar, while guests
+	// see a standalone page with signup CTA.
+	discoverPages := discoverPagesAdapter{pages: entities.NewVisitorPages(a.DB, entityHandler)}
+	e.GET("/", func(c *echo.Context) error {
+		worlds := campaigns.BuildDiscover(c.Request().Context(), campaignService, discoverPages)
+		if auth.GetSession(c) != nil {
+			return middleware.Render(c, http.StatusOK, pages.DiscoverAuthPage(worlds))
+		}
+		return middleware.Render(c, http.StatusOK, pages.DiscoverPublicPage(worlds))
+	}, auth.OptionalAuth(authService))
+
 	entityHandler.SetFieldSwitch(fieldSwitchService)
 	// A practice hero's table has its own plugin migration, so it is gated on
 	// that slug alone; when it did not apply the repository is nil and every
@@ -3605,8 +3585,7 @@ func (a *App) RegisterRoutes() {
 	// services below) because the media body-limit middleware needs to
 	// resolve the live max-upload-size from settings on every request.
 	// Without this ordering, the body-limit would freeze at the env-var
-	// default forever and admin changes wouldn't take effect — which is
-	// exactly the bug operators hit when raising the cap from 10 MB.
+	// default forever and admin changes wouldn't take effect.
 	settingsRepo := settings.NewSettingsRepository(a.DB)
 	settingsService := settings.NewSettingsService(settingsRepo)
 	mediaService.SetStorageLimiter(&storageLimiterAdapter{svc: settingsService})
@@ -3889,7 +3868,7 @@ func (a *App) RegisterRoutes() {
 	// framework). The player-character provider drives the claiming addon's
 	// settings page: detect existing PCs / sub-categories / the duplicate-category
 	// artifact, choose the system vs a custom name, and merge the duplicate on
-	// demand (replacing the old silent boot migration).
+	// demand.
 	addonService.RegisterSetupProvider(newPCSetupProvider(entityService))
 	// One-time, idempotent startup backfill: premake the claimable "Player
 	// Character" type for campaigns that enabled the claiming addon before its
@@ -4327,7 +4306,7 @@ func (a *App) RegisterRoutes() {
 		// future installs trigger the state-preserving AutoPinHook flow
 		// instead of silently bumping. Idempotent via a settings key; runs
 		// synchronously so it completes before any campaign loads its
-		// settings page. Errors abort startup loudly.
+		// settings page. A failure is logged and startup goes on.
 		if err := foundry_vtt.AutoPinMigrate(context.Background(), fvttService, settingsRepo); err != nil {
 			slog.Error("foundry_vtt autopin migration failed", slog.Any("error", err))
 			// Not fatal — migration is best-effort; a future boot retries.
@@ -4482,12 +4461,8 @@ func (a *App) RegisterRoutes() {
 	}
 
 	// Calendar plugin: service + handler over the repositories, routed below
-	// (after the rebuild-notice group) once migrations report healthy.
-	//
-	// CALV5-PLACEHOLDER: V5 must still restore the entity-creator seam and
-	// the StaticFS mount for /static/plugins/calendar/. The old per-event
-	// RSVP is not coming back: game-night answers live in the sessions
-	// plugin, which the calendar reads over HTTP. TODO(#778)
+	// once migrations report healthy. Game-night answers live in the sessions
+	// plugin, which the calendar reads over HTTP.
 	calendarRepo := calendar.NewCalendarRepository(a.DB)
 	// One-time, idempotent: repair Harptos calendars created before the
 	// preset's season numbering was fixed. Only rows still exactly equal to
@@ -4498,6 +4473,13 @@ func (a *App) RegisterRoutes() {
 		} else if n > 0 {
 			slog.Info("calendar: harptos season reconcile repaired calendars", slog.Int("calendars", n))
 		}
+	}
+	// One-time: sky events generated before an event could carry its sky get
+	// the one their words describe. Best-effort, never blocks startup.
+	if n, err := calendar.DrawGeneratedSkies(context.Background(), calendar.NewGeneratedSkyStore(a.DB, calendarRepo), settingsRepo); err != nil {
+		slog.Error("calendar: drawing generated sky events failed; the next boot tries again", slog.Any("error", err))
+	} else if n > 0 {
+		slog.Info("calendar: generated sky events now show in the sky", slog.Int("events", n))
 	}
 	// One-time, idempotent: give campaigns that have calendars but none
 	// marked default their first one. Best-effort, never blocks startup.
@@ -4610,10 +4592,8 @@ func (a *App) RegisterRoutes() {
 	}
 
 	// The sidebar, campaign dashboard and Extensions hub link to
-	// /campaigns/:id/apps/calendar: addonURLMap in app.templ keeps that path
-	// because the plugin-isolation guard flags a literal "calendar" slug
-	// outside this file and the calendar plugin. That path and the legacy
-	// /calendar redirect to the calendars list page, which
+	// /campaigns/:id/apps/calendar. That path and /calendar, the address in
+	// older bookmarks, redirect to the calendars list page, which
 	// calendar.RegisterRoutes serves below.
 	calendarRebuildGroup := e.Group("/campaigns/:id",
 		auth.RequireAuth(authService),
@@ -4625,20 +4605,14 @@ func (a *App) RegisterRoutes() {
 	calendarRebuildGroup.GET("/apps/calendar", calendarRedirectToCalendars)
 	calendarRebuildGroup.GET("/calendar", calendarRedirectToCalendars)
 
-	// calendar.RegisterRoutes is both the JSON API (calendars, events, event
+	// calendar.RegisterRoutes mounts the JSON API (calendars, events, event
 	// kinds, eras, the moon hidden flag), the calendars list/preview pages,
 	// the new-calendar wizard and each calendar's own page. If the
 	// calendar plugin is unhealthy, none of it registers (the else branch
 	// below only logs) and every one of these paths, including
-	// /campaigns/:id/calendars itself, 404s rather than showing a notice —
-	// unlike /apps/calendar and /calendar above, which redirect there
-	// regardless of plugin health (a 302 to a 404 is still clearer than a
-	// notice claiming the feature is merely rebuilding).
-	//
-	// CALV5-PLACEHOLDER: V5 must still restore the public Foundry-facing
-	// calendar API (token-verified through fvttService, rate limited 300/min) behind the schema health gate. That
-	// public API overlapped syncapi's calendar surface — rebuild only
-	// syncapi's, the one the module's contract documents. TODO(#778)
+	// /campaigns/:id/calendars itself, answers 404. /apps/calendar and
+	// /calendar above redirect there regardless of plugin health. The Foundry
+	// module's calendar API is syncapi's.
 	if a.PluginHealth.IsHealthy(calendar.PluginSlug) {
 		calendar.RegisterRoutes(e, calendarHandler, campaignService, authService, addonService)
 	} else {
@@ -4835,11 +4809,6 @@ func (a *App) RegisterRoutes() {
 		sessionsHandler.SetSessionEventSource(&sessionEventSourceAdapter{svc: calendarService})
 		sessionsHandler.SetWorldDateWorder(&worldDateWorderAdapter{svc: calendarService})
 	}
-	// CALV5-PLACEHOLDER: V5 must restore three post-construction setters —
-	// SetAvailabilityWriter (member zones + exception dates),
-	// SetScheduleReader and SetOwnWeekReader — all nil-safe on the
-	// calendar side, so a degraded neighbour never takes the calendar down.
-	// TODO(#778)
 
 	if a.PluginHealth.IsHealthy("sessions") {
 		sessions.RegisterRoutes(e, sessionsHandler, campaignService, authService, addonService)
@@ -4896,10 +4865,8 @@ func (a *App) RegisterRoutes() {
 
 	// Timeline plugin: interactive visual timelines with zoom levels and entity grouping.
 	timelineRepo := timeline.NewTimelineRepository(a.DB)
-	// Wires the calendar selector dropdown, event picker and era
-	// visualization bands back to the calendar plugin (calendar-v5 seams,
-	// #778) — distinct from SetCalendarEventLinkLister below, restored
-	// separately.
+	// Connects the calendar selector dropdown, event picker and era bands to
+	// the calendar plugin. SetCalendarEventLinkLister below connects the rest.
 	timelineSvc := timeline.NewTimelineService(timelineRepo,
 		&calendarListerAdapter{svc: calendarService},
 		&calendarEventListerAdapter{svc: calendarService},
@@ -4922,11 +4889,10 @@ func (a *App) RegisterRoutes() {
 	}); ok {
 		g.SetEntityVisibilityGate(&entityVisibilityFilterAdapter{svc: entityService})
 	}
-	// SetCalendarEventLinkLister restores timeline's calendar-name display
-	// and calendar-linked event reads (calendar-v5 seams, #778) — a
-	// SEPARATE seam from the three constructor args above. Reached via a
-	// type assertion so TimelineService's interface stays unchanged, the
-	// same pattern SetBindingCleaner below uses.
+	// SetCalendarEventLinkLister supplies timeline's calendar-name display
+	// and calendar-linked event reads. Reached via a type assertion so
+	// TimelineService's interface stays unchanged, the same pattern
+	// SetBindingCleaner below uses.
 	if t, ok := timelineSvc.(interface {
 		SetCalendarEventLinkLister(timeline.CalendarEventLinkLister)
 	}); ok {
@@ -5354,6 +5320,7 @@ func (a *App) RegisterRoutes() {
 	npcSvc.SetTagLister(&npcTagListerAdapter{svc: tagService})
 	npcSvc.SetPartyCheck(&npcPartyCheckAdapter{addons: addonService})
 	npcSvc.SetStandInPicker(&npcStandInAdapter{tags: tagFetcherAdapter, types: entityService})
+	npcSvc.SetFieldHider(npcFieldHider{types: entityService})
 	npcHandler := npcs.NewHandler(npcSvc)
 	npcHandler.SetVisibilityToggler(&npcVisibilityTogglerAdapter{svc: entityService})
 	npcs.RegisterRoutes(e, npcHandler, campaignService, authService, addonService)
@@ -5367,6 +5334,7 @@ func (a *App) RegisterRoutes() {
 	armoryRepo := armory.NewArmoryRepository(a.DB)
 	armorySvc := armory.NewArmoryService(armoryRepo, &armoryItemTypeFinderAdapter{svc: entityService}, &entityVisibilityFilterAdapter{svc: entityService})
 	armorySvc.SetTagLister(&armoryTagListerAdapter{svc: tagService})
+	armorySvc.SetFieldHider(armoryFieldHider{types: entityService})
 	armoryHandler := armory.NewHandler(armorySvc)
 
 	// Instance service: named inventory collections per campaign.
@@ -5647,12 +5615,8 @@ func (a *App) RegisterRoutes() {
 
 	// Wire audit logging into mutation handlers so CRUD actions are recorded.
 	entityHandler.SetAuditService(auditService)
-	// CALV5-PLACEHOLDER: V5 must restore the calendar's remaining wiring —
-	// SetAuditService, SetTierDefinitionsLister, SetTimelineLister, and
-	// the block spine (calendar.NewBlockService + RealTimeSeam + SyncLinkProbe + calendar.InstallBlockSpine). Keep the
-	// spine's repository a narrow read surface over *sql.DB rather than a
-	// wide CalendarRepository interface — the old plugin's 60-method
-	// interface was itself a reason it became hard to change. TODO(#778)
+	// The calendar plugin has no audit hook, so calendar changes are not in the
+	// campaign's activity log.
 
 	// Wire the per-campaign read window into the operator diagnostics, so it
 	// can answer "why does MY campaign look like this?" and not only "which
@@ -5677,7 +5641,7 @@ func (a *App) RegisterRoutes() {
 		sidebarCalendarPath: navAppPath(calendar.PluginSlug),
 	})
 
-	// The new calendar.* diagnostic (calendar-v5 seams, #778): counts only
+	// The calendar.* diagnostic: counts only
 	// (calendars/events/moons/eras/kinds), the plugin's own migration state,
 	// and the Foundry sync state — never event text, member names, or
 	// answers. A separate provider/interface from campaignDiagAdapter above,
@@ -5805,7 +5769,7 @@ func (a *App) RegisterRoutes() {
 
 	// --- Entity Block Registry ---
 	// Create the block registry and let each plugin register its block types.
-	// This drives validation, rendering, and the template editor palette.
+	// This drives validation, rendering, and the Customizer's palette.
 	blockRegistry := entities.NewBlockRegistry()
 	entities.RegisterCoreBlocks(blockRegistry)
 	// Recent Pages on an ordinary page reads its pages as the home does.
@@ -5842,10 +5806,10 @@ func (a *App) RegisterRoutes() {
 	// fallback lives in the map_editor closure instead.
 	widgetRegistry.Register(maps.NewMapWidgetType(mapsService))
 	widgetBindingSvc := widgetbindings.NewService(widgetbindings.NewRepository(a.DB), widgetRegistry)
-	// The calendar/timeline services call OnInstanceDeleted on delete so a
-	// removed instance's bindings are swept promptly (Resolve's render-time
-	// guard skips and deletes any orphan this misses). Reached via a type assertion so the
-	// CalendarService/TimelineService interfaces stay unchanged.
+	// The timeline and maps services call OnInstanceDeleted on delete so a
+	// removed instance's bindings are swept promptly. The calendar service has
+	// no such hook: Resolve's render-time guard skips and deletes its orphans.
+	// Reached via a type assertion so the service interfaces stay unchanged.
 	if t, ok := timelineSvc.(interface {
 		SetBindingCleaner(timeline.BindingCleaner)
 	}); ok {
@@ -5929,10 +5893,8 @@ func (a *App) RegisterRoutes() {
 	// entity_calendar — the entity-page calendar embed, bindable to any of
 	// the campaign's calendars (widgetbindings). Singleton per page (the
 	// swap target is a fixed DOM id). Renders that calendar's upcoming
-	// events only — calendar.calendarWidgetType's doc comment says why
-	// that is the honest scope rather than a fuller "ambient band + this
-	// entity's linked events" engine. Distinct from calendar_preview
-	// (dashboard upcoming-events card) by design.
+	// events only; calendar.calendarWidgetType's doc comment says why.
+	// calendar_preview is the dashboard's own upcoming-events card.
 	blockRegistry.Register(entities.BlockMeta{
 		Type: "entity_calendar", Label: "Calendar (this page)", Icon: "fa-calendar-days", Picture: entities.PictureCalendar,
 		Description: "Upcoming events for a bound calendar",
@@ -5943,9 +5905,7 @@ func (a *App) RegisterRoutes() {
 
 	// entity_worldstate — the entity-page/dashboard sky embed, bindable to
 	// any of the campaign's calendars (widgetbindings). Singleton like
-	// entity_calendar. calendar.worldstateWidgetType's doc comment says why
-	// this renders sky only, not yet the hourglass shelf (real UI work of
-	// its own).
+	// entity_calendar. It renders the sky only.
 	blockRegistry.Register(entities.BlockMeta{
 		Type: "entity_worldstate", Label: "World sky", Icon: "fa-hourglass-half", Picture: entities.PictureImage,
 		Description: "Ambient sky for the current world date",
@@ -6391,19 +6351,7 @@ func (a *App) RegisterRoutes() {
 	extApplier := extensions.NewContentApplier(
 		a.Config.ExtensionsPath,
 		extRepo,
-		extensions.NewEntityTypeAdapter(func(ctx context.Context, campaignID string, name, namePlural, icon, color, presetCategory string) (int, string, error) {
-			et, err := entityService.CreateEntityType(ctx, campaignID, entities.CreateEntityTypeInput{
-				Name:           name,
-				NamePlural:     namePlural,
-				Icon:           icon,
-				Color:          color,
-				PresetCategory: presetCategory,
-			})
-			if err != nil {
-				return 0, "", err
-			}
-			return et.ID, et.Slug, nil
-		}),
+		extensions.NewEntityTypeAdapter(extensionPackPages{svc: entityService}.createCategory),
 		extensions.NewTagAdapter(func(ctx context.Context, campaignID string, name, color string, dmOnly bool) (int, error) {
 			t, err := tagService.Create(ctx, campaignID, name, color, dmOnly)
 			if err != nil {
@@ -6416,8 +6364,9 @@ func (a *App) RegisterRoutes() {
 	extService.SetApplier(extApplier)
 
 	// --- WASM Runtime (Layer 3 Logic Extensions) ---
-	// Wire the WASM plugin manager with read-only host functions that let
-	// sandboxed WASM plugins query entities, calendar, and tags.
+	// Wire the WASM plugin manager with the host functions a sandboxed plugin
+	// may call: entity and tag reads, a key-value store, and the writes wired
+	// further down.
 	// Every host call acts for the member who made the call: a page they cannot
 	// see reads as missing and a write needs their own edit right. A hook the
 	// server fires has no member and keeps full authority (see wasmViewer).
@@ -6434,6 +6383,9 @@ func (a *App) RegisterRoutes() {
 			if err != nil {
 				return nil, err
 			}
+			if err := servePagesToCaller(ctx, entityService, campaignID, ent); err != nil {
+				return nil, err
+			}
 			return json.Marshal(ent)
 		},
 		// search_entities: returns matching entities as JSON array.
@@ -6441,6 +6393,13 @@ func (a *App) RegisterRoutes() {
 			role, userID := wasmViewer(ctx)
 			results, _, err := entityService.Search(ctx, campaignID, query, 0, role, userID, entities.ListOptions{Page: 1, PerPage: limit})
 			if err != nil {
+				return nil, err
+			}
+			pages := make([]*entities.Entity, len(results))
+			for i := range results {
+				pages[i] = &results[i]
+			}
+			if err := servePagesToCaller(ctx, entityService, campaignID, pages...); err != nil {
 				return nil, err
 			}
 			return json.Marshal(results)
@@ -6456,11 +6415,9 @@ func (a *App) RegisterRoutes() {
 		},
 	)
 
-	// CALV5-PLACEHOLDER: V5 must rewire these closures to read through
-	// calendarService (GetCalendar, then ListUpcomingEvents) again. Until
-	// then the adapter stays wired but errors, so a WASM plugin calling
-	// get_calendar gets a reportable error instead of a misleading null.
-	// TODO(#778)
+	// Extensions cannot read the calendar. The adapter is wired and always
+	// errors, so a WASM plugin calling get_calendar gets a reportable error
+	// instead of a misleading null.
 	errCalendarRebuilding := errors.New("calendar is being rebuilt (V5) and is unavailable to extensions")
 	wasmCalendarReader := extensions.NewWASMCalendarAdapter(
 		func(ctx context.Context, campaignID string) (json.RawMessage, error) {
@@ -6489,21 +6446,24 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetEntityWriter(extensions.NewWASMEntityWriteAdapter(
 		// update_entity_fields: unmarshal JSON fields and delegate to entity service.
 		func(ctx context.Context, campaignID, entityID string, fieldsData json.RawMessage) error {
-			if _, err := wasmEntityEditable(ctx, campaignID, entityID); err != nil {
+			ent, err := wasmEntityEditable(ctx, campaignID, entityID)
+			if err != nil {
 				return err
 			}
 			var fields map[string]any
 			if err := json.Unmarshal(fieldsData, &fields); err != nil {
 				return fmt.Errorf("invalid fields JSON: %w", err)
 			}
+			if fields, err = keepFieldsHiddenFromCaller(ctx, entityService, ent, fields); err != nil {
+				return err
+			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
 			return entityService.UpdateFields(ctx, entityID, fields)
 		},
 	))
 
-	// CALV5-PLACEHOLDER: V5 must rewire create_event to unmarshal a
-	// calendar.CreateEventInput and delegate to calendarService.CreateEvent.
-	// TODO(#778)
+	// Extensions cannot write calendar events either: create_event always
+	// errors.
 	wasmHostEnv.SetCalendarWriter(extensions.NewWASMCalendarWriteAdapter(
 		func(ctx context.Context, campaignID string, input json.RawMessage) (json.RawMessage, error) {
 			return nil, errCalendarRebuilding
@@ -6521,7 +6481,7 @@ func (a *App) RegisterRoutes() {
 				return err
 			}
 			ctx = changesource.With(ctx, changesource.Source{Kind: changesource.KindExtension})
-			return tagService.SetEntityTags(ctx, entityID, campaignID, tagIDs)
+			return tagService.SetEntityTagsVisible(ctx, entityID, campaignID, tagIDs, wasmSeesDirectorContent(ctx))
 		},
 		// get_entity_tags: return tags as JSON (DM-only ones only for a Director).
 		func(ctx context.Context, campaignID, entityID string) (json.RawMessage, error) {
@@ -6539,22 +6499,9 @@ func (a *App) RegisterRoutes() {
 	wasmHostEnv.SetRelationWriter(extensions.NewWASMRelationWriteAdapter(
 		// create_relation: unmarshal relation input and delegate to relation service.
 		func(ctx context.Context, campaignID string, input json.RawMessage) (json.RawMessage, error) {
-			var req struct {
-				SourceEntityID      string          `json:"source_entity_id"`
-				TargetEntityID      string          `json:"target_entity_id"`
-				RelationType        string          `json:"relation_type"`
-				ReverseRelationType string          `json:"reverse_relation_type"`
-				CreatedBy           string          `json:"created_by"`
-				Metadata            json.RawMessage `json:"metadata"`
-				DmOnly              bool            `json:"dm_only"`
-			}
-			if err := json.Unmarshal(input, &req); err != nil {
-				return nil, fmt.Errorf("invalid relation input: %w", err)
-			}
-			for _, id := range []string{req.SourceEntityID, req.TargetEntityID} {
-				if _, err := wasmEntityInCampaign(ctx, campaignID, id); err != nil {
-					return nil, err
-				}
+			req, err := relationForCaller(ctx, entityService, campaignID, input)
+			if err != nil {
+				return nil, err
 			}
 			rel, err := relService.Create(ctx, campaignID, req.SourceEntityID, req.TargetEntityID,
 				req.RelationType, req.ReverseRelationType, req.CreatedBy, req.Metadata, req.DmOnly)
@@ -6759,7 +6706,7 @@ func (a *App) RegisterRoutes() {
 	// served-reality systems table + a modular run-and-paste-back probe library.
 	adminGroup.GET("/diagnostics", systemHandler.OperatorDiagnosticsAPI)
 
-	// Wire system widgets into the template editor palette (deferred from
+	// Wire system widgets into the Customizer's palette (deferred from
 	// block registry setup because systemHandler is created after entityHandler).
 	widgetLister := &widgetBlockListerAdapter{extHandler: extHandler, sysHandler: systemHandler}
 	entityHandler.SetWidgetBlockLister(widgetLister)
@@ -6807,11 +6754,6 @@ func (a *App) RegisterRoutes() {
 	e.GET("/dashboard", func(c *echo.Context) error {
 		return c.Redirect(http.StatusSeeOther, "/campaigns")
 	}, auth.RequireAuth(authService))
-
-	// CALV5-PLACEHOLDER: the calendar/timeline demo routes and the
-	// internal/templates/demo package were removed. V5's design is signed as
-	// static renders instead, not a maintained route (#741). TODO(#778):
-	// not a re-wiring target, listed for completeness.
 
 	// widgetScripts is the on-sight widget manifest. It is filled after every
 	// plugin has registered and its static files are mounted (the content
@@ -7035,6 +6977,7 @@ func (a *App) RegisterRoutes() {
 			}
 			ctx = layouts.SetCampaignRole(ctx, effectiveRole)
 			ctx = layouts.SetCampaignArchived(ctx, cc.Campaign.IsArchived())
+			ctx = layouts.SetTableLimits(ctx, cc.IsMember && (a.PluginHealth == nil || a.PluginHealth.IsHealthy(tablelimits.PluginSlug)))
 			ctx = layouts.SetVisitUntil(ctx, cc.VisitUntil)
 			ctx = layouts.SetCampaignPublic(ctx, cc.Campaign.IsPublic)
 
@@ -7141,7 +7084,7 @@ func (a *App) RegisterRoutes() {
 
 			// An addon can be on while its plugin's schema is degraded, in
 			// which case its routes were never registered (see the health
-			// gate around calendar's RegisterRoutes below). The "Upcoming
+			// gate around calendar's RegisterRoutes above). The "Upcoming
 			// Events" cards need both facts as one flag, and campaigns and
 			// entities may not name the calendar plugin (T-B2), so it is
 			// resolved here.
@@ -7773,7 +7716,7 @@ func (a *App) RegisterRoutes() {
 		// campaigns plugin only hosts it, rolls owns what is in it.
 		campaignHandler.RegisterCustomizeTab(rolls.CustomizeTabFactory(rollsSvc))
 		syncAPIHandler.SetRolls(&rollsSyncAdapter{svc: rollsSvc}, foundryPlayerRepo)
-		rollLog = &craftingRollLog{svc: rollsSvc}
+		rollLog = &craftingRollLog{svc: rollsSvc, pages: entityService}
 		shopRollLogger = &shopRollLog{svc: rollsSvc}
 	} else {
 		slog.Warn("rolls plugin degraded — the Table tab's roll log is not available")
@@ -7892,6 +7835,23 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("page tests plugin degraded — the Tests block is not available")
 	}
+
+	// Table limits: what members privately ask to keep out of the game, and the
+	// pause anyone can ask for from the Table without giving a name.
+	a.registerPlugin(PluginRegistration{
+		Slug:     tablelimits.PluginSlug,
+		StaticFS: echo.MustSubFS(tablelimits.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "table-limits", Scripts: []string{"js/table_limits.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(tablelimits.PluginSlug) {
+		tablelimits.RegisterRoutes(e, tablelimits.NewHandler(tablelimits.NewService(
+			tablelimits.NewRepository(a.DB), &tablePausePublisher{bus: wsEventBus})), campaignService, authService)
+	} else {
+		slog.Warn("table limits plugin degraded — the limits page and the pause are not available")
+	}
+
 	// The hex layer's sandstorm follows a test's tally or a region's weather.
 	wireHexStorm(hexService, pageTests, calendarService, addonService, placeDirectoryAdapter{pages: entityService})
 
@@ -8035,6 +7995,7 @@ func (a *App) RegisterRoutes() {
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
 			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)))
+		go homebrew.SweepStuckRuns(a.ShutdownCtx, homebrewSvc)
 		homebrewHandler := homebrew.NewHandler(homebrewSvc)
 		homebrew.RegisterRoutes(e, homebrewHandler, campaignService, authService)
 		// The Homebrew card of the Foundry frame's DM Screen.
@@ -8099,6 +8060,10 @@ func (a *App) RegisterRoutes() {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {
 			r.SetShowing(scenes, encounters.NewShownRepository(a.DB), &encountersShowPublisher{bus: wsEventBus})
+		}
+		// A DM's other screens read the fight again when it changes.
+		if r, ok := runSvc.(interface{ SetChangeListener(func(string)) }); ok {
+			r.SetChangeListener(func(campaignID string) { publishFightChanged(wsEventBus, campaignID) })
 		}
 		// A fight that ends is kept in the fight log.
 		if r, ok := runSvc.(interface {
@@ -8319,15 +8284,6 @@ func (a *App) RegisterRoutes() {
 		}
 		return m.DrawWho(), nil
 	})
-
-	// --- Module Routes ---
-	// Game system reference pages and tooltip APIs.
-	// ref := e.Group("/ref")
-	// dnd5eModule.RegisterRoutes(ref)
-
-	// --- API Routes ---
-	// REST API v1 is registered above via syncapi.RegisterAPIRoutes().
-	// Endpoints: /api/v1/campaigns/:id/{entity-types,entities,sync}
 
 	// --- Plugin Static Assets ---
 	// Mount each registered plugin's static assets at /static/plugins/<slug>/.

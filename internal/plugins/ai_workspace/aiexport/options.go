@@ -75,8 +75,8 @@ func (m PrivacyMode) String() string {
 }
 
 // Options bundles every owner-controlled toggle for a single Generate call.
-// Constructed by the campaigns settings handler; this package only consumes
-// the struct.
+// Built by the ai_workspace handler and its lookups; this package only
+// consumes the struct.
 type Options struct {
 	// Categories enumerates which categories to render. Empty slice
 	// means "all" (AllCategories). The orchestrator deduplicates +

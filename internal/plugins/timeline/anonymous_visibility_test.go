@@ -69,8 +69,7 @@ func TestAnonymous_PublicCampaign_SeesNoRestrictedTimeline(t *testing.T) {
 	}
 
 	// The declared SYSTEM caller — the widget picker's path — keeps the whole
-	// list at a non-owner role. That is the state the empty-userID sentinel
-	// used to stand for, now said out loud instead of shared with anonymous.
+	// list at a non-owner role.
 	sys, err := svc.ListTimelines(ctx, "camp-1", permissions.SystemViewer(permissions.RolePlayer))
 	if err != nil {
 		t.Fatalf("ListTimelines(system): %v", err)
@@ -83,12 +82,12 @@ func TestAnonymous_PublicCampaign_SeesNoRestrictedTimeline(t *testing.T) {
 // TestAnonymous_PublicCampaign_SeesNoRestrictedEventLink is the same claim one
 // layer down, on the merged event stream a public timeline page renders.
 //
-// links plays the role of the calendar plugin's OWN event data now (calendar-v5
-// seams, #778): repo.ListEventLinks returns only the link-level row (EventID +
+// links plays the role of the calendar plugin's OWN event data:
+// repo.ListEventLinks returns only the link-level row (EventID +
 // VisibilityRules, the timeline_event_links columns), and fakeCalEventLinkLister
 // below stands in for CalendarEventLinkLister, echoing back each requested id's
 // calendar-side fields — including the role-based dm_only exclusion the real
-// adapter applies via the calendar plugin's own GetEventForViewer.
+// adapter applies via the calendar plugin's own ListEventsByIDsForViewer.
 func TestAnonymous_PublicCampaign_SeesNoRestrictedEventLink(t *testing.T) {
 	links := []EventLink{
 		{EventID: "pub", EventVisibility: "everyone", EventYear: 1},

@@ -2,6 +2,7 @@ package npcs
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -230,9 +231,8 @@ func (m *mockToggler) TogglePrivate(_ context.Context, _ string) (bool, error) {
 // Scribe: visibilityFilter (entities/repository.go) returns an empty
 // predicate only for role >= RoleOwner. A Scribe still goes through the
 // filter, whose custom branch requires a matching grant, so a
-// visibility='custom' entity is not automatically visible to a Scribe. A
-// Scribe still sees every is_private page, since the filter's default
-// branch admits role >= 2 — only custom-without-grant is withheld.
+// visibility='custom' entity is not automatically visible to a Scribe, and
+// neither is an is_private page: only the owner and Co-DMs see those.
 func TestVisibleNPCIDs_OnlyOwnerBypassesFilter(t *testing.T) {
 	t.Run("owner bypasses entirely", func(t *testing.T) {
 		repo := &mockNPCRepo{
@@ -454,6 +454,52 @@ func TestListNPCs_StandIns(t *testing.T) {
 			}
 			if got := cards[0].pictureSrc(context.Background()); got == "" {
 				t.Error("the page's own portrait must still show")
+			}
+		})
+	}
+}
+
+type fakeFieldHider struct{ err error }
+
+func (f fakeFieldHider) HideFields(_ context.Context, _ string, cards []NPCCard, _ string) error {
+	for i := range cards {
+		delete(cards[i].Fields, "race")
+	}
+	return f.err
+}
+
+// A card carries the values its reader may see on the page, and none at all
+// when that can't be told; the owner's are whole.
+func TestListNPCs_HidesFields(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		role        int
+		hider       FieldHider
+		race, class string
+	}{
+		{"a player", permissions.RolePlayer, fakeFieldHider{}, "", "Rogue"},
+		{"a scribe", permissions.RoleScribe, fakeFieldHider{}, "", "Rogue"},
+		{"the owner", permissions.RoleOwner, fakeFieldHider{}, "Vampire", "Rogue"},
+		{"the rule can't be read", permissions.RolePlayer, fakeFieldHider{err: errors.New("db down")}, "", ""},
+		{"no rule wired", permissions.RolePlayer, nil, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &mockNPCRepo{
+				listIDsFn: func(context.Context, string, []int, NPCListOptions) ([]string, error) { return []string{"n"}, nil },
+				getByIDsFn: func(context.Context, string, []string) ([]NPCCard, error) {
+					return []NPCCard{{ID: "n", Fields: map[string]any{"race": "Vampire", "class": "Rogue"}}}, nil
+				},
+			}
+			svc := NewNPCService(repo, &mockTypeFinder{typeID: 1}, &mockVisibilityFilter{viewable: map[string]bool{"n": true}})
+			if tt.hider != nil {
+				svc.SetFieldHider(tt.hider)
+			}
+			cards, _, err := svc.ListNPCs(context.Background(), "camp", tt.role, "u", DefaultNPCListOptions())
+			if err != nil || len(cards) != 1 {
+				t.Fatalf("%v, %v", cards, err)
+			}
+			if r, c := cards[0].FieldString("race"), cards[0].FieldString("class"); r != tt.race || c != tt.class {
+				t.Errorf("race %q class %q, want %q %q", r, c, tt.race, tt.class)
 			}
 		})
 	}

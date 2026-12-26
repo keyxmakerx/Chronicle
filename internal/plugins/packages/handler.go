@@ -71,7 +71,9 @@ func wantsFullPage(c *echo.Context) bool {
 
 // AddPackage registers a new GitHub repository (POST /admin/packages).
 func (h *Handler) AddPackage(c *echo.Context) error {
-	ctx := c.Request().Context()
+	// Detached from the request: a closed tab or proxy timeout must not stop
+	// a download half way. The GitHub client's own timeout still bounds it.
+	ctx := context.WithoutCancel(c.Request().Context())
 
 	var input AddPackageInput
 	if err := c.Bind(&input); err != nil {
@@ -168,7 +170,9 @@ func (h *Handler) ListVersions(c *echo.Context) error {
 
 // InstallVersion installs a specific version (PUT /admin/packages/:id/version).
 func (h *Handler) InstallVersion(c *echo.Context) error {
-	ctx := c.Request().Context()
+	// Detached from the request: a closed tab or proxy timeout must not stop
+	// a download half way. The GitHub client's own timeout still bounds it.
+	ctx := context.WithoutCancel(c.Request().Context())
 	id := c.Param("id")
 
 	var input InstallVersionInput

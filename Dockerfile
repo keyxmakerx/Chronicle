@@ -4,7 +4,7 @@
 # Stage 0: Fetch the token maker's smart cutout (model and browser runtime)
 # Stage 1: Build Tailwind CSS (standalone binary, no Node.js)
 # Stage 2: Generate Templ Go files + compile Go binary
-# Stage 3: Minimal runtime image (~30MB)
+# Stage 3: Runtime image
 # ============================================================================
 
 # --- Stage 0: Smart cutout ---
@@ -71,19 +71,13 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /chronicle ./cmd/server
 # --- Stage 3: Runtime ---
 FROM alpine:3.25
 
-# Install CA certificates for HTTPS calls, timezone data, su-exec for
-# dropping privileges in the entrypoint, and the backup-toolchain
-# packages so the in-process PreMigrationBackup
-# (internal/database/pre_migration_backup.go) and the operator
-# scripts/backup.sh actually have mysqldump, gzip, and redis-cli on
-# PATH. Without these:
-#   - mariadb-client → PreMigrationBackup WARN-skips (or aborts boot
-#     when BACKUP_REQUIRED=1) and operators who set BACKUP_DIR get
-#     no DB rollback.
-#   - redis-tools   → Redis snapshots are skipped (sessions are
-#     recoverable, so non-fatal, but the safety net is incomplete).
-#   - gzip          → tarballs and SQL dumps are uncompressed.
-# Total cost: ~+18 MB.
+# CA certificates for HTTPS calls, timezone data, su-exec for dropping
+# privileges in the entrypoint, and what the backups need
+# (internal/database/pre_migration_backup.go and scripts/backup.sh):
+#   - mariadb-client: mysqldump. Without it the backup before an update is
+#     skipped, or stops the boot when BACKUP_REQUIRED=1.
+#   - redis: redis-cli. Without it sign-ins are left out of a backup.
+#   - gzip: scripts/backup.sh and restore.sh refuse to run without it.
 RUN apk add --no-cache ca-certificates tzdata su-exec mariadb-client redis gzip
 
 # Create non-root user with a fixed UID/GID for predictable bind-mount
@@ -128,31 +122,21 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Declared LAST of the mutable bits so that changing them re-runs only these
 # cheap layers, not the apk/adduser ones above.
 #
-# All three default to empty, and empty is a deliberate, honest answer rather
-# than an oversight: a locally built image genuinely does not know its
-# provenance unless the builder tells it. Do not substitute a plausible-looking
-# default here — a guessed revision is precisely the failure this whole change
-# exists to prevent.
+# All three default to empty on purpose: a locally built image does not know
+# where it came from unless the builder says so. Never put a plausible-looking
+# default here; a guessed revision is worse than none.
 ARG VCS_REF=""
 ARG BUILD_DATE=""
 ARG CHRONICLE_VERSION=""
 
-# OCI labels. WHY the Dockerfile sets these when CI already does: it did NOT
-# already do it for every image. `docker/metadata-action` labels only the
-# images IT builds, and alpine:3.20 contributes nothing to inherit (its
-# config.Labels is null), so an image from `docker compose build` carried no
-# org.opencontainers.* labels at all. These lines are the floor for every
-# image however it was produced; in CI, build-push-action's `--label` flags
-# override them with the same facts computed from the workflow context.
+# OCI labels. CI's metadata-action labels only the images it builds, so without
+# these lines an image from `docker compose build` would carry none. In CI,
+# build-push-action's `--label` flags override them.
 #
-# Read the description before you trust the revision. On 2026-08-11 an operator
-# read `org.opencontainers.image.revision` off a `:latest` tag, found a
-# six-month-old commit, and concluded the running binary was stale. The label
-# was accurate — about the image that happened to hold that tag on that host.
-# The container was running a different image entirely. A label is a claim
-# about an artifact made by whoever last wrote the tag; it is never a claim
-# about a process. So the pointer to the authoritative answer ships in the
-# image, where the person making that mistake is already looking.
+# A label describes the image that holds a tag now, never a running container:
+# reading the revision off `:latest` can name a commit the container does not
+# run. The description says so and points at the answer, because it is what a
+# person sees at the moment they make that mistake.
 LABEL org.opencontainers.image.title="Chronicle" \
       org.opencontainers.image.source="https://github.com/keyxmakerx/chronicle" \
       org.opencontainers.image.revision="${VCS_REF}" \
@@ -163,7 +147,7 @@ LABEL org.opencontainers.image.title="Chronicle" \
 # Highest-precedence input to internal/hostinfo's version resolution
 # (CHRONICLE_VERSION -> compiled-in VCS revision -> main module version ->
 # "unknown"). Empty is the normal case and falls straight through to the VCS
-# revision that stage 2 now stamps in, so this is a way to NAME a release, not
+# revision stamped in stage 2, so this is a way to NAME a release, not
 # a second place the commit is recorded. CI passes it only for tag builds; a
 # main-branch push leaves it empty on purpose, because the branch tag "latest"
 # is not a version and reporting it as one would be a downgrade from the SHA.

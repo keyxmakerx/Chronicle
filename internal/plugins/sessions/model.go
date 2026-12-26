@@ -174,7 +174,7 @@ type Attendee struct {
 	// attendee's note to every viewer by default.
 	Note *string `json:"-"`
 	// ExcludedFromCount is the Director's own "leave myself out of the N/M
-	// tally" switch (operator answer #3). Only ever true on the row of the
+	// tally" switch. Only ever true on the row of the
 	// user who set it on themselves; excludes the row from both the
 	// numerator and denominator of any going/total count while leaving the
 	// individual answer visible to them and to the Director.
@@ -221,7 +221,7 @@ type RescheduleSuggestion struct {
 }
 
 // CalendarFeedToken is one member's private, replaceable game-night calendar
-// feed credential (session_calendar_feed_tokens) — operator answer #1.
+// feed credential (session_calendar_feed_tokens).
 type CalendarFeedToken struct {
 	ID         int
 	CampaignID string

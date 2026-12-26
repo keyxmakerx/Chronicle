@@ -1,18 +1,19 @@
 // Package connector lets an AI app (Claude, ChatGPT, Open WebUI, LM Studio)
 // connect straight to one campaign over the Model Context Protocol, look
 // things up and ask for changes, with nothing to copy and paste. No tool
-// changes the campaign: a request for changes waits on the owner's Your AI
-// page until they review it on the same screen a paste uses, so an AI app set
-// to allow everything still can't apply anything.
+// changes a page: a request for changes waits until the key's maker reviews
+// it in Chronicle, so an AI app set to allow everything still can't apply
+// anything.
 //
-// A connection is a key the campaign's owner makes on the "Your AI" page. The
-// key is shown once, sent by the AI app as a request header, kept only as its
-// SHA-256, expires on its own and can be revoked. It is scoped to one owner,
-// one campaign. What it may see and its Change setting are kept with it and
-// read on every call, so the owner can change them, or pause the key, without
-// making a new one. It dies as soon as its maker is no longer the campaign's
-// owner.
-// Every tool call is logged for the owner as "What it did".
+// A connection is a key the campaign's owner, or a player the owner lets use
+// AI, makes for themselves. The key is shown once, sent by the AI app as a
+// request header, kept only as its SHA-256, expires on its own and can be
+// revoked. It is scoped to one person, one campaign. What it may see and its
+// Change setting are kept with it and read on every call, so its maker can
+// change them, or pause the key, without making a new one. An owner's key
+// dies as soon as its maker no longer owns the campaign, a player's as soon
+// as they leave it.
+// Every tool call is logged for the key's maker as "What it did".
 package connector
 
 import (
@@ -21,7 +22,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/aiexport"
 )
 
-// Connection is one key an owner made for their AI app.
+// Connection is one key a person made for their AI app.
 type Connection struct {
 	ID         int64
 	CampaignID string
@@ -32,10 +33,11 @@ type Connection struct {
 	KeyHash string
 	// KeyHint is the key's last four characters, to tell keys apart.
 	KeyHint string
-	// Privacy is what the AI may see. The owner may change it later.
+	// Privacy is what the AI may see. The owner may change it later on their
+	// own key; a player's key is always Safe.
 	Privacy aiexport.PrivacyMode
 	// CanAsk is the Change setting: true lets the AI ask for changes, false
-	// ("Only look") only lets it read. The owner may change it later.
+	// ("Only look") only lets it read. The key's maker may change it later.
 	CanAsk bool
 	// ClientName is what the AI app called itself when it connected
 	// (untrusted, cleaned and cut to clientNameMax).
@@ -44,8 +46,8 @@ type Connection struct {
 	ExpiresAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
-	// PausedAt is set while the owner has paused the key; it is refused
-	// until they resume it.
+	// PausedAt is set while the key is paused; it is refused until someone
+	// who may lift the pause (PausedLevel) resumes it.
 	PausedAt *time.Time
 	// PausedBy and PausedLevel say who paused the key and from what standing,
 	// so a resume can be refused to anyone below them. Both are empty on a
@@ -120,7 +122,7 @@ type Call struct {
 	OK   bool
 }
 
-// Request is what an AI asked for, waiting for the owner's review.
+// Request is what an AI asked for, waiting for its key's maker to review.
 type Request struct {
 	ID           int64
 	CampaignID   string
@@ -173,7 +175,7 @@ const (
 	// only stops a flood, never a steady AI.
 	requestsBurst  = 120
 	requestsRefill = 500 * time.Millisecond
-	// CallsKept is how many calls per campaign "What it did" keeps.
+	// CallsKept is how many calls per person and campaign "What it did" keeps.
 	CallsKept = 500
 	// clientNameMax caps the name an AI app gives itself.
 	clientNameMax = 64

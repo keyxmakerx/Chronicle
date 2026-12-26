@@ -12,8 +12,12 @@ package campaigns
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -75,8 +79,8 @@ func TestRemoveMember_ClearsDmGrant(t *testing.T) {
 	}
 }
 
-// TestRemoveMember_WithoutGrant_DoesNotRewriteSettings keeps the fix cheap:
-// removing an ordinary member must not churn the settings row.
+// TestRemoveMember_WithoutGrant_DoesNotRewriteSettings: removing an ordinary
+// member must not churn the settings row.
 func TestRemoveMember_WithoutGrant_DoesNotRewriteSettings(t *testing.T) {
 	rewritten := false
 	repo := &mockCampaignRepo{
@@ -289,8 +293,8 @@ func TestUpdateDmGrants_DropsLiveConnectionsForRemovedGrants(t *testing.T) {
 	}
 }
 
-// TestUpdateDmGrants_NoRemovals_DoesNotRevoke keeps the fix scoped: keeping
-// or adding grants must not disconnect anyone.
+// TestUpdateDmGrants_NoRemovals_DoesNotRevoke: keeping or adding grants must
+// not disconnect anyone.
 func TestUpdateDmGrants_NoRemovals_DoesNotRevoke(t *testing.T) {
 	repo := &mockCampaignRepo{
 		findByIDFn: func(context.Context, string) (*Campaign, error) {
@@ -429,5 +433,23 @@ func TestRemoveMember_RunsRemovalHooks(t *testing.T) {
 				t.Fatalf("hook ran for a refused removal: %v", got)
 			}
 		})
+	}
+}
+
+// The signed-in routes honour a grant for members only too: a site admin who
+// left the campaign keeps no GM sight from a grant that outlived their place.
+func TestResolveCampaignContext_GrantNeedsMembership(t *testing.T) {
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}})
+	auth.SetSession(c, &auth.Session{UserID: "u-admin", IsAdmin: true})
+	cc, err := resolveCampaignContext(c, &stubPublicSvc{
+		campaign:  campaignWithGrants(t, false, "u-admin"),
+		memberErr: apperror.NewNotFound("not a member"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cc.IsDmGranted || cc.VisibilityRole() != int(RoleNone) {
+		t.Errorf("granted = %v, role = %d; want none", cc.IsDmGranted, cc.VisibilityRole())
 	}
 }

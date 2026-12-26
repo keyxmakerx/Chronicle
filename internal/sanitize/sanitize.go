@@ -109,7 +109,7 @@ func HTML(input string) string {
 // classes (fixed, inset-0 and the like) to cover or move page chrome.
 // Names with a variable part match a pattern; the rest are exact.
 var editorClassPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`^(entity-link|mention-link|note-link|scene-mention|chronicle-secret|chronicle-table)$`),
+	regexp.MustCompile(`^(entity-link|mention-link|note-link|scene-mention|chronicle-secret|chronicle-secret-block|chronicle-table)$`),
 	// Link styling the editor puts on every link it writes.
 	regexp.MustCompile(`^(text-accent|hover:underline|font-medium|cursor-pointer)$`),
 	// Picture, roller and diagram blocks.
@@ -315,8 +315,8 @@ func CountRollers(html string) int {
 	return len(rollerRe.FindAllStringIndex(html, -1))
 }
 
-// StripSecretsJSON removes nodes marked with the "secret" mark, GM-only
-// pictures, GM-only diagrams and rolling-table rollers from ProseMirror JSON content,
+// StripSecretsJSON removes nodes marked with the "secret" mark, secret blocks,
+// GM-only pictures, GM-only diagrams and rolling-table rollers from ProseMirror JSON content,
 // and template prompts from the lines that carry them. Returns the modified JSON string. If the input
 // is not valid ProseMirror JSON, it is returned unchanged.
 func StripSecretsJSON(jsonStr string) string {
@@ -370,7 +370,7 @@ func stripSecretNodes(node map[string]interface{}, keepPrompts bool) {
 			continue
 		}
 
-		if hasSecretMark(childMap) || isGMPicture(childMap) || isGMDiagram(childMap) || childMap["type"] == "rollTable" {
+		if isGMOnly(childMap) {
 			continue // strip this node
 		}
 
@@ -383,6 +383,11 @@ func stripSecretNodes(node map[string]interface{}, keepPrompts bool) {
 		filtered = append(filtered, childMap)
 	}
 	node["content"] = filtered
+}
+
+// isGMOnly reports whether a player's copy leaves this node out.
+func isGMOnly(node map[string]interface{}) bool {
+	return hasSecretMark(node) || node["type"] == "secretBlock" || isGMPicture(node) || isGMDiagram(node) || node["type"] == "rollTable"
 }
 
 // isGMPicture reports whether a node is an editor picture marked GM-only.
@@ -461,7 +466,7 @@ func hasSecretNodes(node map[string]interface{}) bool {
 		if !ok {
 			continue
 		}
-		if hasSecretMark(childMap) || isGMPicture(childMap) || isGMDiagram(childMap) || childMap["type"] == "rollTable" {
+		if isGMOnly(childMap) {
 			return true
 		}
 		if hasSecretNodes(childMap) {

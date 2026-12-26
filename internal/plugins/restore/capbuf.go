@@ -4,9 +4,8 @@ package restore
 // stdout/stderr without unbounded memory growth. Writes past the cap
 // are silently dropped; the child never sees a short-write error.
 //
-// Duplicated rather than imported from the backup plugin because the
-// two plugins ship as independent PRs; once both land we can extract a
-// shared helper. The duplication is ~25 lines and trivially testable.
+// Duplicated from the backup plugin, since plugins don't import each other
+// for a helper this small.
 type capBuf struct {
 	max int
 	buf []byte

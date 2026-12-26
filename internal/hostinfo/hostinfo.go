@@ -101,8 +101,8 @@ var readBuildOnce = sync.OnceValue(func() Build { return buildFrom(debug.ReadBui
 func ReadBuild() Build { return readBuildOnce() }
 
 // buildFrom is the pure parse, split out so both the stamped and the unstamped
-// paths are testable — the unstamped path is the one that actually ships today
-// (and the one a `go test` binary exercises), so it must be the tested one.
+// paths are testable. A `go test` binary is never stamped, while the Docker
+// image is.
 func buildFrom(bi *debug.BuildInfo, ok bool) Build {
 	if !ok || bi == nil {
 		return Build{}

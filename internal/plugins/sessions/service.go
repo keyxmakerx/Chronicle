@@ -127,8 +127,7 @@ type SessionService interface {
 	// (session_occurrence_rsvps) instead of the whole-series row, defaulting
 	// to the next upcoming night when omitted; note is a patch.Field so
 	// "clear my note" (explicit null) is distinguishable from "don't touch
-	// it" (absent) at this boundary. UpdateRSVP itself is unchanged and keeps
-	// its exact prior behavior — this is an addition, not a replacement.
+	// it" (absent) at this boundary.
 	UpdateRSVPDetailed(ctx context.Context, sessionID, userID, status string, occurrenceDate *string, note patch.Field[string]) error
 	// RespondRSVP is a member answering a session they can see: it refuses a
 	// session that no longer AcceptsRSVP, then records the answer through
@@ -140,7 +139,7 @@ type SessionService interface {
 	// night is on the calendar and asks if they're coming.
 	NotifySessionScheduled(ctx context.Context, session *Session, schedulerID, schedulerName string, memberIDs []string) error
 	// SetExcludedFromCount is the Director's own "leave myself out of the
-	// tally" switch (operator answer #3). Only the session's organizer or the
+	// tally" switch. Only the session's organizer or the
 	// campaign owner may call it, and only ever on their OWN userID —
 	// isCampaignOwner is the handler's campaign-role check, passed in because
 	// this service never imports the campaigns package.
@@ -159,12 +158,12 @@ type SessionService interface {
 	// roster, for the header's countdown; nil when none is scheduled.
 	NextGameNight(ctx context.Context, campaignID string, now time.Time) (*NextNight, error)
 
-	// "Suggest another time" (see ValidateAndRecordSuggestion's doc comment
-	// for the validate-before-consume ordering this fixes).
+	// "Suggest another time". It validates before it consumes the token; see
+	// the method's doc comment.
 	ValidateAndRecordSuggestion(ctx context.Context, tokenStr, suggestedDate string, suggestedTime, note *string) (*RescheduleSuggestion, error)
 
-	// Calendar feed (operator answer #1): a private, replaceable per-member
-	// feed link, campaign-wide-enabled by default.
+	// Calendar feed: a private, replaceable per-member feed link,
+	// campaign-wide-enabled by default.
 	GetOrCreateFeedToken(ctx context.Context, campaignID, userID string) (*CalendarFeedToken, error)
 	ReplaceFeedToken(ctx context.Context, campaignID, userID string) (*CalendarFeedToken, error)
 	IsCalendarFeedEnabled(ctx context.Context, campaignID string) (bool, error)
@@ -223,8 +222,8 @@ type SessionService interface {
 	// AvailabilityAnswerStatuses / NudgeUnansweredAvailability are the
 	// answered-or-not pair: zero availability rows always means "unavailable",
 	// so these two distinguish a member who never opened the page from one who
-	// is genuinely never free, and let the Director ask the silent ones on an
-	// explicit press (there is no scheduled-job runner in this product).
+	// is genuinely never free, and let the Director ask the silent ones. The
+	// ask goes out only on an explicit press.
 	AvailabilityAnswerStatuses(ctx context.Context, campaignID string, members []overlayMemberInput) ([]AvailabilityAnswerStatus, error)
 	NudgeUnansweredAvailability(ctx context.Context, campaignID, link string, members []overlayMemberInput) (*NudgeResult, error)
 	// The Director's further asks and a member's away dates; see
@@ -1047,18 +1046,24 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	if err != nil {
 		return nil, err
 	}
+	// Read before consuming, so a failed read does not burn the link.
+	sess, err := s.repo.FindByID(ctx, token.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the answered game night: %w", err)
+	}
 	if err := s.repo.MarkRSVPTokenUsed(ctx, tokenStr); err != nil {
 		if errors.Is(err, ErrRSVPTokenSpent) {
 			return nil, err // lost the race; the winner already applied it
 		}
 		return nil, apperror.NewInternal(fmt.Errorf("marking token used: %w", err))
 	}
-	if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
-		return nil, err
-	}
-	sess, err := s.repo.FindByID(ctx, token.SessionID)
-	if err != nil {
-		return nil, fmt.Errorf("reading the answered game night: %w", err)
+	// The series' own row stands for its next night, so an answer about a later
+	// one must not change it.
+	later := sess != nil && sess.IsRecurring && token.Night != "" && token.Night != nextUpcomingOccurrenceDate(sess, s.today())
+	if !later {
+		if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
+			return nil, err
+		}
 	}
 	if sess == nil {
 		return token, nil

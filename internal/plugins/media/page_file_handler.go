@@ -177,7 +177,7 @@ func downloadName(f *PageFile) string {
 		return "file"
 	}
 	// Pictures are re-encoded on upload (it strips location and camera data),
-	// so a .webp may now be a PNG. The offered name must match what is sent, or
+	// so a .webp may now be a JPEG. The offered name must match what is sent, or
 	// the file will not open.
 	if strings.HasPrefix(f.MimeType, "image/") {
 		ext := strings.ToLower(filepath.Ext(name))

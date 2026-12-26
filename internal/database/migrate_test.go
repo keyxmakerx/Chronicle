@@ -50,7 +50,7 @@ func migrationsDir(t *testing.T) string {
 }
 
 // TestExpectedCoreMigrationVersion_MatchesMax pins the health-check floor
-// (ExpectedCoreMigrationVersion, used in cmd/server/main.go) to the highest
+// (ExpectedCoreMigrationVersion, used by app.StartupHealthCheckConfig) to the highest
 // on-disk core migration: if it lags, a deploy missing the newest migration
 // passes a floor check it should fail; if it leads, every normal boot fails.
 // Reuses the production HighestSourceVersion so the parse logic can't diverge.
@@ -210,7 +210,8 @@ func pluginsDir(t *testing.T) string {
 	return dir
 }
 
-// collectPluginOwnedTables walks every plugin migrations/ directory and
+// collectPluginOwnedTables reads each internal/plugins/<slug>/migrations
+// directory (not the nested ones, such as entities/layoutschema) and
 // extracts the set of tables created there. These tables are off-limits to
 // core migrations because plugin migrations run AFTER core (ADR-028) — a core
 // migration that references them crashes on a fresh DB.
@@ -333,8 +334,9 @@ func TestMigrations_GaplessSequence(t *testing.T) {
 	}
 }
 
-// TestMigrations_PluginUpDownPairs extends the up/down-pair guarantee to every
-// plugin's migrations/ directory (core is covered by TestMigrations_UpDownPairs).
+// TestMigrations_PluginUpDownPairs extends the up/down-pair guarantee to each
+// internal/plugins/<slug>/migrations directory, but not to the nested ones
+// (core is covered by TestMigrations_UpDownPairs).
 // A present down file is also what lets a future build's source "contain" a
 // version a rolled-back DB recorded — part of the 000030 recovery story.
 func TestMigrations_PluginUpDownPairs(t *testing.T) {

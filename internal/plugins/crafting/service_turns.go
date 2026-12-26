@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // ---------- Experimenting ----------
@@ -370,8 +371,14 @@ func (s *service) BreakDown(ctx context.Context, campaignID, characterID string,
 	if _, err := s.projects.Armory.Use(ctx, campaignID, v, e.ID, []PackItem{it}, "to break it down"); err != nil {
 		return nil, err
 	}
+	// The line is the returned item's, so whoever may see that one reads it;
+	// what was broken is named only if every player may see it too.
+	broken := "an item"
+	if open, err := s.itemNames(ctx, campaignID, Viewer{VisibilityRole: permissions.RolePlayer}); err == nil && open[it.ItemID] != "" {
+		broken = held.Name
+	}
 	for _, g := range gives {
-		why := fmt.Sprintf("Got %s back by breaking down %s", g.txt, held.Name)
+		why := fmt.Sprintf("Got %s back by breaking down %s", g.txt, broken)
 		if err := s.projects.Armory.GiveFor(ctx, campaignID, v, e.ID, e.ID, g.id, g.qty, why, Kept{}); err != nil {
 			slog.Error("crafting: AN ITEM WAS BROKEN DOWN BUT WHAT IT GIVES BACK WAS NOT GIVEN",
 				slog.String("character_id", e.ID), slog.String("item_id", g.id), slog.Any("error", err))
@@ -445,6 +452,11 @@ func (s *service) Help(ctx context.Context, campaignID, projectID string, v View
 	if owner == nil {
 		return nil, errNotFound("project not found")
 	}
+	// Read before the turn is taken, so a failed read costs the helper nothing.
+	benchID, err := s.benchFor(ctx, campaignID, r.Bench)
+	if err != nil {
+		return nil, err
+	}
 	rid, err := s.projects.Store.RespiteID(ctx, campaignID)
 	if err != nil {
 		return nil, errInternal(err)
@@ -453,10 +465,6 @@ func (s *service) Help(ctx context.Context, campaignID, projectID string, v View
 		return nil, errInternal(err)
 	} else if !ok {
 		return nil, errConflictMsg(helper.Name + " has already helped with this project since the last respite.")
-	}
-	benchID, err := s.benchFor(ctx, campaignID, r.Bench)
-	if err != nil {
-		return nil, err
 	}
 	res, err := s.rollOn(ctx, campaignID, p, owner, helper, RollInput{Work: WorkSteady, Bench: benchID, Version: in.Version}, v)
 	if err != nil {

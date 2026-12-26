@@ -232,12 +232,10 @@ type ExportRelation struct {
 // ExportCalendarData captures the full calendar configuration and events.
 // Reuses the existing calendar export types for sub-resources.
 //
-// Visibility/VisibilityRules are additive fields (V5, #778): a calendar can
-// itself be dm_only (see calendar.Calendar), independent of any individual
-// event's visibility. Omitting these on export would mean every restored
-// calendar comes back as "everyone" regardless of how it was set before the
-// backup — see calendarImportAdapter.ImportCalendar's doc comment for how a
-// pre-V5 backup (which never had this field) is handled on import.
+// Visibility/VisibilityRules are additive: a calendar can itself be dm_only
+// (see calendar.Calendar), independent of any one event's visibility. A file
+// without them imports as dm_only, never as "everyone"
+// (importCalendarVisibility in internal/app/export_adapters.go).
 type ExportCalendarData struct {
 	// Ref is the calendar's id in the exporting campaign, so a timeline can
 	// be bound back to the same calendar on import. Additive.
@@ -258,10 +256,8 @@ type ExportCalendarData struct {
 	SecondsPerMinute int     `json:"seconds_per_minute"`
 	LeapYearEvery    int     `json:"leap_year_every"`
 	LeapYearOffset   int     `json:"leap_year_offset"`
-	// Hemisphere/ForecastsEnabled/MonthStartsNewWeek are additive fields:
-	// calendar.Calendar grew all of these under V5, and a restored campaign
-	// must carry the GM's actual configuration rather than falling back to
-	// the un-set/off defaults.
+	// Hemisphere/ForecastsEnabled/MonthStartsNewWeek are additive: a restored
+	// campaign carries the GM's own choices, not the unset or off defaults.
 	//
 	// TracksRealTime/RealTimeZone keep a calendar that follows real time
 	// doing so after a restore. The zone is the one the GM picked for their
@@ -581,12 +577,10 @@ type ExportEventCategory struct {
 //
 // RecurrenceInterval/RecurrenceEndYear/RecurrenceEndMonth/RecurrenceEndDay/
 // RecurrenceMaxOccurrences/VisibilityRules/Announced/Tier/Color/Icon/AllDay/
-// Payload are additive fields (V5, #778): calendar.Event grew all of these
-// after this struct was written, and dropping them silently on export would
-// have been exactly the "backup that looks complete but silently lost data"
-// failure this restoration exists to fix — a dm_only event's per-user
-// VisibilityRules allow/deny list and a moon-night Payload are both content a
-// Director would reasonably expect a backup to keep.
+// Payload are additive. A field calendar.Event gains must be added here too,
+// or a backup looks complete while silently losing it: a dm_only event's
+// per-user allow/deny list and a moon night's Payload are content a Director
+// expects a backup to keep.
 type ExportCalendarEvent struct {
 	Name            string  `json:"name"`
 	Description     *string `json:"description,omitempty"`

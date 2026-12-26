@@ -49,7 +49,7 @@ func (s *service) StartingAsks(ctx context.Context, campaignID, userID string, f
 				o := StartOption{Name: w}
 				if a.Kind == "perk" && perk != nil {
 					if _, desc, ok := perk(w); ok {
-						o.Description = plainRefs(desc)
+						o.Description = PlainRefs(desc)
 					}
 				}
 				ask.Options = append(ask.Options, o)

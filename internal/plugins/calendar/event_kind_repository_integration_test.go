@@ -1,4 +1,4 @@
-// event_kind_repository_test.go exercises EventKindRepository against a real
+// event_kind_repository_integration_test.go exercises EventKindRepository against a real
 // MariaDB: table-driven CRUD, tenant isolation (a campaign can never read or
 // mutate another campaign's kind, even by guessing its numeric id), and the
 // cascade from a deleted campaign. Skipped under `-short`.

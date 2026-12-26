@@ -111,7 +111,7 @@ type MediaService interface {
 	PurgeTrashedFile(ctx context.Context, batchID, fileID string) error
 
 	// BackfillContentHashes hashes the on-disk bytes of any media row
-	// whose content_hash is NULL (legacy rows from before migration 26)
+	// whose content_hash is NULL (stored before uploads were hashed)
 	// and persists the result. Iterates in batches to bound memory and
 	// stops when the row count reaches zero. Returns the total number
 	// of rows hashed. Safe to call repeatedly — rows that already have
@@ -557,7 +557,8 @@ func (s *mediaService) cardRefusesMerge(ctx context.Context, campaignID, fileID,
 	return isPicture, nil
 }
 
-// canMergeOnPages is ADR-058 decision 5's page rule, unchanged.
+// canMergeOnPages is ADR-058 decision 5's page rule: merge only when the
+// uploader can see every page that uses the file.
 func (s *mediaService) canMergeOnPages(ctx context.Context, campaignID, existingFileID, uploaderID string) (bool, []MediaRef, error) {
 	refs, err := s.repo.FindReferences(ctx, campaignID, existingFileID)
 	if err != nil {
@@ -971,7 +972,7 @@ func (s *mediaService) GetCampaignStats(ctx context.Context, campaignID string) 
 	}, nil
 }
 
-// FindReferences returns entities that reference a media file.
+// ReferencingEntities maps media ids to the ids of the pages using them.
 func (s *mediaService) ReferencingEntities(ctx context.Context, campaignID string) (map[string][]string, error) {
 	return s.repo.ReferencingEntities(ctx, campaignID)
 }

@@ -187,6 +187,12 @@
     return ((cat && cat[list]) || []).filter(function (d) { return d.name === name; })[0] || null;
   }
 
+  // offeredEvents leaves out what nothing starts yet, except the one a saved
+  // rule already uses.
+  function offeredEvents(cat, current) {
+    return ((cat && cat.events) || []).filter(function (e) { return !e.unfired || e.name === current; });
+  }
+
   function hasNumber(cat, part) {
     var k = part && findDef(cat, 'parts', part.kind);
     return !!(k && k.preview === 'shape');
@@ -435,7 +441,7 @@
     return parts.join(' \u00b7 ');
   }
 
-  // testRetryWords names a retry rule as the inspector offers it.
+  // TEST_RETRY names each retry rule as the inspector offers it.
   var TEST_RETRY = [['manual', 'When you allow it'], ['respite', 'After a respite'], ['any', 'Any time']];
 
   // readsAsTrue says whether a tell sits under a failing result, where the
@@ -458,7 +464,7 @@
     partKey: partKey, startArgs: startArgs, freeSpot: freeSpot, cardsOf: cardsOf, edgesOf: edgesOf, shapeText: shapeText, argsText: argsText, listText: listText, listField: listField,
     compatible: compatible, removePart: removePart, defaultData: defaultData,
     bounds: bounds, clampV: clampV, nowText: nowText, simStart: simStart, simSync: simSync, simFire: simFire,
-    simRunWaiting: simRunWaiting, simNudge: simNudge, simSetTo: simSetTo, firable: firable, whenText: whenText, saysText: saysText,
+    simRunWaiting: simRunWaiting, simNudge: simNudge, simSetTo: simSetTo, firable: firable, offeredEvents: offeredEvents, whenText: whenText, saysText: saysText,
     crossesMark: crossesMark, linkable: linkable, linkData: linkData, isLinked: isLinked
   };
   if (typeof window !== 'undefined') window.HomebrewWorkshop = H;
@@ -752,7 +758,7 @@
     if (!S.list.length && S.cur.id) list.appendChild(h('li', 'hbw-muted', 'No recipes yet.'));
     lib.appendChild(list);
 
-    var parts = S.catalog.parts || [], events = S.catalog.events || [], actions = S.catalog.actions || [];
+    var parts = S.catalog.parts || [], events = offeredEvents(S.catalog), actions = S.catalog.actions || [];
     group(lib, 'Parts', 'Adds a part to the recipe.', parts.map(function (p) {
       return chip(p.label, p.name === 'clock' ? 'fa-clock' : 'fa-cube', function () { addPart(S, p); });
     }));
@@ -1376,12 +1382,13 @@
   }
 
   function whenForm(S, box, i, rule) {
-    var evs = S.catalog.events || [], ev = def(S, 'events', rule.when.event);
+    var evs = offeredEvents(S.catalog, rule.when.event), ev = def(S, 'events', rule.when.event);
     box.appendChild(labelled('Starts when', select(evs.map(function (e) { return [e.name, e.label]; }), rule.when.event, function (v) {
       var nd = def(S, 'events', v), fits = compatible(S.cur.doc, nd);
       rule.when = { event: v, part: (nd.partKinds || []).length ? (fits.some(function (p) { return p.key === rule.when.part; }) ? rule.when.part : (fits[0] ? fits[0].key : '')) : '', args: startArgs(nd) };
       changed(S); drawInspector(S);
     })));
+    if (ev && ev.unfired) box.appendChild(h('p', 'hbw-warn', 'Nothing in Chronicle starts this yet, so this rule never runs by itself.'));
     partChoice(S, box, ev, rule.when.part, function (v) { rule.when.part = v; changed(S); });
     argFields(S, box, ev, rule.when.args);
     append(box, [

@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/editordoc"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/importer/htmlconv"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
@@ -50,8 +51,8 @@ type EntityCreator interface {
 	CheckEntityAccess(ctx context.Context, entityID string, role int, userID string) (*entities.EffectivePermission, error)
 }
 
-// Committer is the orchestrator. Constructed per request in the
-// handler from the campaigns-wired EntityCreator (entities.EntityService).
+// Committer is the orchestrator, built once in internal/app over
+// entities.EntityService.
 type Committer struct {
 	creator EntityCreator
 	// eras writes `era:` blocks; nil refuses them with a plain reason.
@@ -90,10 +91,8 @@ type RowDecision struct {
 	// category.
 	CategorySpec string
 
-	// Subcategory mirrors ParsedPage.FrontMatter.Subcategory; the
-	// review form doesn't currently let the operator edit it so the
-	// committer pulls it from the parsed FM. Reserved for future
-	// per-row editing.
+	// Subcategory is ParsedPage.FrontMatter.Subcategory; the review form
+	// has no control for it.
 	Subcategory string
 
 	// Visibility is the row's own choice: "private" | "dm_only" | "public",
@@ -620,6 +619,9 @@ func (c *Committer) commitRow(
 	if err != nil {
 		out.Status = StatusFailed
 		out.Reason = "Could not save this page. Try again in a moment."
+		if why := refusal(err); why != "" {
+			out.Reason = "Not saved: " + why + "."
+		}
 		if parentID != "" {
 			out.Reason = parentReason(err, out.Reason)
 		}
@@ -696,6 +698,13 @@ func (c *Committer) commitUpdate(
 		out.Reason = gm.SkipReason()
 		return out
 	}
+	if existing.EntryHTML != nil {
+		if kept := editordoc.KeepSecretBlock(*existing.EntryHTML, bodyHTML); kept != bodyHTML {
+			if doc, err := htmlconv.Convert(kept); err == nil {
+				bodyJSON, bodyHTML = doc, kept
+			}
+		}
+	}
 	// An update never changes the category, so its fields are checked
 	// against the page's own, before any write.
 	fields, reason := c.sheetFields(ctx, existing.CampaignID, existing.EntityTypeID, page, dec.SheetFormula, links)
@@ -736,8 +745,8 @@ func (c *Committer) commitUpdate(
 	}
 
 	// TypeLabel: absent preserves, present-but-empty CLEARS. patch.Of("") is
-	// the clear, so a page whose front matter omits `subcategory:` used to
-	// erase the descriptor off the entity it was updating.
+	// the clear, so front matter that omits `subcategory:` must stay absent
+	// or it would erase the descriptor off the entity it updates.
 	typeLabel := patch.Absent[string]()
 	if dec.Subcategory != "" {
 		typeLabel = patch.Of(dec.Subcategory)
@@ -785,6 +794,9 @@ func (c *Committer) commitUpdate(
 		if err := c.creator.MergeFields(ctx, existing.ID, fields); err != nil {
 			out.Status = StatusFailed
 			out.Reason = "Updated the page, but could not write its sheet fields. Open the page to set them."
+			if why := refusal(err); why != "" {
+				out.Reason = "Updated the page, but not its sheet fields: " + why + "."
+			}
 			return out
 		}
 	}
@@ -1069,11 +1081,20 @@ func (c *Committer) resolveParent(ctx context.Context, campaignID string, page P
 // parent, wrong campaign) instead of a generic failure; anything else
 // keeps the fallback so no raw error reaches the review screen.
 func parentReason(err error, fallback string) string {
-	var ae *apperror.AppError
-	if errors.As(err, &ae) && ae.Code == 400 && ae.Message != "" {
-		return "Could not set the parent: " + ae.Message + "."
+	if why := refusal(err); why != "" {
+		return "Could not set the parent: " + why + "."
 	}
 	return fallback
+}
+
+// refusal is the entities service's own words for turning a page down, which
+// trying again won't change; "" for any other error.
+func refusal(err error) string {
+	var ae *apperror.AppError
+	if errors.As(err, &ae) && ae.Code == 400 {
+		return ae.Message
+	}
+	return ""
 }
 
 // suffixUntilFree appends "(Imported)" then "-2", "-3", ... to the
@@ -1172,7 +1193,7 @@ func (c *Committer) sheetFields(ctx context.Context, campaignID string, typeID i
 		if t.ID != typeID {
 			continue
 		}
-		checked, problems := CheckFields(t.Fields, UseDeclaredFormula(t.Fields, page.FrontMatter.Fields, formula))
+		checked, problems := CheckFields(t.Fields, UseDeclaredFormula(t.Fields, page.FrontMatter.Fields, formula), climatesOf(c.creator))
 		if len(problems) == 0 {
 			problems = LinkFields(t.Fields, checked, links)
 		}

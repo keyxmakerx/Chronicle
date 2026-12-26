@@ -128,8 +128,7 @@ func NewHandler(authRepo auth.UserRepository, campaignService campaigns.Campaign
 // resolveMaxUploadSize is a function so the storage page reflects the
 // LIVE limit configured by the admin (matching what the body-limit
 // middleware actually enforces) rather than the value frozen at startup.
-// Reports surface the resolver's result; if nil, the page falls back to
-// the legacy maxUploadSize field.
+// If it is nil, the page reports a limit of 0.
 func (h *Handler) SetMediaDeps(repo media.MediaRepository, svc media.MediaService, resolveMaxUploadSize func() int64) {
 	h.mediaRepo = repo
 	h.mediaService = svc
@@ -700,7 +699,7 @@ func (h *Handler) Campaigns(c *echo.Context) error {
 
 // leavableCampaigns marks the listed campaigns the admin is a non-owner
 // member of. A lookup that fails keeps Leave on that row: the server still
-// refuses a leave that can't happen, so the old behaviour is the safe default.
+// refuses a leave that can't happen.
 func (h *Handler) leavableCampaigns(ctx context.Context, list []campaigns.Campaign, userID string) map[string]bool {
 	out := make(map[string]bool, len(list))
 	for _, cm := range list {
@@ -1666,7 +1665,7 @@ type SecurityPageData struct {
 	Sessions    []auth.SessionInfo
 	CSRFToken   string
 	// RegistrationMode is the current site registration gate ("open", "invite",
-	// "closed"). Rendered as a select on the security page (B-R4).
+	// "closed"). Rendered as a select on the security page.
 	RegistrationMode string
 	// Addresses is the Visitor addresses check, read only on its tab.
 	Addresses VisitorAddressesData

@@ -216,7 +216,7 @@ func buildCustomizeState(ctx context.Context, cc *CampaignContext) customizeStat
 	if isValidHexColor(s.AccentColor) {
 		d.Colours.Accent = s.AccentColor
 	}
-	// The legacy Apps colour falls back into Surface 1 when unset.
+	// An unset Headers and events colour starts from the older Apps colour.
 	d.Colours.S1 = optColour(s.AccentSurface1)
 	if d.Colours.S1 == nil {
 		d.Colours.S1 = optColour(s.AccentApp)

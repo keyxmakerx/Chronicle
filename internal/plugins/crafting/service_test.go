@@ -21,6 +21,7 @@ type fakeRepo struct {
 	order    []string
 	tags     map[string][]string
 	benches  map[string]Bench
+	benchErr error
 	kindPics map[string]MaterialPicture
 	itemPics map[string]MaterialPicture
 }
@@ -149,6 +150,9 @@ func (f *fakeRepo) SetItemPicture(_ context.Context, _, itemID string, p *Materi
 	return nil
 }
 func (f *fakeRepo) ListBenches(context.Context, string) ([]Bench, error) {
+	if f.benchErr != nil {
+		return nil, f.benchErr
+	}
 	out := []Bench{}
 	for _, b := range f.benches {
 		out = append(out, b)

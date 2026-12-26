@@ -22,9 +22,7 @@ import (
 )
 
 // WidgetTypeCalendar and WidgetTypeWorldstate (the persisted widget_type
-// discriminators these two types answer to) are declared in calendar.go,
-// kept there through the V5 rebuild so existing widget-binding rows never
-// orphaned.
+// discriminators these two types answer to) are declared in calendar.go.
 
 // entityCalendarBlockEventLimit is how many upcoming events the bound
 // "calendar" block shows — the same default PreviewUpcomingEvents (the
@@ -66,11 +64,9 @@ func (w *calendarInstanceBase) InstanceExists(ctx context.Context, campaignID, i
 	return true, nil
 }
 
-// DefaultInstance resolves to the campaign's default calendar — today's
-// pre-binding behavior for every calendar-driven block (the "skybox"
-// dashboard/template block already does the same lookup directly; see
-// internal/app/routes.go's renderSkyboxBlock), so an unbound host renders
-// identically to before the widget-binding framework existed.
+// DefaultInstance resolves to the campaign's default calendar, the same
+// lookup the unbindable "skybox" block does directly (internal/app/routes.go's
+// renderSkyboxBlock), so an unbound host shows the campaign's calendar.
 func (w *calendarInstanceBase) DefaultInstance(ctx context.Context, host widgetbindings.HostRef) (string, bool, error) {
 	if host.CampaignID == "" {
 		return "", false, nil
@@ -124,13 +120,9 @@ func NewCalendarWidgetType(svc CalendarService) widgetbindings.WidgetType {
 func (w *calendarWidgetType) Slug() string { return WidgetTypeCalendar }
 
 // RenderBlock re-renders the entity calendar block for an in-place HTMX
-// swap. The full ambient calendar + linked-events engine the pre-V5 plugin
-// had is real UI work of its own (unbuilt here, see the plugin's .ai.md) —
-// this renders the smallest honest version instead: the bound calendar's
-// own upcoming-events list, the same content/markup
-// PreviewUpcomingEvents/UpcomingEventsEmbed already render for the
-// dashboard cards, just scoped to whichever calendar this entity resolves
-// to rather than always the campaign default.
+// swap: the bound calendar's upcoming events, in the same markup
+// PreviewUpcomingEvents renders for the dashboard cards, for whichever
+// calendar this entity resolves to instead of always the campaign default.
 func (w *calendarWidgetType) RenderBlock(ctx context.Context, rc widgetbindings.BlockRenderContext) templ.Component {
 	return widgetbindings.BlockHost(WidgetTypeCalendar, rc.HostID, w.renderUpcoming(ctx, rc))
 }
@@ -173,15 +165,12 @@ func (w *worldstateWidgetType) Slug() string { return WidgetTypeWorldstate }
 
 // RenderBlock mounts the same sky-pane widget the unbindable "skybox" block
 // mounts (internal/app/routes.go's renderSkyboxBlock) — an ambient sky
-// (moons, stars, weather, celestial events); the hourglass shelf ornament
-// on top of it is real UI work of its own, not built here (see the
-// plugin's .ai.md). What "worldstate" adds over skybox is bindability: a
-// specific entity can point this block at a calendar other than the
-// campaign default. The campaign dashboard hosts this block with no entity
-// (widgetbindings.HostTypeDashboard is not yet wired into
-// internal/app/routes.go's renderBoundBlock), so a dashboard render always
-// arrives here unresolved and falls back to the campaign default, same as
-// skybox today.
+// (moons, stars, weather, celestial events). What "worldstate" adds over
+// skybox is bindability: a specific entity can point this block at a
+// calendar other than the campaign default. The campaign dashboard hosts
+// this block with no entity, and internal/app/routes.go's renderBoundBlock
+// only resolves entity hosts, so a dashboard render always arrives here
+// unresolved and falls back to the campaign default, same as skybox.
 func (w *worldstateWidgetType) RenderBlock(ctx context.Context, rc widgetbindings.BlockRenderContext) templ.Component {
 	return widgetbindings.BlockHost(WidgetTypeWorldstate, rc.HostID, w.renderSky(ctx, rc))
 }

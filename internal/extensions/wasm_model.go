@@ -68,16 +68,17 @@ const (
 	// CapEntityWrite allows update_entity_fields.
 	CapEntityWrite WASMCapability = "entity_write"
 
-	// CapCalendarRead allows get_calendar, list_events.
+	// CapCalendarRead allows get_calendar, list_events. Both always return an
+	// error: extensions cannot read the calendar.
 	CapCalendarRead WASMCapability = "calendar_read"
 
-	// CapCalendarWrite allows create_event.
+	// CapCalendarWrite allows create_event, which always returns an error.
 	CapCalendarWrite WASMCapability = "calendar_write"
 
-	// CapTagRead allows list_tags, get_entity_tags.
+	// CapTagRead allows list_tags.
 	CapTagRead WASMCapability = "tag_read"
 
-	// CapTagWrite allows set_entity_tags.
+	// CapTagWrite allows set_entity_tags and get_entity_tags.
 	CapTagWrite WASMCapability = "tag_write"
 
 	// CapRelationWrite allows create_relation.

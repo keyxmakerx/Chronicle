@@ -12,11 +12,10 @@
 # region. Never flip allowScriptTags (security posture) or set
 # hx-boost="false" (hides the bug on one route, doesn't fix it).
 #
-# Ratchet, not audit: whole-tree, not diff-scoped, against a written
-# baseline (tools/page-script-allowlist.txt) whose count may only shrink —
-# TODO(keyxmakerx/Chronicle#616) to sweep survivors into the registry; a
-# stale-high entry fails too, since it's slack a script could be put back
-# through. Self-test: --self-test-only.
+# Whole-tree, not diff-scoped, against a written baseline
+# (tools/page-script-allowlist.txt) whose count may only shrink. It is empty:
+# no page carries one. A stale-high entry fails too, since it's slack a script
+# could be put back through. Self-test: --self-test-only.
 #
 # Exit: 0 matches allowlist / 1 new/grown script, stale entry, or slack /
 # 2 self-test failed

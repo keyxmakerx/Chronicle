@@ -7,8 +7,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/patch"
 )
 
-// SlugExists counts the page's own slug, so these tests make it answer true
-// for the stored slug like the real repository does.
+// TestUpdate_RenameKeepsSlugWhenItStillFits makes SlugExists answer true for
+// the stored slug, because the real repository counts the page's own slug.
 func TestUpdate_RenameKeepsSlugWhenItStillFits(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -43,9 +43,19 @@ func (s *shopBuyService) queueRequest(ctx context.Context, campaignID, shopEntit
 	if s.requests == nil {
 		return nil, apperror.NewInternal(errors.New("purchase requests are not wired"))
 	}
-	_, currency, total, err := s.priceBasket(ctx, campaignID, shopEntityID, a, buyer.ID, in, true)
+	lines, currency, total, err := s.priceBasket(ctx, campaignID, shopEntityID, a, buyer.ID, in, true)
 	if err != nil {
 		return nil, err
+	}
+	// Asking for more than the shop has could only fail later. This comes after
+	// pricing, which has refused anything the player may not see.
+	for _, l := range lines {
+		if !l.inStock {
+			return nil, apperror.NewBadRequest(outOfStockMessage)
+		}
+		if l.stock >= 0 && l.stock < l.quantity {
+			return nil, shortStock(l.stock)
+		}
 	}
 	waiting, err := s.requests.CountPendingBy(ctx, campaignID, a.UserID)
 	if err != nil {

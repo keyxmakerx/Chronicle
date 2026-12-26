@@ -249,7 +249,7 @@
       return '<option value="' + s[0] + '"' + (d.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>';
     }).join('') + '</select>';
     // With a campaign calendar the due date is a day on it; without one it
-    // stays the free text it always was.
+    // is free text.
     var due = d.dueCalendar ? lrow('<span class="ico">' + I.cal + '</span><button type="button" class="lk grow" data-due-pick style="text-align:left">' +
       (d.due ? esc('Due ' + d.due.label) : '<em class="ph">Pick a due date on the calendar…</em>') + '</button>' +
       (d.due ? '<span class="sub">' + esc(K.daysText(d.due.daysLeft)) + '</span>' : ''))
@@ -354,7 +354,6 @@
   // a give from the Armory would. A money reward is split between the ticked
   // characters and each share paid onto their sheet through the Armory's pay,
   // which records it in their money history.
-  // (Due dates are below the hand-out.)
   var AV = ['#8a5a2b', '#3f6e5a', '#5a4a8a', '#8a3f4f', '#3f5f8a', '#6e6a3f'];
   function startGive(S) {
     var bw = S.el.querySelector('.bw');
@@ -381,8 +380,12 @@
     function paidOf(r) { return d.paid.filter(function (x) { return x.rewardId === r.id; }); }
     function nameOf(id) { var p = party.filter(function (x) { return x.id === id; })[0]; return p ? p.name : 'someone'; }
     // A paid character stays ticked, so the others' shares do not change.
+    // Only sheets that keep coins are offered a share; a paid one stays shown.
+    function takes(p, paid) { return !p.noCoins || paid.some(function (x) { return x.characterId === p.id; }); }
+    function names(kind) { return party.filter(function (p) { return p.noCoins === kind; }).map(function (p) { return p.name; }).join(', '); }
     function chips(paid) {
       return party.map(function (p, i) {
+        if (!takes(p, paid)) return '';
         var had = paid.some(function (x) { return x.characterId === p.id; });
         var who = p.name + (p.player ? ' (' + p.player + ')' : '') + (had ? ', already paid' : '');
         return '<label class="cchip" title="' + esc(who) + '"><input type="checkbox" name="coin" value="' + i + '" checked' + (had ? ' disabled' : '') + ' aria-label="' + esc(who) + '">' +
@@ -394,9 +397,12 @@
         rows += lrow('<span class="grow">' + esc(r.text) + '</span><span class="sub">give it an amount to pay it</span>');
         return;
       }
-      rows += lrow('<span class="grow">Split ' + esc(r.text) + ' between</span>');
       var paid = paidOf(r);
-      if (party.length) rows += lrow('<span class="chips" data-split="' + esc(r.id) + '">' + chips(paid) + '</span><span class="sp"></span><span class="sub" data-share="' + esc(r.id) + '"></span>');
+      var any = party.some(function (p) { return takes(p, paid); });
+      rows += lrow('<span class="grow">' + (any || !party.length ? 'Split ' + esc(r.text) + ' between' : esc(r.text)) + '</span>');
+      if (any) rows += lrow('<span class="chips" data-split="' + esc(r.id) + '">' + chips(paid) + '</span><span class="sp"></span><span class="sub" data-share="' + esc(r.id) + '"></span>');
+      if (names('wealth')) rows += lrow('<span class="sub">Draw Steel counts Wealth as a level: raise it on the sheet' + (any ? ' for ' + esc(names('wealth')) : '') + '</span>');
+      if (names('none')) rows += lrow('<span class="sub">No coin field on the sheet of ' + esc(names('none')) + '</span>');
       if (paid.length) rows += lrow('<span class="sub">Already paid: ' + esc(paid.map(function (x) { return nameOf(x.characterId); }).join(', ')) + '</span>');
     });
     var opts = '<option value="">Nobody</option>' + party.map(function (p, i) {
@@ -559,6 +565,8 @@
         if (!(err.status >= 400 && err.status < 500)) {
           throw new Error('Could not tell whether ' + st.label + ' went through. Check their history, and use the Armory if it is missing.');
         }
+        // A refusal would happen again, so say which choice to take out.
+        err.undo = st.undo;
         return K.api(url, 'DELETE', st.claim, S.cfg.csrfToken).then(function () { throw err; });
       });
     });
@@ -571,19 +579,21 @@
     var party = S.give.party || [], steps = [];
     var title = (S.data.notice && S.data.notice.title) || '';
     var reason = title ? 'as a reward for ' + title : 'as a quest reward';
+    // Items go first: coins can be refused for good (a sheet that keeps
+    // Wealth), and a refusal stops the steps after it.
+    g.querySelectorAll('[data-give-to]').forEach(function (sel) {
+      if (sel.value === '') return;
+      var r = rewardById(S, sel.dataset.giveTo), p = party[+sel.value];
+      if (r && r.entityId && p) steps.push({ claim: { rewardId: r.id, characterId: p.id }, label: r.text + ' to ' + p.name, undo: 'Set ' + r.text + ' to Nobody', run: function () { return giveOne(S, r.entityId, p.id); } });
+    });
     g.querySelectorAll('[data-split]').forEach(function (row) {
       var r = rewardById(S, row.dataset.split); if (!r || r.amount == null) return;
       var picked = Array.prototype.filter.call(row.querySelectorAll('input[name=coin]'), function (b) { return b.checked; });
       var h = share(r.amount, picked.length); if (!h) return;
       picked.forEach(function (b) {
         var p = party[+b.value]; if (!p) return;
-        steps.push({ claim: { rewardId: r.id, characterId: p.id, amount: h }, label: fmtShare(h) + ' to ' + p.name, run: function () { return payOne(S, p.id, h, reason); } });
+        steps.push({ claim: { rewardId: r.id, characterId: p.id, amount: h }, label: fmtShare(h) + ' to ' + p.name, undo: 'Untick ' + p.name + ' under ' + r.text, run: function () { return payOne(S, p.id, h, reason); } });
       });
-    });
-    g.querySelectorAll('[data-give-to]').forEach(function (sel) {
-      if (sel.value === '') return;
-      var r = rewardById(S, sel.dataset.giveTo), p = party[+sel.value];
-      if (r && r.entityId && p) steps.push({ claim: { rewardId: r.id, characterId: p.id }, label: r.text + ' to ' + p.name, run: function () { return giveOne(S, r.entityId, p.id); } });
     });
     var markDone = !!(g.querySelector('[data-give-done]') || {}).checked;
     S.give.sending = true;
@@ -617,7 +627,7 @@
       if (S.give) S.give.sending = false;
       ok.disabled = false;
       reload().catch(function () {});
-      K.toast((given.length ? 'Handed out ' + given.length + ', then stopped: ' : '') + err.message + ' Press Hand out again to finish; nothing is given twice.');
+      K.toast((given.length ? 'Handed out ' + given.length + ', then stopped: ' : '') + err.message + (err.undo ? ' ' + err.undo + ', then press' : ' Press') + ' Hand out again to finish; nothing is given twice.');
     });
   }
 

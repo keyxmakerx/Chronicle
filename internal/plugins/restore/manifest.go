@@ -11,10 +11,11 @@ import (
 	"time"
 )
 
-// ManifestSummary is the parsed view of one backup manifest: either a
-// chronicle_manifest_*.txt from scripts/backup.sh or a
-// chronicle_pre_migrate_manifest_*.txt written automatically before an
-// update applied migrations.
+// ManifestSummary is the parsed view of one backup manifest: a
+// chronicle_manifest_*.txt from scripts/backup.sh, a
+// chronicle_pre_migrate_manifest_*.txt written before an update applied
+// migrations, or a chronicle_pre_restore_manifest_*.txt written before a
+// restore.
 // We surface enough information that an operator can confirm which
 // backup they're about to restore — chronicle version, migration
 // version, the artifacts the restore will touch, and the file size for
@@ -90,7 +91,7 @@ func isManifestName(name string) bool {
 		strings.HasPrefix(name, preRestoreManifestPrefix)
 }
 
-// ListManifests scans BACKUP_DIR for backup and pre-update manifests,
+// ListManifests scans BACKUP_DIR for backup, pre-update and pre-restore manifests,
 // parses each, and returns them newest-first. Files that exist but
 // can't be parsed are still returned, with ParseError set, so the UI
 // can warn rather than silently hide them.

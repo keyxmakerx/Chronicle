@@ -69,8 +69,8 @@ var blockedPrefixes = func() []netip.Prefix {
 	return out
 }()
 
-// pictureFetcher fetches one picture by link. dialControl is the socket
-// check; a test swaps it to reach its own local server.
+// pictureFetcher fetches one picture by link. newPictureFetcher's allow is the
+// socket check; a test passes its own to reach a local server.
 type pictureFetcher struct {
 	client *http.Client
 }

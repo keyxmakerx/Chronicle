@@ -32,9 +32,9 @@ const (
 	StylePlain   = "plain"
 	StyleCaption = "caption"
 
-	// How a black background arrives, chosen apart from what it is. Each
-	// keeps its old kind name on the wire (KindFor), so a player that
-	// predates the split plays it the same.
+	// How a black background arrives, chosen apart from what it is. The scene
+	// still carries one kind name for both (KindFor), which every copy of the
+	// engine knows.
 	ArriveCut        = "cut"
 	ArriveFade       = "fade"
 	ArriveFallAsleep = "fall-asleep"
@@ -180,8 +180,7 @@ var (
 )
 
 // KindFor is the background kind stored for a backdrop and an arrival: a
-// black backdrop is named by its arrival, as it was before the two were
-// separate choices.
+// black backdrop is named by its arrival.
 func KindFor(backdrop, arrival string) string {
 	if backdrop == BackgroundNone {
 		return BackgroundNone
@@ -449,8 +448,7 @@ type Overlay struct {
 }
 
 // TextLine is one line of words. Say is plain text, never HTML. Layout, In
-// and Out are empty for the defaults, so a line written before they existed
-// is stored unchanged.
+// and Out are stored only when they differ from the defaults.
 type TextLine struct {
 	Say     string  `json:"say"`
 	At      float64 `json:"at"`

@@ -3,7 +3,8 @@
  * Colours come from the theme tokens and the accent from --annals-acc, which
  * a page look and a style kit both remap, so a customized campaign keeps its
  * colour here without rules of its own. The Workshop takes no paper look: kits
- * dress pages, not tools. TODO(#1447): take corners from the shared kit tokens. */
+ * dress pages, not tools. Its corners are its own fixed values; it does not
+ * read the shared --shape-r-* tokens. */
 .hbw-page {
   --hb-r: 12px; --hb-r-sm: 8px;
   --hb-ink: var(--color-text-primary); --hb-body: var(--color-text-body, var(--color-text-primary)); --hb-muted: var(--color-text-muted);

@@ -163,7 +163,7 @@ func (h *Handler) RedeemProposalToken(c *echo.Context) error {
 		msg := apperror.UserMessage(err, "This link doesn't work any more.")
 		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved", msg))
 	}
-	// 0a: the token's user must still belong to the proposal's campaign. Derived
+	// The token's user must still belong to the proposal's campaign. Derived
 	// from the proposal (the token, not a URL, is the credential); fail-closed.
 	if !h.isCampaignMember(c.Request().Context(), tc.Proposal.CampaignID, tc.Token.UserID) {
 		return middleware.Render(c, http.StatusOK, LinkResultPage("Your answer wasn't saved",

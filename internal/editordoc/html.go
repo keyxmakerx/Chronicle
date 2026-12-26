@@ -93,6 +93,8 @@ func render(b *strings.Builder, n node) {
 			checked = "true"
 		}
 		wrap(b, "li", ` data-type="taskItem" data-checked="`+checked+`"`, n.Content)
+	case "secretBlock":
+		wrap(b, "span", ` data-secret="true" class="`+SecretBlockClass+`"`, n.Content)
 	case "codeBlock":
 		b.WriteString("<pre><code>")
 		for _, c := range n.Content {

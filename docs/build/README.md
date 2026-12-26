@@ -23,6 +23,6 @@ Who installs what:
 Real examples to copy:
 
 - [Chronicle-Draw-Steel](https://github.com/keyxmakerx/Chronicle-Draw-Steel): a full system package with widgets and a rulebook.
-- [Chronicle-DnD-5.5e](https://github.com/keyxmakerx/Chronicle-DnD-5.5e): a data-only system package.
+- [Chronicle-DnD-5.5e](https://github.com/keyxmakerx/Chronicle-DnD-5.5e): a smaller system package, mostly data with one widget.
 - [Chronicle-Foundry-Module](https://github.com/keyxmakerx/Chronicle-Foundry-Module): an app built on the API.
-- `extensions/` in this repo: a widget extension (`dice-roller`) and WASM plugins (`example-wasm-go`, `example-wasm-rust`).
+- `extensions/` in this repo: a tag pack (`harptos-calendar`), a widget (`dice-roller`) and a WASM plugin (`example-wasm-go`). `example-wasm-rust` does not build.

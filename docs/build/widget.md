@@ -9,7 +9,7 @@ The browser contract is the same everywhere; only how the script ships differs:
 | Ship it in | Script lives at | Loaded when | Placed by |
 |---|---|---|---|
 | A game system package | `widgets/<slug>.js`, declared in `manifest.json` | the campaign uses that system | owner, in the Customizer |
-| A content extension | any `.js`, declared in `manifest.json` | the campaign enables the pack | owner, in the Customizer |
+| A content extension | any `.js` under `assets/`, declared in `manifest.json` | the campaign enables the pack | owner, in the Customizer |
 | Chronicle itself | `static/js/widgets/<name>.js` or a plugin's `static/js/` | first time its mount appears on a page | a templ file that renders the mount |
 
 ## The contract
@@ -72,18 +72,23 @@ they load before widgets. Scripts load on every campaign page unless they say
 }
 ```
 
-Served from `/extensions/<id>/assets/<file>`. `config` declares the `data-*`
-options the widget reads. A placed block's saved config arrives as those
-attributes, but the Customizer has no form for them yet, so always fall
-back to the default. Working example: `extensions/dice-roller/`.
+Put the script at `assets/widgets/dice-roller.js` in the ZIP: `file` is its path
+inside `assets/`, and Chronicle serves it from `/extensions/<id>/assets/<file>`.
+A script anywhere else in the ZIP is not found.
+
+`config` declares the `data-*` options the widget reads. A placed block's saved
+config arrives as those attributes, but the Customizer has no form for them, so
+always fall back to the default. Write keys in lower case: HTML lower-cases
+attribute names.
 See [content-extension.md](content-extension.md).
 
 ## Tiles: widgets in set sizes
 
 A page layout can hold a **tile section**: widgets on a 4-column grid (2 on
-narrow screens), each in a size the widget declares. A widget opts in with
-`tile_sizes` on its manifest entry, in a game system package or a content
-extension alike; the first size is its default.
+narrow screens), each in a size the widget declares. A game system widget opts in
+with `tile_sizes` on its manifest entry, and a content extension's widget on its
+`widgets` entry; the first size is its default. A campaign that already has the
+extension on gets new sizes when its Owner turns it off and on.
 
 ```json
 { "slug": "steps", "name": "Steps", "script_file": "widgets/steps.js",

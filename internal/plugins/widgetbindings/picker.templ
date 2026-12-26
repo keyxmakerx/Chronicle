@@ -1,10 +1,9 @@
 // The generic create-or-pick binding fragment. Widget-type-agnostic: driven
-// entirely by []InstanceRef + the resolved Source, so all four widgets
-// (calendar/worldstate/timeline/maps) reuse it. Loaded by the host widget
-// block's Scribe+ "Change …" affordance (HTMX GET); bind/create/unbind
-// mutate then return the re-rendered widget block, which HTMX swaps into
-// the BlockHost wrapper in place. Scribe-gated at the route — players never
-// reach it.
+// entirely by []InstanceRef + the resolved Source, so any registered widget
+// type can use it. Loaded by the host widget block's Scribe+ "Change …"
+// affordance (HTMX GET); bind/create/unbind mutate then return the re-rendered
+// widget block, which HTMX swaps into the BlockHost wrapper in place.
+// Scribe-gated at the route — players never reach it.
 package widgetbindings
 
 import "fmt"

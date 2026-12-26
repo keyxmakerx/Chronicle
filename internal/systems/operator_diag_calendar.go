@@ -1,10 +1,7 @@
 // Package systems — operator_diag_calendar.go is the calendar plugin's own
 // operator diagnostic: "is the calendar plugin actually live for THIS
 // campaign, and is it up to date?" — a narrower question than campaign.config
-// (which addons are enabled) or campaign.surfaces (which page a URL renders),
-// and one campaign.config's own CALV5-PLACEHOLDER notes explicitly deferred
-// to this file once the calendar plugin had counts worth reading again
-// (calendar-v5 seams, #778).
+// (which addons are enabled) or campaign.surfaces (which page a URL renders).
 //
 // COUNTS ONLY. Never event text, never member names, never an answer to "what
 // does the calendar say" — this is a state check, not a content export (that

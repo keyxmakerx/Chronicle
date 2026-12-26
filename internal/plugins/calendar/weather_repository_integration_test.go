@@ -1,4 +1,4 @@
-// weather_repository_test.go exercises WeatherRepository against a real
+// weather_repository_integration_test.go exercises WeatherRepository against a real
 // MariaDB: the upsert (Set creates, then replaces), tenant isolation via
 // calendar_id scoping, and the cascade from a deleted calendar. Skipped
 // under `-short`.

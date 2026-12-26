@@ -528,7 +528,7 @@ func (run *lookupRun) one(what string, r Record) LookupAnswer {
 		ans, err = run.systemEntries(firstNonEmpty(r.Str("field"), r.Str("category")), r.Name)
 	case "tags":
 		ans, err = run.tagsLookup()
-	case "encounters", "encounter", "fights":
+	case "encounters", "encounter":
 		ans, err = run.encountersLookup(firstNonEmpty(r.Str("page"), r.Name))
 	case "tests", "test":
 		ans, err = run.testsLookup(firstNonEmpty(r.Str("page"), r.Name))

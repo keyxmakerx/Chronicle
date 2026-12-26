@@ -18,9 +18,8 @@
   --pt-acc: var(--color-accent, #6366f1);
   --pt-dm: rgb(var(--color-warn-rgb, 217 119 6));
   --pt-bad: rgb(var(--color-bad-rgb, 220 38 38));
-  /* Material's control corner. TODO(#1447): take it from the style kit's
-     shared corner token once kits carry one, so Sharp's square corners
-     reach the editor's fields too. */
+  /* The style kit's control corner, so Sharp's square corners reach the
+     editor's fields too. */
   --pt-r-ctl: var(--shape-r-ctl, 8px);
   min-width: 0;
   container: pt / inline-size;

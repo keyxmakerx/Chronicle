@@ -43,9 +43,9 @@ func (guardEntitySvc) GetAliases(_ context.Context, _ string) ([]EntityAlias, er
 	return []EntityAlias{}, nil
 }
 
-// CheckEntityAccess mirrors default-visibility semantics for this fixture so the
-// aliases handler's canonical gate resolves the same as the removed bare check:
-// a private entity needs Scribe+, a public entity is viewable by all.
+// CheckEntityAccess answers the aliases handler's gate for this fixture: a
+// public entity is viewable by all, a private one only from Scribe up. The real
+// service hides a private page from a Scribe too.
 func (m guardEntitySvc) CheckEntityAccess(_ context.Context, _ string, role int, _ string) (*EffectivePermission, error) {
 	if m.private && role < int(campaigns.RoleScribe) {
 		return &EffectivePermission{CanView: false}, nil

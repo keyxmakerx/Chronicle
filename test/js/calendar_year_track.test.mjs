@@ -555,3 +555,20 @@ test('the sentence says so only when events are set to show on their day', () =>
   D.see = 'day';
   assert.match(YT.sentence(D, ctx), /Players see each event on its day\./);
 });
+
+test('a kept sky event carries what the sky draws, and still counts as generated until edited', () => {
+  const moons = [{ id: 7, name: 'Umbra' }, { id: 8, name: 'Pale' }];
+  const e = { name: 'Umbra turns to blood', description: 'Red.', year: 100, month: 3, day: 4, start_hour: 0,
+    sky: { type: 'blood-moon', subtype: 'total', moon: 'Umbra', intensity: .8, color: '#b8472f', duration: { minutes: 60 }, direction: { compass: 'S', degrees: 180, altitude: 'mid' } } };
+  const saved = Object.assign({ id: 'x' }, YT.createBody(e, { lane: 'sky', moons }));
+  const p = JSON.parse(saved.payload);
+  assert.equal(p.type, 'blood');
+  assert.deepEqual(p.moons, [7]);
+  assert.equal(YT.generatedLane(saved), 'sky');
+  assert.equal(YT.generatedLane(Object.assign({}, saved, { name: 'The red night' })), null);
+  // A copy keeps the sky and leaves the mark; an Undo keeps both.
+  assert.deepEqual(JSON.parse(YT.createBody(saved).payload), { type: 'blood', moons: [7], intensity: .8 });
+  assert.equal(YT.createBody(saved, { keepPayload: true }).payload, saved.payload);
+  // With its moon gone from the calendar there is nothing to draw it on.
+  assert.equal(JSON.parse(YT.createBody(e, { lane: 'sky', moons: [moons[1]] }).payload).type, 'generated');
+});

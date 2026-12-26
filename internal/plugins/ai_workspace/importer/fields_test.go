@@ -2,10 +2,12 @@ package importer
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 )
 
@@ -48,7 +50,7 @@ func TestCheckFields(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, problems := CheckFields(creatureFields(), tc.in)
+			got, problems := CheckFields(creatureFields(), tc.in, nil)
 			if tc.problem != "" {
 				if len(problems) == 0 || !strings.Contains(strings.Join(problems, " "), tc.problem) {
 					t.Fatalf("problems = %q, want one containing %q", problems, tc.problem)
@@ -169,7 +171,7 @@ func TestCheckFields_LinkField(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, problems := CheckFields(defs, map[string]any{"home": tc.in})
+			got, problems := CheckFields(defs, map[string]any{"home": tc.in}, nil)
 			if tc.problem != "" {
 				if len(problems) != 1 || !strings.Contains(problems[0], tc.problem) {
 					t.Fatalf("problems = %q, want one containing %q", problems, tc.problem)
@@ -182,7 +184,7 @@ func TestCheckFields_LinkField(t *testing.T) {
 		})
 	}
 	t.Run("null clears", func(t *testing.T) {
-		got, problems := CheckFields(defs, map[string]any{"home": nil})
+		got, problems := CheckFields(defs, map[string]any{"home": nil}, nil)
 		if len(problems) > 0 || len(got) != 1 || got["home"] != nil {
 			t.Fatalf("got %#v, problems %q", got, problems)
 		}
@@ -289,7 +291,7 @@ func TestCheckFields_Bounds(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, problems := CheckFields(defs, tc.in)
+			_, problems := CheckFields(defs, tc.in, nil)
 			joined := strings.Join(problems, " ")
 			if tc.problem == "" && len(problems) > 0 {
 				t.Fatalf("unexpected problems %q", problems)
@@ -321,9 +323,87 @@ func TestCheckFields_WordListInTextField(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, problems := CheckFields(defs, map[string]any{tc.key: tc.in})
+			got, problems := CheckFields(defs, map[string]any{tc.key: tc.in}, nil)
 			if len(problems) > 0 || got[tc.key] != tc.want {
 				t.Fatalf("got %#v, %q; want %q", got[tc.key], problems, tc.want)
+			}
+		})
+	}
+}
+
+// climateLookup is a campaign that lists its climates, as the app's does.
+type climateLookup struct{ *stubLookup }
+
+func (climateLookup) Climates() []entities.ClimateChoice {
+	return []entities.ClimateChoice{{ID: "cold-coast", Name: "Cold coast"}, {ID: "mediterranean", Name: "Warm coast"}}
+}
+
+func placeTypes() []entities.EntityType {
+	return []entities.EntityType{{ID: 7, Name: "Location", Slug: "creature", Enabled: true, Fields: []entities.FieldDefinition{
+		{Key: "climate", Label: "Climate", Type: entities.FieldTypeClimate},
+		{Key: "land", Label: "Land", Type: entities.FieldTypeTerrain},
+	}}}
+}
+
+// A climate or terrain the page save would refuse is named at the review,
+// with the ones it takes.
+func TestClassify_ClimateAndTerrain(t *testing.T) {
+	tests := []struct {
+		name    string
+		fields  map[string]any
+		summary string
+		problem string
+	}{
+		{"by id", map[string]any{"climate": "cold-coast", "land": "swamp"}, "Sheet: Climate cold-coast, Land swamp", ""},
+		{"by name", map[string]any{"climate": "Warm Coast", "land": "City"}, "Sheet: Climate mediterranean, Land city", ""},
+		{"unknown climate", map[string]any{"climate": "Cold and wet"}, "", `Climate: "Cold and wet" is not one of: cold-coast, mediterranean.`},
+		{"unknown terrain", map[string]any{"land": "moon"}, "", `Land: "moon" is not one of: mountains, coast, desert, forest, city, swamp.`},
+		{"cleared", map[string]any{"climate": nil, "land": ""}, "Sheet: Climate cleared, Land ", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lookup := climateLookup{&stubLookup{types: placeTypes(), bySlug: map[string]*entities.Entity{}}}
+			cls, err := NewClassifier(lookup, "camp-1").ClassifyAll(context.Background(), []ParsedPage{creaturePage("Aldcoast", tt.fields)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.problem == "" {
+				if cls[0].Status != StatusNew || cls[0].FieldsSummary != tt.summary {
+					t.Errorf("row = %s %q (%s), want %q", cls[0].Status, cls[0].FieldsSummary, cls[0].Reason, tt.summary)
+				}
+				return
+			}
+			if cls[0].Status != StatusFieldProblem || !strings.Contains(cls[0].Reason, tt.problem) {
+				t.Errorf("row = %s %q, want a field problem with %q", cls[0].Status, cls[0].Reason, tt.problem)
+			}
+		})
+	}
+}
+
+// A page the save turns down says why, since trying again won't help; any
+// other failure keeps the plain words.
+func TestCommit_SaysWhyAPageWasTurnedDown(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"refused", apperror.NewBadRequest("Founded must be a day on the campaign's calendar"), "Not saved: Founded must be a day on the campaign's calendar."},
+		{"failed", apperror.NewInternal(errors.New("dead lock")), "Could not save this page. Try again in a moment."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCreator{types: creatureTypes(), createFn: func(entities.CreateEntityInput) (*entities.Entity, error) { return nil, tt.err }}
+			res, err := NewCommitter(f).Commit(context.Background(), "camp-1", CommitInput{
+				OwnerID:   "u-1",
+				Pages:     []ParsedPage{creaturePage("Orc Brute", map[string]any{"level": 3})},
+				Decisions: []RowDecision{decision(true, "Orc Brute", "creature", "", "rename")},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Rows[0].Status != StatusFailed || res.Rows[0].Reason != tt.want {
+				t.Errorf("row = %s %q, want %q", res.Rows[0].Status, res.Rows[0].Reason, tt.want)
 			}
 		})
 	}

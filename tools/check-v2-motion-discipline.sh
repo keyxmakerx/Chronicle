@@ -48,9 +48,7 @@ scopes=(
   "internal/plugins/calendar"
   "internal/plugins/timeline"
   "internal/plugins/ai_workspace"
-  # The Extensions hub (internal/plugins/campaigns/extensions_hub*.templ) is
-  # V2-styled and the operator's first encounter with V2 chrome. New
-  # `transition: all` in any campaigns/*.templ fails unless tagged
+  # New `transition: all` in any campaigns/*.templ fails unless tagged
   # `/* OK exempt: ... */`.
   "internal/plugins/campaigns"
 )

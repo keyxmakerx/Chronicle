@@ -5,6 +5,7 @@ package armory
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -21,11 +22,10 @@ type ItemTypeFinder interface {
 // EntityVisibilityFilter resolves which of a set of entity IDs a viewer
 // (role + userID) may see, applying the entities plugin's own canonical
 // visibility policy (default is_private, custom per-subject grants, tag
-// grants). Wraps entities.EntityService.FilterViewableEntityIDs — the SAME
-// method sessions and the relations widget use — so the Armory gallery
-// never hand-rolls its own copy of that predicate, which used to miss
-// visibility='custom' items (is_private untouched by SetEntityPermissions)
-// and leave them listed to Players and anonymous visitors.
+// grants). Wraps entities.EntityService.FilterViewableEntityIDs, the same
+// method sessions and the relations widget use. Never write a second copy of
+// that predicate here: is_private alone misses visibility='custom' items and
+// would list them to Players and anonymous visitors.
 type EntityVisibilityFilter interface {
 	FilterViewableEntityIDs(ctx context.Context, campaignID string, entityIDs []string, role int, userID string) (map[string]bool, error)
 }
@@ -60,11 +60,22 @@ type ArmoryService interface {
 
 	// ListTagOptions returns the distinct tags on the items the viewer may
 	// see, for the gallery's tag filter. GM-only tags are excluded below
-	// Scribe, so the filter can never reveal a hidden tag's existence.
+	// Owner visibility, so the filter can never reveal a hidden tag's existence.
 	ListTagOptions(ctx context.Context, campaignID string, role int, userID string) ([]ItemTagInfo, error)
 
 	// SetTagLister injects the tag batch fetcher that decorates item cards.
 	SetTagLister(tl TagLister)
+
+	// SetFieldHider injects the rule for which field values a reader may see.
+	// Without one, readers below the owner get none.
+	SetFieldHider(h FieldHider)
+}
+
+// FieldHider takes out of cards every field value the reader could not see
+// on the item's own page. Implemented in internal/app over the entities
+// plugin, which owns that rule.
+type FieldHider interface {
+	HideFields(ctx context.Context, campaignID string, cards []ItemCard, userID string) error
 }
 
 // armoryService implements ArmoryService.
@@ -73,6 +84,7 @@ type armoryService struct {
 	typeFinder       ItemTypeFinder
 	tagLister        TagLister
 	entityVisibility EntityVisibilityFilter
+	fieldHider       FieldHider
 }
 
 // NewArmoryService creates a new Armory service. entityVisibility is the
@@ -86,6 +98,30 @@ func NewArmoryService(repo ArmoryRepository, typeFinder ItemTypeFinder, entityVi
 // SetTagLister injects the tag batch fetcher for card decoration.
 func (s *armoryService) SetTagLister(tl TagLister) {
 	s.tagLister = tl
+}
+
+// SetFieldHider injects the field rule.
+func (s *armoryService) SetFieldHider(h FieldHider) {
+	s.fieldHider = h
+}
+
+// hideFields leaves each card only the values its reader may see, and none at
+// all when that can't be told.
+func (s *armoryService) hideFields(ctx context.Context, campaignID string, cards []ItemCard, role int, userID string) {
+	if role >= permissions.RoleOwner || len(cards) == 0 {
+		return
+	}
+	if s.fieldHider != nil {
+		err := s.fieldHider.HideFields(ctx, campaignID, cards, userID)
+		if err == nil {
+			return
+		}
+		slog.Error("armory: item cards lose their fields; the rule for hidden ones could not be read",
+			slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
+	for i := range cards {
+		cards[i].Fields = nil
+	}
 }
 
 // ListItems resolves item types, narrows the campaign's matching items to
@@ -103,8 +139,8 @@ func (s *armoryService) ListItems(ctx context.Context, campaignID string, role i
 		return nil, 0, nil
 	}
 
-	// Below Scribe a tag slug is honoured only if it is one the viewer is
-	// offered, so a GM-only or nonexistent slug yields the same empty result
+	// Below Owner visibility a tag slug is honoured only if the viewer is
+	// offered it, so a GM-only or nonexistent slug yields the same empty result
 	// and cannot be used to probe for hidden tags.
 	if opts.Tag != "" && role < permissions.RoleOwner {
 		offered, err := s.ListTagOptions(ctx, campaignID, role, userID)
@@ -137,6 +173,8 @@ func (s *armoryService) ListItems(ctx context.Context, campaignID string, role i
 	if err != nil {
 		return nil, 0, err
 	}
+
+	s.hideFields(ctx, campaignID, cards, role, userID)
 
 	// Decorate with tags if available.
 	if s.tagLister != nil && len(cards) > 0 {

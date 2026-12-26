@@ -58,12 +58,8 @@ type CampaignAddon struct {
 	AddonCategory AddonCategory `json:"addon_category,omitempty"`
 	AddonStatus   AddonStatus   `json:"addon_status,omitempty"`
 	// AddonDescription is the addon's canonical one-line description, sourced
-	// from builtinAddons (ADR-056: the text exists once, there — every
-	// consuming surface reads it through here rather than keeping its own
-	// copy). ListForCampaign's query already SELECTed this column; before
-	// ADR-056 it was scanned into a throwaway local and dropped, which is why
-	// 8 of 14 addon cards showed generic filler on the page an owner uses to
-	// decide whether to enable them.
+	// from builtinAddons. The text exists once, there: every surface reads it
+	// through here rather than keeping its own copy (ADR-056).
 	AddonDescription string `json:"addon_description,omitempty"`
 	Installed        bool   `json:"installed"` // Whether backing code exists (set by service, not persisted).
 }

@@ -13,7 +13,7 @@ import (
 // This file adds availability persistence to the existing sessionRepository
 // (it already holds *sql.DB). Availability lives in its own tables
 // (member_availability, availability_exceptions) — never session_attendees —
-// so it stays out of export egress by construction (design §5).
+// so it stays out of export egress by construction.
 
 // ListUserAvailability returns a member's own recurring blocks for a campaign,
 // ordered for stable rendering.

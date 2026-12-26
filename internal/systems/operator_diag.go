@@ -202,7 +202,7 @@ func diagnosticCatalog() []Diagnostic {
 		campaignConfigDiagnostic(),
 		// The calendar plugin's own state, narrower than campaign.config's
 		// addon row: counts, migration version, Foundry sync state. Defined
-		// in operator_diag_calendar.go (calendar-v5 seams, #778).
+		// in operator_diag_calendar.go.
 		calendarStatsDiagnostic(),
 		{
 			Name:    "entity.types",

@@ -36,8 +36,7 @@ func TestCategoryDashboard_CalendarBlockRenders(t *testing.T) {
 	}
 
 	// 2) Render: the custom dashboard must show the real "Upcoming Events"
-	// card (calendar-v5, #778), lazy-loading from the calendar plugin's own
-	// embed route — not the shared rebuild notice.
+	// card, lazy-loading from the calendar plugin's own embed route.
 	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1", Name: "C"}, MemberRole: campaigns.RoleOwner}
 	// The real request pipeline always populates the upcoming-events-available
 	// flag on the render context (internal/app/routes.go's LayoutInjector)

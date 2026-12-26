@@ -384,7 +384,7 @@ func registerDecksHomebrew(reg *homebrew.Registry, st *decksStory) error {
 				Fields: names[:1], Check: checkDeckOnly, Run: st.shuffleBack})
 		},
 		func() error {
-			return reg.RegisterPart(homebrew.PartKind{Name: deckPartKind, Label: "Deck", ForceSee: homebrew.SeeDirector, Check: st.checkDeckPart})
+			return reg.RegisterPart(homebrew.PartKind{Name: deckPartKind, Label: "Deck", ForceSee: homebrew.SeeDirector, Check: st.checkDeckPart, Share: shareDeckPart})
 		},
 		func() error {
 			return reg.RegisterAction(homebrew.ActionDef{Name: deckDraw, Label: "Draw cards for the hero", Waits: true,

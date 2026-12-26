@@ -688,3 +688,11 @@ func (p *encountersShowPublisher) Shown(campaignID string, item encounters.Shown
 	}
 	p.bus.Publish(msg)
 }
+
+// publishFightChanged tells the DMs' open screens, and nobody else.
+func publishFightChanged(bus ws.EventBus, campaignID string) {
+	msg := ws.NewMessage(ws.MsgFightChanged, campaignID, "", nil)
+	msg.RequiresDM = true
+	msg.Sources = []string{ws.BrowserSource}
+	bus.Publish(msg)
+}

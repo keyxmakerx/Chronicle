@@ -69,7 +69,7 @@ func drawingResponseFor(ctx context.Context, d Drawing) drawingResponse {
 }
 
 // ListDrawings returns all drawings for a map, filtered by the user's role.
-// GET /api/v1/campaigns/:id/maps/:mid/drawings
+// GET /campaigns/:id/maps/:mid/drawings
 func (h *DrawingHandler) ListDrawings(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -79,13 +79,12 @@ func (h *DrawingHandler) ListDrawings(c *echo.Context) error {
 	}
 
 	role := cc.VisibilityRole()
-	// userID for per-player visibility_rules filtering (S1) — matches how
-	// the marker list endpoint resolves it (handler.go's ListMarkers).
+	// The user id is for per-player visibility_rules, as in the marker list.
 	drawings, err := h.drawingSvc.ListDrawings(c.Request().Context(), mapID, role, getUserID(c))
 	if err != nil {
 		return err
 	}
-	// The picture a fogged hex layer is pinned to is sent without its file.
+	// Pictures touching hex fog or a shadow are sent without their file.
 	drawings, err = h.drawingSvc.WithholdImages(c.Request().Context(), mapID, role, drawings)
 	if err != nil {
 		return err
@@ -98,7 +97,7 @@ func (h *DrawingHandler) ListDrawings(c *echo.Context) error {
 }
 
 // CreateDrawing creates a new drawing on a map.
-// POST /api/v1/campaigns/:id/maps/:mid/drawings
+// POST /campaigns/:id/maps/:mid/drawings
 func (h *DrawingHandler) CreateDrawing(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -146,7 +145,7 @@ func (h *DrawingHandler) CreateDrawing(c *echo.Context) error {
 		ImageID:     req.ImageID,
 		Crop:        req.Crop,
 		SortOrder:   req.SortOrder,
-		CallerRole:  int(cc.MemberRole),
+		CallerRole:  int(writeRole(cc)),
 		CallerIsDM:  cc.CanAuthorDmOnly(),
 	})
 	if err != nil {
@@ -156,7 +155,7 @@ func (h *DrawingHandler) CreateDrawing(c *echo.Context) error {
 }
 
 // GetDrawing returns a single drawing by ID.
-// GET /api/v1/campaigns/:id/maps/:mid/drawings/:did
+// GET /campaigns/:id/maps/:mid/drawings/:did
 func (h *DrawingHandler) GetDrawing(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -202,7 +201,7 @@ func (h *DrawingHandler) GetDrawing(c *echo.Context) error {
 }
 
 // UpdateDrawing updates an existing drawing.
-// PUT /api/v1/campaigns/:id/maps/:mid/drawings/:did
+// PUT /campaigns/:id/maps/:mid/drawings/:did
 func (h *DrawingHandler) UpdateDrawing(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -233,7 +232,7 @@ func (h *DrawingHandler) UpdateDrawing(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
-	if err := h.drawingSvc.UpdateDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), getUserID(c), int(cc.MemberRole), cc.CanAuthorDmOnly(), UpdateDrawingInput{
+	if err := h.drawingSvc.UpdateDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), getUserID(c), int(writeRole(cc)), cc.CanAuthorDmOnly(), UpdateDrawingInput{
 		DrawingType:       req.DrawingType,
 		Points:            req.Points,
 		StrokeColor:       req.StrokeColor,
@@ -255,7 +254,7 @@ func (h *DrawingHandler) UpdateDrawing(c *echo.Context) error {
 }
 
 // DeleteDrawing removes a drawing.
-// DELETE /api/v1/campaigns/:id/maps/:mid/drawings/:did
+// DELETE /campaigns/:id/maps/:mid/drawings/:did
 func (h *DrawingHandler) DeleteDrawing(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -264,7 +263,7 @@ func (h *DrawingHandler) DeleteDrawing(c *echo.Context) error {
 		return err
 	}
 
-	if err := h.drawingSvc.DeleteDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), ParseExpectedUpdatedAt(c), getUserID(c), int(cc.MemberRole), cc.CanAuthorDmOnly()); err != nil {
+	if err := h.drawingSvc.DeleteDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), ParseExpectedUpdatedAt(c), getUserID(c), int(writeRole(cc)), cc.CanAuthorDmOnly()); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusOK)
@@ -273,7 +272,7 @@ func (h *DrawingHandler) DeleteDrawing(c *echo.Context) error {
 // --- Token Endpoints ---
 
 // ListTokens returns all tokens for a map, filtered by the user's role.
-// GET /api/v1/campaigns/:id/maps/:mid/tokens
+// GET /campaigns/:id/maps/:mid/tokens
 func (h *DrawingHandler) ListTokens(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -291,7 +290,7 @@ func (h *DrawingHandler) ListTokens(c *echo.Context) error {
 }
 
 // CreateToken places a new token on a map.
-// POST /api/v1/campaigns/:id/maps/:mid/tokens
+// POST /campaigns/:id/maps/:mid/tokens
 func (h *DrawingHandler) CreateToken(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -371,7 +370,7 @@ func (h *DrawingHandler) CreateToken(c *echo.Context) error {
 }
 
 // GetToken returns a single token by ID.
-// GET /api/v1/campaigns/:id/maps/:mid/tokens/:tid
+// GET /campaigns/:id/maps/:mid/tokens/:tid
 func (h *DrawingHandler) GetToken(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -388,7 +387,7 @@ func (h *DrawingHandler) GetToken(c *echo.Context) error {
 	if t.MapID != mapID || !TokenVisibleTo(t, cc.VisibilityRole()) {
 		return apperror.NewNotFound("token not found")
 	}
-	// The list also withholds tokens in unexplored hexes.
+	// The list also withholds tokens in unexplored hexes and under a shadow.
 	hidden, err := h.drawingSvc.IsTokenHidden(c.Request().Context(), t, cc.VisibilityRole())
 	if err != nil {
 		return err
@@ -404,7 +403,7 @@ func (h *DrawingHandler) GetToken(c *echo.Context) error {
 }
 
 // UpdateToken updates a token's properties.
-// PUT /api/v1/campaigns/:id/maps/:mid/tokens/:tid
+// PUT /campaigns/:id/maps/:mid/tokens/:tid
 func (h *DrawingHandler) UpdateToken(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -480,7 +479,7 @@ func (h *DrawingHandler) UpdateToken(c *echo.Context) error {
 }
 
 // UpdateTokenPosition updates only the position of a token (optimized for drag).
-// PATCH /api/v1/campaigns/:id/maps/:mid/tokens/:tid/position
+// PATCH /campaigns/:id/maps/:mid/tokens/:tid/position
 func (h *DrawingHandler) UpdateTokenPosition(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -501,7 +500,7 @@ func (h *DrawingHandler) UpdateTokenPosition(c *echo.Context) error {
 }
 
 // DeleteToken removes a token.
-// DELETE /api/v1/campaigns/:id/maps/:mid/tokens/:tid
+// DELETE /campaigns/:id/maps/:mid/tokens/:tid
 func (h *DrawingHandler) DeleteToken(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -519,7 +518,7 @@ func (h *DrawingHandler) DeleteToken(c *echo.Context) error {
 // --- Layer Endpoints ---
 
 // ListLayers returns all layers for a map.
-// GET /api/v1/campaigns/:id/maps/:mid/layers
+// GET /campaigns/:id/maps/:mid/layers
 func (h *DrawingHandler) ListLayers(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -537,7 +536,7 @@ func (h *DrawingHandler) ListLayers(c *echo.Context) error {
 }
 
 // CreateLayer creates a new layer on a map.
-// POST /api/v1/campaigns/:id/maps/:mid/layers
+// POST /campaigns/:id/maps/:mid/layers
 func (h *DrawingHandler) CreateLayer(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -574,7 +573,7 @@ func (h *DrawingHandler) CreateLayer(c *echo.Context) error {
 }
 
 // GetLayer returns a single layer by ID.
-// GET /api/v1/campaigns/:id/maps/:mid/layers/:lid
+// GET /campaigns/:id/maps/:mid/layers/:lid
 func (h *DrawingHandler) GetLayer(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -594,7 +593,7 @@ func (h *DrawingHandler) GetLayer(c *echo.Context) error {
 }
 
 // UpdateLayer updates a layer's properties.
-// PUT /api/v1/campaigns/:id/maps/:mid/layers/:lid
+// PUT /campaigns/:id/maps/:mid/layers/:lid
 func (h *DrawingHandler) UpdateLayer(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -632,7 +631,7 @@ func (h *DrawingHandler) UpdateLayer(c *echo.Context) error {
 }
 
 // DeleteLayer removes a layer.
-// DELETE /api/v1/campaigns/:id/maps/:mid/layers/:lid
+// DELETE /campaigns/:id/maps/:mid/layers/:lid
 func (h *DrawingHandler) DeleteLayer(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -650,7 +649,7 @@ func (h *DrawingHandler) DeleteLayer(c *echo.Context) error {
 // --- Fog Endpoints ---
 
 // ListFog returns all fog regions for a map.
-// GET /api/v1/campaigns/:id/maps/:mid/fog
+// GET /campaigns/:id/maps/:mid/fog
 func (h *DrawingHandler) ListFog(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -667,7 +666,7 @@ func (h *DrawingHandler) ListFog(c *echo.Context) error {
 }
 
 // CreateFog creates a new fog region on a map.
-// POST /api/v1/campaigns/:id/maps/:mid/fog
+// POST /campaigns/:id/maps/:mid/fog
 func (h *DrawingHandler) CreateFog(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -696,7 +695,7 @@ func (h *DrawingHandler) CreateFog(c *echo.Context) error {
 }
 
 // DeleteFog removes a fog region.
-// DELETE /api/v1/campaigns/:id/maps/:mid/fog/:fid
+// DELETE /campaigns/:id/maps/:mid/fog/:fid
 func (h *DrawingHandler) DeleteFog(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")
@@ -712,7 +711,7 @@ func (h *DrawingHandler) DeleteFog(c *echo.Context) error {
 }
 
 // ResetFog removes all fog regions for a map.
-// POST /api/v1/campaigns/:id/maps/:mid/fog/reset
+// POST /campaigns/:id/maps/:mid/fog/reset
 func (h *DrawingHandler) ResetFog(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	mapID := c.Param("mid")

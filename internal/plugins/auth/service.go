@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -208,9 +209,8 @@ type authService struct {
 	sessionTTL time.Duration
 	siteNames  SiteNameSource
 
-	// Registration gate (beta lockdown, B-R4). Both are optional: when nil the
-	// service behaves exactly as before — registration is open — so a partial or
-	// absent wiring fails open rather than locking out an instance.
+	// Registration gate. Both are optional: when nil, registration is open, so
+	// a partial or absent wiring can't lock people out of an instance.
 	regPolicy     RegistrationPolicy
 	inviteChecker RegistrationInviteChecker
 
@@ -233,6 +233,9 @@ type authService struct {
 	// nil means two-factor can't be turned on.
 	totpKey []byte
 
+	// background runs work an answer must not wait for; nil runs it inline.
+	background func(func())
+
 	// oidc is provider sign-in (ConfigureOIDC); nil means it's unavailable.
 	oidc *oidcRuntime
 
@@ -245,8 +248,7 @@ type authService struct {
 }
 
 // Registration modes. These mirror the settings plugin's canonical constants;
-// duplicated here as local literals so auth does not import the settings plugin
-// (T-B2 plugin isolation).
+// duplicated here as local literals so auth does not import the settings plugin.
 const (
 	registrationOpen   = "open"
 	registrationInvite = "invite"
@@ -285,7 +287,23 @@ func NewAuthService(repo UserRepository, rdb *redis.Client, sessionTTL time.Dura
 		repo:       repo,
 		redis:      rdb,
 		sessionTTL: sessionTTL,
+		background: goSafely,
 	}
+}
+
+// resetSendBudget bounds a password reset once its answer has been given.
+const resetSendBudget = 2 * time.Minute
+
+// goSafely runs f on its own, and a panic in it ends f alone.
+func goSafely(f func()) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("auth: background work panicked", slog.Any("panic", r))
+			}
+		}()
+		f()
+	}()
 }
 
 // ConfigureMailSender wires a mail sender into the auth service for password
@@ -369,7 +387,6 @@ func (s *authService) Register(ctx context.Context, input RegisterInput) (*User,
 
 	slog.Info("user registered",
 		slog.String("user_id", user.ID),
-		slog.String("email", user.Email),
 		slog.Bool("is_admin", user.IsAdmin),
 	)
 
@@ -499,24 +516,27 @@ func (s *authService) Login(ctx context.Context, input LoginInput) (string, *Use
 	// Find user by email. Returns apperror.NotFound if no match.
 	user, err := s.repo.FindByEmail(ctx, email)
 	if err != nil {
-		// Don't reveal whether the email exists -- use generic message.
+		// Don't reveal whether the email exists: the same message, after the
+		// same work as a wrong password.
 		var appErr *apperror.AppError
 		if isNotFound(err, &appErr) {
+			passwordMatches(input.Password, "")
 			s.recordLoginFailure(ctx, email)
 			return "", nil, apperror.NewUnauthorized("invalid email or password")
 		}
 		return "", nil, apperror.NewInternal(fmt.Errorf("finding user: %w", err))
 	}
 
-	// Block disabled accounts from logging in.
-	if user.IsDisabled {
-		return "", nil, apperror.NewForbidden("your account has been disabled")
-	}
-
 	// Verify the password against the stored argon2id hash.
-	if !verifyPassword(input.Password, user.PasswordHash) {
+	if !passwordMatches(input.Password, user.PasswordHash) {
 		s.recordLoginFailure(ctx, email)
 		return "", nil, apperror.NewUnauthorized("invalid email or password")
+	}
+
+	// Only someone who knows the password learns the account exists but is
+	// disabled.
+	if user.IsDisabled {
+		return "", nil, apperror.NewForbidden("your account has been disabled")
 	}
 
 	// Successful login — clear any failure counter.
@@ -554,7 +574,6 @@ func (s *authService) Login(ctx context.Context, input LoginInput) (string, *Use
 
 	slog.Info("user logged in",
 		slog.String("user_id", user.ID),
-		slog.String("email", user.Email),
 	)
 
 	return token, user, nil
@@ -910,7 +929,7 @@ func (s *authService) CanEmailResetLinks(ctx context.Context) bool {
 
 // InitiatePasswordReset generates a reset token, stores its hash in the DB,
 // and sends a reset link via email. Always returns nil to avoid leaking whether
-// the email exists (timing-safe: we always do the same work).
+// the email exists, and answers before the work, whose length would tell.
 func (s *authService) InitiatePasswordReset(ctx context.Context, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 
@@ -928,9 +947,25 @@ func (s *authService) InitiatePasswordReset(ctx context.Context, email string) e
 		}
 	}
 
-	// Always generate a token regardless of whether the email exists.
-	// This prevents timing side-channel attacks that could reveal email existence
-	// by comparing response times (token generation + email send vs early return).
+	// Looking the address up, storing the token and sending the mail take
+	// longer for an address with an account, so the answer never waits for
+	// them.
+	if s.background == nil {
+		return s.sendPasswordReset(ctx, email)
+	}
+	s.background(func() {
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendBudget)
+		defer cancel()
+		if err := s.sendPasswordReset(bg, email); err != nil {
+			slog.Error("password reset failed", slog.String("email_hash", hashEmail(email)), slog.Any("error", err))
+		}
+	})
+	return nil
+}
+
+// sendPasswordReset stores a reset token for the account at email and mails
+// its link. An address with no account is not an error.
+func (s *authService) sendPasswordReset(ctx context.Context, email string) error {
 	tokenBytes := make([]byte, resetTokenBytes)
 	if _, err := rand.Read(tokenBytes); err != nil {
 		return apperror.NewInternal(fmt.Errorf("generating reset token: %w", err))
@@ -963,19 +998,18 @@ func (s *authService) InitiatePasswordReset(ctx context.Context, email string) e
 		)
 		if err := s.mail.SendMail(ctx, []string{user.Email}, "Password Reset — "+site, body); err != nil {
 			slog.Warn("failed to send password reset email",
-				slog.String("email", user.Email),
+				slog.String("user_id", user.ID),
 				slog.Any("error", err),
 			)
 		}
 	} else {
 		slog.Warn("SMTP not configured; password reset email not sent — user will not receive the reset link",
-			slog.String("email", user.Email),
+			slog.String("user_id", user.ID),
 		)
 	}
 
 	slog.Info("password reset initiated",
 		slog.String("user_id", user.ID),
-		slog.String("email", user.Email),
 	)
 
 	return nil
@@ -1435,7 +1469,7 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 		if err := s.mail.SendMail(ctx, []string{newEmail}, "Verify Your New Email — "+site, body); err != nil {
 			slog.Warn("failed to send email verification",
 				slog.String("user_id", userID),
-				slog.String("new_email", newEmail),
+				slog.String("new_email_hash", hashEmail(newEmail)),
 				slog.Any("error", err),
 			)
 			return apperror.NewInternal(fmt.Errorf("sending verification email: %w", err))
@@ -1443,7 +1477,7 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 	} else {
 		slog.Warn("SMTP not configured; email verification link not sent",
 			slog.String("user_id", userID),
-			slog.String("new_email", newEmail),
+			slog.String("new_email_hash", hashEmail(newEmail)),
 		)
 		return apperror.NewBadRequest("SMTP is not configured — cannot send verification email")
 	}
@@ -1466,7 +1500,7 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 
 	slog.Info("email change requested",
 		slog.String("user_id", userID),
-		slog.String("new_email", newEmail),
+		slog.String("new_email_hash", hashEmail(newEmail)),
 	)
 	return nil
 }
@@ -1503,7 +1537,7 @@ func (s *authService) ConfirmEmailChange(ctx context.Context, token string) erro
 
 	slog.Info("email change confirmed",
 		slog.String("user_id", userID),
-		slog.String("new_email", pendingEmail),
+		slog.String("new_email_hash", hashEmail(pendingEmail)),
 	)
 	return nil
 }
@@ -1595,6 +1629,26 @@ func verifyPassword(password, encodedHash string) bool {
 
 	// Constant-time comparison to prevent timing attacks.
 	return subtle.ConstantTimeCompare(expectedHash, computedHash) == 1
+}
+
+// standInHash is a real hash no password is known for, compared against when
+// an account has none.
+var standInHash = sync.OnceValue(func() string {
+	b := make([]byte, resetTokenBytes)
+	_, _ = rand.Read(b)
+	h, _ := hashPassword(hex.EncodeToString(b))
+	return h
+})
+
+// passwordMatches is verifyPassword for sign-in, where the time taken must not
+// tell an address with an account from one without. An account that is missing
+// or has no password costs the same work and never matches.
+func passwordMatches(password, storedHash string) bool {
+	if storedHash == "" {
+		verifyPassword(password, standInHash())
+		return false
+	}
+	return verifyPassword(password, storedHash)
 }
 
 // --- Helpers ---

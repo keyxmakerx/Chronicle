@@ -27,6 +27,52 @@ func (a extensionPackPages) EntityTypeIDBySlug(ctx context.Context, campaignID, 
 	return et.ID, nil
 }
 
+// createCategory makes a category an extension's template describes.
+func (a extensionPackPages) createCategory(ctx context.Context, campaignID string, in extensions.EntityTypeCreateInput) (int, string, error) {
+	et, err := a.svc.CreateEntityType(ctx, campaignID, entities.CreateEntityTypeInput{
+		Name:           in.Name,
+		NamePlural:     in.NamePlural,
+		Icon:           in.Icon,
+		Color:          in.Color,
+		PresetCategory: in.PresetCategory,
+		Fields:         templateFields(in.Fields),
+	})
+	if err != nil {
+		return 0, "", err
+	}
+	return et.ID, et.Slug, nil
+}
+
+// templateFields reads an extension template's fields. A field with no key
+// has nowhere to keep its value, and a repeated key would show one value
+// twice, so both are left out.
+func templateFields(in []extensions.TemplateField) []entities.FieldDefinition {
+	var out []entities.FieldDefinition
+	seen := map[string]bool{}
+	for _, f := range in {
+		if f.Key == "" || seen[f.Key] {
+			continue
+		}
+		seen[f.Key] = true
+		def := entities.FieldDefinition{Key: f.Key, Label: f.Label, Type: templateFieldType(f.Type), Section: f.Group, Options: f.Options}
+		if def.Label == "" {
+			def.Label = f.Key
+		}
+		out = append(out, def)
+	}
+	return out
+}
+
+// templateFieldType takes the page form's own field types as they are, and
+// the words a game system's manifest uses for them.
+func templateFieldType(t string) string {
+	switch t {
+	case "textarea", "select", "checkbox":
+		return t
+	}
+	return mapPresetFieldType(t)
+}
+
 // CreatePackEntity implements extensions.PackEntityCreator. The body is
 // Markdown, rendered through the same sanitising funnel the AI import uses.
 // Writes are marked as an extension's, so WASM plugins do not hear a pack's

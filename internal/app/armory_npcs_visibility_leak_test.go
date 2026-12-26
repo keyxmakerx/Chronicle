@@ -3,11 +3,11 @@ package app
 // armory_npcs_visibility_leak_test.go pins that the Armory and NPC galleries
 // list entities through the entities plugin's canonical
 // FilterViewableEntityIDs (the same entityVisibilityFilterAdapter the
-// sessions plugin uses), not a hand-rolled predicate — a hand-rolled
+// sessions plugin uses), not a hand-rolled predicate. A hand-rolled
 // `role < 2 AND is_private = false` filter ignores entities.visibility /
-// entity_permissions, so a `visibility='custom'`-restricted entity (which
-// SetEntityPermissions does not clear is_private for) still leaked to
-// Players and anonymous visitors. Runs against a real database, in
+// entity_permissions, so it would show players and anonymous visitors a
+// `visibility='custom'`-restricted entity, whose is_private flag
+// SetEntityPermissions leaves alone. Runs against a real database, in
 // internal/app (armory/npcs may not import the entities repository
 // directly, per plugin isolation), because a mock of the predicate would not
 // prove the wiring is real.
@@ -240,9 +240,8 @@ func (fx *galleryFixture) entityType(slug, name, presetCategory, extraSlugForNPC
 }
 
 // entity inserts a minimal entities row with the given visibility mode and
-// is_private=false — the exact shape of the bug: a "custom" entity that was
-// never given is_private=true, because SetEntityPermissions never touches
-// that column on the custom branch.
+// is_private=false: a "custom" entity keeps is_private=false because
+// SetEntityPermissions never touches that column on the custom branch.
 func (fx *galleryFixture) entity(entityTypeID int, name, slug, visibility string) string {
 	fx.t.Helper()
 	id := galleryTestUUID(fx.t)

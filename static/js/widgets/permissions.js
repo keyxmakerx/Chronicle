@@ -26,8 +26,8 @@ Chronicle.register('permissions', {
       permissions: [],
       tagGrants: [],
       loading: true,
-      // loadFailed (ADR-057): GET .../permissions can 403 (Owner-only
-      // route) or fail on the network, leaving visibility/isPrivate at
+      // loadFailed (ADR-057): GET .../permissions can 403 (a route
+      // for the Owner and co-DMs) or fail on the network, leaving visibility/isPrivate at
       // their untouched init values. Without this flag getMode() cannot
       // tell "loaded and Everyone" apart from "never loaded, defaulted to
       // Everyone". renderTrigger()/renderBody() must check this BEFORE

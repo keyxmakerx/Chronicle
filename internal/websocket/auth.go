@@ -78,7 +78,8 @@ type MultiAuthenticator struct {
 	notesAuth   NotesGrantAuthenticator
 }
 
-// NewMultiAuthenticator creates an authenticator that supports both auth methods.
+// NewMultiAuthenticator creates an authenticator for API keys and sessions;
+// SetNotesGrantAuth adds notes grants.
 func NewMultiAuthenticator(apiKey APIKeyAuthenticator, session SessionAuthenticator, roles CampaignRoleLookup) *MultiAuthenticator {
 	return &MultiAuthenticator{
 		apiKeyAuth:  apiKey,
@@ -142,8 +143,8 @@ func (a *MultiAuthenticator) AuthenticateWS(r *http.Request, clientIP string) (c
 
 	// foundrySource picks "foundry-module" when the Foundry module
 	// self-identifies via ?client=foundry-module on its WS upgrade URL;
-	// otherwise we keep the legacy "foundry" tag for any external API-
-	// key client. The "foundry-module" source is what feeds the Hub's
+	// otherwise any external API-key client is tagged "foundry".
+	// The "foundry-module" source is what feeds the Hub's
 	// presence tracker — only the module is treated as authoritative
 	// for the /foundry-presence pill, not generic Foundry-style API
 	// key callers (CLI scripts, integration tests, etc.).

@@ -66,9 +66,8 @@ func TestRequiresDM_AudienceGate(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// This mirrors the inline gate in hub.go's broadcast loop.
-			// If the broadcast gate logic ever changes, both this test
-			// and hub.go must change in lockstep — that's the point.
+			// This mirrors the RequiresDM gate in Message.DeliversTo; if
+			// that gate changes, this test must change with it.
 			delivered := !tc.requiresDM || permissions.CanSeeDmOnly(tc.role, tc.isDmGranted)
 			if delivered != tc.wantDeliver {
 				t.Errorf("delivered=%v, want %v", delivered, tc.wantDeliver)
@@ -77,9 +76,8 @@ func TestRequiresDM_AudienceGate(t *testing.T) {
 	}
 }
 
-// TestMessage_RequiresDMJSONOmitted ensures the new field is omitted
-// from JSON when false so existing consumers don't see a noisy new
-// key on every message.
+// TestMessage_RequiresDMJSONOmitted pins that the field is left out of the
+// JSON when false.
 func TestMessage_RequiresDMJSONOmitted(t *testing.T) {
 	msg := NewMessage(MsgEntityCreated, "camp-1", "ent-1", nil)
 	data, err := msg.Encode()

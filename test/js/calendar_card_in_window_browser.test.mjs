@@ -111,10 +111,9 @@ for (const strip of [0, 49]) {
 }
 
 // Pressing the night's mark on its day opens the card with the night picked
-// out. Picking it out used to scroll the row into view with scrollIntoView,
-// which scrolled the page too, after the card had been fitted to what was on
-// screen: the page moved, the card moved with it, and the card and the
-// night's page ended below the window.
+// out. Bringing that row into view must not scroll the page: the card is
+// fitted to what is on screen, so a page that moves takes the card and the
+// night's page below the window.
 for (const [w, h] of [[1280, 800], [1440, 900]]) {
   test(`the night's mark opens a card that fits the window, and the page stays put (${w}x${h})`, { skip }, async (t) => {
     const p = await open(t, 49, { width: w, height: h });

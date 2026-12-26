@@ -454,14 +454,43 @@ func eraPageLink(campaignID, entityID, era string, extra string) templ.SafeURL {
 // the main calendar's era laid over, when it has one. Hover cards and peeks
 // use it so they match the page.
 func (h *Handler) currentEraEntity(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType, userID string) *Entity {
-	if h.eraPages == nil || hasEntityShowRenderer(ctx, entityType) {
+	if !h.wearsEras(ctx, cc, entity, entityType) {
 		return entity
 	}
+	return h.inEra(ctx, entity, h.currentEraID(ctx, cc, userID))
+}
+
+// wearsEras reports whether the page is drawn with its era versions, for a
+// caller outside a page render. One a game system draws is not (applyEraView);
+// an NPC's page and one wearing a named layout are drawn without the system.
+func (h *Handler) wearsEras(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType) bool {
+	if h.eraPages == nil {
+		return false
+	}
+	if !hasEntityShowRenderer(ctx, entityType) {
+		return true
+	}
+	npc := h.isNPCPage(ctx, cc.Campaign.ID, entity, entityType)
+	worn, wornCtx := h.wornLayout(ctx, cc, entity, entityType)
+	return !hasEntityShowRenderer(withNPCPage(wornCtx, npc), worn)
+}
+
+// currentEraID is the era the main calendar is in for the viewer; 0 when
+// there is none or it can't be read.
+func (h *Handler) currentEraID(ctx context.Context, cc *campaigns.CampaignContext, userID string) int {
 	set, err := h.eraPages.PageEras(ctx, cc.Campaign.ID, permissions.RequestViewer(int(cc.VisibilityRole()), userID))
-	if err != nil || set == nil || set.CurrentID == 0 {
+	if err != nil || set == nil {
+		return 0
+	}
+	return set.CurrentID
+}
+
+// inEra lays the page's version for an era over it, when it has one.
+func (h *Handler) inEra(ctx context.Context, entity *Entity, eraID int) *Entity {
+	if eraID == 0 {
 		return entity
 	}
-	v, err := h.eraPages.Version(ctx, entity.ID, set.CurrentID)
+	v, err := h.eraPages.Version(ctx, entity.ID, eraID)
 	if err != nil || v == nil {
 		return entity
 	}

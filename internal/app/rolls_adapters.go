@@ -72,7 +72,10 @@ func (a *rollsSyncAdapter) Look(ctx context.Context, campaignID string) (syncapi
 // craftingRollLog adds each crafting project roll to the roll log. A roll
 // that can't be logged is still made; the Crafting app has its own record.
 type craftingRollLog struct {
-	svc rolls.Service
+	svc   rolls.Service
+	pages interface {
+		FilterViewableEntityIDs(ctx context.Context, campaignID string, entityIDs []string, role int, userID string) (map[string]bool, error)
+	}
 }
 
 func (l *craftingRollLog) ProjectRolled(ctx context.Context, campaignID string, v crafting.Viewer, r crafting.ProjectRoll) {
@@ -82,16 +85,22 @@ func (l *craftingRollLog) ProjectRolled(ctx context.Context, campaignID string, 
 		dice[i] = rolls.Die{Sides: r.Sides, Value: n}
 		sum += n
 	}
+	// Everyone at the table reads the log, so a hero hidden from players is
+	// not named in it.
+	hero := "A hero"
+	if seen, err := l.pages.FilterViewableEntityIDs(ctx, campaignID, []string{r.HeroID}, permissions.RolePlayer, ""); err == nil && seen[r.HeroID] {
+		hero = r.Hero
+	}
 	outcome := fmt.Sprintf("%d of %d", r.To, r.Goal)
 	if r.Finished {
 		outcome = "Made"
 	}
 	err := l.svc.Log(ctx, campaignID, rolls.LogInput{
-		Source: rolls.SourceCrafting, RollerID: v.UserID, RollerName: r.Hero,
+		Source: rolls.SourceCrafting, RollerID: v.UserID, RollerName: hero,
 		Label: "Project roll: " + r.Recipe, Formula: fmt.Sprintf("%dd%d", len(r.Dice), r.Sides),
 		Dice: dice, Modifier: r.Total - sum, Total: r.Total, Outcome: outcome,
 		Why:  strings.TrimSpace(fmt.Sprintf("Work on %s, %d points before the roll", r.Recipe, r.From)),
-		From: "Crafting, " + r.Hero + "’s projects",
+		From: "Crafting, " + hero + "’s projects",
 	})
 	if err != nil {
 		slog.Warn("rolls: a crafting roll was not added to the roll log", slog.String("campaign_id", campaignID), slog.Any("error", err))

@@ -3,8 +3,8 @@ package campaigns
 // public_view_access_test.go drives the full public-view middleware chain
 // through a real Echo router, not just AllowPublicCampaignAccess in
 // isolation (see middleware_anon_test.go): AllowPublicCampaignAccess
-// resolves anon -> RoleNone (#478), and a route's role gate must admit that,
-// not reject it — a gap that only shows up in composition.
+// resolves anon -> RoleNone, and a route's role gate must admit that, not
+// reject it, which only the composed chain can show.
 
 import (
 	"net/http"
@@ -153,10 +153,9 @@ func TestPublicViewChain_AccessMatrix(t *testing.T) {
 	}
 }
 
-// TestPublicViewChain_478InvariantPreserved pins that the fix did NOT restore
-// anon -> RolePlayer: public visitors still reach the handler with RoleNone
-// (VisibilityRole 0), so the visibility filter downstream still strips
-// Player-only content. Restoring RolePlayer would reopen the #478 leak.
+// TestPublicViewChain_478InvariantPreserved pins that a public visitor reaches
+// the handler with RoleNone (VisibilityRole 0), never RolePlayer, so the
+// visibility filter downstream strips Player-only content (#478).
 func TestPublicViewChain_478InvariantPreserved(t *testing.T) {
 	notMember := apperror.NewNotFound("not a member")
 	for _, tc := range []struct {

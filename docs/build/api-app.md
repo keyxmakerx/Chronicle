@@ -49,7 +49,8 @@ curl -s -X POST -H "Authorization: Bearer $KEY" -H "Content-Type: application/js
   permission, 429 over the rate limit (`Retry-After` header).
 - `GET /api/version` needs no key: use it to check the server is up.
 
-Reference: [`docs/api/openapi.yaml`](../api/openapi.yaml) (hand-written).
+Reference: [`docs/api/openapi.yaml`](../api/openapi.yaml). It is written by hand and
+leaves some routes out (tags, notes, members, map pins).
 The exact route list is `internal/wire/routes_snapshot.txt`, which CI keeps current.
 
 ## Live changes
@@ -61,10 +62,13 @@ picks the campaign; no subscribe message. Each message:
 {"type":"entity.updated","campaignId":"…","resourceId":"…","senderId":"…","payload":{…},"seq":42}
 ```
 
-Types include `entity.created|updated|deleted`, `relation.*`, `map.updated`,
-`marker.*`, `token.*`, `calendar.event.*`, `calendar.date.advanced`. The
-payload is the same object REST returns. Answer pings (most WebSocket
-libraries do); the server drops the socket when the key expires or is revoked.
+Types include `entity.created|updated|deleted`, `relation.*`, `marker.*`,
+`token.*`, `map.items.changed`, `calendar.event.*` and `calendar.date.advanced`.
+An entity event carries the page. Many others carry only ids: read the current
+state with the normal GET. The full list is in
+[`internal/websocket/.ai.md`](../../internal/websocket/.ai.md). The socket only
+sends; anything you write to it is dropped. Answer pings (most WebSocket
+libraries do). The server closes the socket when the key expires or is revoked.
 
 ## Catching up after downtime
 

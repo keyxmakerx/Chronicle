@@ -42,7 +42,7 @@ func NewHandler(service AuditService) *Handler {
 }
 
 // SetEntityViewGuard injects the guard EntityHistory uses to enforce campaign
-// ownership + per-entity visibility on the requested entity (SEC-IDOR-2).
+// ownership and per-entity visibility on the requested entity.
 func (h *Handler) SetEntityViewGuard(g EntityViewGuard) {
 	h.entityGuard = g
 }

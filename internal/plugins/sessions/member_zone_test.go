@@ -131,7 +131,7 @@ func TestCampaignRoster_IgnoresAnUnusableStoredZone(t *testing.T) {
 	}
 }
 
-// TestCampaignMemberZones_OneReadPerRoster pins the shape WG-4 requires: the
+// TestCampaignMemberZones_OneReadPerRoster pins the shape the overlay needs: the
 // availability zones are read ONCE for the whole roster, not once per member.
 func TestCampaignMemberZones_OneReadPerRoster(t *testing.T) {
 	reads := 0

@@ -38,3 +38,37 @@ func TestStripSecretsKeepPromptsJSON(t *testing.T) {
 		t.Errorf("the secret is still there: %s", out)
 	}
 }
+
+// A secret block goes whole from every copy but the game master's: headings,
+// lists, code and pictures inside it carry no mark of their own.
+func TestSecretBlock_NothingInsideReachesPlayers(t *testing.T) {
+	in := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Open"}]},` +
+		`{"type":"secretBlock","content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Notes"}]},` +
+		`{"type":"paragraph","attrs":{"prompt":"Plot hooks"}},` +
+		`{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"The cook is a spy"}]}]}]},` +
+		`{"type":"codeBlock","content":[{"type":"text","text":"cipher"}]},{"type":"chronicleImage","attrs":{"mediaId":"map-of-vault"}}]}]}`
+	html := HTML(`<p>Open</p><span data-secret="true" class="chronicle-secret-block"><h2>Notes</h2><p data-prompt="Plot hooks"></p>` +
+		`<ul><li><p>The <span data-secret="true" class="chronicle-secret">cook</span> is a spy</p></li></ul><pre><code>cipher</code></pre>` +
+		`<figure class="ce-img"><img src="/media/map-of-vault"></figure></span><p>After</p>`)
+	if !strings.Contains(html, `<span data-secret="true" class="chronicle-secret-block"><h2>`) {
+		t.Fatalf("the saved HTML lost the block: %s", html)
+	}
+	for name, out := range map[string]string{
+		"reader": StripSecretsJSON(in), "writer": StripSecretsKeepPromptsJSON(in), "HTML": StripSecretsHTML(html),
+	} {
+		for _, gone := range []string{"Notes", "Plot hooks", "spy", "cipher", "map-of-vault", "secretBlock"} {
+			if strings.Contains(out, gone) {
+				t.Errorf("%s copy still has %q: %s", name, gone, out)
+			}
+		}
+		if !strings.Contains(out, "Open") {
+			t.Errorf("%s copy lost the open text: %s", name, out)
+		}
+	}
+	if !strings.HasSuffix(StripSecretsHTML(html), "<p>After</p>") {
+		t.Errorf("the text after the block is gone: %s", StripSecretsHTML(html))
+	}
+	if !HasSecrets(in, "") || !HasSecrets("", html) {
+		t.Error("a block does not count as a hidden part")
+	}
+}

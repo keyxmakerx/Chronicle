@@ -1415,10 +1415,10 @@ GET	/campaigns/:id/maps/:mid	public-capable	plugins/maps.(*Handler).Show	plugins
 PUT	/campaigns/:id/maps/:mid	session	plugins/maps.(*Handler).UpdateMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 GET	/campaigns/:id/maps/:mid/drawings	session	plugins/maps.(*DrawingHandler).ListDrawings	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 GET	/campaigns/:id/maps/:mid/drawings	public-capable	plugins/maps.(*DrawingHandler).ListDrawings	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
-POST	/campaigns/:id/maps/:mid/drawings	session	plugins/maps.(*DrawingHandler).CreateDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
-DELETE	/campaigns/:id/maps/:mid/drawings/:did	session	plugins/maps.(*DrawingHandler).DeleteDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
+POST	/campaigns/:id/maps/:mid/drawings	session	plugins/maps.(*DrawingHandler).CreateDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireCapability
+DELETE	/campaigns/:id/maps/:mid/drawings/:did	session	plugins/maps.(*DrawingHandler).DeleteDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/maps/:mid/drawings/:did	session	plugins/maps.(*DrawingHandler).GetDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
-PUT	/campaigns/:id/maps/:mid/drawings/:did	session	plugins/maps.(*DrawingHandler).UpdateDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
+PUT	/campaigns/:id/maps/:mid/drawings/:did	session	plugins/maps.(*DrawingHandler).UpdateDrawing	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/maps/:mid/fog	session	plugins/maps.(*DrawingHandler).ListFog	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 POST	/campaigns/:id/maps/:mid/fog	session	plugins/maps.(*DrawingHandler).CreateFog	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/maps/:mid/fog/:fid	session	plugins/maps.(*DrawingHandler).DeleteFog	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
@@ -1437,9 +1437,9 @@ GET	/campaigns/:id/maps/:mid/layers/:lid	session	plugins/maps.(*DrawingHandler).
 PUT	/campaigns/:id/maps/:mid/layers/:lid	session	plugins/maps.(*DrawingHandler).UpdateLayer	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 GET	/campaigns/:id/maps/:mid/markers	session	plugins/maps.(*Handler).ListMarkersAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 GET	/campaigns/:id/maps/:mid/markers	public-capable	plugins/maps.(*Handler).ListMarkersAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
-POST	/campaigns/:id/maps/:mid/markers	session	plugins/maps.(*Handler).CreateMarkerAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
-DELETE	/campaigns/:id/maps/:mid/markers/:mkid	session	plugins/maps.(*Handler).DeleteMarkerAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
-PUT	/campaigns/:id/maps/:mid/markers/:mkid	session	plugins/maps.(*Handler).UpdateMarkerAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
+POST	/campaigns/:id/maps/:mid/markers	session	plugins/maps.(*Handler).CreateMarkerAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireCapability
+DELETE	/campaigns/:id/maps/:mid/markers/:mkid	session	plugins/maps.(*Handler).DeleteMarkerAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireCapability
+PUT	/campaigns/:id/maps/:mid/markers/:mkid	session	plugins/maps.(*Handler).UpdateMarkerAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireCapability
 PUT	/campaigns/:id/maps/:mid/measure	session	plugins/maps.(*Handler).PutMeasureScaleAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 GET	/campaigns/:id/maps/:mid/meta	public-capable	plugins/maps.(*Handler).GetMapMetaAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/maps/:mid/player-image	public-capable	plugins/maps.(*Handler).PlayerImage	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
@@ -1703,6 +1703,11 @@ GET	/campaigns/:id/systems/custom	session	systems.(*CampaignSystemHandler).GetCu
 POST	/campaigns/:id/systems/preview	session	systems.(*CampaignSystemHandler).PreviewSystem	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/systems/status	session	systems.(*CampaignSystemHandler).SystemStatus	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/systems/upload	session	systems.(*CampaignSystemHandler).UploadSystem	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/table-limits	session	plugins/tablelimits.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+PUT	/campaigns/:id/table-limits	session	plugins/tablelimits.(*Handler).Set	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+DELETE	/campaigns/:id/table-pause	session	plugins/tablelimits.(*Handler).SettlePause	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/table-pause	session	plugins/tablelimits.(*Handler).PauseWaiting	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/table-pause	session	plugins/tablelimits.(*Handler).AskPause	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/table/shown	session	plugins/encounters.(*RunHandler).Shown	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/tags	public-capable	widgets/tags.(*Handler).ListTags	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/tags	session	widgets/tags.(*Handler).CreateTag	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1851,6 +1856,8 @@ GET	/static/plugins/rumours	none	github.com/labstack/echo/v5.StaticDirectoryHand
 GET	/static/plugins/rumours/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/sessions	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/sessions/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/tablelimits	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
+GET	/static/plugins/tablelimits/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/timeline	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/timeline/*	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-
 GET	/static/plugins/trackers	none	github.com/labstack/echo/v5.StaticDirectoryHandler	-

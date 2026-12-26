@@ -25,7 +25,7 @@ type MediaFile struct {
 	// for legacy rows that pre-date the column — they get backfilled
 	// at startup.
 	ContentHash    string            `json:"content_hash,omitempty"`
-	UsageType      string            `json:"usage_type"`     // attachment, entity_image, avatar, backdrop.
+	UsageType      string            `json:"usage_type"`     // One of the Usage constants below.
 	ThumbnailPaths map[string]string `json:"thumbnail_paths"` // size -> filename (e.g., "300" -> "uuid_300.jpg").
 	CreatedAt      time.Time         `json:"created_at"`
 

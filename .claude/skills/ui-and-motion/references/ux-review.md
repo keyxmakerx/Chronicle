@@ -28,7 +28,7 @@ failing line is fixed, or the PR says why it is a signed exception.
 
 ## Motion
 
-- [ ] Each move is one of the standard's nine, at its listed timing.
+- [ ] Each move is one of the standard's ten, at its listed timing.
 - [ ] It starts from the thing that opened it and closes back the same way.
 - [ ] Only `transform` and `opacity` animate; heights measure the content.
 - [ ] Clicking again mid-move reverses it smoothly.

@@ -122,7 +122,7 @@
             '<div class="tlr-stage" data-tlr="stage" tabindex="0" aria-label="Time line. Arrow keys move along it, plus and minus zoom, Tab reaches each event."><svg data-tlr="svg"></svg><span class="tlr-hint">Drag to move · scroll or pinch to zoom · click an event</span></div>' +
             '<div class="tlr-overview" data-tlr="ov" aria-label="The whole history. Drag the window to move."><svg data-tlr="ovsvg"></svg></div>' +
             '<button type="button" class="tlr-monthlink" data-tlr="monthlink" data-act="cal" aria-expanded="false" hidden></button>' +
-            '<div class="tlr-fold" data-tlr="fold"><div><div class="tlr-cal" data-tlr="cal" aria-label="Month"></div></div></div>' +
+            '<div class="tlr-fold" data-tlr="fold"><div><div class="tlr-cal" data-tlr="cal" role="group" aria-label="Month"></div></div></div>' +
           '</div>' +
           '<aside class="tlr-side" aria-label="Event"><div class="in" data-tlr="side"></div></aside>' +
         '</div></div>';

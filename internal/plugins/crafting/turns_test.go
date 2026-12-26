@@ -2,7 +2,9 @@ package crafting
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -334,6 +336,28 @@ func TestHelp_Refused(t *testing.T) {
 	}
 }
 
+// A bench that can't be read leaves the helper's turn for another try.
+func TestHelp_AFailedBenchReadKeepsTheTurn(t *testing.T) {
+	fx := newProjectFx()
+	p := tobinsPotion(fx, true)
+	r := fx.repo.recipes["heal"]
+	r.Bench = "alchemy"
+	fx.repo.recipes["heal"] = r
+	fx.repo.benchErr = errors.New("no database")
+	in := HelpInput{CharacterID: "mira", Version: p.Version}
+	if _, err := fx.s.Help(context.Background(), "c", "tp", player, in); err == nil {
+		t.Fatal("helping without the benches worked")
+	}
+	if len(fx.store.turns) != 0 {
+		t.Fatalf("the failed hand spent the turn: %v", fx.store.turns)
+	}
+	fx.repo.benchErr = nil
+	fx.dice = []int{3, 4}
+	if _, err := fx.s.Help(context.Background(), "c", "tp", player, in); err != nil {
+		t.Fatalf("the second try: %v", err)
+	}
+}
+
 func TestHelp_OwnProjectIsRolledFromInProgress(t *testing.T) {
 	fx := newProjectFx()
 	pv := fx.start(t)
@@ -343,5 +367,38 @@ func TestHelp_OwnProjectIsRolledFromInProgress(t *testing.T) {
 	_, err := fx.s.Help(context.Background(), "c", pv.ID, player, HelpInput{CharacterID: "mira", Version: pv.Version})
 	if code(err) != 422 {
 		t.Fatalf("helping your own project: %v; want 422", err)
+	}
+}
+
+// playersMiss hides one item from the players, as its page does.
+type playersMiss struct {
+	Directory
+	id string
+}
+
+func (d playersMiss) ListItems(ctx context.Context, campaignID string, role int, userID string) ([]Named, bool, error) {
+	items, cut, err := d.Directory.ListItems(ctx, campaignID, role, userID)
+	if userID == "" {
+		items = slices.DeleteFunc(slices.Clone(items), func(n Named) bool { return n.ID == d.id })
+	}
+	return items, cut, err
+}
+
+// The history line is read by whoever may see what came back, so what was
+// broken is named only when every player may see it.
+func TestBreakDown_NamesOnlyWhatPlayersSee(t *testing.T) {
+	for hidden, want := range map[string]string{"": "Healing potion", "potion": "an item"} {
+		fx := newProjectFx()
+		fx.s.dir = playersMiss{fx.s.dir, hidden}
+		fx.arm.have["potion"] = 1
+		r := fx.repo.recipes["heal"]
+		r.Extras.Salvage = []Salvage{{Item: "Spring water", Qty: 1}}
+		fx.repo.recipes["heal"] = r
+		if _, err := fx.s.BreakDown(context.Background(), "c", "mira", player, BreakInput{RecipeID: "heal"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := fx.arm.gaveFor[0]; !strings.HasSuffix(got, "by breaking down "+want) {
+			t.Errorf("hidden %q: line %q, want it to name %q", hidden, got, want)
+		}
 	}
 }

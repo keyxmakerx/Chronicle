@@ -8,8 +8,8 @@ import (
 // on every response. These headers protect against common web attacks even
 // if application-level vulnerabilities exist.
 //
-// Since Chronicle runs behind Cosmos Cloud's reverse proxy, TLS is handled
-// externally. These headers provide defense-in-depth at the application layer.
+// Chronicle runs behind a reverse proxy that handles TLS. These headers
+// provide defense-in-depth at the application layer.
 func SecurityHeaders() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

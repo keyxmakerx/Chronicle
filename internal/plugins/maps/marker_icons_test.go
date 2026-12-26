@@ -1,7 +1,6 @@
 // marker_icons_test.go pins the canonical marker icon vocabulary (the
 // source of truth the editor picker, the stored value, and the Foundry sync
-// contract all share), the editor's inline pin-create affordances, and the
-// marker-icons API.
+// contract all share) and the editor's inline pin-create affordances.
 package maps
 
 import (

@@ -13,8 +13,8 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
-// Handler serves Settings > Import. It binds the request and renders; the
-// rules live in Service.
+// Handler serves the Import part of Campaign settings › Data. It binds the
+// request and renders; the rules live in Service.
 type Handler struct {
 	svc *Service
 }
@@ -32,9 +32,8 @@ const maxFormOverhead = 1 << 20
 // body to disk) before the route's own limit could run.
 func RequestLimit(l Limits) int64 { return l.MaxUploadBytes + maxFormOverhead }
 
-// Page sends the old Import page address to the Import part of Campaign
-// settings' Data tab, so bookmarks and links written before the move still
-// land on the import.
+// Page sends the import's bare address to the Import part of Campaign
+// settings' Data tab, so bookmarks and links to it land on the import.
 func (h *Handler) Page(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -43,12 +42,12 @@ func (h *Handler) Page(c *echo.Context) error {
 	return c.Redirect(http.StatusSeeOther, "/campaigns/"+cc.Campaign.ID+"/data#"+SettingsTabID)
 }
 
-// SettingsTabID is the Import tab's id on the campaign Settings page.
+// SettingsTabID is the Import part's id, and anchor, on the Data tab.
 const SettingsTabID = "import"
 
-// SettingsTabFactory returns the Settings > Import tab for the campaigns
-// plugin's tab registry. It sits right after Data, is owner-only like
-// every import route, and resumes the progress bar of a running import.
+// SettingsTabFactory returns the Import part of Campaign settings › Data for
+// the campaigns plugin's registry. It is owner-only like every import route,
+// and resumes the progress bar of a running import.
 func (h *Handler) SettingsTabFactory() func(*campaigns.CampaignContext) campaigns.SettingsTab {
 	return func(cc *campaigns.CampaignContext) campaigns.SettingsTab {
 		var active *JobView

@@ -98,7 +98,7 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 					@effectiveVisibilityBadge(cc, entity, GetEffectiveVisibility(ctx))
 				}
 			</div>
-			<!-- Player Character Claiming banner (PC-CLAIM-3, Parts 1 & 4):
+			<!-- Player Character Claiming banner:
 			     "Claimed by <player>" when owned, the actionable claim banner
 			     when unclaimed + claimable + the addon is enabled, nothing
 			     otherwise. ClaimEntity enforces the same rules server-side. -->
@@ -119,12 +119,11 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 					hx-swap="outerHTML"
 				></div>
 			}
-			<!-- Slug-keyed system-package renderer (CH4). When a system
-			     package has registered a renderer for this entity_type
-			     slug, that renderer owns the page contents in place of
-			     the layout-block dispatch. The fallback IS the existing
-			     block dispatch — same code path that ran before CH4,
-			     unchanged. Documented in docs/system-package-rendering.md. -->
+			<!-- System-package renderer. When a system package has
+			     registered a renderer for this entity_type's slug or
+			     preset category, that renderer owns the page contents
+			     in place of the layout-block dispatch. Documented in
+			     docs/system-package-rendering.md. -->
 			if comp := lookupEntityShowRenderer(EntityShowRenderContext{
 				CC:             cc,
 				Entity:         entity,

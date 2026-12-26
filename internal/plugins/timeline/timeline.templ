@@ -1,6 +1,5 @@
-// timeline.templ renders the timeline UI: timeline list page with create modal,
-// and timeline detail page with event list (Sprint 1 — static view).
-// D3.js interactive visualization will be added in Sprint 3.
+// timeline.templ renders the timeline UI: the timeline list page with its
+// create modal, and the timeline page, whose line timeline_river.js draws.
 
 package timeline
 
@@ -248,6 +247,7 @@ templ timelineShowContent(cc *campaigns.CampaignContext, data TimelineViewData) 
 					<a
 						href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/timelines", data.CampaignID)) }
 						class="text-fg-muted hover:text-fg transition-colors"
+						aria-label="Back to timelines"
 					>
 						<i class="fa-solid fa-arrow-left"></i>
 					</a>

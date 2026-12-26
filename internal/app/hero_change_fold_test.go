@@ -208,7 +208,7 @@ func TestHeroChangeBell_LevelNotFolded(t *testing.T) {
 	}
 }
 
-// bellRules is a campaign whose hero picks are shut.
+// shutRules is a campaign whose hero picks are shut.
 type shutRules struct{}
 
 func (shutRules) HeroChangeRule(context.Context, string) (*campaigns.HeroChangeRule, error) {

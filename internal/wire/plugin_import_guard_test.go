@@ -37,7 +37,7 @@ var pluginImportBaseline = map[string]bool{
 	// packages imports
 	"packages:auth": true,
 
-	// syncapi imports (Finding 2: structural debt, post-launch refactor)
+	// syncapi imports
 	"syncapi:calendar":  true,
 	"syncapi:campaigns": true,
 	"syncapi:entities":  true,
@@ -45,7 +45,7 @@ var pluginImportBaseline = map[string]bool{
 	"syncapi:media":     true,
 	"syncapi:auth":      true,
 
-	// ai_workspace imports (Finding 2: structural debt, post-launch refactor)
+	// ai_workspace imports
 	"ai_workspace:calendar":   true,
 	"ai_workspace:campaigns":  true,
 	"ai_workspace:entities":   true,
@@ -65,14 +65,14 @@ var pluginImportBaseline = map[string]bool{
 	// campaigns imports
 	"campaigns:auth": true,
 
-	// calendar imports (Finding 2: structural debt, post-launch refactor)
+	// calendar imports
 	"calendar:addons":         true,
 	"calendar:audit":          true,
 	"calendar:auth":           true,
 	"calendar:campaigns":      true,
 	"calendar:widgetbindings": true,
 
-	// foundry_vtt imports (Finding 5: packages URL coupling, post-launch)
+	// foundry_vtt imports
 	"foundry_vtt:packages": true,
 
 	// timeline imports
@@ -206,7 +206,6 @@ func scanPluginImportEdges(t *testing.T, repoRoot string) []pluginImportEdge {
 
 // TestPluginImportGuard enforces that no new cross-plugin import edges appear
 // beyond the grandfathered baseline; only additions fail, not removals.
-// TODO(#720): pay down the grandfathered cross-plugin imports.
 func TestPluginImportGuard(t *testing.T) {
 	root := repoRoot(t) // reuse from wire_contract_test.go
 	edges := scanPluginImportEdges(t, root)

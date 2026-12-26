@@ -67,7 +67,7 @@ type Repository interface {
 	// theirs alone: a player's wait for that player, the owner's for the
 	// owner.
 	Requests(ctx context.Context, campaignID, userID, status string, limit int) ([]Request, error)
-	// DecidedRequests lists userID's answered and turned-down requests whose
+	// DecidedRequests lists userID's answered, turned-down and withdrawn requests whose
 	// answer (or, for one with no answer time, its creation) falls in
 	// [from, to), newest answer first, without the blocks.
 	DecidedRequests(ctx context.Context, campaignID, userID string, from, to time.Time, limit int) ([]Request, error)

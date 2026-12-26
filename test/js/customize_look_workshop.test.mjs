@@ -28,7 +28,7 @@ test('the panel is Page layout\'s slide-out frame and the tools are its dock', (
 test('the dock holds Looks, light and dark, the page switch and Hold to see saved', () => {
   for (const id of ['lk-looks-btn', 'pt-light', 'pt-dark', 'dp-dash', 'dp-city', 'dp-sheet', 'lk-hold']) assert.ok(tpl.includes('id="' + id + '"'), id);
   assert.match(tpl, /Hold to see saved/);
-  // The start-from-a-look strip no longer sits at the top: it lives in the panel.
+  // The start-from-a-look strip lives in the panel.
   assert.ok(tpl.indexOf('id="lk-looks"') > tpl.indexOf('id="lk-panel"'));
   assert.ok(tpl.indexOf('id="lk-row"') > tpl.indexOf('id="lk-panel"'));
 });
@@ -59,7 +59,7 @@ test('the pencil marks are buttons that open their part from the keyboard', () =
   assert.match(src, /'<button type="button" class="rb' \+ [^;]*data-mark="' \+ sec \+ '" aria-label="' \+ esc\(lab\) \+ '"/);
   assert.match(src, /var lab = 'Change the ' \+ sectionName\(sec\)\.toLowerCase\(\);/);
   assert.match(src, /if \(t\.dataset\.mark\)\{ openMark\(t\.dataset\.mark, e\.detail === 0\); return; \}/);
-  // The layer they sit in is no longer hidden from assistive tech.
+  // The layer they sit in is not hidden from assistive tech.
   assert.match(src, /<div class="rm-brush" id="rm-brush"><\/div>/);
   assert.match(css, /\.czp \.rb\{[^}]*pointer-events:auto;/);
   assert.match(css, /\.czp \.rb:focus-visible\{ outline:2px solid var\(--focus\)/);

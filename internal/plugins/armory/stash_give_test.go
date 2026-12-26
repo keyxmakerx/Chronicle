@@ -20,9 +20,9 @@ import (
 
 // --- fakes ---
 
-// giveDir adds an item catalogue to the shared directory fake.
 type giveItems struct{ list []EntityRef }
 
+// giveDir adds an item catalogue to the shared directory fake.
 type giveDir struct {
 	*fakeDir
 	items *giveItems

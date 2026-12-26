@@ -1,5 +1,5 @@
-// dashboard_calendar_card_test.go pins the fix for the calendar dashboard
-// cards' HTMX-swap trap: when the calendar addon is off, or its plugin is
+// dashboard_calendar_card_test.go pins what the calendar dashboard cards draw
+// without a calendar: when the calendar addon is off, or its plugin is
 // degraded (schema unhealthy, its routes never registered), the card must
 // render a quiet neutral state — no hx-get, no stuck "Loading..." spinner,
 // no error toast for every viewer — rather than emit an hx-get that 403s or
