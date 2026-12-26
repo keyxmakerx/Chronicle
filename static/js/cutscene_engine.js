@@ -49,8 +49,8 @@
  * only the one the server hands back.
  *
  * Where the effects engine can run (static/js/fx/cutscene_fx.js) it draws the
- * dark and the layers on a canvas under this one, which then holds only the
- * words' effects. Without it, and under Calm and Off, everything drawn per
+ * dark and the layers, with the painted pictures in cut_tex/, on a canvas
+ * under this one, which then holds only the words' effects. Without it, and under Calm and Off, everything drawn per
  * frame goes to this one canvas; soft shapes are drawn small on offscreen
  * canvases and scaled up, so a phone holds the frame rate. A film layer is a
  * <video> of its own (see Film), with a still in its place where it should

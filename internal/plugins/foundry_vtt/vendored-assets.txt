@@ -8,7 +8,7 @@
 # this one, so the sync bench tests the two together.
 # tools/check-foundry-vendored.sh and TestVendoredManifestMatchesFiles fail
 # when a listed file no longer matches its hash.
-94be6418d73b  static/js/cutscene_engine.js  cutscenes
+1adeb128e013  static/js/cutscene_engine.js  cutscenes
 58b87bf38ac1  static/js/widgets/gl_shared.js  sky
 ee5220b9924c  static/js/widgets/shop_room.js  shop
 308f3aae58de  static/js/widgets/shop_room_counter.js  shop
@@ -49,7 +49,7 @@ d6284dbe8687  static/js/fx/score.js  effects
 972d8567b64d  static/js/fx/sound.js  effects
 01e7aa4c452d  static/js/fx/stage.js  effects
 80176931b79f  static/js/fx/ladder.js  effects
-29d97c28e8e4  static/js/fx/cutscene_fx.js  effects
+4aa9acb4482e  static/js/fx/cutscene_fx.js  effects
 c826493ffb56  static/js/condition_looks/hero_styles.js  effects
 a73804c65f09  internal/plugins/maps/static/js/map_pin_looks.js  maps
 8e5592648ca7  internal/plugins/decks/static/js/deck_cards.js  decks
