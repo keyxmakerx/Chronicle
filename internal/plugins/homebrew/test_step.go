@@ -238,6 +238,8 @@ type execOpts struct {
 	// wrong marks a failed test, whose tells read as true to the hero but
 	// are recorded as such for the Director.
 	wrong bool
+	// browser gathers the browser steps the rule got to, for the page to run.
+	browser *[]Do
 }
 
 // optsFor is what a run's later steps collect, from what its test recorded.

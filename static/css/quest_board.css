@@ -153,6 +153,8 @@ to { filter: none; }
 .qbk .due-bar i{ display: block; height: 100%; width: 64%; background: linear-gradient(90deg, var(--ok), var(--warn)); }
 .qbk .give{ position: absolute; inset: 0; background: var(--card); display: grid; grid-template-rows: auto 1fr auto; transform: translateY(100%); transition: transform .4s var(--ease); z-index: 4; }
 .qbk .give.on{ transform: none; }
+/* Room to scroll the hand-out's buttons clear of the floating Jot notes tab. */
+.qbk .ledger:has(.give.on)::after{ content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 5rem; pointer-events: none; }
 .qbk .note .left{ font-family: var(--fellsc); font-size: .72rem; letter-spacing: .06em; text-align: center; margin-top: 4px; color: rgb(58 42 24 / .72); }
 .qbk .note .left.late{ color: #9b2c2c; }
 .qbk .due .when{ display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -340,6 +342,11 @@ to { filter: none; }
 .qbk .wax-btn:hover{ filter: brightness(1.08); }
 .qbk .ledger .give .gb{ padding: 0 14px 0 30px; gap: 0; }
 .qbk .ledger .give .row{ height: 30px; }
+/* The hand-out's small lines name people, so they wrap on a narrow sheet. */
+.qbk .ledger .give .gb{ grid-auto-rows: max-content; }
+.qbk .ledger .give .row{ height: auto; min-height: 30px; }
+.qbk .ledger .give .row .sub{ white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.qbk .ledger .give .row .wsel{ min-width: 0; max-width: 60%; }
 .qbk .lbtn{ border: 1px solid rgb(58 42 24 / .35); background: transparent; color: var(--ink); font-family: var(--fellsc); border-radius: 3px; padding: 0 10px; height: 22px; cursor: pointer; }
 .qbk .lbtn.sure{ background: var(--seal); color: #f6dccf; border-color: var(--seal); }
 .qbk .bname{ border: 0; border-bottom: 1px dashed rgb(58 42 24 / .3); background: transparent; color: var(--ink); font-family: var(--fell); font-size: .98rem; padding: 0; min-width: 0; }

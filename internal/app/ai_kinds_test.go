@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -137,6 +138,34 @@ func TestAIPluggedLookupsIncludeTheLook(t *testing.T) {
 		}
 	}
 	t.Error("the campaign's look is not a plugged lookup")
+}
+
+// answeredBy records that a plugged lookup was the one asked.
+type answeredBy struct {
+	aiplug.Lookup
+	asked bool
+}
+
+func (l *answeredBy) Answer(context.Context, string, aiplug.Actor, aiplug.Record) (string, string, error) {
+	l.asked = true
+	return "x", "x", nil
+}
+
+// A name a built-in lookup also takes never reaches the feature that
+// registered it, so every plugged lookup must answer to all of its own.
+func TestAIPluggedLookupsAnswerToTheirNames(t *testing.T) {
+	d := aiDeps{FightLog: encounters.NewFightRecordService(nil), RollLog: rolls.NewService(nil, nil, nil, nil)}
+	for _, p := range newAIDeps(d).plugged() {
+		in := p.LookupInfo()
+		for _, name := range append([]string{in.What}, in.Aliases...) {
+			spy := &answeredBy{Lookup: p}
+			rec := records.Record{Fields: map[string]any{"what": name}}
+			(&records.Lookups{Plugged: []aiplug.Lookup{spy}}).Answer(context.Background(), "c", records.Actor{}, []records.Record{rec})
+			if !spy.asked {
+				t.Errorf("`what: %s` is answered by a built-in lookup, not by %s", name, in.What)
+			}
+		}
+	}
 }
 
 // The fight log and the roll log are lookups a player's key may call, plugged

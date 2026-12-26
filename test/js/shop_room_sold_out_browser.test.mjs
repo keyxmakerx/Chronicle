@@ -142,14 +142,14 @@ test("a host's own connection stands in for the socket", { skip, timeout: 60000 
 
 test('a cut-only basket says what is left, a listing taken off sale is not called bought, and the keeper stays quiet', { skip, timeout: 60000 }, async (t) => {
   const offSale = sells(11, 'Healing Potion', 2, 4); offSale.metadata.in_stock = false;
-  const p = await shop(t, { status: 400, message: 'insufficient stock: 1 available, 2 requested' }, { after: [offSale, sells(13, 'Fever tea', 1, null), sells(15, 'Toolbox', 4, 1)] });
+  const p = await shop(t, { status: 400, message: 'Only 1 left' }, { after: [offSale, sells(13, 'Fever tea', 1, null), sells(15, 'Toolbox', 4, 1)] });
   await p.click('[data-buy]');
   await p.waitForFunction(() => { const n = document.querySelector('.shr-bk .shr-note'); return n && /left/.test(n.textContent); });
   assert.equal(await note(p), 'Healing Potion is no longer for sale. Only 1 Toolbox left. Nothing was charged, and your basket is updated.');
   assert.equal(await count(p), '2');
   assert.doesNotMatch(await p.evaluate(() => document.querySelector('.shr-say') ? document.querySelector('.shr-say').textContent : ''), /someone else already bought/);
 
-  const q = await shop(t, { status: 400, message: 'insufficient stock: 1 available, 2 requested' }, { after: [sells(11, 'Healing Potion', 2, 4), sells(13, 'Fever tea', 1, null), sells(15, 'Toolbox', 4, 1)] });
+  const q = await shop(t, { status: 400, message: 'Only 1 left' }, { after: [sells(11, 'Healing Potion', 2, 4), sells(13, 'Fever tea', 1, null), sells(15, 'Toolbox', 4, 1)] });
   await q.click('[data-buy]');
   await q.waitForFunction(() => { const n = document.querySelector('.shr-bk .shr-note'); return n && /left/.test(n.textContent); });
   assert.equal(await note(q), 'Someone just bought some of these. Only 1 Toolbox left. Nothing was charged, and your basket is updated.');

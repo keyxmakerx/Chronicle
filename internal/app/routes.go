@@ -6343,19 +6343,7 @@ func (a *App) RegisterRoutes() {
 	extApplier := extensions.NewContentApplier(
 		a.Config.ExtensionsPath,
 		extRepo,
-		extensions.NewEntityTypeAdapter(func(ctx context.Context, campaignID string, name, namePlural, icon, color, presetCategory string) (int, string, error) {
-			et, err := entityService.CreateEntityType(ctx, campaignID, entities.CreateEntityTypeInput{
-				Name:           name,
-				NamePlural:     namePlural,
-				Icon:           icon,
-				Color:          color,
-				PresetCategory: presetCategory,
-			})
-			if err != nil {
-				return 0, "", err
-			}
-			return et.ID, et.Slug, nil
-		}),
+		extensions.NewEntityTypeAdapter(extensionPackPages{svc: entityService}.createCategory),
 		extensions.NewTagAdapter(func(ctx context.Context, campaignID string, name, color string, dmOnly bool) (int, error) {
 			t, err := tagService.Create(ctx, campaignID, name, color, dmOnly)
 			if err != nil {
@@ -7981,6 +7969,7 @@ func (a *App) RegisterRoutes() {
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
 			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)))
+		go homebrew.SweepStuckRuns(a.ShutdownCtx, homebrewSvc)
 		homebrewHandler := homebrew.NewHandler(homebrewSvc)
 		homebrew.RegisterRoutes(e, homebrewHandler, campaignService, authService)
 		// The Homebrew card of the Foundry frame's DM Screen.
@@ -8045,6 +8034,10 @@ func (a *App) RegisterRoutes() {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {
 			r.SetShowing(scenes, encounters.NewShownRepository(a.DB), &encountersShowPublisher{bus: wsEventBus})
+		}
+		// A DM's other screens read the fight again when it changes.
+		if r, ok := runSvc.(interface{ SetChangeListener(func(string)) }); ok {
+			r.SetChangeListener(func(campaignID string) { publishFightChanged(wsEventBus, campaignID) })
 		}
 		// A fight that ends is kept in the fight log.
 		if r, ok := runSvc.(interface {

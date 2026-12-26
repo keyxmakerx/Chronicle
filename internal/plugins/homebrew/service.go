@@ -93,6 +93,8 @@ type Service interface {
 	// AllowRetry lets the hero of a finished test whose rule waits on the
 	// Director try it again (test_step.go).
 	AllowRetry(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error)
+	// EndStuckRuns ends every campaign's runs a restart left running.
+	EndStuckRuns(ctx context.Context) error
 	// ActionKit is what the campaign's game system offers a step's inspector
 	// (a test's characteristics and difficulties); Directors only.
 	ActionKit(ctx context.Context, campaignID, name string, v Viewer) (any, error)
@@ -450,7 +452,9 @@ func (s *service) SetAside(ctx context.Context, campaignID string, v Viewer, mar
 		for _, r := range all[i].Doc.Rules {
 			known[ruleKey(r)] = true
 		}
-		if into == nil && len(all[i].Doc.Rules) < MaxRules {
+		// Only a recipe that is still off: one a Director fixed and saved runs,
+		// and a rule that does not check out must not start running with it.
+		if into == nil && all[i].Doc.Off && len(all[i].Doc.Rules) < MaxRules {
 			into = &all[i]
 		}
 	}

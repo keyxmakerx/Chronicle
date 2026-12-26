@@ -77,11 +77,12 @@ type partyEffectArgs struct {
 // such as "Umbra goes dark: the party feels watched" needs no calendar part.
 func registerCalendarHomebrew(reg *homebrew.Registry) error {
 	regs := []func() error{
+		// TODO(#741): fire both from the calendar.
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: "moon.changed", Label: "A moon changes", Check: checkMoonChanged})
+			return reg.RegisterEvent(homebrew.EventDef{Name: "moon.changed", Label: "A moon changes", Unfired: true, Check: checkMoonChanged})
 		},
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: "calendar.roll", Label: "A calendar event is rolled", Check: checkCalendarRoll})
+			return reg.RegisterEvent(homebrew.EventDef{Name: "calendar.roll", Label: "A calendar event is rolled", Unfired: true, Check: checkCalendarRoll})
 		},
 		func() error {
 			return reg.RegisterAction(homebrew.ActionDef{Name: "party.effect", Label: "Put an effect on the party", Check: checkPartyEffect, Share: sharePartyEffect})

@@ -84,6 +84,14 @@ func (o trackerObservers) TrackersChanged(campaignID string) {
 	}
 }
 
+func (o trackerObservers) TrackersShownChanged(campaignID string, a trackers.Audience) {
+	for _, obs := range o {
+		if ao, ok := obs.(trackers.AudienceObserver); ok {
+			ao.TrackersShownChanged(campaignID, a)
+		}
+	}
+}
+
 // trackersChangedDelay lets a burst of writes (a rule logging on many pages)
 // land so the module refetches once.
 const trackersChangedDelay = 500 * time.Millisecond
@@ -91,18 +99,19 @@ const trackersChangedDelay = 500 * time.Millisecond
 // trackersLive publishes trackers.changed on the sync socket, coalesced per
 // campaign. The message carries the campaign id and nothing else: the module
 // refetches the board with its own visibility, so no tracker value or name can
-// leak through the socket. It is Directors-only because the only listener is
-// the GM client.
+// leak through the socket. It is Directors-only; players' open pages get
+// trackers.stale, and only for a change they can see.
 type trackersLive struct {
 	bus   ws.EventBus
 	delay time.Duration
 
 	mu      sync.Mutex
 	pending map[string]bool
+	shown   map[string]trackers.Audience
 }
 
 func newTrackersLive(bus ws.EventBus) *trackersLive {
-	return &trackersLive{bus: bus, delay: trackersChangedDelay, pending: map[string]bool{}}
+	return &trackersLive{bus: bus, delay: trackersChangedDelay, pending: map[string]bool{}, shown: map[string]trackers.Audience{}}
 }
 
 // TrackersChanged never blocks the write that caused it.
@@ -127,5 +136,37 @@ func (l *trackersLive) publish(campaignID string) {
 	l.mu.Unlock()
 	msg := ws.NewMessage(ws.MsgTrackersChanged, campaignID, "", map[string]string{"campaignId": campaignID})
 	msg.RequiresDM = true
+	l.bus.Publish(msg)
+}
+
+// TrackersShownChanged tells the pages of those who can see the change. It
+// coalesces like TrackersChanged, joining the audiences of a burst.
+func (l *trackersLive) TrackersShownChanged(campaignID string, a trackers.Audience) {
+	if l.bus == nil || campaignID == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	have, waiting := l.shown[campaignID]
+	have.Everyone = have.Everyone || a.Everyone
+	have.Players = append(have.Players, a.Players...)
+	l.shown[campaignID] = have
+	if !waiting {
+		time.AfterFunc(l.delay, func() { l.publishShown(campaignID) })
+	}
+}
+
+func (l *trackersLive) publishShown(campaignID string) {
+	l.mu.Lock()
+	a := l.shown[campaignID]
+	delete(l.shown, campaignID)
+	l.mu.Unlock()
+	msg := ws.NewMessage(ws.MsgTrackersStale, campaignID, "", nil)
+	msg.Sources = []string{ws.BrowserSource}
+	if a.Everyone {
+		msg.Public = true
+	} else {
+		msg.AllowedUsers = a.Players
+	}
 	l.bus.Publish(msg)
 }

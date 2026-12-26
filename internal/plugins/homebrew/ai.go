@@ -102,6 +102,9 @@ func writeCatalog(b *strings.Builder, c Catalog) {
 	}
 	b.WriteString("\nEvents (`when.event`):\n")
 	for _, e := range c.Events {
+		if e.Unfired {
+			continue
+		}
 		b.WriteString("- `" + e.Name + "`: " + e.Label + catalogTail(e) + "\n")
 	}
 	b.WriteString("\nActions (`then[].action`):\n")

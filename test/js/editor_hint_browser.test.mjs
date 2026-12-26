@@ -82,3 +82,17 @@ test('undo on a page just opened leaves its text, and the page editor has no Hin
   assert.match(await p.innerText('.ProseMirror'), /Wind and old stones/);
   assert.equal(await p.locator('[data-cmd="hint"]').count(), 0);
 });
+
+// A phone keyboard composes a word on the line: redrawing the line under it
+// would double its letters.
+test('a word composed on a hint stays whole, and one undo brings the hint back', { skip }, async (t) => {
+  const p = await mount(t, { local: true }, DOC({ type: 'paragraph', attrs: { prompt: 'Plot hooks.' } }));
+  await p.click('.ProseMirror p');
+  const cdp = await p.context().newCDPSession(p);
+  for (const w of ['s', 'sp', 'spy']) await cdp.send('Input.imeSetComposition', { text: w, selectionStart: w.length, selectionEnd: w.length });
+  await cdp.send('Input.insertText', { text: 'spy' });
+  await p.waitForFunction(() => !document.querySelector('.ProseMirror [data-prompt]'));
+  assert.deepEqual(await lines(p), [['paragraph', '', 'spy']]);
+  await p.keyboard.press('Control+z');
+  assert.deepEqual(await lines(p), [['paragraph', 'Plot hooks.', '']]);
+});

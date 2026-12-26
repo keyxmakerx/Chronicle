@@ -747,31 +747,10 @@ func (h *Handler) requireOwnPageOrPageWrite(next echo.HandlerFunc) echo.HandlerF
 // player sends is stripped of those parts too, since they could never read
 // back text marked for the Director.
 func ownerEntryWrite(stored *Entity, entryJSON, entryHTML string) (string, string, error) {
-	if entryHasDirectorParts(derefStr(stored.Entry), derefStr(stored.EntryHTML)) {
+	if sanitize.HasSecrets(derefStr(stored.Entry), derefStr(stored.EntryHTML)) {
 		return "", "", apperror.NewForbidden("this description has parts only the game master can see, so only they can change it")
 	}
 	return sanitize.StripSecretsJSON(entryJSON), sanitize.StripSecretsHTML(entryHTML), nil
-}
-
-// entryHasDirectorParts reports whether a stored text holds anything a player
-// is not shown. The HTML strip only removes, so any change means a part was
-// there; the JSON strip re-encodes, so it is compared with a plain re-encode.
-func entryHasDirectorParts(entryJSON, entryHTML string) bool {
-	if entryHTML != "" && sanitize.StripSecretsHTML(entryHTML) != entryHTML {
-		return true
-	}
-	if entryJSON == "" {
-		return false
-	}
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(entryJSON), &doc); err != nil {
-		return false
-	}
-	plain, err := json.Marshal(doc)
-	if err != nil {
-		return false
-	}
-	return sanitize.StripSecretsJSON(entryJSON) != string(plain)
 }
 
 // OwnerFieldKind is how a claimed owner may write a field of their hero, as

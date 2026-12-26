@@ -7,8 +7,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/keyxmakerx/chronicle/internal/extensions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -88,5 +92,61 @@ func TestExtensionPackPages_Integration(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An extension's stored values and its categories' fields are kept in the
+// real tables, where a value's row belongs to the installed extension.
+func TestExtensionStoredValuesAndFields_Integration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration test requires a database; skipped under -short")
+	}
+	h := newRoundTripHarness(t)
+	ctx := context.Background()
+	owner := h.newUser("kv-owner")
+	camp, err := h.campaigns.Create(ctx, owner, campaigns.CreateCampaignInput{Name: "Stored values"})
+	if err != nil {
+		t.Fatalf("create campaign: %v", err)
+	}
+
+	repo := extensions.NewExtensionRepository(h.db)
+	rowID := uuid.NewString()
+	if err := repo.Create(ctx, &extensions.Extension{ID: rowID, ExtID: "kv-" + rowID[:8], Name: "KV", Version: "1.0.0",
+		Manifest: json.RawMessage(`{}`), InstalledBy: owner, Status: extensions.StatusActive,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	kv := extensions.NewKVStore(repo)
+	name := "kv-" + rowID[:8]
+	if err := kv.Set(ctx, camp.ID, name, "count", json.RawMessage(`3`)); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if v, err := kv.Get(ctx, camp.ID, name, "count"); err != nil || string(v) != "3" {
+		t.Fatalf("Get = %s, %v; want 3", v, err)
+	}
+	if err := kv.Delete(ctx, camp.ID, name, "count"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if v, err := kv.Get(ctx, camp.ID, name, "count"); err != nil || string(v) != "null" {
+		t.Fatalf("after Delete, Get = %s, %v; want null", v, err)
+	}
+
+	id, _, err := extensionPackPages{svc: h.entities}.createCategory(ctx, camp.ID, extensions.EntityTypeCreateInput{
+		Name: "Ship", Fields: []extensions.TemplateField{
+			{Key: "crew", Label: "Crew", Type: "number", Group: "Basics"},
+			{Key: "rig", Type: "select", Options: []string{"Sloop", "Brig"}},
+			{Key: "crew", Label: "Crew again"},
+			{Label: "No key"},
+		}})
+	if err != nil {
+		t.Fatalf("createCategory: %v", err)
+	}
+	et, err := h.entities.GetEntityTypeByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(et.Fields) != 2 || et.Fields[0].Type != "number" || et.Fields[0].Section != "Basics" ||
+		et.Fields[1].Label != "rig" || len(et.Fields[1].Options) != 2 {
+		t.Errorf("fields = %+v, want crew and rig", et.Fields)
 	}
 }

@@ -89,7 +89,7 @@ func TestPurchase_InsufficientStock(t *testing.T) {
 		Quantity:     5,
 	})
 	if err == nil {
-		t.Error("expected insufficient stock error")
+		t.Error("expected a short stock error")
 	}
 }
 

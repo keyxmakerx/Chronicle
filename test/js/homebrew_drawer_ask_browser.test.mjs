@@ -58,7 +58,7 @@ async function page(t, answerReply) {
           return json(reply.status, { message: reply.message });
         }
         waiting = [];
-        return json(200, { id: ask.id, status: 'done', lines: ['Answered yes.'] });
+        return json(200, { id: ask.id, status: 'done', lines: ['Answered yes.'], inBrowser: reply.inBrowser });
       },
       working: () => {}
     };
@@ -96,6 +96,27 @@ test('the answer card asks Yes, No or Other and carries "Yes, and…" changes', 
     { step: 2, part: 'dread', args: { by: 1 } }
   ] });
   assert.match(await p.textContent('.hbd-status'), /^Sent: yes\./);
+});
+
+test('only the browser steps the server says it reached run here', { skip }, async (t) => {
+  // A held rule shows every step it might take; a failed "Only if" stopped it
+  // before the second, so the reply names the first alone.
+  const step = (part) => ({ action: 'rise', label: 'Rise', part, browser: true });
+  const p = await page(t, { status: 200, inBrowser: [step('a')] });
+  await p.evaluate((held) => {
+    window.__ran = [];
+    Chronicle.homebrewActions = { rise: (o) => { window.__ran.push([o.step.part, o.run.scope]); return 'Risen.'; } };
+    const was = Chronicle.apiFetch;
+    Chronicle.apiFetch = (url, opts) => (url.endsWith('/drawer') && !window.__posts.length
+      ? Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ presses: [], waiting: [held], recent: [] })) })
+      : was(url, opts));
+    const d = document.createElement('div');
+    d.className = 'hbd'; d.id = 'held'; document.body.appendChild(d);
+    window.__impl.init(d, { endpoint: '/campaigns/c1/homebrew', campaignId: 'c1', csrfToken: 't' });
+  }, { id: 'run-2', recipe: 'R', what: 'w', status: 'held', lines: [], at: '2026-10-19T12:00:00Z', waits: 'x', scope: 'page-1', steps: [step('a'), step('b')] });
+  await p.click('#held .hbd-btn:text("Run")');
+  await p.waitForFunction(() => /Risen/.test(document.querySelector('#held .hbd-status').textContent));
+  assert.deepEqual(await p.evaluate(() => window.__ran), [['a', 'page-1']]);
 });
 
 test('Other needs words, and a refused change keeps the card with the reason', { skip }, async (t) => {

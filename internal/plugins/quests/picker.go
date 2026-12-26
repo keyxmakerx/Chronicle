@@ -93,7 +93,7 @@ func (s *pickerService) Search(ctx context.Context, campaignID string, v Viewer,
 			if needle != "" && !strings.Contains(strings.ToLower(c.Name), needle) {
 				continue
 			}
-			out = append(out, PickerItem{ID: c.ID, Name: c.Name, Player: c.Player})
+			out = append(out, PickerItem{ID: c.ID, Name: c.Name, Player: c.Player, NoCoins: c.NoCoins})
 		}
 	case PickPage, PickQuest:
 		if len([]rune(q)) < minPickerQuery {

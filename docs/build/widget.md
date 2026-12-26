@@ -86,8 +86,9 @@ See [content-extension.md](content-extension.md).
 
 A page layout can hold a **tile section**: widgets on a 4-column grid (2 on
 narrow screens), each in a size the widget declares. A game system widget opts in
-with `tile_sizes` on its manifest entry; the first size is its default. A content
-extension's `tile_sizes` are checked but not kept, so its widgets go in columns.
+with `tile_sizes` on its manifest entry, and a content extension's widget on its
+`widgets` entry; the first size is its default. A campaign that already has the
+extension on gets new sizes when its Owner turns it off and on.
 
 ```json
 { "slug": "steps", "name": "Steps", "script_file": "widgets/steps.js",

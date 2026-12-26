@@ -101,6 +101,36 @@ type ChangeObserver interface {
 	TrackersChanged(campaignID string)
 }
 
+// Audience is who, besides the Directors, can see what a change touched.
+type Audience struct {
+	Everyone bool
+	Players  []string
+}
+
+// AudienceObserver is a ChangeObserver that also tells players' screens. It is
+// not called for a change only the Directors can see, so a player never learns
+// that a hidden tracker moved.
+type AudienceObserver interface {
+	TrackersShownChanged(campaignID string, a Audience)
+}
+
+// audienceOf joins who can see any of ts. A change of visibility passes the
+// tracker both as it was and as it is, so whoever lost it reads again too.
+func audienceOf(ts []Tracker) Audience {
+	var a Audience
+	for _, t := range ts {
+		switch t.Visibility {
+		case SeeEveryone:
+			a.Everyone = true
+		case SeePlayers:
+			for _, p := range t.Players {
+				a.Players = append(a.Players, p.UserID)
+			}
+		}
+	}
+	return a
+}
+
 // PageRef is a page that has trackers.
 type PageRef struct {
 	ID   string `json:"id"`
@@ -446,7 +476,7 @@ func (s *service) Place(ctx context.Context, campaignID, entityID string, v View
 		}
 		return nil, apperrorInternal(err)
 	}
-	s.touched(campaignID)
+	s.touched(campaignID, t)
 	return s.one(ctx, campaignID, t, v)
 }
 
@@ -478,6 +508,7 @@ func (s *service) Patch(ctx context.Context, campaignID, trackerID string, v Vie
 	if err := requireDirector(v); err != nil {
 		return nil, err
 	}
+	before := t
 	wasPlayers := t.Visibility == SeePlayers
 	if in.Name != nil {
 		name, err := cleanName("name", *in.Name)
@@ -539,7 +570,7 @@ func (s *service) Patch(ctx context.Context, campaignID, trackerID string, v Vie
 			return nil, apperrorInternal(err)
 		}
 	}
-	s.touched(campaignID)
+	s.touched(campaignID, before, t)
 	return s.one(ctx, campaignID, t, v)
 }
 
@@ -605,7 +636,7 @@ func (s *service) Remove(ctx context.Context, campaignID, trackerID string, v Vi
 	if err := s.repo.DeleteTracker(ctx, campaignID, t.ID); err != nil {
 		return apperrorInternal(err)
 	}
-	s.touched(campaignID)
+	s.touched(campaignID, t)
 	return nil
 }
 
@@ -733,7 +764,7 @@ func (s *service) writeLine(ctx context.Context, campaignID string, t Tracker, v
 	if err := s.repo.AddEntry(ctx, campaignID, e); err != nil {
 		return nil, apperrorInternal(err)
 	}
-	s.touched(campaignID)
+	s.touched(campaignID, t)
 	after, err := s.one(ctx, campaignID, t, v)
 	if err != nil {
 		return nil, err
@@ -742,10 +773,16 @@ func (s *service) writeLine(ctx context.Context, campaignID string, t Tracker, v
 	return after, nil
 }
 
-// touched tells the observer, if any, that a campaign's trackers changed.
-func (s *service) touched(campaignID string) {
-	if s.observer != nil {
-		s.observer.TrackersChanged(campaignID)
+// touched tells the observer, if any, that a campaign's trackers changed. ts
+// is what changed, which decides whether players are told.
+func (s *service) touched(campaignID string, ts ...Tracker) {
+	if s.observer == nil {
+		return
+	}
+	s.observer.TrackersChanged(campaignID)
+	o, ok := s.observer.(AudienceObserver)
+	if a := audienceOf(ts); ok && (a.Everyone || len(a.Players) > 0) {
+		o.TrackersShownChanged(campaignID, a)
 	}
 }
 
@@ -786,7 +823,7 @@ func (s *service) Strike(ctx context.Context, campaignID string, entryID int64, 
 	if err := s.repo.StrikeEntry(ctx, campaignID, entryID, struck, v.UserID); err != nil {
 		return nil, apperrorInternal(err)
 	}
-	s.touched(campaignID)
+	s.touched(campaignID, t)
 	after, err := s.one(ctx, campaignID, t, v)
 	if err != nil {
 		return nil, err
@@ -1051,7 +1088,7 @@ func (s *service) UpdateKind(ctx context.Context, campaignID, kindID string, v V
 		return nil, errConflict()
 	}
 	k.Version = old.Version + 1
-	s.touched(campaignID)
+	s.touched(campaignID, Tracker{Visibility: old.Visibility}, Tracker{Visibility: k.Visibility})
 	return &k, nil
 }
 
@@ -1062,7 +1099,8 @@ func (s *service) DeleteKind(ctx context.Context, campaignID, kindID string, v V
 	if !validToken(kindID) {
 		return errNotFound("tracker kind")
 	}
-	if k, ok, err := s.repo.GetKind(ctx, campaignID, kindID); err != nil {
+	k, ok, err := s.repo.GetKind(ctx, campaignID, kindID)
+	if err != nil {
 		return apperrorInternal(err)
 	} else if !ok {
 		return errNotFound("tracker kind")
@@ -1076,7 +1114,7 @@ func (s *service) DeleteKind(ctx context.Context, campaignID, kindID string, v V
 	if inUse {
 		return errInvalid("this kind is still on pages; remove those trackers first")
 	}
-	s.touched(campaignID)
+	s.touched(campaignID, Tracker{Visibility: k.Visibility})
 	return nil
 }
 
