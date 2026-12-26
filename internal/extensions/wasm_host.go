@@ -112,8 +112,9 @@ func (h *HostEnvironment) messageContext(ctx context.Context, targetExtID string
 	if !enabled[targetExtID] {
 		return nil, false
 	}
-	// The sender's own context ends with its call, so only the values move over.
-	out := WithCampaignID(context.Background(), campaignID)
+	// The sender's own context ends with its call, so only the values move
+	// over. The receiver works under its own name, so what it stores is its own.
+	out := WithExtensionID(WithCampaignID(context.Background(), campaignID), targetExtID)
 	if caller, ok := CallerFrom(ctx); ok {
 		out = WithCaller(out, caller)
 	}

@@ -443,7 +443,8 @@
         "field": {"type": "string", "description": "The sheet field holding the feature list."},
         "class_field": {"type": "string"},
         "subclass_field": {"type": "string"},
-        "kinds": {"type": "array", "items": {"type": "string"}, "description": "The properties.kind values written to the sheet."}
+        "kinds": {"type": "array", "items": {"type": "string"}, "description": "The properties.kind values written to the sheet."},
+        "abilities_property": {"type": "string", "description": "The item property listing, by slug, the abilities a feature gives or offers."}
       },
       "additionalProperties": false,
       "description": "The data file that lists class and subclass features by level."
@@ -688,7 +689,7 @@
                 "lists": {
                   "type": "object",
                   "additionalProperties": {"type": "string"},
-                  "description": "Per kind of word a level asks for (skill, language, perk), the base name of the data file that lists the system's own (\"perks\")."
+                  "description": "Per kind of thing a level gives or asks for (skill, language, perk, ability), the base name of the data file that lists the system's own (\"perks\")."
                 }
               },
               "additionalProperties": false,

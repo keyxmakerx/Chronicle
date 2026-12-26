@@ -44,6 +44,7 @@ const (
 	keyGMTermLookup        ctxKey = "layout_gm_term_lookup"
 	keyViewingAsPlayer     ctxKey = "layout_viewing_as_player"
 	keyPreviewAs           ctxKey = "layout_preview_as"
+	keyTableLimits         ctxKey = "layout_table_limits"
 	keyIsOwner             ctxKey = "layout_is_owner"
 	keyIsDmGranted         ctxKey = "layout_is_dm_granted"
 	keyHasYourLook         ctxKey = "layout_has_your_look"
@@ -515,6 +516,18 @@ func drillSearchURL(_ context.Context, campaignID string, typeID int) string {
 }
 
 // --- View As Player (owner preview toggle) ---
+
+// SetTableLimits marks whether the Table offers the limits page and the pause:
+// the viewer is a member and the feature is running.
+func SetTableLimits(ctx context.Context, on bool) context.Context {
+	return context.WithValue(ctx, keyTableLimits, on)
+}
+
+// HasTableLimits reports whether the Table offers the limits page and the pause.
+func HasTableLimits(ctx context.Context) bool {
+	on, _ := ctx.Value(keyTableLimits).(bool)
+	return on
+}
 
 // SetViewingAsPlayer marks whether the owner is currently in "view as player" mode.
 func SetViewingAsPlayer(ctx context.Context, viewing bool) context.Context {

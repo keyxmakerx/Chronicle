@@ -67,16 +67,17 @@ func (f *fakePromptStore) ReplaceTemplateContent(_ context.Context, oldJSON, new
 // changes nothing.
 func TestReconcileTemplatePrompts(t *testing.T) {
 	store := &fakePromptStore{rows: map[int]string{
+		5: openNotesNpcProfileJSON,
 		1: legacyLocationJSON,
 		2: legacyQuestLogJSON,
 		3: strings.Replace(legacyNpcProfileJSON, "Appearance", "Looks", 1), // edited by its owner
 		4: locationJSON,
 	}}
 	n, err := ReconcileTemplatePrompts(context.Background(), store)
-	if err != nil || n != 2 {
-		t.Fatalf("first run changed %d (err %v), want 2", n, err)
+	if err != nil || n != 3 {
+		t.Fatalf("first run changed %d (err %v), want 3", n, err)
 	}
-	if store.rows[1] != locationJSON || store.rows[2] != questLogJSON {
+	if store.rows[1] != locationJSON || store.rows[2] != questLogJSON || store.rows[5] != npcProfileJSON {
 		t.Error("untouched seeds were not replaced")
 	}
 	if !strings.Contains(store.rows[3], "Looks") {
@@ -84,5 +85,30 @@ func TestReconcileTemplatePrompts(t *testing.T) {
 	}
 	if n, _ := ReconcileTemplatePrompts(context.Background(), store); n != 0 {
 		t.Errorf("second run changed %d, want 0", n)
+	}
+}
+
+// The NPC profile's "DM Notes" are for the game master: neither the heading
+// nor its hint reaches anyone else, whether they read a page started from it
+// or pick it to write one.
+func TestNPCProfile_NotesAreGMOnly(t *testing.T) {
+	copies := map[string]string{
+		"reader's text":  sanitize.StripSecretsJSON(npcProfileJSON),
+		"writer's text":  sanitize.StripSecretsKeepPromptsJSON(npcProfileJSON),
+		"HTML":           sanitize.StripSecretsHTML(npcProfileHTML),
+		"HTML as stored": sanitize.StripSecretsHTML(sanitize.HTML(npcProfileHTML)),
+	}
+	for name, text := range copies {
+		for _, gone := range []string{"DM Notes", "Secret information", "secretBlock", "data-secret"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still has %q: %s", name, gone, text)
+			}
+		}
+		if !strings.Contains(text, "Connections") {
+			t.Errorf("%s lost an open section: %s", name, text)
+		}
+	}
+	if !sanitize.HasSecrets(npcProfileJSON, "") {
+		t.Error("a save over the profile by someone served the stripped copy would not be stopped")
 	}
 }

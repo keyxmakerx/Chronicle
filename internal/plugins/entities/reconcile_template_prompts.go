@@ -14,10 +14,11 @@ type TemplatePromptStore interface {
 }
 
 // ReconcileTemplatePrompts gives campaigns seeded before template prompts
-// became hints the new built-in templates, whose prompts vanish when written
-// over instead of staying on the page as text. Only a copy still matching the
-// old seed exactly is changed, so an edited template is left alone, and a
-// second run finds nothing. The count is templates changed.
+// became hints, or before the NPC profile's "DM Notes" were GM-only, the
+// built-in templates as they are now. Only a copy still matching the old seed
+// exactly is changed, so an edited template is left alone, and a second run
+// finds nothing. Pages already started from one are not touched. The count is
+// templates changed.
 func ReconcileTemplatePrompts(ctx context.Context, store TemplatePromptStore) (int64, error) {
 	var total int64
 	for _, l := range legacyTemplateContent {

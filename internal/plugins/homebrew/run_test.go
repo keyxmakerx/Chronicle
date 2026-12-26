@@ -113,6 +113,18 @@ func (f *fakeRuns) ListRuns(_ context.Context, c string, held bool, limit int) (
 	return out, nil
 }
 
+func (f *fakeRuns) EndRunning(_ context.Context, before, now time.Time, line string) (int64, error) {
+	var n int64
+	for id, r := range f.runs {
+		if r.Status == RunRunning && r.DoneAt != nil && r.DoneAt.Before(before) {
+			r.Status, r.DoneAt, r.Lines = RunFailed, &now, append(append([]string{}, r.Lines...), line)
+			f.runs[id] = r
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeRuns) PruneRuns(context.Context, string, int) error { f.pruned++; return nil }
 
 func (f *fakeRuns) ListRunningAsks(_ context.Context, c string, limit int) ([]Run, error) {

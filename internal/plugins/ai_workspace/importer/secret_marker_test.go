@@ -315,3 +315,50 @@ func TestSecretPassage_NonTextNodesHiddenInJSONAndHTML(t *testing.T) {
 		})
 	}
 }
+
+// A secret block's lines come back from the AI one marked line at a time, and
+// that keeps them all: nothing is lost, and nothing reaches players.
+func TestGMOnlyParts_SecretBlockComesBackByLine(t *testing.T) {
+	html := `<p>Open</p><span data-secret="true" class="chronicle-secret-block"><h2>DM Notes</h2><p>The cook is a spy.</p><ul><li><p>one</p></li><li><p>two</p></li></ul></span>`
+	page := &entities.Entity{EntryHTML: &html}
+	const kept = "Open\n\n## {gm{DM Notes}gm}\n\n{gm{The cook is a spy.}gm}\n\n- {gm{one}gm}\n- {gm{two}gm}"
+	if got := GMOnlyPartsForMarkdown(page, kept, nil); got.Any() {
+		t.Errorf("the same text reads as losing %+v", got)
+	}
+	if got := GMOnlyPartsForMarkdown(page, strings.Replace(kept, "- {gm{two}gm}", "- two", 1), nil); got.Passages != 1 {
+		t.Errorf("an opened line reads as losing %+v, want one passage", got)
+	}
+	public := sanitize.StripSecretsHTML(convertMarkers(t, kept))
+	for _, gone := range []string{"DM Notes", "spy", "one", "two"} {
+		if strings.Contains(public, gone) {
+			t.Errorf("a player still gets %q: %s", gone, public)
+		}
+	}
+}
+
+// A page whose notes sit in one secret block keeps the block when the AI sends
+// its lines back, in both stored forms, or the next line written there would
+// be open.
+func TestCommit_KeepsTheSecretBlock(t *testing.T) {
+	existing := `<p>Hi</p><span data-secret="true" class="chronicle-secret-block"><h2>DM Notes</h2><p>one</p></span>`
+	f := &fakeCreator{
+		types:    []entities.EntityType{{ID: 1, Name: "Character", Slug: "character", Enabled: true}},
+		existing: map[string]*entities.Entity{"maro": {ID: "ent-1", Name: "Maro", Slug: "maro", EntryHTML: strp(existing)}},
+	}
+	res, err := NewCommitter(f).Commit(context.Background(), "camp-1", CommitInput{
+		OwnerID:   "u-1",
+		Pages:     []ParsedPage{pageWithAction("Maro", "character", "# Maro\nHello\n\n## {gm{DM Notes}gm}\n\n{gm{one}gm}\n\n{gm{two}gm}", ActionUpdate)},
+		Decisions: []RowDecision{decisionWithAction(true, "Maro", "character", "", "", ActionUpdate, false)},
+		Viewer:    Viewer{Role: 3, UserID: "u-1"},
+	})
+	if err != nil || res.Rows[0].Status != StatusUpdated {
+		t.Fatalf("row = %+v, err = %v", res, err)
+	}
+	w := f.updateEntries[0]
+	if n := strings.Count(w.EntryHTML, "data-secret"); n != 1 || !strings.Contains(w.EntryHTML, "chronicle-secret-block") {
+		t.Errorf("stored HTML has %d secrets, want the one block: %s", n, w.EntryHTML)
+	}
+	if n := strings.Count(w.EntryJSON, `"secretBlock"`); n != 1 || strings.Contains(w.EntryJSON, `"secret"`) {
+		t.Errorf("stored JSON has %d blocks: %s", n, w.EntryJSON)
+	}
+}

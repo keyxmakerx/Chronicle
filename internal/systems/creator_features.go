@@ -21,6 +21,9 @@ type CreatorFeatures struct {
 	// Kinds are the properties.kind values that are written to the sheet; the
 	// rest (choices the player must make) are left to the level-up asks.
 	Kinds []string `json:"kinds"`
+	// AbilitiesProperty is the item property listing, by slug, the abilities a
+	// feature gives or offers. Empty means features give none.
+	AbilitiesProperty string `json:"abilities_property,omitempty"`
 }
 
 // Category is the data provider's name for the file.

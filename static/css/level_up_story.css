@@ -108,11 +108,23 @@ button.lus-option:hover { border-color: var(--color-accent, #6366f1); }
 button.lus-option:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
 .lus-option[aria-checked="true"] { border: 2px solid var(--color-accent, #6366f1); padding: calc(1rem - 1px) calc(1.25rem - 1px); }
 .lus-option-name { font-size: 1.25rem; font-weight: 700; }
-.lus-option-text { opacity: 0.85; }
+.lus-option-text { opacity: 0.85; white-space: pre-line; }
 .lus-lines { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9375rem; }
 .lus-line-label { font-weight: 600; }
 
+.lus-option[hidden] { display: none; }
+/* A choice from a whole list (every skill) reads under its groups. */
+.lus-group {
+  flex: 1 0 100%;
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; text-align: left;
+  opacity: 0.8;
+}
+
 .lus-actions { display: flex; align-items: center; justify-content: center; gap: 1.25rem; flex-wrap: wrap; }
+/* A long list keeps its way on in view while it scrolls. */
+.lus-card[data-long] .lus-options { justify-content: flex-start; }
+.lus-card[data-long] .lus-actions { position: sticky; bottom: -2rem; padding: 0.75rem 0 2rem; background: var(--lus-scrim); }
 .lus-quiet {
   min-height: 44px; padding: 0 0.5rem;
   background: none; border: 0; cursor: pointer; font: inherit;

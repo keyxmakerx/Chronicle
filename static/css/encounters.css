@@ -417,3 +417,7 @@ a.erun-open { text-decoration: none; display: flex; align-items: center; }
 .erun-choice { font-weight: 600; }
 a.erun-choice { color: var(--color-accent-link, var(--erun-acc)); }
 @media (pointer: coarse) { .erun-quiet { min-height: 44px; } }
+
+/* What another screen's change kept from being saved, until it is read. */
+.erun-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
+.erun-lost .erun-note { flex: 1 1 12em; color: inherit; }

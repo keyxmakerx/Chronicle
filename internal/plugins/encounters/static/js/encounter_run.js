@@ -83,6 +83,68 @@
     };
   }
 
+  // ---------- Two screens changing one fight ----------
+
+  var LINE_FIELDS = [['init', 'initiative'], ['max', 'full health'], ['pool', 'shared health'],
+    ['acted', 'turn taken'], ['took', 'turns taken'], ['waiting', 'waiting to arrive'], ['villain', 'villain actions']];
+  var RUN_FIELDS = ['round', 'turn', 'side', 'first', 'last', 'director', 'party', 'partyLeft'];
+
+  // had says what a refused change would have set, for the DM to redo it.
+  function had(label, mine, theirs) {
+    if (typeof mine !== 'number') return label;
+    return label + ' ' + mine + (typeof theirs === 'number' ? ' (it is ' + theirs + ' now)' : '');
+  }
+
+  function runLabel(run, k) {
+    if (k === 'director') return run.directorLabel || 'the Director\u2019s pool';
+    if (k === 'party' || k === 'partyLeft') return run.partyLabel || 'the heroes\u2019 pool';
+    return { round: 'round', turn: 'whose turn it is', side: 'which side acts', first: 'which side goes first', last: 'who acted last' }[k];
+  }
+
+  // merge applies what this screen changed since base onto theirs, the newest
+  // fight. A value both changed differently stays theirs and is listed in
+  // lost; nothing is dropped without being named. run is null when the fight
+  // that was changed is no longer the one running.
+  function merge(base, mine, theirs) {
+    var lost = [];
+    var same = !!theirs && theirs.encounterId === base.encounterId;
+    var out = same ? clone(theirs) : null;
+    function put(to, k, b, m, t, label) {
+      if (m === b || m === t) return;
+      if (to && t === b) to[k] = m;
+      else if (lost.indexOf(had(label, m, t)) < 0) lost.push(had(label, m, t));
+    }
+    RUN_FIELDS.forEach(function (k) {
+      put(out, k, base[k], mine[k], same ? theirs[k] : undefined, runLabel(mine, k));
+    });
+    var byId = function (run) {
+      var m = Object.create(null);
+      (run ? run.lines : []).forEach(function (l) { m[l.id] = l; });
+      return m;
+    };
+    var was = byId(base), now = byId(out), server = byId(theirs);
+    mine.lines.forEach(function (l) {
+      var b = was[l.id];
+      if (!b) return;
+      var t = same ? server[l.id] : undefined, to = now[l.id];
+      LINE_FIELDS.forEach(function (f) {
+        put(to, f[0], b[f[0]], l[f[0]], t && t[f[0]], l.name + ': ' + f[1]);
+      });
+      l.hp.forEach(function (v, i) {
+        put(to && to.hp, i, b.hp[i], v, t && t.hp[i], l.name + (l.hp.length > 1 ? ' ' + (i + 1) : '') + ': health');
+      });
+      l.conds.filter(function (c) { return b.conds.indexOf(c) < 0; }).forEach(function (c) {
+        if (!to) lost.push(l.name + ': ' + c + ' added');
+        else if (to.conds.indexOf(c) < 0) to.conds.push(c);
+      });
+      b.conds.filter(function (c) { return l.conds.indexOf(c) < 0; }).forEach(function (c) {
+        if (!to) lost.push(l.name + ': ' + c + ' removed');
+        else to.conds = to.conds.filter(function (x) { return x !== c; });
+      });
+    });
+    return { run: out, lost: lost };
+  }
+
   // parseNum reads a typed number: '' clears it (null), anything unreadable
   // leaves it as it was (undefined), and the rest is kept inside lo..hi.
   function parseNum(text, lo, hi) {
@@ -327,6 +389,7 @@
   }
 
   window.EncounterRunHelpers = {
+    merge: merge, normaliseRun: normaliseRun,
     groupFights: groupFights, fightLine: fightLine, SHOW_NEAREST: SHOW_NEAREST,
     normaliseRun: normaliseRun, parseNum: parseNum, order: order, shown: shown, nextTurn: nextTurn,
     setInit: setInit, setMax: setMax, setHP: setHP, bringIn: bringIn, addCond: addCond,
@@ -380,7 +443,7 @@
       var S = {
         el: el, cid: cid, url: url, conds: conds, run: null, version: 0, ready: [], planned: [], plannedTotal: 0, blocks: [], leaves: {},
         showAll: false, plan: null,
-        nodes: {}, open: {}, folds: {}, timer: 0, dirty: false, saving: null, again: false,
+        nodes: {}, open: {}, folds: {}, timer: 0, base: null, lost: [], dirty: false, saving: null, again: false,
         confirmEnd: false, loaded: false, gone: false, report: null, award: null
       };
       el._erun = S;
@@ -388,6 +451,11 @@
       el.addEventListener('click', function (e) { onClick(S, e); });
       el.addEventListener('change', function (e) { onChange(S, e); });
       el.addEventListener('keydown', function (e) { onKey(S, e); });
+      el.addEventListener('input', function () { S.typing = true; });
+      el.addEventListener('change', function () { S.typing = false; });
+      el.addEventListener('focusout', function () { S.typing = false; });
+      S.onLive = function () { follow(S, 200); };
+      window.addEventListener('chronicle:fight-changed', S.onLive);
       draw(S);
       load(S, '');
     },
@@ -395,6 +463,8 @@
       var S = el._erun;
       if (!S) return;
       S.gone = true;
+      window.removeEventListener('chronicle:fight-changed', S.onLive);
+      clearTimeout(S.follow);
       Object.keys(S.folds).forEach(function (id) { C.CreatureFold.dispose(S.folds[id]); });
       S.folds = {};
       save(S);
@@ -419,18 +489,8 @@
       return res.json();
     }).then(function (v) {
       if (S.gone) return;
-      S.loaded = true;
-      S.run = normaliseRun(v && v.run);
-      S.version = (v && v.version) || 0;
-      S.ready = (v && v.ready) || [];
-      S.planned = (v && v.planned) || [];
-      S.plannedTotal = (v && v.plannedTotal) || 0;
-      S.blocks = (v && v.statBlocks) || [];
-      S.leaves = (v && v.leaves) || {};
-      S.players = (v && v.players) || [];
-      S.dirty = false;
       S.confirmEnd = false;
-      draw(S);
+      take(S, v);
       status(S, note);
     }).catch(function () {
       if (S.gone) return;
@@ -440,12 +500,91 @@
     });
   }
 
+  // take puts a read of the fight on the screen.
+  function take(S, v) {
+    S.loaded = true;
+    S.run = normaliseRun(v && v.run);
+    S.version = (v && v.version) || 0;
+    S.ready = (v && v.ready) || [];
+    S.planned = (v && v.planned) || [];
+    S.plannedTotal = (v && v.plannedTotal) || 0;
+    S.blocks = (v && v.statBlocks) || [];
+    S.leaves = (v && v.leaves) || {};
+    S.players = (v && v.players) || [];
+    S.dirty = false;
+    S.base = S.run && clone(S.run);
+    draw(S);
+  }
+
+  // follow reads the fight after another screen changed it. It waits while
+  // this one has a change typed or on its way, which the save then settles.
+  function follow(S, delay) {
+    clearTimeout(S.follow);
+    S.follow = setTimeout(function () {
+      if (S.gone || !S.loaded) return;
+      if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
+      C.apiFetch(S.url, { method: 'GET' }).then(function (res) {
+        return res.ok ? res.json() : null;
+      }).then(function (v) {
+        if (!v || S.gone) return;
+        if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
+        var was = S.run && S.run.encounterId, is = v.run && v.run.encounterId;
+        if ((v.version || 0) === S.version && !!S.run === !!v.run && was === (is || was)) return;
+        if (!v.run) S.confirmEnd = false;
+        take(S, v);
+      }).catch(function () { /* the next change tries again */ });
+    }, delay);
+  }
+
   function change(S, next) {
     S.run = next;
     S.dirty = true;
     clearTimeout(S.timer);
     S.timer = setTimeout(function () { save(S); }, SAVE_DELAY);
     draw(S);
+  }
+
+  // clash reads the newest fight after a save was refused, and puts this
+  // screen's changes on top of it.
+  function clash(S) {
+    return C.apiFetch(S.url, { method: 'GET' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (v) {
+      var m = merge(S.base, S.run, normaliseRun(v && v.run));
+      var lost = m.lost;
+      S.lost = S.lost.concat(lost);
+      clearTimeout(S.timer);
+      S.timer = 0;
+      if (!v.run) S.confirmEnd = false;
+      take(S, v);
+      if (m.run && JSON.stringify(m.run) !== JSON.stringify(S.run)) {
+        S.run = m.run;
+        S.dirty = true;
+        S.again = true;
+        draw(S);
+      }
+      status(S, 'Changed elsewhere, so this is the latest.');
+      if (S.gone && lost.length && C.notify) C.notify(lostText(lost), 'warning');
+    });
+  }
+
+  function lostText(lost) {
+    return 'Not saved, because another screen changed it first: ' + lost.join('; ') + '.';
+  }
+
+  // drawLost keeps what could not be saved on screen until the DM has read it.
+  function drawLost(S) {
+    var box = S.el.querySelector('.erun-lost');
+    if (!S.lost.length) { if (box) box.remove(); return; }
+    if (!box) {
+      box = h('div', 'erun-lost');
+      box.setAttribute('role', 'alert');
+      box.appendChild(h('p', 'erun-note'));
+      box.appendChild(btn('', 'Got it', 'lost-ok'));
+      S.el.insertBefore(box, S.el.querySelector('.erun-foot'));
+    }
+    box.firstChild.textContent = lostText(S.lost);
   }
 
   // save sends the whole fight with the version it was read at. A change
@@ -457,14 +596,13 @@
     if (!S.dirty || !S.run) return Promise.resolve();
     S.dirty = false;
     status(S, 'Saving\u2026');
-    var p = C.apiFetch(S.url, { method: 'PUT', body: { version: S.version, run: S.run } }).then(function (res) {
-      if (res.status === 409) {
-        if (!S.gone) return load(S, 'Changed elsewhere, so this is the latest.', true);
-        return null;
-      }
+    var sent = clone(S.run);
+    var p = C.apiFetch(S.url, { method: 'PUT', body: { version: S.version, run: sent } }).then(function (res) {
+      if (res.status === 409) return clash(S);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json().then(function (v) {
         S.version = (v && v.version) || S.version;
+        S.base = sent;
         status(S, 'Saved');
       });
     }).catch(function () {
@@ -517,6 +655,7 @@
     if (m === 'run') drawRun(S);
     if (m === 'sides') drawSides(S);
     if (m === 'scene') drawScene(S);
+    drawLost(S);
   }
 
   function foot() {
@@ -993,6 +1132,7 @@
       return res.json().catch(function () { return null; }).then(function (v) {
         if (!res.ok) throw new Error((v && (v.message || v.error)) || 'It wasn\u2019t shown. Try again.');
         S.run = normaliseRun(v && v.run);
+        S.base = S.run && clone(S.run);
         S.version = (v && v.version) || S.version;
         S.players = (v && v.players) || S.players;
         draw(S);
@@ -1374,6 +1514,7 @@
       if (cur !== null) change(S, setPool(S.run, which, cur + parseInt(b.getAttribute('data-d'), 10)));
       return;
     }
+    if (act === 'lost-ok') { S.lost = []; drawLost(S); return; }
     if (act === 'pool-keep') {
       if (S.run.partyLeft === null) return;
       change(S, setPool(S.run, 'party', S.run.partyLeft));
@@ -1441,7 +1582,7 @@
     var won = awardFor(S.run);
     b.disabled = true;
     save(S).then(function () {
-      if (S.dirty) throw new Error('unsaved');
+      if (S.dirty || S.lost.length) throw new Error('unsaved');
       return C.apiFetch(S.url, { method: 'DELETE' });
     }).then(function (res) {
       if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);

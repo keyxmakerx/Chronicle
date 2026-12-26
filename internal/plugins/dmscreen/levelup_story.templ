@@ -65,6 +65,8 @@ templ levelUpCard(st *LevelUpStory, c StoryCard, i int) {
 		if c.Kind == CardAsk {
 			data-ask-id={ c.Ask.ID }
 			data-count={ fmt.Sprint(c.Ask.Count) }
+			data-distinct={ c.Ask.Distinct }
+			data-long?={ c.Ask.Long() }
 		}
 	>
 		switch c.Kind {
@@ -109,7 +111,10 @@ templ levelUpCard(st *LevelUpStory, c StoryCard, i int) {
 					}
 				</p>
 				<div class="lus-options" role="group" aria-label={ c.Ask.Verb }>
-					for _, o := range c.Ask.Options {
+					for n, o := range c.Ask.Options {
+						if o.Group != "" && (n == 0 || c.Ask.Options[n-1].Group != o.Group) {
+							<h2 class="lus-group">{ o.Group }</h2>
+						}
 						<button
 							type="button"
 							class="lus-option"

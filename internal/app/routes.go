@@ -81,6 +81,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/smtp"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
+	"github.com/keyxmakerx/chronicle/internal/plugins/tablelimits"
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
@@ -3450,6 +3451,11 @@ func (a *App) RegisterRoutes() {
 	campaignHandler.SetInviteBox(inviteService, guestCodeService, a.Config.BaseURL)
 	auth.ConfigureGuests(authService, guestCodeService)
 	campaigns.ConfigureVisitPasses(campaignService, guestCodeService)
+	// Before the membership step: when the account is a member already, that
+	// one deletes the guest's membership, and their table limits go with it.
+	if a.PluginHealth.IsHealthy(tablelimits.PluginSlug) {
+		auth.OnGuestMerged(authService, tablelimits.NewRepository(a.DB).CopyToMember)
+	}
 	auth.OnGuestMerged(authService, guestCodeService.MoveGuestMembership)
 	campaigns.OnMemberRemoved(campaignService, authService.EndGuest)
 	campaigns.OnCampaignDeleted(campaignService, authService.EndCampaignGuests)
@@ -6343,19 +6349,7 @@ func (a *App) RegisterRoutes() {
 	extApplier := extensions.NewContentApplier(
 		a.Config.ExtensionsPath,
 		extRepo,
-		extensions.NewEntityTypeAdapter(func(ctx context.Context, campaignID string, name, namePlural, icon, color, presetCategory string) (int, string, error) {
-			et, err := entityService.CreateEntityType(ctx, campaignID, entities.CreateEntityTypeInput{
-				Name:           name,
-				NamePlural:     namePlural,
-				Icon:           icon,
-				Color:          color,
-				PresetCategory: presetCategory,
-			})
-			if err != nil {
-				return 0, "", err
-			}
-			return et.ID, et.Slug, nil
-		}),
+		extensions.NewEntityTypeAdapter(extensionPackPages{svc: entityService}.createCategory),
 		extensions.NewTagAdapter(func(ctx context.Context, campaignID string, name, color string, dmOnly bool) (int, error) {
 			t, err := tagService.Create(ctx, campaignID, name, color, dmOnly)
 			if err != nil {
@@ -6981,6 +6975,7 @@ func (a *App) RegisterRoutes() {
 			}
 			ctx = layouts.SetCampaignRole(ctx, effectiveRole)
 			ctx = layouts.SetCampaignArchived(ctx, cc.Campaign.IsArchived())
+			ctx = layouts.SetTableLimits(ctx, cc.IsMember && (a.PluginHealth == nil || a.PluginHealth.IsHealthy(tablelimits.PluginSlug)))
 			ctx = layouts.SetVisitUntil(ctx, cc.VisitUntil)
 			ctx = layouts.SetCampaignPublic(ctx, cc.Campaign.IsPublic)
 
@@ -7838,6 +7833,23 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("page tests plugin degraded — the Tests block is not available")
 	}
+
+	// Table limits: what members privately ask to keep out of the game, and the
+	// pause anyone can ask for from the Table without giving a name.
+	a.registerPlugin(PluginRegistration{
+		Slug:     tablelimits.PluginSlug,
+		StaticFS: echo.MustSubFS(tablelimits.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "table-limits", Scripts: []string{"js/table_limits.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(tablelimits.PluginSlug) {
+		tablelimits.RegisterRoutes(e, tablelimits.NewHandler(tablelimits.NewService(
+			tablelimits.NewRepository(a.DB), &tablePausePublisher{bus: wsEventBus})), campaignService, authService)
+	} else {
+		slog.Warn("table limits plugin degraded — the limits page and the pause are not available")
+	}
+
 	// The hex layer's sandstorm follows a test's tally or a region's weather.
 	wireHexStorm(hexService, pageTests, calendarService, addonService, placeDirectoryAdapter{pages: entityService})
 
@@ -7981,6 +7993,7 @@ func (a *App) RegisterRoutes() {
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
 			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)))
+		go homebrew.SweepStuckRuns(a.ShutdownCtx, homebrewSvc)
 		homebrewHandler := homebrew.NewHandler(homebrewSvc)
 		homebrew.RegisterRoutes(e, homebrewHandler, campaignService, authService)
 		// The Homebrew card of the Foundry frame's DM Screen.
@@ -8045,6 +8058,10 @@ func (a *App) RegisterRoutes() {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {
 			r.SetShowing(scenes, encounters.NewShownRepository(a.DB), &encountersShowPublisher{bus: wsEventBus})
+		}
+		// A DM's other screens read the fight again when it changes.
+		if r, ok := runSvc.(interface{ SetChangeListener(func(string)) }); ok {
+			r.SetChangeListener(func(campaignID string) { publishFightChanged(wsEventBus, campaignID) })
 		}
 		// A fight that ends is kept in the fight log.
 		if r, ok := runSvc.(interface {

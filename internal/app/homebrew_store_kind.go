@@ -36,13 +36,6 @@ type storeMembers interface {
 	IsUserDmGranted(ctx context.Context, campaignID, userID string) (bool, error)
 }
 
-// homebrewAddResult is what adding a recipe made: its id, and one plain
-// sentence for each link the Director still has to choose.
-type homebrewAddResult struct {
-	ID          string
-	LeftToPoint []string
-}
-
 // homebrewStoreKind is the Workshop's say over designs of kind
 // homebrew-recipe. It only passes through to the Workshop's service, which
 // holds every rule, so the Store never reads a recipe.
@@ -51,7 +44,13 @@ type homebrewStoreKind struct {
 	members storeMembers
 }
 
-var _ designs.Kind = homebrewStoreKind{}
+// Without Adder the library would keep its own copy of the package, which the
+// Workshop never reads.
+var (
+	_ designs.Kind     = homebrewStoreKind{}
+	_ designs.Stripper = homebrewStoreKind{}
+	_ designs.Adder    = homebrewStoreKind{}
+)
 
 func (k homebrewStoreKind) Validate(raw json.RawMessage) (json.RawMessage, error) {
 	return k.svc.ValidatePackage(raw)
@@ -79,16 +78,16 @@ func (k homebrewStoreKind) Package(ctx context.Context, campaignID, userID, reci
 
 // Add makes a new recipe in the campaign, switched off. Only the Director
 // team may.
-func (k homebrewStoreKind) Add(ctx context.Context, campaignID, userID string, raw json.RawMessage) (homebrewAddResult, error) {
+func (k homebrewStoreKind) Add(ctx context.Context, campaignID, userID string, raw json.RawMessage) (designs.AddResult, error) {
 	v, err := k.viewer(ctx, campaignID, userID)
 	if err != nil {
-		return homebrewAddResult{}, err
+		return designs.AddResult{}, err
 	}
 	added, err := k.svc.AddPackaged(ctx, campaignID, v, raw)
 	if err != nil {
-		return homebrewAddResult{}, err
+		return designs.AddResult{}, err
 	}
-	return homebrewAddResult{ID: added.ID, LeftToPoint: added.LeftToPoint}, nil
+	return designs.AddResult{ID: added.ID, LeftToPoint: added.LeftToPoint}, nil
 }
 
 // viewer is the user as the Workshop's routes would see them: a Director is

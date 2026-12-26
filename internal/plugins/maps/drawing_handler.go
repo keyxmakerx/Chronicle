@@ -145,7 +145,7 @@ func (h *DrawingHandler) CreateDrawing(c *echo.Context) error {
 		ImageID:     req.ImageID,
 		Crop:        req.Crop,
 		SortOrder:   req.SortOrder,
-		CallerRole:  int(cc.MemberRole),
+		CallerRole:  int(writeRole(cc)),
 		CallerIsDM:  cc.CanAuthorDmOnly(),
 	})
 	if err != nil {
@@ -232,7 +232,7 @@ func (h *DrawingHandler) UpdateDrawing(c *echo.Context) error {
 		return apperror.NewBadRequest("invalid request body")
 	}
 
-	if err := h.drawingSvc.UpdateDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), getUserID(c), int(cc.MemberRole), cc.CanAuthorDmOnly(), UpdateDrawingInput{
+	if err := h.drawingSvc.UpdateDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), getUserID(c), int(writeRole(cc)), cc.CanAuthorDmOnly(), UpdateDrawingInput{
 		DrawingType:       req.DrawingType,
 		Points:            req.Points,
 		StrokeColor:       req.StrokeColor,
@@ -263,7 +263,7 @@ func (h *DrawingHandler) DeleteDrawing(c *echo.Context) error {
 		return err
 	}
 
-	if err := h.drawingSvc.DeleteDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), ParseExpectedUpdatedAt(c), getUserID(c), int(cc.MemberRole), cc.CanAuthorDmOnly()); err != nil {
+	if err := h.drawingSvc.DeleteDrawing(c.Request().Context(), c.Param("did"), c.Param("mid"), ParseExpectedUpdatedAt(c), getUserID(c), int(writeRole(cc)), cc.CanAuthorDmOnly()); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusOK)

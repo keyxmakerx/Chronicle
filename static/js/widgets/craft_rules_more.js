@@ -10,9 +10,7 @@
  * Quirks and mishaps roll on the campaign's own Rolling Tables, by name
  * (S.W.lists.tables, with rows in S.W.lists.tableRows). The tables are edited
  * on their own page, so here their rows are shown and can be tried, not
- * changed. A setting the project roll can't carry out yet (it needs an item
- * to remember something of its own, or a player action that doesn't exist)
- * is saved and labelled "Not yet carried out at the roll".
+ * changed.
  */
 (function () {
   'use strict';
@@ -21,7 +19,6 @@
   function esc(s) { return R.esc(s); }
   function fa(n) { return '<i class="fa-solid fa-' + n + '" aria-hidden="true"></i>'; }
   function hl(o) { return window.CraftRulesEditor ? CraftRulesEditor.hl(o) : esc(JSON.stringify(o, null, 2)); }
-  var NOTYET = '<span class="crr-tag2">Not yet carried out at the roll</span>';
   var DIES = [4, 6, 8, 10, 12, 20];
 
   function withCur(list, cur) { return cur && list.indexOf(cur) < 0 ? list.concat([cur]) : list; }
@@ -42,8 +39,8 @@
   function sw(path, on, label) {
     return '<label class="crr-sw"><input type="checkbox" data-sw="' + esc(path) + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(label) + '"></label>';
   }
-  function card(path, on, tone, icon, title, desc, body, tag) {
-    return '<div class="crr-xc ' + tone + (on ? ' is-on' : '') + '"><div class="crr-xh"><span class="crr-xi">' + fa(icon) + '</span><span class="crr-xt"><b>' + esc(title) + (tag || '') +
+  function card(path, on, tone, icon, title, desc, body) {
+    return '<div class="crr-xc ' + tone + (on ? ' is-on' : '') + '"><div class="crr-xh"><span class="crr-xi">' + fa(icon) + '</span><span class="crr-xt"><b>' + esc(title) +
       '</b><small>' + esc(desc) + '</small></span>' + (path ? sw(path, on, title) : '') + '</div><div class="crr-xb"><div><div class="crr-xbi">' + body + '</div></div></div></div>';
   }
 
@@ -106,7 +103,7 @@
       var h = '<div class="crr-pane"><div class="crr-sech"><h4>Extras</h4><small>Turn on what you want for this recipe. Everything can be turned off and nothing is required.</small></div><div class="crr-xgrid">';
       h += card('quality', !!x.quality, 'crr-help', 'gem', 'Ingredient quality', 'Harvested parts can be fine or poor.', x.quality ? '<p class="crr-sent">A fine part gives ' +
         chips('quality.fine', [['edge', 'an edge'], ['points', '+2 points'], ['extra', 'one extra'], ['none', 'nothing']], x.quality.fine) + '</p><p class="crr-sent">A poor one gives ' +
-        chips('quality.poor', [['bane', 'a bane'], ['points', '−2 points'], ['none', 'nothing']], x.quality.poor) + '</p>' : '', NOTYET);
+        chips('quality.poor', [['bane', 'a bane'], ['points', '−2 points'], ['none', 'nothing']], x.quality.poor) + '</p>' : '');
       h += card('', true, 'crr-change', 'right-left', 'Substitutes', 'For when they’re missing an ingredient.', (x.substitutes.length ? x.substitutes.map(function (s, i) {
         return '<p class="crr-sent">' + chips('substitutes.' + i + '.for', ings, String(s['for'])) + ' can be swapped for ' +
           chips('substitutes.' + i + '.use', tags.map(function (t) { return [t.key, 'any ' + String(t.label).toLowerCase()]; }), s.use) + ' at ' +
@@ -128,8 +125,8 @@
         '<p class="crr-hint">Each hero gets one try at each respite. With this off, no one can find it by experimenting.</p>' : '');
       h += card('keeps', !!x.keeps, 'crr-risk', 'hourglass-half', 'It goes off', 'Counted on the campaign calendar, so long journeys matter.', x.keeps ? '<p class="crr-sent">It keeps for <span class="crr-stepper">' +
         '<button type="button" data-step="keeps.days" data-v="-1" aria-label="One day fewer">' + fa('minus') + '</button><output>' + x.keeps.days + '</output><button type="button" data-step="keeps.days" data-v="1" aria-label="One day more">' + fa('plus') +
-        '</button></span> days, then ' + becomes(x.keeps.thenBecomes) + '</p>' : '', NOTYET);
-      h += card('makersMark', x.makersMark, 'crr-change', 'signature', 'Maker’s mark', 'The item says who made it, and when.', '<p class="crr-hint">“Made by the hero who brewed it, on the calendar’s date.”</p>', NOTYET);
+        '</button></span> days, then ' + becomes(x.keeps.thenBecomes) + '</p>' : '');
+      h += card('makersMark', x.makersMark, 'crr-change', 'signature', 'Maker’s mark', 'The item says who made it, and when.', '<p class="crr-hint">“Made by the hero who brewed it, on the calendar’s date.”</p>');
       h += card('salvage', x.salvage.length > 0, 'crr-change', 'recycle', 'Breaking it down', 'They can take it apart for something back.', x.salvage.length ? '<p class="crr-sent">It gives back ' +
         chips('salvage.0.qty', ['1', '2'], String(x.salvage[0].qty)) + ' × ' + chips('salvage.0.item', r.ings.map(function (g) { return g[1]; }), x.salvage[0].item) + '</p>' : '');
       h += card('othersCanHelp', x.othersCanHelp, 'crr-when', 'people-group', 'Others can help', 'Party members can lend a hand on it.',

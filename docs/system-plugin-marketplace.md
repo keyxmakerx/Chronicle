@@ -55,7 +55,7 @@ refuses some keys below.
 | `dm_screen` | What the DM Screen shows for each hero (`internal/systems/manifest_dm_screen.go`) |
 | `rules`, `crafting`, `crits` | The game's rolls (own sections below) |
 | `shop_tests`, `goods`, `designs` | Shop dice, what shops stock, shipped designs ([build/game-system.md](build/game-system.md)) |
-| `creator_features` | `{file, field, class_field, subclass_field, kinds}`: the data file listing class features by level, the sheet field they are written to, the sheet fields (and item properties) naming class and subclass, and which `kind` values are written. An incomplete one is ignored |
+| `creator_features` | `{file, field, class_field, subclass_field, kinds, abilities_property?}`: the data file listing class features by level, the sheet field they are written to, the sheet fields (and item properties) naming class and subclass, and which `kind` values are written. `abilities_property` names the item property listing, by slug, the abilities a feature gives. An incomplete one is ignored |
 | `companion_follows_hero` | Rules that make a tied companion page show its hero's numbers (below) |
 
 `companion_follows_hero` is a list of `{hero_class_field, hero_class_value,
@@ -346,6 +346,21 @@ A feature (in its `properties`) or a bought trait may carry `increases`: a list
 of `{fields, by, to, max, choose, from, at}`. It raises each of `fields` by `by`
 (to at most `max`) or to `to`, at the levels in `at`, at every level from `from`,
 or else at the feature's own level. With `choose` the player picks that many.
+
+A feature may also carry `asks`, the choices a level-up puts to the player at the
+feature's own level: a list of `{kind, count?, from?, groups?, pool?}`.
+
+- `kind` is `skill`, `language`, `perk`, `ability` or `feature`. The words and
+  abilities come from the files the class step's `creator.levels.lists` names;
+  features come from this same file.
+- `from` lists what is on offer by slug. An ability choice without it offers what
+  the feature's `abilities_property` lists. `groups` keeps only entries whose own
+  `group` is one of those.
+- Items with the same `pool` at one level are one choice between them, such as a
+  hero's two domains.
+- What the hero already has is not offered. Level 1 is the hero creator's, so asks
+  there are not read. A hero synced to Foundry is not asked, and a class table that
+  asks its own choices at the level takes the place of these.
 
 ## Rules (`rules`)
 

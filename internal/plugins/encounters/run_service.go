@@ -54,9 +54,10 @@ type runService struct {
 	shown  ShownRepository
 	pub    ShowPublisher
 	// fights keeps the log of played fights; nil keeps none.
-	fights FightRecordService
-	now    func() time.Time
-	newID  func() string
+	fights  FightRecordService
+	now     func() time.Time
+	newID   func() string
+	changed func(campaignID string)
 }
 
 // SetShowing wires what running scenes need: the scene directory, the shown
@@ -69,6 +70,16 @@ func (s *runService) SetShowing(d SceneDirectory, shown ShownRepository, pub Sho
 // SetFightRecords sets the log an ended fight is saved to; nil keeps none. It
 // is set once while the app is wired, before any request.
 func (s *runService) SetFightRecords(f FightRecordService) { s.fights = f }
+
+// SetChangeListener sets who hears that the running fight or scene changed;
+// nil for nobody. It is set once while the app is wired, before any request.
+func (s *runService) SetChangeListener(f func(campaignID string)) { s.changed = f }
+
+func (s *runService) tellChanged(campaignID string) {
+	if s.changed != nil {
+		s.changed(campaignID)
+	}
+}
 
 // SetStartListener sets who hears that a fight has started; nil for nobody. It
 // is set once while the app is wired, before any request.
@@ -195,6 +206,7 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	if !ok {
 		return nil, apperror.NewConflict("a fight is already on; end it before starting another")
 	}
+	s.tellChanged(campaignID)
 	s.keepPools(ctx, campaignID, run)
 	s.tellStarted(ctx, campaignID, v, run)
 	return s.Current(ctx, campaignID, v)
@@ -337,6 +349,7 @@ func (s *runService) Save(ctx context.Context, campaignID string, v Viewer, in R
 	if !ok {
 		return nil, errRunChanged()
 	}
+	s.tellChanged(campaignID)
 	s.keepPools(ctx, campaignID, run)
 	return s.Current(ctx, campaignID, v)
 }
@@ -356,6 +369,7 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 	if !ended {
 		return out, nil
 	}
+	s.tellChanged(campaignID)
 	run, err := decodeRun(row)
 	if err != nil {
 		slog.Warn("encounters: an ended fight could not be read", slog.String("campaign_id", campaignID), slog.Any("error", err))
@@ -522,6 +536,7 @@ func (s *runService) Show(ctx context.Context, campaignID string, v Viewer, in R
 			slog.Warn("encounters: a shown row's time wasn't saved", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		}
 	}
+	s.tellChanged(campaignID)
 	return s.Current(ctx, campaignID, v)
 }
 
