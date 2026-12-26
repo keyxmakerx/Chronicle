@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { pw, chromePath, skip } from './_browser_env.mjs';
@@ -125,9 +125,9 @@ const lit = async (pg, spots) => {
 
 // Every layer on its own: its shader builds, and only its own pictures load.
 const WANT = {
-  embers: [], fog: [], rain: [], snow: [], sigil: [], letterbox: [],
-  dust: ['smoke.webp'], stars: ['milky.webp'], lightning: ['storm.webp'],
-  firelight: ['fire_bed.webp', 'fire_m.png', 'fire_s.webp']
+  embers: ['paint_coals_s.webp'], fog: ['paint_fog_s.webp'], rain: [], snow: ['paint_fog_s.webp'], sigil: ['paint_stone_s.webp'], letterbox: [],
+  dust: ['paint_dust_s.webp'], stars: ['milky.webp'], lightning: ['storm.webp'],
+  firelight: ['fire_bed.webp', 'fire_m.png', 'fire_s.webp', 'paint_ground_s.webp']
 };
 for (const kind of Object.keys(WANT)) {
   test(`${kind} plays alone and loads only its own pictures`, { skip }, async (t) => {
@@ -169,8 +169,26 @@ test('a fire out of sight still lights the screen and loads no picture of a fire
   if (!(await can(pg))) { t.skip('this Chromium has no WebGL2'); return; }
   await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, ONE('firelight', { look: 'glow' }));
   assert.ok(await lit(pg, [[0.5, 0.97]]), 'the lower edge is lit');
-  assert.deepEqual(asked, []);
+  assert.deepEqual(asked, ['paint_ground_s.webp']);
   assert.deepEqual(errors, []);
+});
+
+// A painted wall or ground belongs to a scene that has no place of its own.
+for (const [kinds, want] of [[['sigil', 'stars'], ['milky.webp']], [['embers', 'eye'], ['iris.webp']], [['sigil', 'embers'], ['paint_coals_s.webp']]]) {
+  test(`${kinds.join(' with ')} asks for one place at most`, { skip }, async (t) => {
+    const { pg, errors, asked } = await open(t);
+    if (!(await can(pg))) { t.skip('this Chromium has no WebGL2'); return; }
+    await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, { background: { kind: 'black' }, text: [], overlays: kinds.map((kind) => ({ kind, at: 0, seconds: 0.5, params: {} })) });
+    await pg.waitForTimeout(700);
+    assert.ok(await pg.evaluate(() => !!document.querySelector('.cs-cut-gl')), 'the effects engine draws it');
+    assert.deepEqual(asked.sort(), want);
+    assert.deepEqual(errors, []);
+  });
+}
+
+test('every painting a scene can ask for is there, small and large', () => {
+  const names = /var PAINTS = \[([^\]]+)\]/.exec(readFileSync(new URL('../../static/js/fx/cutscene_fx.js', import.meta.url), 'utf8'))[1].match(/\w+/g);
+  for (const n of names) for (const s of ['', '_s']) assert.ok(existsSync(new URL(`../../static/js/fx/cut_tex/paint_${n}${s}.webp`, import.meta.url)), n + s);
 });
 
 test('a scene whose pictures never load plays on without them', { skip }, async (t) => {
