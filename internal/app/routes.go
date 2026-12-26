@@ -8035,6 +8035,10 @@ func (a *App) RegisterRoutes() {
 		}); ok {
 			r.SetShowing(scenes, encounters.NewShownRepository(a.DB), &encountersShowPublisher{bus: wsEventBus})
 		}
+		// A DM's other screens read the fight again when it changes.
+		if r, ok := runSvc.(interface{ SetChangeListener(func(string)) }); ok {
+			r.SetChangeListener(func(campaignID string) { publishFightChanged(wsEventBus, campaignID) })
+		}
 		// A fight that ends is kept in the fight log.
 		if r, ok := runSvc.(interface {
 			SetFightRecords(encounters.FightRecordService)
