@@ -292,7 +292,7 @@
       parts:[{p:'ash', n:26, s:[1.2, 2.6], c:'#6e6862', c2:'#9a948e', v:[8, 9], wob:6, spin:.5, e:0, a:.75, mode:'fall'}]},
     /* Living things: great shapes swimming slowly far off, paler the farther they are; by night faint lights along
        their flanks. */
-    'leviathans':{n:'Sky leviathans', mix:{cirrus:.4}, best:16.8, base:{cloud:.15, fog:.06, wind:.2}, sky:['#a9b9cc', .08, 1], shapes:[{s:'leviathan', c:'#33405a', k:1}]}
+    'leviathans':{n:'Sky leviathans', mix:{cirrus:.4}, best:16.8, base:{cloud:.15, fog:.14, wind:.2, dark:.12}, sky:['#8f9aa8', .2, .9], shapes:[{s:'leviathan', c:'#33405a', k:1}]}
   };
 
   /* ── Colour. An owner's colour keeps its hue; its lightness and chroma are placed in a band tuned for what it colours
