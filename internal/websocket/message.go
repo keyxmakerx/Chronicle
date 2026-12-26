@@ -219,6 +219,12 @@ const MsgDecksChanged MessageType = "decks.changed"
 // which card, is the Director's alone. Not a change-feed type.
 const MsgDecksMoment MessageType = "decks.moment"
 
+// MsgTablePause tells the Directors that someone asked to pause, or that a
+// Director answered it, so their pages ask whether one is waiting. It carries
+// nothing, and above all not who asked. Always published RequiresDM, to
+// browsers only. Not a change-feed type.
+const MsgTablePause MessageType = "table.pause"
+
 // Homebrew ask messages: a rule stopped at an "Ask the Director" step or at
 // a player's roll, or an ask was answered or taken back, or the roll was made
 // or set aside. Payload is {"id": run id, "state": …} only (homebrew.ask:
