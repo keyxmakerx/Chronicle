@@ -98,3 +98,41 @@ export async function playCrits(t, want) {
   }
   return out.map((r) => r.key).sort();
 }
+
+// The 3D crits (the ones that put a title on the page) of one kind, each thrown twice in a host:
+// once stopped while its title shows, and once skipped mid-crit. Returns, per crit, whether a title
+// was left on the page after the stop and the most the crit left any die tipped (degrees) once the
+// skip settles, beyond how it landed: in a small host a die can come to rest leaning on another.
+export async function cutShort(t, want) {
+  const p = await enginePage(t);
+  return p.evaluate(async (want) => {
+    const PAINTED = ['godlight', 'dragoneye', 'seal', 'rot', 'pit', 'rift'];
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:320px';
+    document.body.appendChild(host);
+    const v = want === 'succ' ? 20 : 1, sets = E.SET_KEYS, out = [];
+    const title = () => document.querySelector('[data-dice-title]');
+    const until = async (f) => { for (let n = 0; n < 900 && !f(); n++) await new Promise((r) => setTimeout(r, 50)); return f(); };
+    for (const key of E.CRIT_KEYS[want].filter((k) => !PAINTED.includes(k))) {
+      const opts = (extra) => Object.assign({ host, keep: true, hold: 0, quality: { mode: 'basic' },
+        succFx: want === 'succ' ? key : 'seal', failFx: want === 'fail' ? key : 'pit',
+        dice: [0, 1, 2].map((i) => ({ sides: 20, kind: sets[i], value: v, crit: want, counts: i === 0 })) }, extra);
+      const a = E.roll(opts({}));
+      const shown = !!(await until(title));
+      E.stop(host);
+      await a;
+      const left = !!title();
+      const tipOf = (d) => Math.acos(Math.min(1, E.landedFace(d, d.group.quaternion).dot)) * 180 / Math.PI;
+      let landed = null;
+      const b = E.roll(opts({ skippable: true, onSettle: () => { landed = host._chronicleDice.st.dice.map(tipOf); } }));
+      await until(title);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await b;
+      const st = host._chronicleDice && host._chronicleDice.st;
+      const tip = st && landed ? Math.max(...st.dice.map((d, i) => tipOf(d) - landed[i])) : -1;
+      E.stop(host);
+      out.push({ key, shown, left, tip: Math.max(0, Math.round(tip * 10) / 10) });
+    }
+    return out;
+  }, want);
+}

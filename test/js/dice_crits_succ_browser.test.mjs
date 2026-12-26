@@ -8,8 +8,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skip, playCrits } from './_dice_page.mjs';
+import { skip, playCrits, cutShort } from './_dice_page.mjs';
 
 test('every crit success plays its grand and its echo, without an error', { skip, timeout: 600000 }, async (t) => {
-  assert.deepEqual(await playCrits(t, 'succ'), ['dragoneye', 'godlight', 'seal']);
+  assert.deepEqual(await playCrits(t, 'succ'), ['constellation', 'dragoneye', 'feybloom', 'geode', 'godlight', 'goldhoard', 'halo', 'seal', 'thunder']);
+});
+
+test('a 3D crit success cut short leaves no title, and a skipped one leaves every die flat', { skip, timeout: 600000 }, async (t) => {
+  for (const r of await cutShort(t, 'succ')) {
+    assert.ok(r.shown, `${r.key}: its title showed`);
+    assert.equal(r.left, false, `${r.key}: no title left after a stop`);
+    assert.ok(r.tip < 3, `${r.key}: tipped ${r.tip} degrees after a skip`);
+  }
 });

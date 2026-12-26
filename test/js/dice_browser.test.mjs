@@ -12,6 +12,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { skip, SIZE, page, enginePage } from './_dice_page.mjs';
 
 test('dice.js is fetched on the first roll, not with the page', { skip }, async (t) => {
@@ -192,9 +193,15 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
-  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift']);
-  for (const x of c.crits.succ.concat(c.crits.fail)) assert.ok(x.name && x.what && x.echoWhat, x.key);
+  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger']);
+  for (const x of c.crits.succ.concat(c.crits.fail)) {
+    assert.ok(x.name && x.what && x.echoWhat, x.key);
+    // The Dice tab's shelf shows every crit as its still.
+    const still = new URL(x.still);
+    assert.equal(still.pathname, '/static/js/dice/tex/stills/' + x.key + '.webp');
+    assert.ok(existsSync(new URL('../..' + still.pathname, import.meta.url)), `${x.key} has a still`);
+  }
   assert.deepEqual(c.defaults, { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto' });
 });
 
