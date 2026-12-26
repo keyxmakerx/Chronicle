@@ -630,6 +630,9 @@ func AddPick(current, name string) string {
 type CreatorFrom struct {
 	Step     string `json:"step"`
 	Property string `json:"property"`
+	// AtProperty names a number on the entry chosen at Step: the level its
+	// own pick is made at, in place of the field's CreatorDef.At.
+	AtProperty string `json:"at_property,omitempty"`
 }
 
 // CreatorCount names a step and a number property that sets how many of
@@ -824,12 +827,15 @@ type CreatorFigureDef struct {
 }
 
 // CreatorRaisesDef lets the entry picked at Step raise the placed scores its
-// Property names, by one of Spreads ("2, 1"), each to at most Max.
+// Property names, by one of Spreads ("2, 1"), each to at most Max. The entry's
+// FixedProperty names scores it always raises, each with its amount
+// ("Constitution 2, Wisdom 1"); those aren't offered to the player.
 type CreatorRaisesDef struct {
-	Step     string   `json:"step"`
-	Property string   `json:"property"`
-	Spreads  []string `json:"spreads"`
-	Max      int      `json:"max,omitempty"`
+	Step          string   `json:"step"`
+	Property      string   `json:"property,omitempty"`
+	Spreads       []string `json:"spreads,omitempty"`
+	FixedProperty string   `json:"fixed_property,omitempty"`
+	Max           int      `json:"max,omitempty"`
 }
 
 // CreatorCharacteristicsDef names the fields an array is placed on and the
@@ -1762,6 +1768,9 @@ func (m *SystemManifest) sanitizeCreatorBlocks() {
 				case !ValidChoiceFieldKey(c.From.Property):
 					drop(f, "from", "property is not a plain identifier")
 					c.From = nil
+				case c.From.AtProperty != "" && !ValidChoiceFieldKey(c.From.AtProperty):
+					drop(f, "from", "at_property is not a plain identifier")
+					c.From.AtProperty = ""
 				}
 			}
 			kept := c.CountFrom[:0:0]

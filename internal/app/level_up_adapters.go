@@ -409,7 +409,7 @@ func (a levelTableAdapter) addPicks(ctx context.Context, campaignID string, hero
 	preset, decl := s.Info().CharacterPreset(), s.Info().CreatorFeatures
 	var asks []dmscreen.LevelAsk
 	for _, f := range preset.Fields {
-		if f.Creator == nil || f.Creator.At < 2 || f.Creator.At > level || len(pickWords(hero.Fields[f.Key])) > 0 {
+		if f.Creator == nil || f.Creator.At < 2 || len(pickWords(hero.Fields[f.Key])) > 0 {
 			continue
 		}
 		if hero.ID != "" && a.linked != nil && a.linked(ctx, campaignID, hero.ID) {
@@ -429,12 +429,13 @@ func (a levelTableAdapter) addPicks(ctx context.Context, campaignID string, hero
 		}
 		ask := dmscreen.LevelAsk{ID: "pick-" + f.Key, Kind: "pick", Verb: "Choose your " + strings.ToLower(strings.TrimSpace(f.Label)), Count: 1, Field: f.Key}
 		for _, c := range list.Choices {
-			if c.State == systems.ChoiceStateAskFirst || c.Status != "" || (f.Creator.From != nil && !parents[wordKey(c.Parent)]) {
+			due := cmp.Or(c.At, f.Creator.At)
+			if due > level || c.State == systems.ChoiceStateAskFirst || c.Status != "" || (f.Creator.From != nil && !parents[wordKey(c.Parent)]) {
 				continue
 			}
 			o := dmscreen.LevelOption{Name: c.Name, Description: dmscreen.PlainRefs(cmp.Or(c.Description, c.Summary))}
 			if decl.Valid() && f.Key == decl.SubclassField {
-				o.Gives = a.subclassGives(ctx, campaignID, hero, userID, s, preset, c.Name, f.Creator.At, level)
+				o.Gives = a.subclassGives(ctx, campaignID, hero, userID, s, preset, c.Name, due, level)
 				var names []string
 				for _, g := range o.Gives {
 					if g.Kind == "feature" {

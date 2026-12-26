@@ -250,6 +250,30 @@ func TestLevelPicksAndModifiers(t *testing.T) {
 	}
 }
 
+// A class that picks its path at a level of its own is asked then, not at the
+// step's usual one.
+func TestLevelPickAtTheClassesOwnLevel(t *testing.T) {
+	h := brute()
+	delete(h.Fields, "subclass")
+	for at, want := range map[int][2]int{0: {0, 1}, 2: {1, 1}, 4: {0, 0}} {
+		a := scoreTable(false)
+		a.choices.(*numberChoices).lists["subclass"][0].At = at
+		for i, level := range []int{2, 3} {
+			row, err := a.Row(context.Background(), "c1", h, "p1", level)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			if row != nil {
+				n = len(row.Asks)
+			}
+			if n != want[i] {
+				t.Errorf("path due at %d: level %d asks %d, want %d", at, level, n, want[i])
+			}
+		}
+	}
+}
+
 // A total the package keeps in step reads the class, the path and the scores
 // off the sheet as the level leaves it.
 func TestLevelKeptSums(t *testing.T) {

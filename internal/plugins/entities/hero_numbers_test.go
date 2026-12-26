@@ -232,6 +232,47 @@ func TestHeroNumberFieldsScores(t *testing.T) {
 	}
 }
 
+// An entry can raise some scores by set amounts, and offer a choice among the
+// others besides.
+func TestHeroNumberFieldsFixedRaises(t *testing.T) {
+	guard := &HeroChoice{Name: "Guard", Properties: map[string]any{"arrays": "15, 9, 14"}}
+	hill := &HeroChoice{Name: "Hill", Properties: map[string]any{"always": "Grit 2, wits +1"}}
+	half := &HeroChoice{Name: "Half", Properties: map[string]any{"always": []any{"grit 2"}, "raises": "Brawn, Wits, Grit"}}
+	odd := &HeroChoice{Name: "Odd", Properties: map[string]any{"always": "luck 2, grit, grit x, wits -1"}}
+	for name, tc := range map[string]struct {
+		kit     *HeroChoice
+		raises  map[string]int
+		want    map[string]any
+		wantErr string
+	}{
+		"set amounts":               {hill, map[string]int{"grit": 2, "wits": 1}, map[string]any{"brawn": 15, "wits": 10, "grit": 16}, ""},
+		"none sent":                 {hill, nil, map[string]any{"brawn": 15, "wits": 9, "grit": 14}, ""},
+		"one left out":              {hill, map[string]int{"grit": 2}, nil, "raises Wits by 1"},
+		"one changed":               {hill, map[string]int{"grit": 1, "wits": 1}, nil, "raises Grit by 2"},
+		"one more than it gives":    {hill, map[string]int{"grit": 2, "wits": 1, "brawn": 1}, nil, "doesn't raise"},
+		"a choice besides":          {half, map[string]int{"grit": 2, "wits": 1, "brawn": 1}, map[string]any{"brawn": 16, "wits": 10, "grit": 16}, ""},
+		"the choice left out":       {half, map[string]int{"grit": 2}, nil, "that way"},
+		"the choice on the set one": {half, map[string]int{"grit": 3, "wits": 1}, nil, "raises Grit by 2"},
+		"unreadable amounts":        {odd, map[string]int{"grit": 2}, nil, "doesn't raise"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := scoresFixture()
+			n.Sums = nil
+			n.Characteristics.Raises = &HeroRaises{Step: "kit", Property: "raises", Spreads: []string{"1, 1"}, FixedProperty: "always", Max: 17}
+			got, err := heroNumberFields(n, picked(guard, tc.kit), map[string]int{"brawn": 15, "wits": 9, "grit": 14}, tc.raises)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %v %v, want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // A class whose heroes add a second score to a total (a Barbarian's
 // Constitution, a Monk's Wisdom) names it; the rest add nothing.
 func TestHeroNumberFieldsNamedModifier(t *testing.T) {

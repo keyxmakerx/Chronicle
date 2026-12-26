@@ -82,6 +82,9 @@ type Choice struct {
 	// on entries of a step that declares creator.from (a subclass lists the
 	// class it comes with). Empty on every other entry.
 	Parent string `json:"parent,omitempty"`
+	// At is the level this entry is picked at, 0 when neither its parent
+	// (CreatorFrom.AtProperty) nor the step says.
+	At int `json:"-"`
 	// SystemLook is the card look the game system itself gives a package entry
 	// the campaign's owner has laid their own look over (LookChanged); nil when
 	// the package names no valid border. A Director's plan carries it so the
@@ -609,9 +612,16 @@ func (s *characterChoiceService) dependentChoiceList(ctx context.Context, campai
 	defer s.applyLooks(ctx, campaignID, res)
 	for _, pe := range parent.Choices {
 		items, _ := pe.Properties[from.Property].([]any)
+		at := 0
+		if from.AtProperty != "" {
+			if v, ok := wholeNumber(pe.Properties[from.AtProperty]); ok && v > 0 {
+				at = v
+			}
+		}
 		seen := map[string]bool{}
 		for _, it := range items {
 			c, ok := derivedChoice(pe, it)
+			c.At = at
 			if !ok || seen[strings.ToLower(c.Name)] {
 				continue
 			}

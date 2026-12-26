@@ -54,6 +54,9 @@ type HeroChoice struct {
 	// on entries of a step whose list lives inside another step's entries
 	// (a subclass inside its class).
 	Parent string `json:"parent,omitempty"`
+	// At is the level the entry is picked at when that isn't level 1: the
+	// creator doesn't offer it, and the level-up asks for it.
+	At int `json:"at,omitempty"`
 	// Pinned marks an entry the Director team put at the top of the list;
 	// pinned entries come first, in pin order, and the creator sets them
 	// apart from the rest.
@@ -570,6 +573,9 @@ func checkHeroStepFit(step *HeroStep, steps map[string]*HeroStep, choice *HeroCh
 		}
 		if !strings.EqualFold(choice.Parent, parent.Name) {
 			return apperror.NewBadRequest(fmt.Sprintf("%q is not a %s of %s", choice.Name, strings.ToLower(step.Label), parent.Name))
+		}
+		if choice.At > 1 {
+			return apperror.NewBadRequest(fmt.Sprintf("%s picks the %s at level %d", parent.Name, strings.ToLower(step.Label), choice.At))
 		}
 	}
 	if a := heroAllowance(step, chosen); a.Known && a.Count == 0 {

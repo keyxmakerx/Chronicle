@@ -259,7 +259,7 @@ On a field, `creator` may carry:
 | Key | Meaning |
 |---|---|
 | `needed` | The rules expect this pick: no "Optional", no Skip, and the review lists it under "Still to choose". A hero without it is still accepted; only a Director's hero-choice rule refuses |
-| `from` `{step, property}` | The entries are the items in `property` of the entry chosen at `step`: names, or objects with a `name`. The step waits for its parent, is cleared when the parent changes, and is not asked when the parent lists none |
+| `from` `{step, property, at_property}` | The entries are the items in `property` of the entry chosen at `step`: names, or objects with a `name`. The step waits for its parent, is cleared when the parent changes, and is not asked when the parent lists none. `at_property` names a number on the parent entry, the level its own pick is made at (a Cleric's domain at 1, a Fighter's archetype at 3): it takes the place of `at` for that entry, so the creator asks at 1 and the level-up asks for the rest |
 | `count_from` `[{step, property, note}]` | How many of this step the chosen entry allows, read from a number. A later list item with a number overrides an earlier one. `note` names a text property shown in the step. `0` means not asked, and the server refuses a new hero that sends a pick; `1` or more makes it needed |
 | `at` | The level the pick is made at. Above 1 the creator leaves the step out, and the level-up to that level asks for it, bringing the class features and numbers a subclass gives. A hero who reaches a later level without one is asked then |
 | `multi` | The step takes as many picks as `count_from` gives, stored joined with `", "`. The server refuses too many, a name twice, or an Ask first entry beside others. Pair it with `foundry_item_join` |
@@ -339,11 +339,15 @@ a field a pick already wrote. Without it every number is left for the sheet.
 - An entry with one array has it placed at once, in the order of `fields`, so a
   package can put each class's numbers where they suit it. The player can still
   move them.
-- `raises` `{step, property, spreads, max}` lets the entry picked at another step
+- `raises` `{step, property, spreads, fixed_property, max}` lets the entry picked at another step
   raise placed numbers: its `property` names the fields (a list, or text with
   commas), `spreads` the ways to do it (`["2, 1", "1, 1, 1"]`), and `max` the most
   a number may be. The server refuses any other raise. The creator places the way
   that lifts the modifiers most and says so in one line; Change offers the rest.
+  `fixed_property` names the property with the numbers an entry always raises, each
+  with its amount (`"Constitution 2, Wisdom 1"`). They are added without a question
+  and never offered; an entry may give both kinds, and the choice is then among the
+  others.
 - **`modifier`** `{base, per}` says how a score reads as a modifier: `(score - base)
   / per`, rounded down. The creator then shows it under each score.
 - **`sums`** sets each of `fields` to the total of `parts`: a `property` of the pick
