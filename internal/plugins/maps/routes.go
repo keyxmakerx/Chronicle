@@ -34,12 +34,12 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	// Campaign-wide map frame, set from the Customize page's Maps tab.
 	cg.PUT("/maps/frame-style", h.SetCampaignFrameAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
-	// Marker CRUD (Player can list, Scribe+ can create/edit; delete is Scribe+ but the service limits a
+	// Marker CRUD (Player can list; Scribes and co-DMs create and edit; they delete too, but the service limits
 	// Scribe to markers it created, Owner deletes any).
 	cg.GET("/maps/:mid/markers", h.ListMarkersAPI, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/maps/:mid/markers", h.CreateMarkerAPI, campaigns.RequireRole(campaigns.RoleScribe))
-	cg.PUT("/maps/:mid/markers/:mkid", h.UpdateMarkerAPI, campaigns.RequireRole(campaigns.RoleScribe))
-	cg.DELETE("/maps/:mid/markers/:mkid", h.DeleteMarkerAPI, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.POST("/maps/:mid/markers", h.CreateMarkerAPI, scribeOrCoDM)
+	cg.PUT("/maps/:mid/markers/:mkid", h.UpdateMarkerAPI, scribeOrCoDM)
+	cg.DELETE("/maps/:mid/markers/:mkid", h.DeleteMarkerAPI, scribeOrCoDM)
 
 	// The tree of linked maps (pins that open other maps), filtered for the
 	// viewer exactly as their marker lists are. Session-only: the static
@@ -85,10 +85,10 @@ func RegisterDrawingRoutes(e *echo.Echo, dh *DrawingHandler, campaignSvc campaig
 	// Drawings (Scribe+ can create/edit; delete is Scribe+ but the service limits a
 	// Scribe to drawings it created, Owner deletes any).
 	cg.GET("/maps/:mid/drawings", dh.ListDrawings, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.POST("/maps/:mid/drawings", dh.CreateDrawing, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.POST("/maps/:mid/drawings", dh.CreateDrawing, scribeOrCoDM)
 	cg.GET("/maps/:mid/drawings/:did", dh.GetDrawing, campaigns.RequireRole(campaigns.RolePlayer))
-	cg.PUT("/maps/:mid/drawings/:did", dh.UpdateDrawing, campaigns.RequireRole(campaigns.RoleScribe))
-	cg.DELETE("/maps/:mid/drawings/:did", dh.DeleteDrawing, campaigns.RequireRole(campaigns.RoleScribe))
+	cg.PUT("/maps/:mid/drawings/:did", dh.UpdateDrawing, scribeOrCoDM)
+	cg.DELETE("/maps/:mid/drawings/:did", dh.DeleteDrawing, scribeOrCoDM)
 
 	// Tokens (Scribe+ can create/edit/move, Owner can delete).
 	cg.GET("/maps/:mid/tokens", dh.ListTokens, campaigns.RequireRole(campaigns.RolePlayer))

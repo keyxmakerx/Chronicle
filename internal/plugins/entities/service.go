@@ -1046,6 +1046,9 @@ func (s *entityService) Update(ctx context.Context, entityID string, input Updat
 		entity.Entry = nil
 		entity.EntryHTML = nil
 	} else if entry := strings.TrimSpace(input.Entry.Val("")); entry != "" {
+		if !isEditorDoc(entry) {
+			entry = editordoc.KeepSecretBlock(derefStr(entity.EntryHTML), entry)
+		}
 		entity.Entry, entity.EntryHTML = splitBodyText(entry)
 	}
 

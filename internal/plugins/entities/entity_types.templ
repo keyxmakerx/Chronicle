@@ -340,7 +340,7 @@ templ EntityTypeCard(cc *campaigns.CampaignContext, et *EntityType, entityCount 
 							method: 'PUT',
 							body: { name: etName.trim(), name_plural: etNamePlural.trim(), icon: etIcon, color: etColor%s, ...(etNewHidden !== etNewHiddenWas ? { new_pages_hidden: etNewHidden } : {}) }
 						}).then(r => {
-							if (!r.ok) return r.json().then(d => { throw new Error(d.error || 'Failed to save'); });
+							if (!r.ok) return r.json().then(d => { throw new Error(d.message || d.error || 'Failed to save'); });
 							saved = true;
 							setTimeout(() => { window.location.reload(); }, 600);
 						}).catch(e => { error = e.message; }).finally(() => { saving = false; })

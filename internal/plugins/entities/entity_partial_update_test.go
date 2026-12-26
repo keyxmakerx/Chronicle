@@ -192,6 +192,31 @@ func TestUpdate_Entry_HTMLGoesToEntryHTML_JSONToEntry(t *testing.T) {
 	}
 }
 
+// Foundry has no secret block: it sends the page back with each hidden line
+// marked on its own. The page keeps its block, so the next line written under
+// the heading is hidden too.
+func TestUpdate_Entry_FoundryHTMLKeepsTheSecretBlock(t *testing.T) {
+	repo := parentedEntityRepo()
+	find := repo.findByIDFn
+	repo.findByIDFn = func(ctx context.Context, id string) (*Entity, error) {
+		e, err := find(ctx, id)
+		if err == nil {
+			e.EntryHTML = strPtr(`<p>Open</p><span data-secret="true" class="chronicle-secret-block"><h2>DM Notes</h2><p></p></span>`)
+		}
+		return e, err
+	}
+	got, err := newTestService(repo, &mockEntityTypeRepo{}).Update(context.Background(), "ent-1", UpdateEntityInput{
+		Entry: patch.Of(`<p>Open, edited</p><p></p><h2><span data-secret="true">DM Notes</span></h2><p></p>`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `<p>Open, edited</p><span data-secret="true" class="chronicle-secret-block"><h2>DM Notes</h2><p></p></span>`
+	if got.EntryHTML == nil || *got.EntryHTML != want {
+		t.Errorf("EntryHTML = %s\nwant %s", derefStr(got.EntryHTML), want)
+	}
+}
+
 // Player notes sit in the same pair of columns as the entry, so an HTML body
 // must stay out of the JSON-only one there too, or the whole save is refused.
 func TestUpdate_PlayerNotes_HTMLGoesToHTML_JSONToNotes(t *testing.T) {

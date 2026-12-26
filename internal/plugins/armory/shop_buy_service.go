@@ -118,7 +118,11 @@ type buyLine struct {
 	// is the price the shop's listing states, which the stock step reads back.
 	unit   Cents
 	listed Cents
-	input  CreateTransactionInput
+	// stock is what the listing has left (-1 is unlimited) and inStock is
+	// false when it was marked out, both as read while pricing.
+	stock   int
+	inStock bool
+	input   CreateTransactionInput
 }
 
 func (s *shopBuyService) Buyers(ctx context.Context, campaignID, shopEntityID string, a Actor) (*BuyersView, error) {
@@ -632,7 +636,7 @@ func (s *shopBuyService) priceBasket(ctx context.Context, campaignID, shopEntity
 		}
 		total += unit * Cents(it.Quantity)
 		itemIDs = append(itemIDs, rel.TargetEntityID)
-		lines = append(lines, buyLine{relationID: int(it.RelationID), itemID: rel.TargetEntityID, quantity: it.Quantity, unit: unit, listed: listed})
+		lines = append(lines, buyLine{relationID: int(it.RelationID), itemID: rel.TargetEntityID, quantity: it.Quantity, unit: unit, listed: listed, stock: meta.Quantity, inStock: meta.InStock})
 	}
 	// Owner visibility sees every entity, so only others are filtered.
 	if !a.IsOwner() {

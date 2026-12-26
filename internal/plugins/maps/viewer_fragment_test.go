@@ -67,7 +67,7 @@ func TestViewer_MatchesMapPageForEveryRole(t *testing.T) {
 		{"player", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: campaigns.RolePlayer}, false, `data-is-scribe="false"`, `data-can-dm-only="false"`},
 		{"scribe", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: campaigns.RoleScribe}, false, `data-is-scribe="true"`, `data-can-dm-only="false"`},
 		{"owner", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: campaigns.RoleOwner}, true, `data-is-scribe="true"`, `data-can-dm-only="true"`},
-		{"co-DM player", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: campaigns.RolePlayer, IsDmGranted: true}, true, `data-is-scribe="false"`, `data-can-dm-only="true"`},
+		{"co-DM player", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1"}, MemberRole: campaigns.RolePlayer, IsDmGranted: true}, true, `data-is-scribe="true"`, `data-can-dm-only="true"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

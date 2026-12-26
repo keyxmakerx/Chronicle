@@ -120,6 +120,15 @@ try {
     const card = (JSON.parse(dk.text).cards || []).find((c) => c.id === s.ids.whenCard);
     if (!card || card.saidAt) { leaks++; console.log('  LEAK  a card was said so by a request from someone who may not say it'); }
   }
+  // Limits without names: the Director's list has the player's words and
+  // nothing that says whose they are.
+  if (s.ids.limit) {
+    const res = await s.owner.get(`${s.C}/table-limits`, { headers: { Accept: 'text/html', 'HX-Request': 'true' }, follow: false });
+    const main = res.text;
+    console.log(`table limits as owner: ${res.status}`);
+    if (!main.includes(s.ids.limit)) { leaks++; console.log('  BLIND: the Director\'s list lacks the seeded limit'); }
+    if (/Pat Player|Quinn Player|Sam Scribe/.test(main)) { leaks++; console.log("  LEAK  the Director's list of limits names a member"); }
+  }
   // The Director's notice fragment is the Director's alone: everyone else is told
   // the page is not there, and the Director's own read proves the probe is not blind.
   if (s.ids.momentPanel) {
@@ -189,6 +198,20 @@ try {
     if (!heard('owner')) leaks++;
     for (const who of ['player', 'scribe']) {
       if (heard(who)) { leaks++; console.log(`  LEAK  ${who} socket received a moment message`); }
+    }
+  }
+  // A pause is told to the Directors only, and carries nothing that says who
+  // asked: the message is the bare type and campaign.
+  if (!skippedLive.includes('a pause asked for')) {
+    const heard = (k) => socks[k].messages.filter((x) => x.includes('"table.pause"'));
+    console.log(`  pause message: owner ${heard('owner').length ? 'heard' : 'DID NOT HEAR (live check is blind)'}`);
+    if (!heard('owner').length) leaks++;
+    for (const who of ['player', 'scribe']) {
+      if (heard(who).length) { leaks++; console.log(`  LEAK  ${who} socket received a pause message`); }
+    }
+    for (const x of heard('owner')) {
+      const m = JSON.parse(x);
+      if (m.payload || m.senderId || m.resourceId) { leaks++; console.log(`  LEAK  the pause message carries more than its type: ${idShape(x)}`); }
     }
   }
   console.log('\ntalk with a hidden NPC:');

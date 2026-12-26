@@ -73,6 +73,9 @@ async function harptos(owner, cid) {
   return { cid, cal: fresh.ok && fresh.body && fresh.body.current_year ? fresh.body : cal, months, base };
 }
 
+// The year track's mark: the whole payload, or inside the sky a sky event draws.
+const markOf = (e) => { const p = JSON.parse(e.payload); return p.type === 'generated' ? p : p.generated; };
+
 test('a fill kept "On their day" stays hidden until its day, then shows by itself', async () => {
   const { owner, player, cid } = await world();
   const { cal, months, base } = await harptos(owner, cid);
@@ -108,7 +111,7 @@ test('a fill kept "On their day" stays hidden until its day, then shows by itsel
   for (const e of kept) {
     assert.equal(e.visibility, 'everyone', `${e.name} was not saved to show on its day`);
     assert.equal(e.announced, 'on_day');
-    assert.equal(JSON.parse(e.payload).type, 'generated');
+    assert.ok(markOf(e), `${e.name} is not marked as generated`);
   }
 
   // Before its day, a player reads nothing dated after today.
@@ -244,8 +247,8 @@ test('fill the rest of the year, keep it, see it director-only, and undo it', as
   assert.ok(kept.length > 0, 'Keep saved no events');
   for (const e of kept) {
     assert.equal(e.visibility, 'dm_only', `${e.name} was saved visible to players`);
-    const p = JSON.parse(e.payload);
-    assert.equal(p.type, 'generated');
+    const p = markOf(e);
+    assert.ok(p, `${e.name} is not marked as generated`);
     assert.ok(['events', 'sky'].includes(p.lane), `unexpected lane ${p.lane}`);
     assert.ok(p.sig, 'no sig');
   }
@@ -301,7 +304,7 @@ test('fill the rest of the year, keep it, see it director-only, and undo it', as
   assert.equal(back.length, first.length, 'Undo did not put the first fill back');
   for (const e of back) {
     assert.equal(e.visibility, 'dm_only', `${e.name} came back visible to players`);
-    assert.equal(JSON.parse(e.payload).type, 'generated');
+    assert.ok(markOf(e), `${e.name} is not marked as generated`);
   }
   assert.equal((await yearEvents(player, base, cal.current_year, months)).length, 0, 'a player can read generated events after Undo');
   owner.assertClean();

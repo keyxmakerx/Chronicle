@@ -266,6 +266,11 @@ templ Sidebar() {
 		data-nav-active-classes={ sidebarNavActive }
 		data-nav-inactive-classes={ sidebarNavInactive }
 		data-nav-commands={ NavCommandsJSON(ctx) }
+		if !InCampaign(ctx) {
+			// Shut on a phone, the drawer leaves the tab order and screen readers.
+			// Inside a campaign sidebar_nav.js does this.
+			:inert="navDrawer && !sidebarOpen"
+		}
 		x-data="{ pinned: localStorage.getItem('chronicle-sidebar-pinned') !== 'false', hovered: false, editing: false }"
 		x-init="$nextTick(() => { if (!pinned) hovered = false })"
 		@mouseenter="hovered = true"
@@ -1110,6 +1115,8 @@ templ Topbar() {
 					data-gm-term={ GMTerm(ctx) }
 					data-decks={ fmt.Sprint(IsAddonEnabled(ctx, "decks")) }
 					data-cutscenes={ fmt.Sprint(IsAddonEnabled(ctx, "cutscenes")) }
+					data-limits={ fmt.Sprint(HasTableLimits(ctx)) }
+					data-dm-team={ fmt.Sprint(IsOwner(ctx) || IsDmGranted(ctx) || IsViewingAsPlayer(ctx)) }
 					if IsAddonEnabled(ctx, "decks") {
 						data-dkd-src={ AssetURL("/static/plugins/decks/js/deck_draw.js") }
 						data-dkd-cards-src={ AssetURL("/static/plugins/decks/js/deck_cards.js") }

@@ -239,6 +239,17 @@ func (s *transactionService) ListShopTransactions(ctx context.Context, campaignI
 // purchase changed between its read and its write.
 const stockAttempts = 5
 
+const outOfStockMessage = "this item is out of stock"
+
+// shortStock words a refusal for a listing with fewer left than asked for. The
+// shop room reads these words to know it should reload its shelves.
+func shortStock(left int) error {
+	if left == 0 {
+		return apperror.NewBadRequest("Sold out")
+	}
+	return apperror.NewBadRequest(fmt.Sprintf("Only %d left", left))
+}
+
 // reserveStock checks the shop listing named by input, sets input's price
 // fields from it, and takes the stock. The write only lands if the listing
 // is unchanged since it was read, so two buyers can't both take the last
@@ -264,12 +275,10 @@ func (s *transactionService) reserveStock(ctx context.Context, campaignID string
 
 		meta := parseShopMeta(rel.Metadata)
 		if !meta.InStock {
-			return 0, apperror.NewBadRequest("this item is out of stock")
+			return 0, apperror.NewBadRequest(outOfStockMessage)
 		}
 		if meta.Quantity >= 0 && meta.Quantity < input.Quantity {
-			return 0, apperror.NewBadRequest(
-				fmt.Sprintf("insufficient stock: %d available, %d requested", meta.Quantity, input.Quantity),
-			)
+			return 0, shortStock(meta.Quantity)
 		}
 
 		// Charge the listed price, never one the client sends. The ledger

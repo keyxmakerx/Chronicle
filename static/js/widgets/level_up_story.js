@@ -54,6 +54,22 @@
     next.textContent = picked.length === 1 && want === 1 ? 'Take ' + picked[0].getAttribute('data-name') : 'Next';
   }
 
+  // Something picked at another choice of the same kind is not offered here
+  // too, since a hero gains nothing from it twice.
+  function hideTaken(r, card) {
+    var kind = card.getAttribute('data-distinct');
+    if (!kind) return;
+    var taken = {};
+    cardList(r).forEach(function (c) {
+      if (c === card || c.getAttribute('data-distinct') !== kind) return;
+      chosen(c).forEach(function (o) { taken['=' + o.getAttribute('data-name')] = true; });
+    });
+    Array.prototype.forEach.call(card.querySelectorAll('[data-lus-opt]'), function (o) {
+      o.hidden = !!taken['=' + o.getAttribute('data-name')];
+      if (o.hidden) o.setAttribute('aria-checked', 'false');
+    });
+  }
+
   function show(r, n) {
     var cs = cardList(r);
     if (n < 0 || n >= cs.length) return;
@@ -62,8 +78,11 @@
       s.setAttribute('data-done', i <= n ? 'true' : 'false');
     });
     showErr(r, '');
+    // A long list scrolls the story itself, and the next card starts at its top.
+    r.scrollTop = 0;
     var heading = cs[n].querySelector('h1');
     if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+    hideTaken(r, cs[n]);
     refresh(cs[n]);
   }
 

@@ -253,6 +253,23 @@ func TestShopRequest_QueueRefusals(t *testing.T) {
 	}
 }
 
+// A request for more than the shop has is refused when it is made, with the
+// count left; a listing the player may not see never gives its count away.
+func TestShopRequest_QueueRefusesShortStock(t *testing.T) {
+	f := newBuyFx()
+	_, err := f.svc.Buy(context.Background(), "camp", "shop-1", pU1, basket("c1", [2]int{1, 99}))
+	if code(err) != 400 || !strings.Contains(err.Error(), "left") {
+		t.Fatalf("over stock = %v, want a 400 saying how many are left", err)
+	}
+	_, err = f.svc.Buy(context.Background(), "camp", "shop-1", pU1, basket("c1", [2]int{7, 99}))
+	if code(err) != 404 || strings.Contains(err.Error(), "left") {
+		t.Errorf("hidden listing = %v, want a plain not found", err)
+	}
+	if len(f.reqs.rows) != 0 {
+		t.Errorf("a refused basket was stored")
+	}
+}
+
 func TestShopRequest_PerPlayerCap(t *testing.T) {
 	f := newBuyFx()
 	for i := 0; i < maxPendingPurchasesPerUser; i++ {
@@ -318,10 +335,10 @@ func TestShopRequest_ApproveFailsWithoutSideEffects(t *testing.T) {
 		{"not enough coin", basket("c1", [2]int{1, 2}), func(f *buyFx) { f.fields.data["c1"]["gp"] = 5.0 }, "Not enough coin"},
 		{"sold out", basket("c1", [2]int{1, 2}), func(f *buyFx) {
 			f.listings.rels[1].Metadata = json.RawMessage(`{"price":10,"currency":"gp","quantity":0}`)
-		}, "stock"},
+		}, "Sold out"},
 		{"less in stock than asked", basket("c1", [2]int{1, 2}), func(f *buyFx) {
 			f.listings.rels[1].Metadata = json.RawMessage(`{"price":10,"currency":"gp","quantity":1}`)
-		}, "stock"},
+		}, "Only 1 left"},
 		{"price rose past the coins", basket("c1", [2]int{1, 2}), func(f *buyFx) {
 			f.listings.rels[1].Metadata = json.RawMessage(`{"price":30,"currency":"gp","quantity":5}`)
 		}, "The price went up since you asked."},

@@ -396,6 +396,7 @@ What each means is in `internal/plugins/armory/.ai.md`, "Tables":
 | quests | `quests`: one JSON sheet per page; `quest_board_pages` and `quest_board_type_looks`: looks; `quest_boards`: on a page or a category, exactly one, with `who` (`dm`, `scribe`, `all`); `quest_board_items`: pins |
 | rumours | `page_rumours`: `truth` is the Director's and is never selected for anyone else; `belief` is what the party thinks |
 | systemstate | `entity_system_state` and `campaign_system_state`: documents a game system's widget keeps. `gm_data` is for the Director team; `public_data` for anyone who sees the page |
+| tablelimits | `table_limits`: a member's own limits, one row per topic that isn't Fine, gone with the membership. No time is stored and nothing reads another member's rows with their user id; `table_pauses`: one row while a pause waits, without who asked. Save points leave both alone |
 | trackers | `tracker_kinds`; `trackers` on a page; `tracker_entries`: the log, whose unstruck lines add up to the value; `tracker_players`: who sees a tracker set to `players` |
 | transformations | `hero_layers`: changes laid over a sheet without writing it, oldest first, ties by `seq`, at most 20 a page |
 | widgetbindings | `widget_bindings`: which data a widget on a page shows. No foreign keys on purpose, since a host or instance can be of any kind; the binding service checks them |

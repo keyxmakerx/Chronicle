@@ -47,13 +47,20 @@ func RequestLogger() echo.MiddlewareFunc {
 			res := ResponseState(c)
 			status := loggedStatus(res, err)
 
+			hidden := hidesVisitor(req.URL.Path)
+			if hidden && status < 500 {
+				return err
+			}
+
 			// Build structured log fields.
 			attrs := []slog.Attr{
 				slog.String("method", req.Method),
 				slog.String("path", redactPath(req.URL.Path)),
 				slog.Int("status", status),
 				slog.Duration("latency", latency),
-				slog.String("remote_ip", c.RealIP()),
+			}
+			if !hidden {
+				attrs = append(attrs, slog.String("remote_ip", c.RealIP()))
 			}
 
 			// Include query string if present, redacting sensitive values.
@@ -98,6 +105,10 @@ func loggedStatus(res *echo.Response, err error) int {
 
 // redactQuery replaces values of sensitive query parameters with [REDACTED].
 func redactQuery(rawQuery string) string {
+	// A signed-out visitor's way back after signing in.
+	if strings.Contains(rawQuery, "table-limits") {
+		return "[REDACTED]"
+	}
 	parsed, parseErr := url.ParseQuery(rawQuery)
 	if parseErr != nil {
 		return rawQuery // Don't fail on malformed queries.
@@ -130,4 +141,17 @@ func redactPath(p string) string {
 		return dropPathPrefix + "REDACTED"
 	}
 	return p
+}
+
+// hidesVisitor reports whether a request stays out of the log, or on a server
+// error is logged without the visitor's address: a member's table limits, the
+// page's own files, and a request to pause. All promise that the Director
+// isn't told who it was. On a self-hosted server the Director often reads this
+// log, and a line's time beside the same visitor's other lines would tell.
+func hidesVisitor(p string) bool {
+	p = strings.TrimSuffix(p, "/")
+	if strings.HasPrefix(p, "/campaigns/") {
+		return strings.HasSuffix(p, "/table-limits") || strings.HasSuffix(p, "/table-pause")
+	}
+	return strings.HasPrefix(p, "/static/plugins/tablelimits/") || p == "/static/css/table_limits.css"
 }

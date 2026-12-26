@@ -110,8 +110,9 @@ test('If it goes wrong and Extras edit the recipe\'s extras, and a mishap has a 
   await click(page, '[data-add-sub]');
   assert.equal(await count(page, '[data-rm-sub]'), 2);
   assert.equal(await page.getAttribute('[data-x="substitutes.1.for"][data-v="1"]', 'aria-pressed'), 'true');
-  // What the roll can't carry out yet says so.
-  assert.match(await page.textContent('[data-pane="extras"]'), /Not yet carried out at the roll/);
+  // The roll carries out every extra, so none may say it doesn't.
+  assert.match(await page.textContent('[data-pane="extras"]'), /Ingredient quality/);
+  assert.doesNotMatch(await page.textContent('[data-pane="extras"]'), /Not yet carried out/);
   const x = await page.evaluate(() => JSON.parse(document.querySelector('[data-pane="extras"] .crr-aij').textContent));
   assert.deepEqual(x.mastery, { afterCleanBrews: 5, gives: 'skip' });
   assert.equal(x.substitutes.length, 2);

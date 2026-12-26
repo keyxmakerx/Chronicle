@@ -64,7 +64,20 @@
         },
       }];
     },
-    onUpdate: function (p) { clearWrittenPrompts(this.editor, p && p.transaction); },
+    // A phone keyboard composes each word on the line, and redrawing the line
+    // under it doubles letters, so the prompt waits for the word to be done.
+    onCreate: function () {
+      var editor = this.editor, storage = this.storage;
+      editor.view.dom.addEventListener('compositionend', function () {
+        setTimeout(function () {
+          if (!editor.isDestroyed && !editor.view.composing) clearWrittenPrompts(editor, storage.cause);
+        }, 50);
+      });
+    },
+    onUpdate: function (p) {
+      this.storage.cause = p && p.transaction;
+      if (!this.editor.view.composing) clearWrittenPrompts(this.editor, this.storage.cause);
+    },
   });
 
   /**
@@ -271,7 +284,7 @@
 
       // Add inline secrets mark if extension is loaded.
       if (Chronicle.SecretMark && allowSecrets) {
-        extensions.push(Chronicle.SecretMark);
+        extensions.push(Chronicle.SecretMark, Chronicle.SecretBlock);
       }
 
       // Pictures inside the text. Always in the schema so a page holding

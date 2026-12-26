@@ -24,8 +24,9 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function storyHTML(changed) {
   const out = join(mkdtempSync(join(tmpdir(), 'lus-')), 'story.html');
-  const [run, envName] = changed
-    ? ['^TestDumpLevelUpChangedStoryForBrowser$', 'DMS_STORY_CHANGED_OUT']
+  const [run, envName] = changed === 'distinct'
+    ? ['^TestDumpLevelUpDistinctForBrowser$', 'DMS_STORY_DISTINCT_OUT']
+    : changed ? ['^TestDumpLevelUpChangedStoryForBrowser$', 'DMS_STORY_CHANGED_OUT']
     : ['^TestDumpLevelUpStoryForBrowser$', 'DMS_STORY_OUT'];
   const env = { ...process.env, [envName]: out };
   execFileSync('go', ['test', './internal/plugins/dmscreen', '-run', run, '-count=1'],
@@ -387,4 +388,26 @@ test('story: opened any other way, or for another level-up, there is no picture 
     assert.equal(await page.locator('.lus-portrait').count(), 0, String(bloom));
     await page.done();
   }
+});
+
+test('story: what one choice took is not offered by another of its kind', { skip }, async () => {
+  const srv = newSrv({ changed: 'distinct' });
+  const page = await open(srv);
+  await ready(page);
+  await optIn(page, 'ask', 'Brawny').click();
+  await page.addStyleTag({ content: '.lus-options { min-height: 3000px; }' });
+  await page.evaluate(() => { document.querySelector('[data-lus]').scrollTop = 900; });
+  await page.evaluate(() => document.querySelector('[data-lus-card]:not([hidden]) [data-lus-next]').click());
+  assert.equal(await page.evaluate(() => document.querySelector('[data-lus]').scrollTop), 0, 'the next card starts at its top');
+  assert.equal(await optIn(page, 'ask', 'Brawny').isVisible(), false);
+  await optIn(page, 'ask', 'Sly').click();
+  await page.locator('[data-lus-card]:not([hidden]) [data-lus-back]').click();
+  assert.equal(await optIn(page, 'ask', 'Sly').isVisible(), false);
+  assert.equal(await optIn(page, 'ask', 'Brawny').getAttribute('aria-checked'), 'true', 'its own pick stays');
+  await nextBtn(page).click();
+  await nextBtn(page).click();
+  await page.click('[data-lus-finish]');
+  await page.waitForURL('**/entities/h1');
+  assert.deepEqual(srv.picks[0].asks, { a: ['Brawny'], b: ['Sly'] });
+  await page.done();
 });

@@ -60,7 +60,7 @@ CSS may not `@import` or load remote `url()`; SVGs may not contain scripts.
 
 | Key | Effect when a campaign turns the pack on |
 |---|---|
-| `entity_type_templates` | Creates entity types (name, plural, icon, colour, `category`). Template `fields` are not applied. |
+| `entity_type_templates` | Creates entity types (name, plural, icon, colour, `category`) with their `fields`: `key`, `label`, `type`, and optional `group` and `options`. A field with no key, or a repeated one, is left out. |
 | `entity_packs` | Creates the pages in each pack file. See "Entity packs" below. |
 | `tag_collections` | Creates the tags. `parent` is ignored. |
 | `widgets` | Loads the scripts on that campaign's pages and adds them to the layout palette. See [widget.md](widget.md). |
@@ -124,5 +124,4 @@ picker. Broken: the upload is refused with the failing rule, or the pack turns
 on with nothing new (check the server log for the apply error).
 
 Examples: `extensions/harptos-calendar/` (tags; its calendar preset is not
-applied) and `extensions/dice-roller/` (a widget; move its `widgets/` folder into
-`assets/` first, or its script is not found).
+applied) and `extensions/dice-roller/` (a widget).
