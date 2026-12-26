@@ -84,6 +84,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
 	"github.com/keyxmakerx/chronicle/internal/plugins/tablelimits"
+	"github.com/keyxmakerx/chronicle/internal/plugins/talks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
@@ -7029,6 +7030,7 @@ func (a *App) RegisterRoutes() {
 				ctx = layouts.SetEnabledAddons(ctx, enabledSlugs)
 				if enabledSystem.Slug != "" {
 					ctx = layouts.SetEnabledSystem(ctx, enabledSystem)
+					ctx = layouts.SetHasTalks(ctx, systemHasTalks(enabledSystem.Slug))
 					if term := systems.Find(enabledSystem.Slug).GMTerm(); term != "" {
 						ctx = layouts.SetGMTerm(ctx, term)
 					}
@@ -7428,6 +7430,7 @@ func (a *App) RegisterRoutes() {
 	// type, so the recording wrapper passes it straight to the hub. Kept for
 	// the Homebrew Workshop; nil while the plugin is degraded.
 	var systemStateSvc systemstate.Service
+	talkHeroes, talkRoller := &talksHeroes{}, &talksRoller{}
 	if a.PluginHealth.IsHealthy(systemstate.PluginSlug) {
 		systemStateSvc = systemstate.NewService(
 			systemstate.NewRepository(a.DB),
@@ -7441,6 +7444,14 @@ func (a *App) RegisterRoutes() {
 		systemStateSync := &systemStateSyncReader{svc: systemStateSvc}
 		syncAPIHandler.SetSystemStateReader(systemStateSync)
 		syncAPIHandler.SetSystemStateWriter(systemStateSync)
+
+		// A talk with an NPC: the negotiation the page already keeps, run as a
+		// scene. Rolling is bound once the roll log exists.
+		talkHeroes.members, talkHeroes.entities, talkHeroes.characters, talkHeroes.sys = campaignService, entityService, characterListService, systemHandler
+		talks.RegisterRoutes(e, talks.NewHandler(talks.NewService(talks.Deps{
+			Store: talksStore{svc: systemStateSvc}, Rules: talksRules{sys: systemHandler}, Pages: talksPages{svc: entityService},
+			Heroes: talkHeroes, Roller: talkRoller, Publisher: talksPublisher{bus: wsEventBus},
+		}), talksPictures{svc: mediaService}), campaignService, authService)
 	} else {
 		slog.Warn("systemstate plugin degraded — routes not registered")
 	}
@@ -7827,6 +7838,7 @@ func (a *App) RegisterRoutes() {
 		decksBender.bind(rollsSvc)
 		homebrewRolls, homebrewPower = rollsSvc, rollsPower
 		cutsceneRoll.rolls, cutsceneRoll.power = rollsSvc, rollsPower
+		talkRoller.rolls, talkRoller.power, talkHeroes.power = rollsSvc, rollsPower, rollsPower
 		aiRollLog = rollsSvc
 		rolls.RegisterRoutes(e, rollsHandler, campaignService, authService)
 		// The Table's cards and the Dice tray in the Foundry frame's screens.
@@ -8514,6 +8526,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
+	{Name: "npc-talk", Scripts: []string{"/static/js/widgets/npc_talk.js"}},
+	// The talk's screens, and the same tools as a box on the NPC's page.
+	{Name: "npc-talk-box", Scripts: []string{"/static/js/widgets/npc_talk_view.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},

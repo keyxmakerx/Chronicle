@@ -1778,6 +1778,15 @@ PUT	/campaigns/:id/tags/:tagId	session	widgets/tags.(*Handler).UpdateTag	plugins
 GET	/campaigns/:id/tags/:tagId/grants	session	widgets/tags.(*Handler).ListGrants	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/tags/:tagId/grants	session	widgets/tags.(*Handler).CreateGrant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/tags/:tagId/grants/:grantId	session	widgets/tags.(*Handler).DeleteGrant	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/talk	session	plugins/talks.(*Handler).Mine	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/talk/end	session	plugins/talks.(*Handler).End	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.UserRateLimit
+POST	/campaigns/:id/talk/hand	session	plugins/talks.(*Handler).Hand	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.UserRateLimit
+GET	/campaigns/:id/talk/npc/:eid	session	plugins/talks.(*Handler).Director	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/talk/npc/:eid	session	plugins/talks.(*Handler).Do	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.UserRateLimit
+GET	/campaigns/:id/talk/npc/:eid/picture	session	plugins/talks.(*Handler).DirectorPicture	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/talk/npc/:eid/start	session	plugins/talks.(*Handler).Start	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.UserRateLimit
+GET	/campaigns/:id/talk/picture	session	plugins/talks.(*Handler).Picture	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/talk/roll	session	plugins/talks.(*Handler).Roll	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole > middleware.UserRateLimit
 GET	/campaigns/:id/tests	session	plugins/pagetests.(*Handler).Choices	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 DELETE	/campaigns/:id/tests/:tid	session	plugins/pagetests.(*Handler).Delete	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 PUT	/campaigns/:id/tests/:tid	session	plugins/pagetests.(*Handler).Update	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess

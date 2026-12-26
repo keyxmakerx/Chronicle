@@ -40,6 +40,7 @@ const (
 	keyEntityCounts        ctxKey = "layout_entity_counts"
 	keyEnabledAddons       ctxKey = "layout_enabled_addons"
 	keyEnabledSystem       ctxKey = "layout_enabled_system"
+	keyHasTalks            ctxKey = "layout_has_talks"
 	keyGMTerm              ctxKey = "layout_gm_term"
 	keyGMTermLookup        ctxKey = "layout_gm_term_lookup"
 	keyViewingAsPlayer     ctxKey = "layout_viewing_as_player"
@@ -475,6 +476,18 @@ func SetEnabledSystem(ctx context.Context, sys EnabledSystem) context.Context {
 func GetEnabledSystem(ctx context.Context) (EnabledSystem, bool) {
 	sys, _ := ctx.Value(keyEnabledSystem).(EnabledSystem)
 	return sys, sys.Slug != ""
+}
+
+// SetHasTalks stores whether the campaign's game system has rules for a talk
+// with an NPC.
+func SetHasTalks(ctx context.Context, has bool) context.Context {
+	return context.WithValue(ctx, keyHasTalks, has)
+}
+
+// HasTalks reports whether a talk with an NPC can come up in this campaign.
+func HasTalks(ctx context.Context) bool {
+	has, _ := ctx.Value(keyHasTalks).(bool)
+	return has
 }
 
 // DefaultGMTerm is the game master's name where the campaign's system gives

@@ -9,6 +9,7 @@
 import { seed, liveEdits, RUN } from './seed.mjs';
 import { watch } from './ws.mjs';
 import { crawl } from './crawl.mjs';
+import { checkTalk } from './talk.mjs';
 
 const BASE = process.env.CRAWL_BASE || 'http://localhost:8080';
 const idShape = (s) => s.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ':uid');
@@ -213,6 +214,8 @@ try {
       if (m.payload || m.senderId || m.resourceId) { leaks++; console.log(`  LEAK  the pause message carries more than its type: ${idShape(x)}`); }
     }
   }
+  console.log('\ntalk with a hidden NPC:');
+  leaks += await checkTalk(s, socks, RUN);
   for (const k of Object.values(socks)) k.close();
   if (skippedLive.length) console.log('  live edits not done: ' + skippedLive.join(', '));
   process.exitCode = leaks || unreachable.length || s.skipped.length ? 1 : 0;

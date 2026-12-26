@@ -46,6 +46,9 @@ func (*listOnly) Put(context.Context, string, string, string, string, *json.RawM
 func (*listOnly) GetCampaign(context.Context, string, string, string) (State, error) {
 	panic("the lookup never reads campaign documents")
 }
+func (*listOnly) Change(context.Context, string, string, string, string, string, ChangeFunc) error {
+	panic("not used")
+}
 func (*listOnly) PutCampaign(context.Context, string, string, string, *json.RawMessage, *json.RawMessage, string) (State, error) {
 	panic("the lookup never writes")
 }
