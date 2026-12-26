@@ -869,6 +869,11 @@
           "items": { "type": "string" },
           "description": "Field keys the hero creator asks first, in this order; the rest follow in field order."
         },
+        "creator_hides": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Entry properties the hero creator never prints, because only its sums read them."
+        },
         "foundry_pull_fields": {
           "type": "array",
           "items": {

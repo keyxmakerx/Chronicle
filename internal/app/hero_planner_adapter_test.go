@@ -107,7 +107,7 @@ func TestHeroTermsAdapterCopiesWords(t *testing.T) {
 type shapedSpy struct{ systems.CharacterChoiceService }
 
 func (shapedSpy) CreatorPlan(context.Context, string) (*systems.CreatorPlan, error) {
-	return &systems.CreatorPlan{Steps: []systems.CreatorStep{{
+	return &systems.CreatorPlan{Hides: []string{"die_max"}, Steps: []systems.CreatorStep{{
 		FieldKey: "subclass", Label: "Subclass", Needed: true, Parent: "class",
 		Choices:   []systems.Choice{{Key: "fury--reaver", Name: "Reaver", Parent: "Fury"}},
 		CountFrom: []systems.CreatorCount{{Step: "class", Property: "kits", Note: "kit_note"}},
@@ -132,6 +132,9 @@ func TestPlansCarryStepDeclarations(t *testing.T) {
 		st := plan.Steps[0]
 		if !st.Needed || st.Parent != "class" || len(st.CountFrom) != 1 || st.CountFrom[0].Note != "kit_note" || st.Choices[0].Parent != "Fury" {
 			t.Errorf("%s plan dropped a declaration: %+v", name, st)
+		}
+		if len(plan.Hides) != 1 || plan.Hides[0] != "die_max" {
+			t.Errorf("%s plan would print what the system hides: %v", name, plan.Hides)
 		}
 	}
 }

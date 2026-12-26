@@ -65,6 +65,15 @@ func TestCreatorPlanDeclarations(t *testing.T) {
 	}
 }
 
+func TestCreatorPlanCarriesHides(t *testing.T) {
+	m := creatorTestManifest()
+	m.EntityPresets[0].CreatorHides = []string{"die_max"}
+	plan, err := newTestChoiceService(t, creatorTestFiles, []*SystemManifest{m}, fakeAddons{"sys": true}).CreatorPlan(context.Background(), "camp")
+	if err != nil || len(plan.Hides) != 1 || plan.Hides[0] != "die_max" {
+		t.Fatalf("hides = %+v, %v", plan, err)
+	}
+}
+
 // A system that declares nothing keeps the order and flags it always had.
 func TestCreatorPlanUndeclaredUnchanged(t *testing.T) {
 	m := creatorTestManifest()
