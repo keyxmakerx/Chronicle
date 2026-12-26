@@ -193,8 +193,8 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
-  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger']);
+  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom']);
   for (const x of c.crits.succ.concat(c.crits.fail)) {
     assert.ok(x.name && x.what && x.echoWhat, x.key);
     // The Dice tab's shelf shows every crit as its still.
@@ -203,6 +203,31 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
     assert.ok(existsSync(new URL('../..' + still.pathname, import.meta.url)), `${x.key} has a still`);
   }
   assert.deepEqual(c.defaults, { set: 'jewelled', colour: 'onyx', succ: 'godlight', fail: 'rift', quality: 'auto' });
+});
+
+test('an advantage roll plays its duel, and a skipped one leaves both dice flat', { skip, timeout: 300000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    await E.loadDuel();
+    const tipOf = (d) => Math.acos(Math.min(1, E.landedFace(d, d.group.quaternion).dot)) * 180 / Math.PI;
+    const dice = [{ sides: 20, kind: 'jewelled', value: 15, counts: true }, { sides: 20, kind: 'jewelled', value: 7 }], duel = { win: 0, lose: 1 };
+    const full = await E.roll({ dice, duel, quality: { mode: 'basic' }, hold: 0 });
+    const b = E.roll({ dice, duel, quality: { mode: 'basic' }, skippable: true });
+    for (let n = 0; n < 900 && !document.querySelector('[data-dice-title]'); n++) await new Promise((r) => setTimeout(r, 50));
+    const title = (document.querySelector('[data-dice-title]') || {}).textContent, on = document.body._chronicleDice.st;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await new Promise((r) => setTimeout(r, 1000));
+    const tips = on.dice.map(tipOf);
+    E.stop();
+    await b;
+    return { duel: full.duel, values: full.values, crit: full.crit, title, tips, listed: E.CRIT_KEYS.succ.includes('duel') };
+  });
+  assert.equal(out.duel, true);
+  assert.deepEqual(out.values, [15, 7]);
+  assert.equal(out.crit, null);
+  assert.match(out.title, /ADVANTAGE/);
+  assert.ok(Math.max(...out.tips) < 12, `the dice lie flat: ${out.tips}`);
+  assert.equal(out.listed, false, 'nobody can pick it');
 });
 
 test('a cut gem draws in HD with light bending through it, and in Basic as glass', { skip, timeout: 300000 }, async (t) => {

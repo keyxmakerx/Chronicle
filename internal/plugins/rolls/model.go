@@ -282,8 +282,8 @@ var (
 		"damascus", "cloisonne", "kintsugi", "leather", "runestone", "arcana", "relic", "agate", "neon", "amber", "botanical", "clockwork",
 		"dichroic", "machined", "opal", "liquidcore", "rutile", "gem", "stones", "spellglass",
 	}
-	CritSuccKeys = []string{"godlight", "dragoneye", "seal", "feybloom", "goldhoard", "thunder", "constellation", "geode", "halo"}
-	CritFailKeys = []string{"rot", "pit", "rift", "wilt", "brokentable", "void", "chains", "candles", "voidhunger"}
+	CritSuccKeys = []string{"godlight", "dragoneye", "seal", "feybloom", "goldhoard", "thunder", "constellation", "geode", "halo", "wyrm", "anvil"}
+	CritFailKeys = []string{"rot", "pit", "rift", "wilt", "brokentable", "void", "chains", "candles", "voidhunger", "silk", "maelstrom"}
 )
 
 // retiredCrits names the crits the engine no longer draws and the one that

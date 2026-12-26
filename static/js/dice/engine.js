@@ -3000,6 +3000,7 @@ function detectQuality(force) {
 //     nearest first, from the grand's big moment, a tenth of a second apart
 //   - crit dice of the other kind play the subdued twin of the table's crit for that kind, once the
 //     grand has peaked
+// A roll without a crit may play the duel instead (o.duel): advantage's kept die knocks the other away.
 // Every echo die is passed to the grand as a place to keep clear, so its number stays in view.
 //
 // o.dice: [{ sides (4, 6, 8, 10, 12, 20, or 100 for the percentile tens die), kind (a set key),
@@ -3007,6 +3008,7 @@ function detectQuality(force) {
 //   roller is handed its numbers and never picks them. succFx / failFx: that die's owner's crits.
 // o.succFx / o.failFx: the table's crits. Every set and crit named must be loaded (loadSets,
 //   loadCrits) before the call.
+// o.duel: { win, lose }, the indices of an advantage roll's kept die and the one it beat (needs loadDuel)
 // o.quality: { mode: 'auto' | 'basic' | 'hd' | 'custom', layers, capBasic } (see qualityFor)
 // o.host: an element to draw in; without one the dice are thrown over the whole page
 // o.from: the point, in the host's pixels, the throw starts from; o.padTop: pixels kept clear at the top
@@ -3014,7 +3016,7 @@ function detectQuality(force) {
 // o.skippable: a press anywhere skips the animations (see onSkip)
 // o.onSettle(points): the dice have landed; points are where they rest, in the host's pixels
 // o.onQuality(q, layer): Auto quality dropped a layer; o.hold: ms the dice rest; o.keep: never clear
-// Resolves once the dice are gone with { values, drawn, crit, grand, echoes, q, stepped, simMs, fps }.
+// Resolves once the dice are gone with { values, drawn, crit, grand, echoes, duel, q, stepped, simMs, fps }.
 //
 // A crit registers with registerCrit(key, { name, kind, what, fx(st, die, fi, th, o), beat, peak,
 // echo(st, die, fi, th, e), echoWhat }). beat: seconds from its start to its big moment (when echoes
@@ -3074,7 +3076,8 @@ function throwOn(T, C, st, host, qp, o) {
   if (!first.length) first = crits.slice();
   var wins = first.filter(function (i) { return kinds[i] === 'succ'; });
   if (wins.length) first = wins;
-  var crit = first.length ? kinds[first[0]] : null;
+  var crit = first.length ? kinds[first[0]] : null, duel = !crit && !o.still && CRITS.duel && o.duel || null;
+  if (duel) first = [duel.win, duel.lose];
   var from = o.from ? st.toWorld(o.from.x, o.from.y) : null, t0p = performance.now(), plan = null, fix = [];
   if (o.still) {
     setDown(T, st, dice, want, from);
@@ -3085,8 +3088,17 @@ function throwOn(T, C, st, host, qp, o) {
     var rank = first.length ? function (res) {
       var k = (res.steps - 1) * 7, best = 9;
       first.forEach(function (i) { var f = res.frames[i]; best = Math.min(best, Math.hypot(f[k] / st.hw, f[k + 2] / st.hh)); });
-      return -Math.max(0, best - 0.45) * 0.8;
+      return -Math.max(0, best - 0.45) * 0.8 - (duel ? blocked(res, k) : 0);
     } : null;
+    // How many dice lie between the two that duel, which would leave them no way at each other.
+    function blocked(res, k) {
+      var a = res.frames[duel.win], b = res.frames[duel.lose], dx = b[k] - a[k], dz = b[k + 2] - a[k + 2], len2 = dx * dx + dz * dz || 1;
+      return res.frames.filter(function (f, i) {
+        if (i === duel.win || i === duel.lose) return false;
+        var u = Math.max(-0.2, Math.min(1.3, ((f[k] - a[k]) * dx + (f[k + 2] - a[k + 2]) * dz) / len2));
+        return Math.hypot(a[k] + dx * u - f[k], a[k + 2] + dz * u - f[k + 2]) < 2.2 * size;
+      }).length;
+    }
     plan = simulate(C, st, dice, from, rank);
     dice.forEach(function (d, i) {
       var f = plan.frames[i], k = (plan.steps - 1) * 7;
@@ -3113,7 +3125,7 @@ function throwOn(T, C, st, host, qp, o) {
     }
     if (o.skippable) setTimeout(function () { if (!ended) { window.addEventListener('pointerdown', onSkip, true); window.addEventListener('keydown', onSkip, true); } }, 0);
     function cleanup() { window.removeEventListener('pointerdown', onSkip, true); window.removeEventListener('keydown', onSkip, true); }
-    function result() { return { values: want.slice(), drawn: true, crit: crit, grand: grandAt, echoes: echoAt.slice(), q: Object.assign({}, st.q), stepped: stepped.slice(), simMs: Math.round(simMs), fps: fps() }; }
+    function result() { return { values: want.slice(), drawn: true, crit: crit, grand: grandAt, echoes: echoAt.slice(), duel: !!duel, q: Object.assign({}, st.q), stepped: stepped.slice(), simMs: Math.round(simMs), fps: fps() }; }
     var grandAt = -1, echoAt = [], prevQ = dice.map(function () { return new T.Quaternion(); }), spins = dice.map(function () { return 0; });
     var me = { st: st, cancel: function () { ended = true; cancelAnimationFrame(raf); cleanup(); disposeStage(st); if (host._chronicleDice === me) host._chronicleDice = null; resolve(result()); } };
     host._chronicleDice = me;
@@ -3134,6 +3146,7 @@ function throwOn(T, C, st, host, qp, o) {
       st.scene.updateMatrixWorld(true);
       dice.forEach(function (d, i) { spins[i] = 0; st.fx.push(highlight(st, d, faceOf(d, want[i]))); });
       if (crit) playCrits(st, dice, kinds, crits, first, o, function (g, e) { grandAt = g; echoAt = e; });
+      else if (duel) playDuel(st, dice[duel.win], dice[duel.lose], faceOf(dice[duel.win], want[duel.win]));
       if (o.onSettle) o.onSettle(dice.map(function (d) { return st.toScreen(d.group.position.clone().setY(d.size * 1.6)); }));
     }
     // Auto quality: when frames run long, drop the next costly layer, one at a time, mid-roll if need be.
@@ -3246,6 +3259,16 @@ function playCrits(st, dice, kinds, crits, first, o, done) {
     return list.some(function (x) { return !x.done; }) || t < 0;
   } });
 }
+// Advantage's kept die against the one it beat, half a second after they land, as a crit is.
+function playDuel(st, win, lose, fi) {
+  var t = -0.5;
+  st.fx.push({ update: function (dt) {
+    t += dt; if (t < 0) return true;
+    var fx = CRITS.duel.fx(st, win, fi, win.th, { loser: lose });
+    if (fx) st.fx.push(fx);
+    return false;
+  } });
+}
 // The echo for a crit that has no subdued twin of its own: the number flares and a ring runs out.
 function echoPlain(st, die, fi, th) {
   var t = 0, fc = glowLayer(die, fi), base = die.group.position;
@@ -3318,8 +3341,8 @@ var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
   'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass'];
 var CRIT_KEYS = {
-  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo'],
-  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger']
+  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil'],
+  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom']
 };
 // Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
 // name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).
@@ -3353,6 +3376,8 @@ function loadCrits(keys) {
   var all = CRIT_KEYS.succ.concat(CRIT_KEYS.fail);
   return Promise.all((keys || []).map(critKey).filter(function (k, i, a) { return all.indexOf(k) >= 0 && !CRITS[k] && a.indexOf(k) === i; }).map(function (k) { return load('crits', k); }));
 }
+// The advantage duel is on no list of crits, so nobody picks it and a saved pick can't name it.
+function loadDuel() { return load('crits', 'duel'); }
 // Everything a picker shows: every set with its colours and its show, and every crit by kind. It
 // loads all of them, so it is for the pages where people choose dice, not for a roll.
 function catalogue() {
@@ -3388,7 +3413,7 @@ export {
   cachedQuality, canvas, catalogue, clamp01, configure, cracksFor, cross, cutBevel, cutPaths, detectQuality,
   dimmer, dot, drawBurn, drop, env4, faceOf, faceToLocal, flakeLayout, forgetQuality, fxLight,
   gemMat, glow, glowFace, glowLayer, glowNumeral, glowStrokes, hasCrit, hasSet, heightToNormal,
-  hexA, in3, inout, isLight, kindOf, landedFace, len, loadCrits, loadSets, mix, mul, mulberry,
+  hexA, in3, inout, isLight, kindOf, landedFace, len, loadCrits, loadDuel, loadSets, mix, mul, mulberry,
   norm, numberOnto, out3, paintNumeral, polyLen, polyPath, portrait, qualityFor, ready, registerCrit,
   registerSet, registerSetting, roll, setDown, shadeDie, share, simulate, smooth, solid, splitDie, spray, spriteTex,
   starTex, stop, strokePaths, strokeW, strokesFor, sub, symmetry, tintDie, wave, wholeDie, worldOf, writhe
