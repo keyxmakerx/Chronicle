@@ -34,6 +34,9 @@ type CharacterInfo struct {
 	ID     string
 	Name   string
 	Player string
+	// NoCoins says why coins can't be paid to the sheet: "wealth" (Wealth is
+	// a level) or "none" (no coin field). Empty when they can.
+	NoCoins string
 }
 
 // CharacterDirectory lists the campaign's characters for handing out rewards.
