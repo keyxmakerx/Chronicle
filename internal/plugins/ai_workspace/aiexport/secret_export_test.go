@@ -16,6 +16,8 @@ func TestHtmlToMarkdownWithSecrets(t *testing.T) {
 		{"emphasis inside", `<p><span data-secret="true">the <strong>mayor</strong> did it</span></p>`, "{gm{the **mayor** did it}gm}"},
 		{"literal marker in prose is broken", `<p>type {gm{ and }gm} here</p>`, "type {\u200bgm{ and }\u200bgm} here"},
 		{"literal marker inside a secret is broken", `<p><span data-secret="true">x }gm} y</span></p>`, "{gm{x }\u200bgm} y}gm}"},
+		{"a block keeps its lines' shape", `<p>Open</p><span data-secret="true" class="chronicle-secret-block"><h2>DM Notes</h2><p>The cook is a spy.</p><ul><li><p>one</p></li><li><p>two</p></li></ul></span><p>Open again</p>`,
+			"Open\n\n## {gm{DM Notes}gm}\n\n{gm{The cook is a spy.}gm}\n\n- {gm{one}gm}\n\n- {gm{two}gm}\n\nOpen again"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

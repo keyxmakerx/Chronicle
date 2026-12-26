@@ -288,12 +288,13 @@ func (s *extensionService) Update(ctx context.Context, zipPath, extID string) (*
 		return nil, apperror.NewInternal(fmt.Errorf("updating extension version: %w", err))
 	}
 
+	oldVersion := existing.Version
 	existing.Version = manifest.Version
 	existing.Manifest = manifestJSON
 
 	slog.Info("extension updated",
 		slog.String("ext_id", manifest.ID),
-		slog.String("old_version", existing.Version),
+		slog.String("old_version", oldVersion),
 		slog.String("new_version", manifest.Version),
 	)
 

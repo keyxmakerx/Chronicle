@@ -25,6 +25,10 @@ func TestMessageContext(t *testing.T) {
 	if h.getCampaignIDFromContext(got) != "camp" {
 		t.Error("campaign lost")
 	}
+	// What the receiver stores is kept under its own name.
+	if id := h.getExtensionIDFromContext(got); id != "on" {
+		t.Errorf("the receiver runs as %q, want on", id)
+	}
 	// A server-fired hook has no caller, and its messages have none either.
 	got, ok = h.messageContext(WithCampaignID(context.Background(), "camp"), "on")
 	if _, has := CallerFrom(got); !ok || has {

@@ -8,6 +8,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/sanitize"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
@@ -102,5 +103,5 @@ func canWriteDescription(ctx context.Context, cc *campaigns.CampaignContext, ent
 	if !canChangeOwnPage(ctx, cc, entity) {
 		return false
 	}
-	return cc.MemberRole >= campaigns.RoleScribe || !entryHasDirectorParts(derefStr(entity.Entry), derefStr(entity.EntryHTML))
+	return cc.MemberRole >= campaigns.RoleScribe || !sanitize.HasSecrets(derefStr(entity.Entry), derefStr(entity.EntryHTML))
 }

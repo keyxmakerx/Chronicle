@@ -9,6 +9,7 @@ import (
 	md "github.com/JohannesKaufmann/html-to-markdown"
 	"github.com/PuerkitoBio/goquery"
 
+	"github.com/keyxmakerx/chronicle/internal/editordoc"
 	"github.com/keyxmakerx/chronicle/internal/sanitize"
 )
 
@@ -164,7 +165,7 @@ func rollerLabel(id string, names map[string]string) string {
 // secretRule brackets the editor's GM-only span with the stand-in code
 // points. The editor's secret is inline, so each paragraph of a longer secret
 // gets its own pair; surrounding spaces stay outside so emphasis next to a
-// passage still parses.
+// passage still parses. A secret block goes line by line (secretLines).
 func secretRule() md.Rule {
 	return md.Rule{
 		Filter: []string{"span"},
@@ -178,6 +179,9 @@ func secretRule() md.Rule {
 			if core == "" {
 				return md.String(content)
 			}
+			if sel.HasClass(editordoc.SecretBlockClass) {
+				return md.String("\n\n" + secretLines(strings.Trim(content, "\n")) + "\n\n")
+			}
 			parts := strings.Split(core, "\n\n")
 			for i, part := range parts {
 				parts[i] = secretOpenMark + strings.TrimSpace(part) + secretCloseMark
@@ -187,6 +191,72 @@ func secretRule() md.Rule {
 		},
 	}
 }
+
+// lineStartRe matches what makes a Markdown line a heading, a list item or a
+// quote. It has to stay in front of a marker, or the line loses its shape.
+var lineStartRe = regexp.MustCompile(`^(?:\s*(?:#{1,6}|[-*+]|\d+[.)]|>)\s+[` + taskOpenMark + taskDoneMark + `]?)+`)
+
+// noWordsRe matches a line with nothing to hide: a rule, or the row under a
+// table's head.
+var noWordsRe = regexp.MustCompile(`^\s*(?:[*_-](?:\s*[*_-]){2,}|\|(?:\s*:?-+:?\s*\|)+)\s*$`)
+
+// secretLines marks the lines of a secret block one by one, since a marker
+// pair can't cross into the next paragraph, list item or table cell. Import
+// puts them back into one block (editordoc.KeepSecretBlock).
+func secretLines(md string) string {
+	var out, para, code []string
+	mark := func(s string) string { return secretOpenMark + s + secretCloseMark }
+	flush := func() {
+		if text := strings.TrimSpace(strings.Join(para, "\n")); text != "" {
+			indent := para[0][:len(para[0])-len(strings.TrimLeft(para[0], " "))]
+			out = append(out, indent+mark(text))
+		}
+		para = nil
+	}
+	fence := ""
+	for _, line := range strings.Split(md, "\n") {
+		text := strings.TrimSpace(line)
+		start := lineStartRe.FindString(line)
+		switch {
+		case fence != "" && text == fence:
+			// A marker inside a code block is code, so the block goes out as
+			// lines of code in one hidden paragraph.
+			if len(code) > 0 {
+				out = append(out, mark(strings.Join(code, "  \n")))
+			}
+			fence, code = "", nil
+		case fence != "":
+			if text != "" {
+				code = append(code, "`` "+strings.ReplaceAll(text, "``", "` `")+" ``")
+			}
+		case strings.HasPrefix(text, "```"):
+			flush()
+			fence = text[:len(text)-len(strings.TrimLeft(text, "`"))]
+		case text == "", noWordsRe.MatchString(line), rollerMarkRe.MatchString(line):
+			flush()
+			out = append(out, line)
+		case strings.HasPrefix(text, "|"):
+			flush()
+			out = append(out, tableCellRe.ReplaceAllStringFunc(line, func(cell string) string {
+				if strings.TrimSpace(cell) == "" {
+					return cell
+				}
+				return " " + mark(strings.TrimSpace(cell)) + " "
+			}))
+		case start != "":
+			flush()
+			out = append(out, start+mark(strings.TrimSpace(line[len(start):])))
+		default:
+			para = append(para, line)
+		}
+	}
+	flush()
+	return strings.TrimRight(strings.Join(out, "\n"), " \n")
+}
+
+// tableCellRe matches the text between a table row's bars; a bar of the
+// text's own is written with a backslash.
+var tableCellRe = regexp.MustCompile(`(?:\\.|[^|\\])+`)
 
 // convertSkipMarker is emitted in place of a single field whose HTML could
 // not be converted to markdown. It keeps the surrounding item (and the rest

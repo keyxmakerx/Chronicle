@@ -43,6 +43,7 @@ type EntityTypeCreateInput struct {
 	Icon           string
 	Color          string
 	PresetCategory string // Optional preset category (e.g., "character", "item").
+	Fields         []TemplateField
 }
 
 // EntityTypeResult is the minimal result needed from entity type creation.
@@ -211,6 +212,7 @@ func (a *contentApplier) applyEntityTypeTemplates(
 			Icon:           icon,
 			Color:          t.Color,
 			PresetCategory: t.Category,
+			Fields:         t.Fields,
 		}
 
 		result, err := a.entityTypes.CreateEntityType(ctx, campaignID, input)
@@ -404,6 +406,7 @@ func (a *contentApplier) registerWidgets(
 			"icon":        w.Icon,
 			"script_url":  "/extensions/" + extID + "/assets/" + w.File,
 			"config":      w.Config,
+			"tile_sizes":  w.TileSizes,
 		})
 		if err != nil {
 			continue
