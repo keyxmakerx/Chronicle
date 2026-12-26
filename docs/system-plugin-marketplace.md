@@ -116,7 +116,7 @@ A preset is a page type a campaign gets with your system. Up to 100 fields.
 | `foundry_item_type` | The Foundry item type an item page becomes when a hero carries it |
 | `foundry_pull_fields` | The only fields Foundry may send back. Missing means every mapped field syncs both ways |
 | `switch` | `{label, summary?, set_aside?, reuse?}` for a category every campaign already has, such as Items: the preset's fields reach it only when the Owner accepts. `set_aside` fields come off the pages with their values kept for the GM; `reuse` lists shared keys whose old value is set aside when it is not one of the new field's options |
-| `creator_order`, `creator_numbers` | The hero creator (below) |
+| `creator_order`, `creator_hides`, `creator_numbers` | The hero creator (below) |
 
 The character preset needs `"category": "character"` and a slug ending in
 `-character`. Foundry sync and level-ups look for the slug, the character page
@@ -252,7 +252,9 @@ The hero creator, the builder sentence on the Characters page, practice heroes
 and the try-out ask one step per text field of the character preset that has a
 list of entries, up to 12. By default they come in field order and every step is
 optional. `creator_order` on the preset names the steps asked first; the rest
-follow, and unknown keys are ignored.
+follow, and unknown keys are ignored. `creator_hides` names entry properties the
+creator never prints, for values only its sums read (a die's average, a score's
+key); they still reach the browser, so nothing secret belongs there.
 
 On a field, `creator` may carry:
 

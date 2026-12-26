@@ -277,6 +277,25 @@ test('the chosen raise comes back with the draft, and another origin places its 
   assert.deepEqual(await total(), { brawn: 15, wits: 10, grit: 15 }, 'the other origin\'s own raise is placed instead');
 });
 
+test('what a system keeps for its sums is not printed, and still counts', { skip }, async (t) => {
+  const plan = () => {
+    const p = SCORES();
+    p.hides = ['arrays', 'adds', 'rows'];
+    p.numbers.sums.push({ fields: ['guard'], parts: [{ value: 10 }, { step: 'class', property: 'adds', modifier: true }] });
+    p.numbers.figures = [{ label: 'Guard', field: 'guard' }];
+    p.steps[0].choices = [ch('guard', 'Guard', { arrays: '15, 13, 14', adds: 'grit', die: 'd8', rows: [{ name: 'Row 1' }], notes: [{ name: 'Note 1' }] })];
+    return p;
+  };
+  const { pg } = await open(t, { plan });
+  assert.doesNotMatch(await pg.locator('.hc-gcard').innerText(), /15, 13, 14|grit/);
+  await pg.locator('.hc-gcard').click();
+  const right = await pg.locator('.hc-right').innerText();
+  assert.match(right, /d8/); assert.match(right, /Note 1/);
+  assert.doesNotMatch(right, /15, 13, 14|grit|Row 1/);
+  await pg.click('.hc-right [data-act="choose"]');
+  assert.deepEqual(await figures(pg), ['Guard 12']);
+});
+
 test('a class that names a score adds its modifier to a figure, and never takes away', { skip }, async (t) => {
   const plan = () => {
     const p = SCORES();

@@ -233,6 +233,9 @@ type HeroPlan struct {
 	// Numbers is how the hero's starting numbers come from the picks; nil
 	// when the game system declares none.
 	Numbers *HeroNumbers `json:"numbers,omitempty"`
+	// Hides names entry properties the creator never prints, because only
+	// its sums read them.
+	Hides []string `json:"hides,omitempty"`
 	// LevelAsks is what picking an entry makes the creator ask next: the
 	// choices its level table asks at level 1, by step field key and then
 	// entry name in lower case. Set only for the new-hero creator.
