@@ -3,22 +3,16 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/designs"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 )
-
-// The methods another thread's optional interfaces will look for, with the
-// signatures the Store framework names.
-var _ interface {
-	Strip(json.RawMessage) (json.RawMessage, error)
-	Add(context.Context, string, string, json.RawMessage) (homebrewAddResult, error)
-	Package(context.Context, string, string, string) (json.RawMessage, error)
-} = homebrewStoreKind{}
 
 // storeTeam answers who is on a campaign: "dm" owns it, "codm" was granted
 // the Director's view, "jo" plays, and anyone else is not in it.
@@ -125,6 +119,44 @@ func TestHomebrewStoreKindShareAddRoundTrip(t *testing.T) {
 	stored, _ := json.Marshal(got.Doc)
 	if bytes.Contains(stored, []byte(storeSecretWord)) || bytes.Contains(stored, []byte(storePageID)) {
 		t.Errorf("stored copy holds the sender's text or id: %s", stored)
+	}
+}
+
+// storeOwner is a campaign directory where "dm" owns camp-b.
+type storeOwner struct{ designs.CampaignDirectory }
+
+func (storeOwner) Campaign(_ context.Context, id string) (*designs.CampaignInfo, error) {
+	return &designs.CampaignInfo{ID: id}, nil
+}
+func (storeOwner) Member(_ context.Context, _, userID string) (string, bool, error) {
+	return "Dana", userID == "dm", nil
+}
+
+// Taking a shared recipe makes a switched-off Workshop recipe. The library
+// has no repository here, so a design-library copy would panic.
+func TestHomebrewStoreKindTakenByCode(t *testing.T) {
+	k, store := storeKind(t)
+	ctx := context.Background()
+	pkg, err := k.Package(ctx, "camp-a", "dm", seedStoreRecipe(t, k))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := designs.NewKinds()
+	kinds.Register(homebrewRecipeKind, k)
+	body, err := json.Marshal(map[string]any{"kind": homebrewRecipeKind, "name": "Hearthvale words", "maker_name": "Dana", "data": pkg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := designs.CodePrefix + base64.RawURLEncoding.EncodeToString(body)
+	got, err := designs.NewService(nil, storeOwner{}, kinds, nil).TakeCode(ctx, "camp-b", "dm", code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Design != nil || len(got.LeftToPoint) != 1 {
+		t.Errorf("taken = %+v, want no library design and one link to choose", got)
+	}
+	if r, ok := store.stored[got.ID]; !ok || !r.Doc.Off || r.CampaignID != "camp-b" {
+		t.Errorf("recipe = %+v (found %v), want one that is off, in camp-b", r, ok)
 	}
 }
 

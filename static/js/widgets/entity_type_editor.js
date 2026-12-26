@@ -493,7 +493,7 @@
         .then(function (res) {
           if (!res.ok) {
             return res.json().then(function (data) {
-              throw new Error(data.error || 'Failed to save');
+              throw new Error(data.message || data.error || 'Failed to save');
             });
           }
           return res.json();

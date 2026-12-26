@@ -413,7 +413,9 @@ func TestOwnPageWrites_OwnerSecretsStripped(t *testing.T) {
 	}
 }
 
-func TestEntryHasDirectorParts(t *testing.T) {
+// A claimed owner may write over any text but one with parts they can't see.
+// A starting text's open hints are not such a part.
+func TestOwnerEntryWrite_WhichTextsAreClosed(t *testing.T) {
 	plain := `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"A sailor."}]}]}`
 	tests := []struct {
 		name       string
@@ -424,10 +426,13 @@ func TestEntryHasDirectorParts(t *testing.T) {
 		{"empty", "", "", false},
 		{"secret in the HTML", "", secretEntryHTML, true},
 		{"secret mark in the JSON only", secretEntryJSON, "", true},
+		{"a starting text's hints", locationJSON, locationHTML, false},
+		{"a starting text's GM-only block", npcProfileJSON, "", true},
 	}
 	for _, tc := range tests {
-		if got := entryHasDirectorParts(tc.json, tc.html); got != tc.want {
-			t.Errorf("%s: entryHasDirectorParts = %v, want %v", tc.name, got, tc.want)
+		_, _, err := ownerEntryWrite(&Entity{Entry: &tc.json, EntryHTML: &tc.html}, plain, "<p>A sailor.</p>")
+		if got := err != nil; got != tc.want {
+			t.Errorf("%s: refused = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

@@ -455,3 +455,13 @@ test('the retry rules are the three the Director can pick, and the first is the 
   const { H } = load();
   assert.deepEqual(plain(H.TEST_RETRY), [['manual', 'When you allow it'], ['respite', 'After a respite'], ['any', 'Any time']]);
 });
+
+test('an event nothing starts yet is not offered, but a saved rule keeps it', () => {
+  const { H } = load();
+  const cat = { events: [{ name: 'moon.changed', unfired: true }, { name: 'respite.logged' }] };
+  const names = (cur) => plain(H.offeredEvents(cat, cur).map((e) => e.name));
+  assert.deepEqual(names(), ['respite.logged']);
+  assert.deepEqual(names('respite.logged'), ['respite.logged']);
+  assert.deepEqual(names('moon.changed'), ['moon.changed', 'respite.logged']);
+  assert.deepEqual(plain(H.offeredEvents(null)), []);
+});

@@ -2900,7 +2900,7 @@
           return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
         })
         .then(function (res) {
-          if (!res.ok && res.status !== 409) throw new Error((res.body && (res.body.error || res.body.message)) || 'Could not make the game night. Try again.');
+          if (!res.ok && res.status !== 409) throw new Error((res.body && (res.body.message || res.body.error)) || 'Could not make the game night. Try again.');
           // A 409 means a night for it appeared meanwhile: the strip drops it either way.
           self._gnCands = (self._gnCands || []).filter(function (r) { return r.eventId !== id; });
           // Re-read the nights so the open panel lists the new one now, not after a reload.

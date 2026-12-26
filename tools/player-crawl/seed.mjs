@@ -13,7 +13,7 @@ export const mk = (key) => `ZQ${RUN}${key}`;
 // Edits hidden things while viewers hold a socket open. Each edit carries a
 // fresh marker; the live channel must not carry it to a viewer.
 export async function liveEdits(s, log = console.log) {
-  const { owner, ids, C } = s;
+  const { owner, player, ids, C } = s;
   const out = {};
   const mkm = (key, what) => { const k = mk(key); out[k] = what; return k; };
   const tryit = async (name, fn) => { try { await fn(); } catch (e) { log('live edit not done', name, '-', e.message); out.__skipped = [...(out.__skipped || []), name]; } };
@@ -34,6 +34,9 @@ export async function liveEdits(s, log = console.log) {
     const card = JSON.parse(r.text).cards.find((c) => c.name === name).id;
     J(await owner.post(`${C}/decks/${deck}/cards/${card}/say`, { json: { said: true } }), 'say');
     J(await owner.get(`${C}/decks/moments`, { headers: { Accept: 'application/json' } }), 'moments');
+  });
+  await tryit('a pause asked for', async () => {
+    J(await player.post(`${C}/table-pause`, { json: {} }), 'ask');
   });
   await tryit('public control', async () => {
     const t = mkm('LIVEPUBLIC', 'live control: a visible map marker');
@@ -750,6 +753,16 @@ export async function seed(base, log = console.log) {
     playerOnly[eb] = "a player's private note on a page (text)";
     r = await player.post(`${C}/entities/${open}/notes`, { json: { audience: 'private', title: et, body: JSON.parse(doc([t(eb)])), bodyHtml: `<p>${eb}</p>` } });
     if (r.status >= 400) throw new Error('player page note -> ' + r.status + ' ' + r.text.slice(0, 120));
+  });
+
+  // A member's table limits reach the Director as one list without names, and
+  // no other member: not another player, a Scribe or a guest preview.
+  await step("a player's table limits", async () => {
+    const own = mk('TLOWN');
+    playerOnly[own] = "a player's own table limit";
+    must(await player.put(`${C}/table-limits`, { json: { own, level: 'no' } }), 'set limit');
+    extraUrls.push(`${C}/table-limits`, `${C}/table-pause`);
+    ids.limit = own;
   });
 
   ids.all = hidden(cid, ids.open, ids.item, ids.hidden, ids.npc, ids.cal, ids.tl, ids.map, ids.hiddenMap, ids.session, ids.shop, ids.shopB, ids.goodVis, ids.goodHid, ids.goodFlip, ids.deck, ids.handDeck, ids.heroA, ids.heroB, ids.handCard, ids.handCopy, ids.whenDeck, ids.whenCard, ids.moment, ...ids.extra);

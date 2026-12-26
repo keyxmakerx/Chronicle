@@ -219,6 +219,12 @@ const MsgDecksChanged MessageType = "decks.changed"
 // which card, is the Director's alone. Not a change-feed type.
 const MsgDecksMoment MessageType = "decks.moment"
 
+// MsgTablePause tells the Directors that someone asked to pause, or that a
+// Director answered it, so their pages ask whether one is waiting. It carries
+// nothing, and above all not who asked. Always published RequiresDM, to
+// browsers only. Not a change-feed type.
+const MsgTablePause MessageType = "table.pause"
+
 // Homebrew ask messages: a rule stopped at an "Ask the Director" step or at
 // a player's roll, or an ask was answered or taken back, or the roll was made
 // or set aside. Payload is {"id": run id, "state": …} only (homebrew.ask:
@@ -237,6 +243,14 @@ const (
 // reads the board again with its own visibility. Always published RequiresDM,
 // and not a change-feed type: a reconnecting module reads the board on connect.
 const MsgTrackersChanged MessageType = "trackers.changed"
+
+// MsgTrackersStale tells a browser page to read its trackers again. It carries
+// nothing and goes only to those who can see the tracker that changed.
+const MsgTrackersStale MessageType = "trackers.stale"
+
+// MsgFightChanged tells a DM's other screens to read the running fight again.
+// It carries nothing and goes to DMs only.
+const MsgFightChanged MessageType = "fight.changed"
 
 // MsgEffectLooksChanged tells the GM client that the campaign's effect looks
 // (Customize, "Tokens and effects") were saved. Payload {"campaignId"} only:

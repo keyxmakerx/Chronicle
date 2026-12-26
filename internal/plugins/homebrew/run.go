@@ -112,6 +112,10 @@ type RunStore interface {
 	// ListRunningAsks lists the runs that asked and are being answered right
 	// now (claimed by a Yes, not yet finished), newest first.
 	ListRunningAsks(ctx context.Context, campaignID string, limit int) ([]Run, error)
+	// EndRunning ends as failed, at now and with line added to what they say,
+	// every campaign's runs still running that were claimed before
+	// claimedBefore; it reports how many.
+	EndRunning(ctx context.Context, claimedBefore, now time.Time, line string) (int64, error)
 	// PruneRuns deletes all but the newest keep finished runs.
 	PruneRuns(ctx context.Context, campaignID string, keep int) error
 	// ClaimUndo marks a done or failed run's undo as taken by userID, only
@@ -157,6 +161,10 @@ type RunView struct {
 	Kind string `json:"kind,omitempty"`
 	// Roll is who a run waiting on a roll waits for and what they roll.
 	Roll *RollWait `json:"roll,omitempty"`
+	// InBrowser are the browser steps the rule got to when it was just run or
+	// answered, for the page to run now. A step past a failed "Only if", a
+	// failed step or a question still waiting is not among them.
+	InBrowser []RunStep `json:"inBrowser,omitempty"`
 	// CanUndo is set on a finished run a Director may take back, so the
 	// drawer offers Undo; Undone says it was.
 	CanUndo bool `json:"canUndo,omitempty"`
@@ -497,6 +505,9 @@ func (s *service) executeWith(ctx context.Context, campaignID string, r Recipe, 
 			}
 			continue
 		}
+		if a.ClientRun && opts.browser != nil {
+			*opts.browser = append(*opts.browser, d)
+		}
 		if a.ClientRun || a.Run == nil {
 			lines = append(lines, a.Label+": "+map[bool]string{true: "run in your browser", false: "for you to do"}[a.ClientRun]+".")
 			continue
@@ -687,11 +698,24 @@ func (s *service) view(r Run) RunView {
 		if r.Asked > 0 && i < r.Asked-1 {
 			continue
 		}
-		st := RunStep{Action: d.Action, Label: d.Action, Part: d.Part, Args: d.Args}
-		if a, ok := s.reg.action(d.Action); ok {
-			st.Label, st.Browser, st.ByHand, st.Rolls, st.Asks = a.Label, a.ClientRun, !a.ClientRun && a.Run == nil && !stops(a) && a.Gate == nil, a.Rolls != nil, a.Asks
-		}
-		out.Steps = append(out.Steps, st)
+		out.Steps = append(out.Steps, s.runStep(d))
+	}
+	return out
+}
+
+// runStep is one action as the drawer shows and runs it.
+func (s *service) runStep(d Do) RunStep {
+	st := RunStep{Action: d.Action, Label: d.Action, Part: d.Part, Args: d.Args}
+	if a, ok := s.reg.action(d.Action); ok {
+		st.Label, st.Browser, st.ByHand, st.Rolls, st.Asks = a.Label, a.ClientRun, !a.ClientRun && a.Run == nil && !stops(a) && a.Gate == nil, a.Rolls != nil, a.Asks
+	}
+	return st
+}
+
+func (s *service) runSteps(ds []Do) []RunStep {
+	out := make([]RunStep, 0, len(ds))
+	for _, d := range ds {
+		out = append(out, s.runStep(d))
 	}
 	return out
 }
@@ -828,6 +852,46 @@ func claimed(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), claimedBudget)
 }
 
+// stuckAfter is how long a claimed run may read as running before it is taken
+// for one whose process died: well past the time its work is given.
+const stuckAfter = 5 * claimedBudget
+
+// stuckLine is what a run ended by EndStuckRuns says.
+const stuckLine = "Stopped part way: Chronicle restarted while this ran. Check what it changed before doing it again."
+
+// EndStuckRuns ends, as failed, every campaign's runs that were claimed and
+// never finished. Which of their steps ran is not known, so none is repeated.
+func (s *service) EndStuckRuns(ctx context.Context) error {
+	if s.runs == nil {
+		return nil
+	}
+	now := time.Now().UTC()
+	n, err := s.runs.EndRunning(ctx, now.Add(-stuckAfter), now, stuckLine)
+	if err != nil {
+		return fmt.Errorf("homebrew: end stuck runs: %w", err)
+	}
+	if n > 0 {
+		slog.Warn("homebrew: ended rules left running by a restart", slog.Int64("runs", n))
+	}
+	return nil
+}
+
+// SweepStuckRuns runs EndStuckRuns now and every few minutes until ctx ends.
+func SweepStuckRuns(ctx context.Context, svc Service) {
+	t := time.NewTicker(stuckAfter)
+	defer t.Stop()
+	for {
+		if err := svc.EndStuckRuns(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("homebrew: sweeping stuck rules", slog.Any("error", err))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // finish moves a run on from status from, refusing if someone else got
 // there first.
 func (s *service) finish(ctx context.Context, r Run, from, status string, lines []string, v Viewer) (*RunView, error) {
@@ -871,14 +935,18 @@ func (s *service) RunHeld(ctx context.Context, campaignID, id string, v Viewer) 
 		return nil, err
 	}
 	ctx, _ = withBudget(ctx)
-	status, lines, at, undo := s.execute(ctx, campaignID, recipe, r.Rule, 0, r.Scope, r.Payload, v)
+	browser := []Do{}
+	status, lines, at, undo := s.executeWith(ctx, campaignID, recipe, r.Rule, 0, r.Scope, r.Payload, v, execOpts{browser: &browser})
 	r.Undo = append(r.Undo, undo...)
 	if status == RunHeld {
 		s.settle(ctx, &r, &status, &lines, at)
 	}
 	out, err := s.finish(ctx, r, RunRunning, status, lines, v)
-	if err == nil && status == RunHeld {
-		s.announce(ctx, r, true)
+	if err == nil {
+		out.InBrowser = s.runSteps(browser)
+		if status == RunHeld {
+			s.announce(ctx, r, true)
+		}
 	}
 	return out, err
 }

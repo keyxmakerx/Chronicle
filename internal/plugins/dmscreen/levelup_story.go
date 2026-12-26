@@ -69,16 +69,26 @@ type LevelGive struct {
 	// Quiet marks an increase that only follows another, kept off the story.
 	Quiet   bool
 	Ability map[string]any
+	// Printed marks an ability from the system's own book, which the sheet
+	// keeps by name alone, as the hero creator does.
+	Printed bool
 	// Level, when set, is written on a feature so the sheet shows when it
 	// was gained.
 	Level int
 }
 
-// LevelOption is one choice of a feature or ability ask.
+// LevelOption is one choice of a feature or ability ask. A skill, language or
+// perk ask may carry them too, for the words' text and groups.
 type LevelOption struct {
 	Name        string
 	Description string
 	Ability     map[string]any
+	// Printed is LevelGive.Printed for this option's ability.
+	Printed bool
+	// Group is the heading the option is listed under, if any.
+	Group string
+	// Gives is what a feature option brings with it.
+	Gives []LevelGive
 }
 
 // LevelAsk is a choice a level asks. Skill, language and perk asks choose
@@ -93,6 +103,9 @@ type LevelAsk struct {
 	From    []string
 	Stats   []string
 	Options []LevelOption
+	// Distinct marks a choice whose picks may not repeat another Distinct
+	// choice's of its kind: a hero gains nothing from the same perk twice.
+	Distinct bool
 }
 
 // LevelRow is one level of a class table.
@@ -177,6 +190,7 @@ type StoryOption struct {
 	Name        string
 	Description string
 	Lines       []StoryLine
+	Group       string
 	// Chosen pre-selects an option the player picked before the Director
 	// asked for a change.
 	Chosen bool
@@ -191,7 +205,15 @@ type StoryAsk struct {
 	Of      int
 	Total   int
 	Options []StoryOption
+	// Distinct is the kind whose other choices may not repeat this one's
+	// picks, or empty.
+	Distinct string
 }
+
+// Long says there are enough options that Next must stay in view.
+func (a *StoryAsk) Long() bool { return len(a.Options) > longAsk }
+
+const longAsk = 6
 
 // StoryCard is one card of the story; only the part its Kind names is set.
 type StoryCard struct {
@@ -263,6 +285,9 @@ var listFields = map[string]string{
 	"skill": "skills_json", "language": "languages_json", "perk": "perks_json",
 	"feature": "features_json", "ability": "abilities_json",
 }
+
+// ListField is the sheet field that keeps a kind of thing a level gives.
+func ListField(kind string) string { return listFields[kind] }
 
 // ownedLevelUp finds the open level-up and its hero for the one player who
 // plays that hero. Anyone else, and every row that is not open, is "not
@@ -532,14 +557,17 @@ func storyNumbers(row *LevelRow, hero *LevelUpHero) []StoryNumber {
 
 func storyAsk(a LevelAsk, of, total int) *StoryAsk {
 	out := &StoryAsk{ID: a.ID, Verb: askVerbs[a.Kind], Count: a.Count, Of: of, Total: total}
-	if a.Kind == "skill" || a.Kind == "language" || a.Kind == "perk" || a.Kind == "raise" {
+	if a.Distinct {
+		out.Distinct = a.Kind
+	}
+	if len(a.Options) == 0 && (a.Kind == "skill" || a.Kind == "language" || a.Kind == "perk" || a.Kind == "raise") {
 		for _, w := range a.From {
 			out.Options = append(out.Options, StoryOption{Name: w})
 		}
 		return out
 	}
 	for _, o := range a.Options {
-		out.Options = append(out.Options, StoryOption{Name: o.Name, Description: o.Description, Lines: abilityLines(o.Ability)})
+		out.Options = append(out.Options, StoryOption{Name: o.Name, Description: o.Description, Lines: abilityLines(o.Ability), Group: o.Group})
 	}
 	return out
 }
@@ -740,6 +768,7 @@ func (s *service) skillIDs(ctx context.Context, campaignID string) []string {
 func validatePicks(row *LevelRow, offered []LevelUpExtra, in LevelUpPicksInput) (*LevelUpPicks, error) {
 	out := &LevelUpPicks{Asks: map[string][]string{}, Extras: []string{}}
 	known := map[string]bool{}
+	taken := map[string]bool{}
 	if row != nil {
 		for _, a := range row.Asks {
 			known[a.ID] = true
@@ -760,6 +789,12 @@ func validatePicks(row *LevelRow, offered []LevelUpExtra, in LevelUpPicksInput) 
 					return nil, apperror.NewBadRequest("that is not one of this choice's options")
 				}
 				seen[n] = true
+				if a.Distinct {
+					if taken[a.Kind+"\n"+n] {
+						return nil, apperror.NewBadRequest(fmt.Sprintf("%s is picked twice; choose something else for one of them", n))
+					}
+					taken[a.Kind+"\n"+n] = true
+				}
 			}
 			out.Asks[a.ID] = slices.Clone(names)
 		}
@@ -807,7 +842,13 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 			patch[stat] = base + float64(by)
 		}
 	}
-	for _, g := range row.Gives {
+	ability := func(name string, full map[string]any, printed bool) {
+		if printed {
+			full = map[string]any{"name": name}
+		}
+		adds["ability"] = append(adds["ability"], full)
+	}
+	give := func(g LevelGive) {
 		switch g.Kind {
 		case "increase":
 			raise(g.Stat, g.Amount)
@@ -818,8 +859,11 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 			}
 			adds["feature"] = append(adds["feature"], it)
 		case "ability":
-			adds["ability"] = append(adds["ability"], g.Ability)
+			ability(g.Name, g.Ability, g.Printed)
 		}
+	}
+	for _, g := range row.Gives {
+		give(g)
 	}
 	for _, a := range row.Asks {
 		for _, n := range picks.Asks[a.ID] {
@@ -836,7 +880,7 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 				name, text := n, ""
 				if perk != nil {
 					if found, desc, ok := perk(n); ok {
-						name, text = found, plainRefs(desc)
+						name, text = found, PlainRefs(desc)
 					}
 				}
 				adds[a.Kind] = append(adds[a.Kind], namedItem(name, text))
@@ -844,12 +888,15 @@ func buildPatch(level int, row *LevelRow, hero *LevelUpHero, picks *LevelUpPicks
 				for _, o := range a.Options {
 					if o.Name == n {
 						adds[a.Kind] = append(adds[a.Kind], namedItem(o.Name, o.Description))
+						for _, g := range o.Gives {
+							give(g)
+						}
 					}
 				}
 			case "ability":
 				for _, o := range a.Options {
 					if o.Name == n {
-						adds[a.Kind] = append(adds[a.Kind], o.Ability)
+						ability(o.Name, o.Ability, o.Printed)
 					}
 				}
 			}

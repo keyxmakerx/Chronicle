@@ -244,6 +244,17 @@ func (s *sqlRunStore) ListAsks(ctx context.Context, campaignID, userID string, l
 	return out, rows.Err()
 }
 
+// EndRunning reads done_at, which a claim sets to when it was made.
+func (s *sqlRunStore) EndRunning(ctx context.Context, claimedBefore, now time.Time, line string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE homebrew_runs
+		SET status = ?, done_at = ?, outcome = JSON_ARRAY_APPEND(COALESCE(outcome, '[]'), '$', ?)
+		WHERE status = ? AND done_at < ?`, RunFailed, now, line, RunRunning, claimedBefore)
+	if err != nil {
+		return 0, fmt.Errorf("end running runs: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 // PruneRuns keeps the newest keep finished runs. MariaDB can't LIMIT a
 // subquery under IN, so the cut-off row is found first.
 func (s *sqlRunStore) PruneRuns(ctx context.Context, campaignID string, keep int) error {
