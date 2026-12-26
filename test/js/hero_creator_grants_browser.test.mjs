@@ -169,7 +169,8 @@ test('on a phone, choosing one of several puts the entry away so the next can be
   assert.match(await step(), /Tactician/);
   await choose('Sneak');
   await pg.waitForFunction(() => !document.querySelector('.hc-sheet'));
-  assert.match(await live(pg), /Sneak chosen\. Choose one more\./);
+  // The message from opening the entry can still land first, so wait for this one.
+  await pg.waitForFunction(() => /Sneak chosen\. Choose one more\./.test(document.querySelector('.hc-live')?.textContent || ''));
   assert.match(await pg.evaluate(() => document.activeElement.textContent), /Sneak/, 'focus goes back to the list');
   await choose('Swim');
   await pg.waitForFunction(() => !/Tactician/.test(document.querySelector('[data-widget="hero-creator"]')._heroCreator.cur()?.label || ''));
