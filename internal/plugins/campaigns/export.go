@@ -44,8 +44,20 @@ type CampaignExport struct {
 	// RollTables is the campaign's rolling-tables document, kept as the
 	// plugin's own JSON so restoring it runs the plugin's validation.
 	RollTables json.RawMessage `json:"roll_tables,omitempty"`
-	Quests     []ExportQuest   `json:"quests,omitempty"`
-	Recipes    []ExportRecipe  `json:"recipes,omitempty"`
+
+	// WorldTurn is the factions with their planned moves and the news posted,
+	// kept as the worldturn plugin wrote it. Only the owner can export.
+	WorldTurn json.RawMessage `json:"world_turn,omitempty"`
+
+	// Mysteries is what the party must work out with the ways in, kept as the
+	// mysteries plugin wrote it. Only the owner can export.
+	Mysteries json.RawMessage `json:"mysteries,omitempty"`
+
+	// HeroThreads is what each hero still wants, owes or fears, kept as the
+	// herothreads plugin wrote it. Only the owner can export.
+	HeroThreads json.RawMessage `json:"hero_threads,omitempty"`
+	Quests      []ExportQuest   `json:"quests,omitempty"`
+	Recipes     []ExportRecipe  `json:"recipes,omitempty"`
 	// FieldRules are the homebrew rules a category's worked-out fields follow,
 	// and LocalWords what a place or an era calls a word.
 	FieldRules []ExportFieldRule `json:"field_rules,omitempty"`

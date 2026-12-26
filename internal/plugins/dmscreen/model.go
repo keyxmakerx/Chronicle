@@ -106,6 +106,17 @@ type View struct {
 	Decks        templ.Component `json:"-"`
 	DecksSummary string          `json:"-"`
 
+	// WorldTurn fills the World turn section; nil leaves it out. It holds the
+	// Director's plans, so only the owner and co-DMs get it.
+	WorldTurn        templ.Component `json:"-"`
+	WorldTurnSummary string          `json:"-"`
+	WorldTurnWaiting int             `json:"-"`
+
+	// Mysteries fills the Mysteries section; nil leaves it out. It holds the
+	// answers, so only the owner and co-DMs get it.
+	Mysteries        templ.Component `json:"-"`
+	MysteriesSummary string          `json:"-"`
+
 	// Framed is set for the screen shown in an outside app's frame (the Foundry
 	// window), which has no page beside it for a card's own leaf. Not on the
 	// wire.
@@ -229,7 +240,10 @@ type HeroView struct {
 	// Took names the extras this hero took at the latest night's level-up,
 	// kept for the Director since the sheet has no field for them. Not on
 	// the wire.
-	Took       []string    `json:"-"`
+	Took []string `json:"-"`
+	// Story is the hero's story threads, for the owner and co-DMs only. Not on
+	// the wire.
+	Story      HeroStory   `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
 }

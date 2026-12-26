@@ -265,6 +265,7 @@ func (s *service) TakeRespite(ctx context.Context, campaignID string, v Viewer, 
 			out.Warnings = append(out.Warnings, "The date didn’t move; step it on the calendar.")
 		} else {
 			out.Moved = true
+			s.dayPassed(ctx, campaignID)
 		}
 	}
 	out.Message = respiteMessage(out)

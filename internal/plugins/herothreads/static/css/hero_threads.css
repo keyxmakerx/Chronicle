@@ -1,0 +1,66 @@
+/* A hero's story threads, on the hero's page and in the DM Screen's party card.
+   On the screen the dock's --dms-* tokens apply; on a page the theme's own do. */
+.sth{--sth-ink:var(--dms-ink,var(--color-text-primary));--sth-mute:var(--dms-ink-muted,var(--color-text-muted));--sth-acc:var(--dms-acc,var(--color-accent));--sth-rule:var(--dms-hinge,var(--color-input-border));--sth-r:var(--dms-r,var(--shape-r-ctl));--sth-warn:color-mix(in srgb,rgb(var(--color-warn-rgb)) 72%,#000);color:var(--sth-ink)}
+.dark .sth{--sth-warn:rgb(var(--color-warn-rgb))}
+.sth :is(ul,p,h3){margin:0;padding:0}
+.sth ul{list-style:none}
+.sth [hidden]{display:none}
+.sth-sub{display:block;font-size:.8rem;font-weight:400;line-height:1.4;color:var(--sth-mute)}
+.sth .sth-warn{color:var(--sth-warn);font-weight:600}
+.sth-body{display:block;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.sth-link{color:var(--sth-acc)}
+.sth-link:hover{text-decoration:underline;text-underline-offset:2px}
+.sth-acts{display:flex;flex-wrap:wrap;gap:0 1rem;align-items:baseline}
+.sth-word{justify-self:start;text-align:left;font-size:.82rem;color:var(--sth-acc);min-height:2rem}
+.sth-word:hover{text-decoration:underline;text-underline-offset:2px}
+.sth-word:disabled{color:var(--sth-mute);cursor:default;text-decoration:none}
+.sth-word:disabled[aria-busy]{opacity:.45}
+.sth .sth-mute{color:var(--sth-mute)}
+.sth-off{display:inline-flex;flex-wrap:wrap;gap:0 .5rem;align-items:baseline}
+.sth-err{font-size:.85rem;color:rgb(var(--color-bad-rgb))}
+.sth-ic{width:1.75rem;height:1.75rem;display:inline-grid;place-items:center;font-size:.7rem;color:var(--sth-mute);border-radius:var(--sth-r)}
+.sth-ic:hover{background:var(--surface-alt);color:var(--sth-ink)}
+/* On the hero's page. */
+.sth-page{margin:1.25rem 0;display:grid;gap:.5rem}
+.sth-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .9rem}
+.sth-title{margin:0;font-size:.75rem;line-height:1.25rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--color-text-secondary)}
+.sth-who{font-size:.75rem;color:var(--sth-mute)}
+.sth :is(.sth-who,.sth-dm) i{font-size:.65rem}
+.sth-tip{font-size:.9rem;line-height:1.5;color:var(--color-text-secondary);max-width:44rem}
+.sth-row{padding:.7rem 0}
+.sth-row+.sth-row{border-top:1px solid var(--color-border-light)}
+.sth-dm{margin-top:.35rem;padding-left:.7rem;box-shadow:inset 3px 0 0 rgb(var(--color-warn-rgb));font-size:.82rem;line-height:1.5;color:var(--color-text-secondary)}
+.sth-follows{display:flex;flex-wrap:wrap;align-items:center;gap:0 .6rem}
+.sth-follows li{display:inline-flex;align-items:center;overflow-wrap:anywhere}
+.sth-form{display:grid;gap:.5rem;max-width:34rem;padding:.35rem 0}
+.sth-f{display:grid;gap:.15rem;min-width:0}
+.sth-f>span:first-child{font-size:.75rem;color:var(--sth-mute)}
+.sth-line{width:100%;min-width:0;font:inherit;font-size:.92rem;line-height:1.4;color:inherit;background-color:transparent;border:0;border-bottom:1px solid var(--sth-rule);border-radius:0;padding:.15rem 0 .25rem;resize:none;field-sizing:content}
+input.sth-line{field-sizing:fixed}
+.sth-line:is(:focus,:focus-visible){outline:0;border-bottom-color:var(--sth-acc);box-shadow:0 1px 0 var(--sth-acc)}
+.sth-line::placeholder{color:var(--sth-mute);opacity:1}
+.sth-picked{display:flex;align-items:center;gap:.25rem;font-size:.9rem;overflow-wrap:anywhere}
+.sth-hits{max-height:14rem;overflow-y:auto}
+.sth-hits button{display:flex;justify-content:space-between;align-items:center;gap:.5rem;width:100%;min-height:2.25rem;padding:.2rem .25rem;text-align:left;color:inherit;font-size:.88rem}
+.sth-hits button:hover{background:var(--surface-alt)}
+.sth-done li{display:flex;flex-wrap:wrap;gap:0 1rem;align-items:baseline}
+.sth-old{font-size:.88rem;color:var(--color-text-secondary);overflow-wrap:anywhere;margin-right:auto}
+.sth-in{animation:sth-in var(--dur-standard) var(--ease-out)}
+@keyframes sth-in{from{opacity:0;transform:translateY(-.35rem)}to{opacity:1;transform:none}}
+@keyframes sth-fade{from{opacity:0}to{opacity:1}}
+/* In the party card. The line stands in for the list while the hero is folded. */
+.sth-lead{margin:0 .4rem .35rem;padding:.1rem 0 .1rem .6rem;border-left:2px solid var(--sth-rule);display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .6rem;font-size:.8rem;line-height:1.4}
+.dms-open>.sth-lead{display:none}
+.sth-lead-quiet{border-left-color:rgb(var(--color-warn-rgb))}
+.sth-lead-t{flex:1 1 9rem;min-width:0;overflow-wrap:anywhere}
+.sth-lead-t b{font-weight:600}
+.sth-state{color:var(--sth-mute)}
+:is(.sth-lead,.sth-list) .sth-word{font-size:.8rem;min-height:1.75rem}
+.sth-list{margin-top:.4rem}
+.sth-list li{padding:.45rem 0;border-top:1px solid var(--surface-border)}
+.sth-list li:first-child{border-top:0}
+.sth-list .sth-body{font-size:.86rem}
+html[data-motion=calm] .sth-in{animation-name:sth-fade}
+html[data-motion=off] .sth-in{animation:none}
+@media (prefers-reduced-motion:reduce){.sth-in{animation:none}}
+@media (pointer:coarse){.sth .sth-word,.sth-hits button{min-height:44px}.sth-ic{width:44px;height:44px}.sth-line{font-size:1rem}}

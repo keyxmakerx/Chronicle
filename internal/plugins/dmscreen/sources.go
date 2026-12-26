@@ -201,6 +201,35 @@ type DecksSource interface {
 	DecksSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, ok bool, err error)
 }
 
+// WorldTurnSource draws the World turn section: what the campaign's factions
+// do between sessions, from its own plugin. waiting is 1 while a turn waits on
+// the Director. ok is false when the campaign has the add-on off.
+type WorldTurnSource interface {
+	WorldTurnSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, waiting int, ok bool, err error)
+	// DayPassed offers a turn after the date moved on by a day or more.
+	DayPassed(ctx context.Context, campaignID string) error
+}
+
+// HeroStory is what a feature adds to one hero's row in the party card: Folded
+// under the closed row, Open inside the open one. Either may be nil.
+type HeroStory struct {
+	Folded templ.Component
+	Open   templ.Component
+}
+
+// HeroStorySource gives the party card each hero's story threads by page id,
+// from their own plugin; empty when the campaign has the add-on off.
+type HeroStorySource interface {
+	HeroStories(ctx context.Context, campaignID string, v Viewer) (map[string]HeroStory, error)
+}
+
+// MysteriesSource draws the Mysteries section: what the party must work out and
+// the ways in to each answer, from its own plugin. ok is false when the
+// campaign has the add-on off.
+type MysteriesSource interface {
+	MysteriesSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, ok bool, err error)
+}
+
 // Sources groups the screen's inputs. Any of them may be nil, which leaves
 // that section out.
 type Sources struct {
@@ -217,6 +246,11 @@ type Sources struct {
 	Homebrew HomebrewSource
 	Fight    FightSource
 	Decks    DecksSource
+	// WorldTurn also hears each day that passes; nil leaves the card out.
+	WorldTurn WorldTurnSource
+	Mysteries MysteriesSource
+	// HeroStories feeds the party card; nil leaves the threads out.
+	HeroStories HeroStorySource
 	// Respite carries out the party card's respite; nil leaves it out.
 	Respite RespiteSource
 

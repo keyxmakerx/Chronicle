@@ -53,15 +53,21 @@ const (
 // Section and kind labels for the rolling tables, quest sheets and crafting
 // recipes in an export. Worded to differ from the plugin slugs.
 const (
-	SectionRollTables = "rolling tables"
-	KindRollTables    = "rolling tables"
-	SectionQuests     = "quest sheets"
-	KindQuest         = "quest sheet"
-	SectionRecipes    = "crafting recipes"
-	KindRecipe        = "crafting recipe"
-	SectionFieldRules = "homebrew rules"
-	KindFieldRule     = "homebrew rule"
-	KindLocalWord     = "local word"
+	SectionRollTables  = "rolling tables"
+	KindRollTables     = "rolling tables"
+	SectionWorldTurn   = "world turn"
+	KindFaction        = "faction"
+	SectionMysteries   = "mysteries"
+	SectionHeroThreads = "hero threads"
+	KindMystery        = "mystery"
+	KindHeroThread     = "hero thread"
+	SectionQuests      = "quest sheets"
+	KindQuest          = "quest sheet"
+	SectionRecipes     = "crafting recipes"
+	KindRecipe         = "crafting recipe"
+	SectionFieldRules  = "homebrew rules"
+	KindFieldRule      = "homebrew rule"
+	KindLocalWord      = "local word"
 )
 
 // ImportFailure records one object the import could not create.

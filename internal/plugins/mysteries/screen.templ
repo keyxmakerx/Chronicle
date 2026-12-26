@@ -1,0 +1,380 @@
+// screen.templ draws the DM Screen's Mysteries card and the page block from
+// the Director's views. mysteries.js wires both by the data-my-* attributes;
+// each is swapped whole when something changes, so nothing here holds state.
+package mysteries
+
+import (
+	"fmt"
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
+)
+
+func id(n int64) string { return fmt.Sprint(n) }
+
+templ styles() {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/mysteries/css/mysteries.css") }/>
+}
+
+// Screen is the whole card.
+templ Screen(v *BoardView) {
+	@styles()
+	<div class="my" data-widget="mysteries" data-campaign={ v.CampaignID }>
+		if len(v.Mysteries) == 0 {
+			<p class="my-tip my-first">Write a question the party has to answer, then list the pages that can give it away. This card warns you when one missed clue could stall the night. Players see only what you show them.</p>
+		}
+		<ul class="my-list">
+			for _, m := range v.Mysteries {
+				@mysteryRow(m)
+			}
+		</ul>
+		if len(v.Mysteries) > 0 {
+			<button type="button" class="my-word" data-my-toggle="mystery" aria-expanded="false">Add a mystery</button>
+		}
+		<div class="my-new" data-my-form="mystery" hidden?={ len(v.Mysteries) > 0 }>
+			<label class="my-f">
+				<span>
+					if len(v.Mysteries) == 0 {
+						Your first mystery
+					} else {
+						The question
+					}
+				</span>
+				<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTitle) } data-my-text placeholder="Who drowned the saint?"></textarea>
+			</label>
+			<button type="button" class="my-word" data-my-post="mystery">Add it</button>
+		</div>
+		<p class="my-err" data-my-err role="alert" hidden></p>
+	</div>
+}
+
+templ mysteryRow(m MysteryView) {
+	<li class="my-m" data-my-mystery={ id(m.ID) }>
+		<button type="button" class="my-row" data-my-open={ "m" + id(m.ID) } aria-expanded="false" aria-controls={ "my-m" + id(m.ID) }>
+			<span>
+				<span class="my-name">{ m.Title }</span>
+				<span class="my-sub">
+					{ m.Sub }
+					if m.Warn != "" {
+						{ " · " }<b class="my-warn">{ m.Warn }</b>
+					}
+				</span>
+			</span>
+			<i class="fa-solid fa-chevron-down my-chev" aria-hidden="true"></i>
+		</button>
+		<div class="my-open" id={ "my-m" + id(m.ID) } hidden>
+			<span class="my-lbl">What the party must work out</span>
+			<ul class="my-answers">
+				for _, a := range m.Answers {
+					@answerRow(a)
+				}
+			</ul>
+			<div class="my-acts">
+				<button type="button" class="my-word" data-my-toggle={ "answer" + id(m.ID) } aria-expanded="false">Add an answer</button>
+				<button type="button" class="my-word my-mute" data-my-toggle={ "more" + id(m.ID) } aria-expanded="false">More</button>
+			</div>
+			<div class="my-new" data-my-form={ "answer" + id(m.ID) } hidden>
+				<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxAnswer) } data-my-text aria-label="Something the party must work out" placeholder="Her own priests drowned her"></textarea>
+				<button type="button" class="my-word" data-my-post="answer">Add it</button>
+			</div>
+			<div class="my-new" data-my-form={ "more" + id(m.ID) } hidden>
+				<label class="my-f">
+					<span>The question. Changing it does not change what players read.</span>
+					<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTitle) } data-my-save="title" data-my-text>{ m.Title }</textarea>
+				</label>
+				<div class="my-acts">
+					if !m.First {
+						<button type="button" class="my-word" data-my-up="mystery">Move up</button>
+					}
+					<button type="button" class="my-word my-mute" data-my-del="mystery" data-told={ fmt.Sprint(anyTold(m)) }>Remove this mystery</button>
+				</div>
+			</div>
+		</div>
+	</li>
+}
+
+func anyTold(m MysteryView) bool {
+	for _, a := range m.Answers {
+		if a.Told != "" {
+			return true
+		}
+	}
+	return false
+}
+
+templ tick(a AnswerView) {
+	<button
+		type="button"
+		class="my-tick"
+		data-my-tick
+		aria-pressed={ fmt.Sprint(a.FoundAt != nil) }
+		aria-label={ "The party found: " + a.Body }
+		title={ tickTitle(a) }
+	>
+		if a.FoundAt != nil {
+			<i class="fa-solid fa-check" aria-hidden="true"></i>
+		}
+	</button>
+}
+
+func tickTitle(a AnswerView) string {
+	if a.FoundAt != nil {
+		return "Not found after all"
+	}
+	return "Mark it found"
+}
+
+// foundLine says where and when.
+templ foundLine(a AnswerView) {
+	if a.FoundOn != "" {
+		{ "Found in " + a.FoundOn + ", " }
+	} else {
+		{ "Found " }
+	}
+	@components.Date(*a.FoundAt, timeutil.DateDay)
+}
+
+templ dots(a AnswerView) {
+	<span class="my-dots" aria-hidden="true">
+		for i := 0; i < SafeWays; i++ {
+			<i class={ templ.KV("my-spent", i < a.Spent), templ.KV("my-fresh", i >= a.Spent && i < a.Spent+a.Fresh) }></i>
+		}
+	</span>
+}
+
+templ answerRow(a AnswerView) {
+	<li class={ "my-a", templ.KV("my-found", a.FoundAt != nil) } data-my-answer={ id(a.ID) } data-told={ fmt.Sprint(a.Told != "") }>
+		<div class="my-arow">
+			@tick(a)
+			<button type="button" class="my-atext" data-my-open={ "a" + id(a.ID) } aria-expanded="false" aria-controls={ "my-a" + id(a.ID) }>
+				<span class="my-an">{ a.Body }</span>
+				<span class={ "my-sub", templ.KV("my-warn", a.Risk) }>
+					if a.FoundAt != nil {
+						@foundLine(a)
+						if a.Told == "" {
+							{ " · only you know" }
+						}
+					} else {
+						{ a.Sub }
+					}
+				</span>
+			</button>
+			if a.FoundAt == nil {
+				@dots(a)
+			}
+		</div>
+		if a.FoundAt == nil {
+			@markForm(a, "")
+		}
+		<div class="my-more" id={ "my-a" + id(a.ID) } hidden>
+			if a.Told != "" {
+				<label class="my-f">
+					<span>Players read</span>
+					<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTold) } data-my-save="told">{ a.Told }</textarea>
+				</label>
+				<label class="my-f">
+					<span>Under the heading</span>
+					<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTitle) } data-my-save="heading" placeholder="No heading">{ a.Heading }</textarea>
+				</label>
+				<p class="my-tip">Players see this heading above every answer they have to this mystery.</p>
+				<button type="button" class="my-word" data-my-hide>Hide it from players</button>
+			} else if a.FoundAt != nil {
+				<div class="my-tell" data-my-form={ "show" + id(a.ID) }>
+					@tellFields(a)
+					<button type="button" class="my-go" data-my-show>Show players</button>
+				</div>
+			}
+			<label class="my-f">
+				<span>The answer, for you</span>
+				<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxAnswer) } data-my-save="body">{ a.Body }</textarea>
+			</label>
+			if len(a.Ways) > 0 {
+				<ul>
+					for _, w := range a.Ways {
+						@wayRow(w)
+					}
+				</ul>
+			}
+			<button type="button" class="my-slot" data-my-find aria-expanded="false" aria-controls={ "my-find" + id(a.ID) }><i class="fa-solid fa-plus" aria-hidden="true"></i> { addWayLabel(a) }</button>
+			<div class="my-finder" id={ "my-find" + id(a.ID) } data-my-finder hidden>
+				<input type="search" class="my-line" data-my-q aria-label="Find a page" placeholder="Find a page by name" autocomplete="off"/>
+				<ul class="my-hits" data-my-hits aria-live="polite"></ul>
+			</div>
+			if a.Tip != "" {
+				<p class="my-tip">{ a.Tip }</p>
+			}
+			<div class="my-acts">
+				if !a.First {
+					<button type="button" class="my-word" data-my-up="answer">Move up</button>
+				}
+				<button type="button" class="my-word my-mute" data-my-del="answer">Remove this answer</button>
+			</div>
+		</div>
+	</li>
+}
+
+func addWayLabel(a AnswerView) string {
+	if len(a.Ways) == 0 {
+		return "Add a way in"
+	}
+	return "Add another way in"
+}
+
+templ wayRow(w WayView) {
+	<li class="my-way" data-my-way={ id(w.ID) }>
+		<i class={ "fa-solid my-wic", templ.KV("fa-comment", w.Heard != ""), templ.KV("fa-trash-can", w.Trashed), templ.KV("fa-file-lines", w.Heard == "" && !w.Trashed) } aria-hidden="true"></i>
+		<div class="my-b">
+			if w.Trashed {
+				<span class="my-page">A page in the trash</span>
+				<span class="my-sub">It doesn’t count as a way in until you bring the page back.</span>
+			} else {
+				<a href={ templ.SafeURL(w.Href) } class="my-page">{ w.Name }</a>
+				<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxHint) } data-my-save="hint" aria-label={ "What gives it away on " + w.Name } placeholder="What gives it away there">{ w.Hint }</textarea>
+				if len(w.Rumours) > 0 {
+					<select class="my-line my-pick" data-my-save="rumour" aria-label={ "Which rumour on " + w.Name + " gives it away" }>
+						<option value="">The page itself, not a rumour</option>
+						for _, r := range w.Rumours {
+							<option value={ r.ID } selected?={ r.ID == w.RumourID }>{ "Rumour: " + r.Quote }</option>
+						}
+					</select>
+				}
+				if w.Heard != "" {
+					<span class="my-sub">The party already heard this rumour</span>
+				} else if w.Seen {
+					<span class="my-sub">The party already saw this page</span>
+				}
+			}
+		</div>
+		<button type="button" class="my-ic" data-my-del="way" aria-label={ "Remove " + wayName(w) } title="Remove"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+	</li>
+}
+
+func wayName(w WayView) string {
+	if w.Trashed {
+		return "the page in the trash"
+	}
+	return w.Name
+}
+
+// startOn is the way in the mark form starts on: the page in hand, the only
+// one there is, or none.
+func startOn(a AnswerView, page string) string {
+	if page != "" {
+		return page
+	}
+	only, n := "", 0
+	for _, w := range a.Ways {
+		if !w.Trashed {
+			only = w.EntityID
+			n++
+		}
+	}
+	if n == 1 {
+		return only
+	}
+	return ""
+}
+
+templ tellFields(a AnswerView) {
+	<label class="my-f">
+		<span>Players will read</span>
+		<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTold) } data-my-told data-my-text>{ a.Body }</textarea>
+	</label>
+	<label class="my-f">
+		<span>Under the heading</span>
+		<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxTitle) } data-my-heading data-was={ a.Saved } placeholder="No heading">{ a.Heading }</textarea>
+	</label>
+	<p class="my-tip">Players see this heading. Reword it if the question itself gives something away.</p>
+}
+
+// markForm is what ticking an answer opens. page is where the Director is, on
+// the page block.
+templ markForm(a AnswerView, page string) {
+	{{ start := startOn(a, page) }}
+	<div class="my-mark" data-my-form={ "mark" + id(a.ID) } hidden>
+		if len(a.Ways) > 0 {
+			<fieldset class="my-f">
+				<legend>How they found it</legend>
+				<span class="my-chips">
+					for _, w := range a.Ways {
+						if !w.Trashed {
+							<button type="button" data-my-how={ w.EntityID } aria-pressed={ fmt.Sprint(w.EntityID == start) }>{ w.Name }</button>
+						}
+					}
+					<button type="button" data-my-how="" aria-pressed={ fmt.Sprint(start == "") }>Another way</button>
+				</span>
+			</fieldset>
+		}
+		@tellFields(a)
+		<button type="button" class="my-go" data-my-mark="show">Mark found and show players</button>
+		<button type="button" class="my-word" data-my-mark="">Mark found, only for me</button>
+	</div>
+}
+
+// PageBlock is "What this page gives away", for the Director alone.
+templ PageBlock(v *PageView) {
+	<section class="my my-on" data-widget="mysteries" data-campaign={ v.CampaignID } data-page={ v.EntityID } data-dm-only aria-labelledby={ "my-on-" + v.EntityID }>
+		@styles()
+		<div class="my-head">
+			<h2 class="cb-head my-title" id={ "my-on-" + v.EntityID }>What this page gives away</h2>
+			<span class="my-dm cb-dm"><i class="fa-solid fa-lock" aria-hidden="true"></i> { "Only the " + layouts.GMTerm(ctx) + " sees this" }</span>
+			<button type="button" class="my-word my-all" data-my-all>All mysteries</button>
+		</div>
+		if len(v.Here) == 0 {
+			<p class="my-tip">Nothing yet. List what the party can learn here, and the Mysteries card counts it as a way in.</p>
+		}
+		<ul class="my-list">
+			for _, p := range v.Here {
+				<li class="my-prow" data-my-answer={ id(p.Answer.ID) } data-told={ fmt.Sprint(p.Answer.Told != "") }>
+					<div class="my-arow">
+						@tick(p.Answer)
+						<div>
+							<p class="my-an">{ p.Answer.Body }</p>
+							if p.Way.Heard != "" {
+								<p class="my-hint">{ "Rumour: " + p.Way.Heard }</p>
+							} else if p.Way.Hint != "" {
+								<p class="my-hint">{ p.Way.Hint }</p>
+							}
+							<p class="my-sub">
+								{ p.Answer.Question + " · " }
+								if p.Answer.FoundAt != nil {
+									@foundLine(p.Answer)
+								} else {
+									<span class={ templ.KV("my-warn", p.Answer.Risk) }>{ p.Note }</span>
+								}
+							</p>
+						</div>
+					</div>
+					if p.Answer.FoundAt == nil {
+						@markForm(p.Answer, v.EntityID)
+					}
+				</li>
+			}
+		</ul>
+		if len(v.Could) > 0 {
+			<button type="button" class="my-word" data-my-toggle="here" aria-expanded="false">Add something this page gives away</button>
+			<div class="my-new" data-my-form="here" hidden>
+				<label class="my-f">
+					<span>What they learn here</span>
+					<select class="my-line my-pick" data-my-which>
+						for _, m := range v.Could {
+							<optgroup label={ m.Title }>
+								for _, a := range m.Answers {
+									<option value={ id(a.ID) }>{ a.Body }</option>
+								}
+							</optgroup>
+						}
+					</select>
+				</label>
+				<label class="my-f">
+					<span>What gives it away</span>
+					<textarea class="my-line" rows="1" maxlength={ fmt.Sprint(MaxHint) } data-my-text placeholder="He crosses himself when anyone says her name"></textarea>
+				</label>
+				<button type="button" class="my-word" data-my-post="here">Add it</button>
+			</div>
+		} else if len(v.Here) == 0 {
+			<button type="button" class="my-word" data-my-all>Write a mystery first</button>
+		}
+		<p class="my-err" data-my-err role="alert" hidden></p>
+	</section>
+}

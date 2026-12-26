@@ -167,7 +167,7 @@
         open: Array.isArray(savedOpen) ? savedOpen.filter(function (s) { return typeof s === 'string'; }) : defOpen.slice(),
         leaves: cleanLeaves(readJSON(LEAVES_KEY, [])),
         folded: cleanIds(readJSON(FOLDED_KEY, [])),
-        dock: null, tab: null, loading: null, loaded: false, brewPv: false
+        dock: null, tab: null, loading: null, loaded: false, brewPv: false, heroes: {}
       };
 
       function root() { return st.dock && st.dock.querySelector('[data-dms-root]'); }
@@ -270,6 +270,8 @@
         if (t.closest('[data-dms-tuck]')) { tuck(true); return; }
         var rail = t.closest('[data-dms-open]');
         if (rail) { railPick(rail.getAttribute('data-dms-open')); return; }
+        var show = t.closest('[data-dms-show]');
+        if (show) { showSection(show.getAttribute('data-dms-show')); return; }
         var fold = t.closest('[data-dms-fold]');
         if (fold) {
           var fid = fold.closest('[data-dms-sec]').getAttribute('data-dms-sec');
@@ -317,6 +319,22 @@
         }
         saveOpen();
         applyOpen(id);
+      }
+
+      // A link inside one card brings another up. Unlike its rail icon it never
+      // closes a card that is already open.
+      function showSection(id) {
+        if (phone()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
+        else if (leafOf(id) < 0 && (st.open.indexOf(id) < 0 || isFolded(id))) {
+          var i = st.open.indexOf(id);
+          if (i >= 0) st.open.splice(i, 1);
+          setFolded(id, false);
+          st.open.push(id);
+          saveOpen();
+          applyOpen(id);
+        }
+        var s = sectionEl(id), fold = s && s.querySelector('[data-dms-fold]');
+        if (fold) { fold.focus({ preventScroll: true }); s.scrollIntoView({ block: 'nearest' }); }
       }
 
       function isFolded(id) { return st.folded.indexOf(id) >= 0; }
@@ -1253,6 +1271,7 @@
         if (ar) ar.mounted();
         applyOpen();
         applyBrew();
+        reopenHeroes();
         // An open level-up fold keeps what was typed across the redraw.
         if (Chronicle.dmsLevelUp) Chronicle.dmsLevelUp.restore(root());
         if (Chronicle.dmsRespite) Chronicle.dmsRespite.restore(root());
@@ -1280,6 +1299,7 @@
         var hero = row.closest('[data-dms-hero]');
         var open = !hero.classList.contains('dms-open');
         hero.classList.toggle('dms-open', open);
+        st.heroes[hero.getAttribute('data-dms-hero')] = open;
         row.setAttribute('aria-expanded', open ? 'true' : 'false');
         setTimeout(function () {
           var list = hero.closest('[data-dms-party]');
@@ -1288,6 +1308,16 @@
           if (open) showWhole(list, hero);
           partyEdges(list);
         }, 340);
+      }
+
+      // A redraw leaves the heroes that were open as they were.
+      function reopenHeroes() {
+        root().querySelectorAll('[data-dms-hero]').forEach(function (h) {
+          if (!st.heroes[h.getAttribute('data-dms-hero')]) return;
+          h.classList.add('dms-open');
+          h.querySelector('[data-dms-hrow]').setAttribute('aria-expanded', 'true');
+        });
+        root().querySelectorAll('[data-dms-party]').forEach(fitOpenHeroes);
       }
 
       // An open hero is always shown whole: the list grows past its usual
@@ -1546,6 +1576,12 @@
         toggleBtn.addEventListener('click', function (e) {
           e.stopPropagation();
           if (st.out) tuck(true); else show(true);
+        });
+        // A block on the page behind brings one of the screen's cards up.
+        document.addEventListener('chronicle:dms-show', function (e) {
+          if (!el.isConnected) return;
+          if (!st.out) show(false);
+          ensure(true).then(function () { if (sectionEl(e.detail.section)) showSection(e.detail.section); });
         });
       }
 

@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -219,6 +220,41 @@ func TestMoveSessionZoneChangeAsksAgain(t *testing.T) {
 	_, told, err = svc.MoveSession(context.Background(), "s1", UpdateSessionInput{ScheduledTime: patch.Of("20:00")})
 	if err != nil || flagged || len(told) != 0 {
 		t.Errorf("past night: flagged = %v, told = %v, err = %v", flagged, told, err)
+	}
+}
+
+// nightsPlayed is a NightPlayedListener that counts what it hears.
+type nightsPlayed struct {
+	n   int
+	err error
+}
+
+func (l *nightsPlayed) NightPlayed(context.Context, string) error { l.n++; return l.err }
+
+func TestMarkingANightPlayedIsHeardOnce(t *testing.T) {
+	stored := Session{ID: "s1", CampaignID: "c1", Name: "Night", Status: StatusPlanned, ScheduledDate: strp("2026-12-10")}
+	repo := &mockSessionRepo{
+		findByIDFn: func(context.Context, string) (*Session, error) { s := stored; return &s, nil },
+		updateFn:   func(_ context.Context, s *Session) error { stored = *s; return nil },
+	}
+	svc := newTestSessionService(repo).(*sessionService)
+	svc.clock = func() time.Time { return time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC) }
+	heard := &nightsPlayed{err: errors.New("listener down")}
+	svc.SetNightPlayedListener(heard)
+	move := func(in UpdateSessionInput) {
+		t.Helper()
+		if _, _, err := svc.MoveSession(context.Background(), "s1", in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move(UpdateSessionInput{Name: patch.Of("Renamed")})
+	if heard.n != 0 {
+		t.Error("a rename was heard as a played night")
+	}
+	move(UpdateSessionInput{Status: patch.Of(StatusCompleted)})
+	move(UpdateSessionInput{Status: patch.Of(StatusCompleted)})
+	if heard.n != 1 || stored.Status != StatusCompleted {
+		t.Errorf("heard %d times, status %s", heard.n, stored.Status)
 	}
 }
 

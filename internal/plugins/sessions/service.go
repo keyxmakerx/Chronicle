@@ -313,6 +313,8 @@ type sessionService struct {
 	// follower keeps members' game-night entries with a night that moves;
 	// nil leaves them where they were, as in tests.
 	follower NightEntryFollower
+	// played hears that a planned night was marked played; nil tells nobody.
+	played NightPlayedListener
 }
 
 // NightEntryFollower is the part of NightEntryService a moving night needs.

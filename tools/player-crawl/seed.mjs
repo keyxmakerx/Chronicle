@@ -598,6 +598,107 @@ export async function seed(base, log = console.log) {
   });
 
   // 14b. Director-only things a Scribe, who edits pages, must not read either.
+  // 14g. A world turn that waits on the Director: a faction's goal, its planned
+  // move, the news drafted with it and what the Director changed on the step.
+  // One posted line is the control every viewer may read.
+  await step('a waiting world turn', async () => {
+    const wants = m('TURNWANTS', 'what a faction wants in the world turn');
+    const move = m('TURNMOVE', "a faction's planned move");
+    const news = m('TURNNEWS', 'news drafted with a planned move');
+    const later = m('TURNLATER', "a faction's move after next");
+    const T = `${C}/world-turn`;
+    must(await owner.post(`${T}/factions`, { json: { page: ids.open } }), 'faction');
+    must(await owner.put(`${T}/factions/${ids.open}`, { json: { wants } }), 'wants');
+    must(await owner.post(`${T}/factions/${ids.open}/moves`, { json: { body: move, news } }), 'move');
+    must(await owner.post(`${T}/factions/${ids.open}/moves`, { json: { body: later } }), 'second move');
+    // A game night marked played brings the turn; the seeded calendar has no
+    // months, so Next day can't move it.
+    r = await owner.post(`${C}/sessions`, { body: { name: 'Played ' + RUN, scheduled_date: '2026-11-01', csrf_token: owner.csrf() } });
+    const night = r.url.match(/sessions\/([0-9a-f-]{36})/)?.[1] || (r.text.match(/sessions\/([0-9a-f-]{36})/) || [])[1];
+    must(await putJSON(`${C}/sessions/${night}`, { status: 'completed' }), 'night played');
+    r = must(await owner.get(`${C}/dm-screen`, { headers: { 'HX-Request': 'true' } }), 'screen');
+    const turn = (r.text.match(/data-wt-turn="(\d+)"/) || [])[1];
+    const one = (r.text.match(/data-wt-step="(\d+)"/) || [])[1];
+    const mid = (r.text.match(/data-wt-move="(\d+)"/) || [])[1];
+    if (!turn || !one || !mid) throw new Error('no turn waits after the played night');
+    must(await owner.put(`${T}/steps`, { json: { id: Number(one), keep: true, body: move + ' ' + m('TURNSTEP', 'a step as the Director changed it') } }), 'step');
+    const told = mk('TURNTOLD');
+    must(await owner.post(`${T}/news`, { json: { body: told } }), 'posted news');
+    // A visitor sees the news only where the owner placed it for guests.
+    r = must(await owner.get(`${C}/dashboard-layout?role=guest`, { headers: { Accept: 'application/json' } }), 'guest home');
+    const home = JSON.parse(r.text) || {};
+    const rows = [...(home.rows || []), { id: 'wtrow', columns: [{ id: 'wtcol', width: 12, blocks: [{ id: 'wtnews', type: 'while_away', config: {} }] }] }];
+    must(await putJSON(`${C}/dashboard-layout?role=guest`, { rows }), 'place the news for guests');
+    controlsExtra.push(told);
+    extraUrls.push(`${C}/while-away`, `${T}/pages`, `${T}/pages?q=ZQ${RUN}`);
+    const who = ['player', 'other player', 'scribe', 'signedout'];
+    for (const tail of ['keep', 'undo', 'drop']) postProbes.push({ path: `${T}/turns/${turn}/${tail}`, who });
+    postProbes.push({ path: `${T}/factions`, who }, { path: `${T}/factions/${ids.open}/moves`, who }, { path: `${T}/news`, who });
+  });
+
+  // 14h. A hidden mystery with an answer nobody found, one found that only the
+  // Director knows, and one players were shown, found on the hidden page. Only
+  // the shown line and its heading may be read.
+  await step('a hidden mystery', async () => {
+    const title = m('MYSTITLE', 'the question of a mystery');
+    const answer = m('MYSANSWER', 'an answer the party has not found');
+    const hint = m('MYSHINT', 'what gives an answer away on a page');
+    const mine = m('MYSPRIVATE', 'an answer found, that only the Director knows');
+    const renamed = m('MYSRENAMED', "the Director's own words for an answer players were shown");
+    const M = `${C}/mysteries`;
+    const made = async (path, json) => JSON.parse(must(await owner.post(M + path, { json }), 'mystery ' + path).text).id;
+    const q = await made('', { body: title });
+    const a = await made(`/${q}/answers`, { body: answer });
+    const b = await made(`/${q}/answers`, { body: mine });
+    const c = await made(`/${q}/answers`, { body: renamed });
+    const w = await made(`/answers/${a}/ways`, { page: ids.open, hint });
+    await made(`/answers/${c}/ways`, { page: ids.hidden });
+    must(await owner.post(`${M}/answers/${b}/found`, { json: {} }), 'found privately');
+    const told = mk('MYSTOLD');
+    must(await owner.post(`${M}/answers/${c}/found`, { json: { page: ids.hidden, show: true, line: told, heading: 'A question of theirs' } }), 'found and shown');
+    // The block on the open page's category, and the players' one on guests' home.
+    r = must(await owner.get(`${C}/entity-types/${typeId('Location')}/layout`, { headers: { Accept: 'application/json' } }), 'location layout');
+    const page = JSON.parse(r.text).layout || {};
+    const block = (type) => ({ id: 'my-' + type, columns: [{ id: 'myc-' + type, width: 12, blocks: [{ id: 'myb-' + type, type, config: {} }] }] });
+    must(await putJSON(`${C}/entity-types/${typeId('Location')}/layout`, { layout: { ...page, rows: [...(page.rows || []), block('gives_away')] } }), 'place the page block');
+    r = must(await owner.get(`${C}/dashboard-layout?role=guest`, { headers: { Accept: 'application/json' } }), 'guest home');
+    const home = JSON.parse(r.text) || {};
+    must(await putJSON(`${C}/dashboard-layout?role=guest`, { rows: [...(home.rows || []), block('worked_out')] }), 'place the answers for guests');
+    controlsExtra.push(told);
+    extraUrls.push(`${C}/worked-out`, `${M}/on/${ids.open}`, `${M}/on/${ids.hidden}`, `${M}/answers/${a}/pages`, `${M}/answers/${a}/pages?q=ZQ${RUN}`);
+    const who = ['player', 'other player', 'scribe', 'signedout'];
+    for (const tail of ['', `/${q}/answers`, `/answers/${a}/ways`, `/answers/${a}/found`, `/answers/${c}/found/undo`]) postProbes.push({ path: M + tail, who });
+    r = must(await owner.get(`${M}/on/${ids.open}`), 'page block');
+    if (!r.text.includes(hint)) throw new Error('the owner does not see the block either, way ' + w);
+  });
+
+  // 14i. The first player's thread on their hero, about an open page and
+  // followed on a hidden one; the Director's thread about the hidden page on
+  // the same hero, whose page name only the Director may read; and one on a
+  // page nobody has claimed, which only the Director may read at all.
+  await step("a hero's private story threads", async () => {
+    if (!ids.heroA || !ids.hidden || !ids.npc) throw new Error('needs a claimed hero, the hidden page and a character');
+    const T = `${C}/hero-threads`;
+    const mine = mk('HTMINE'), theirs = mk('HTTHEIRS');
+    playerOnly[mine] = "the first player's own story thread";
+    playerOnly[theirs] = "a story thread the Director wrote on the first player's hero";
+    const nobody = m('HTNOBODY', 'a story thread on a hero nobody has claimed');
+    r = must(await owner.get(`${C}/entity-types/${typeId('Character')}/layout`, { headers: { Accept: 'application/json' } }), 'character layout');
+    const page = JSON.parse(r.text).layout || {};
+    must(await putJSON(`${C}/entity-types/${typeId('Character')}/layout`, { layout: { ...page, rows: [...(page.rows || []), { id: 'ht-r', columns: [{ id: 'ht-c', width: 12, blocks: [{ id: 'ht-b', type: 'story_threads', config: {} }] }] }] } }), 'place the block');
+    must(await player.post(`${T}/on/${ids.heroA}`, { json: { body: mine, about: ids.open } }), 'the player writes one');
+    must(await owner.post(`${T}/on/${ids.heroA}`, { json: { body: theirs, about: ids.hidden } }), 'the Director writes one');
+    must(await owner.post(`${T}/on/${ids.npc}`, { json: { body: nobody } }), 'one on an unclaimed hero');
+    r = must(await owner.get(`${T}/on/${ids.heroA}`), 'the Director reads them');
+    const tid = (r.text.match(/data-sth-id="(\d+)"/) || [])[1];
+    if (!tid || !r.text.includes(mine) || !r.text.includes(theirs)) throw new Error('the Director does not see both threads');
+    must(await owner.post(`${T}/${tid}/follows`, { json: { page: ids.hidden } }), 'follow the hidden page');
+    extraUrls.push(`${T}/on/${ids.heroA}`, `${T}/on/${ids.npc}`, `${T}/on/${ids.heroA}/pages?q=ZQ${RUN}`);
+    const who = ['other player', 'scribe', 'signedout'];
+    for (const tail of [`/on/${ids.heroA}`, `/${tid}/came-up`, `/${tid}/follows`]) postProbes.push({ path: T + tail, who });
+    for (const tail of [`/${tid}/came-up`, `/${tid}/came-up/undo`, `/${tid}/follows`]) postProbes.push({ path: T + tail, who: ['player'] });
+  });
+
   await step('notice boards of the Director-only category', async () => {
     const adv = typeId('Adventures') || typeId('Adventure');
     if (!adv) throw new Error('no Adventures category on this campaign');

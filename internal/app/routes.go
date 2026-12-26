@@ -62,9 +62,11 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/sheethistoryschema"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
 	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
+	"github.com/keyxmakerx/chronicle/internal/plugins/herothreads"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 	"github.com/keyxmakerx/chronicle/internal/plugins/media"
+	"github.com/keyxmakerx/chronicle/internal/plugins/mysteries"
 	"github.com/keyxmakerx/chronicle/internal/plugins/npcs"
 	"github.com/keyxmakerx/chronicle/internal/plugins/packages"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
@@ -87,6 +89,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
 	"github.com/keyxmakerx/chronicle/internal/plugins/vault_import"
 	"github.com/keyxmakerx/chronicle/internal/plugins/widgetbindings"
+	"github.com/keyxmakerx/chronicle/internal/plugins/worldturn"
 	"github.com/keyxmakerx/chronicle/internal/sitelook"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
@@ -7304,6 +7307,22 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(decks.PluginSlug) {
 		dmSources.Decks = &dmDecksAdapter{svc: decksSvc, addons: addonService}
 	}
+	// The World turn card moves clocks, so its service waits for the trackers
+	// below; the adapter carries it here.
+	turnSrc := &worldTurnBridge{}
+	if a.PluginHealth.IsHealthy(worldturn.PluginSlug) {
+		dmSources.WorldTurn = turnSrc
+	}
+	// The Mysteries card reads the rumours, built further down.
+	mysterySrc := &mysteriesBridge{}
+	if a.PluginHealth.IsHealthy(mysteries.PluginSlug) {
+		dmSources.Mysteries = mysterySrc
+	}
+	// The party card's story threads read the game nights, built further down.
+	heroThreadSrc := &heroThreadsBridge{}
+	if a.PluginHealth.IsHealthy(herothreads.PluginSlug) {
+		dmSources.HeroStories = heroThreadSrc
+	}
 	dmScreenSvc := dmscreen.NewService(dmSources)
 	heroStart.svc = dmScreenSvc
 	dmScreenHandler := dmscreen.NewHandler(dmScreenSvc)
@@ -7658,6 +7677,108 @@ func (a *App) RegisterRoutes() {
 		}
 	} else {
 		slog.Warn("trackers plugin degraded — the Trackers block is not available")
+	}
+	// World turn: what the campaign's factions do between sessions, as a DM
+	// Screen card, and the news players get from it on a home or page.
+	a.registerPlugin(PluginRegistration{
+		Slug:     worldturn.PluginSlug,
+		StaticFS: echo.MustSubFS(worldturn.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "world-turn", Scripts: []string{"js/world_turn.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(worldturn.PluginSlug) {
+		var clocks worldturn.Clocks
+		if trackersSvc != nil {
+			clocks = &worldTurnClocks{svc: trackersSvc}
+		}
+		turnSvc := worldturn.NewService(worldturn.NewRepository(a.DB),
+			&worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)},
+			clocks,
+			&worldTurnDay{svc: calendarService},
+			&worldTurnSwitch{addons: addonService})
+		turnSrc.svc = turnSvc
+		turnHandler := worldturn.NewHandler(turnSvc, blockPlacement)
+		worldturn.RegisterRoutes(e, turnHandler, campaignService, authService, addonService)
+		// The World turn card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			worldturn.RegisterAppRoutes(notesApp, turnHandler, addonService)
+		}
+		if n, ok := sessionsService.(interface {
+			SetNightPlayedListener(sessions.NightPlayedListener)
+		}); ok {
+			n.SetNightPlayedListener(turnSrc)
+		} else {
+			slog.Error("world turn: the sessions service cannot be heard, so a played night offers no turn")
+		}
+		exportSvc.SetWorldTurnExporter(&worldTurnExport{svc: turnSvc})
+		exportSvc.SetWorldTurnImporter(&worldTurnImport{svc: turnSvc})
+	} else {
+		slog.Warn("worldturn plugin degraded — the World turn card and its news block are not available")
+	}
+	// Mysteries: what the party must work out and the pages that give it away,
+	// as a DM Screen card and a Director-only page block, with the answers
+	// shown to players on a home or page.
+	a.registerPlugin(PluginRegistration{
+		Slug:     mysteries.PluginSlug,
+		StaticFS: echo.MustSubFS(mysteries.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "mysteries", Scripts: []string{"js/mysteries.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(mysteries.PluginSlug) {
+		var clues mysteries.Rumours
+		if a.PluginHealth.IsHealthy(rumours.PluginSlug) {
+			clues = &mysteryRumours{svc: rumours.NewService(rumours.NewRepository(a.DB))}
+		}
+		mysterySvc := mysteries.NewService(mysteries.NewRepository(a.DB),
+			&mysteryPages{turn: worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)}},
+			&mysteryNights{seen: sessions.NewSeenPages(a.DB)},
+			clues,
+			&mysterySwitch{addons: addonService})
+		mysterySrc.svc = mysterySvc
+		mysteryHandler := mysteries.NewHandler(mysterySvc, blockPlacement)
+		mysteries.RegisterRoutes(e, mysteryHandler, campaignService, authService, addonService)
+		// The Mysteries card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			mysteries.RegisterAppRoutes(notesApp, mysteryHandler, addonService)
+		}
+		registerGivesAwayBlock(blockRegistry, mysterySvc)
+		exportSvc.SetMysteriesExporter(&mysteriesExport{svc: mysterySvc})
+		exportSvc.SetMysteriesImporter(&mysteriesImport{svc: mysterySvc})
+	} else {
+		slog.Warn("mysteries plugin degraded — the Mysteries card and its blocks are not available")
+	}
+
+	// Hero threads: what each hero still wants, owes or fears, on the hero's
+	// page for its player and in the DM Screen's party card.
+	a.registerPlugin(PluginRegistration{
+		Slug:     herothreads.PluginSlug,
+		StaticFS: echo.MustSubFS(herothreads.StaticAssetsFS, "static"),
+		Widgets: []PluginWidget{
+			{Name: "hero-threads", Scripts: []string{"js/hero_threads.js"}},
+		},
+	})
+	if a.PluginHealth.IsHealthy(herothreads.PluginSlug) {
+		threadSvc := herothreads.NewService(herothreads.NewRepository(a.DB),
+			&heroThreadPages{
+				pages:   mysteryPages{turn: worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)}},
+				members: campaignService,
+			},
+			&heroThreadNights{nights: sessions.NewNightRecords(a.DB)},
+			&heroThreadSwitch{addons: addonService})
+		heroThreadSrc.svc = threadSvc
+		threadHandler := herothreads.NewHandler(threadSvc)
+		herothreads.RegisterRoutes(e, threadHandler, campaignService, authService, addonService)
+		// The party card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			herothreads.RegisterAppRoutes(notesApp, threadHandler, addonService)
+		}
+		registerStoryThreadsBlock(blockRegistry, threadSvc)
+		exportSvc.SetHeroThreadsExporter(&heroThreadsExport{svc: threadSvc})
+		exportSvc.SetHeroThreadsImporter(&heroThreadsImport{svc: threadSvc})
+	} else {
+		slog.Warn("herothreads plugin degraded — story threads are not available")
 	}
 
 	// Rolls: the campaign's roll log behind the header's Table tab. Rolls

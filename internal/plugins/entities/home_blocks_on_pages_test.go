@@ -21,7 +21,7 @@ var homeBlocksKeptOffPages = map[string]string{
 // The six blocks the last change made placeable are not part of the older set.
 var sixPlaceable = map[string]bool{
 	"when_we_could_play": true, "next_game": true, "today_in_world": true,
-	"open_quests": true, "world_clocks": true, "since_last_here": true,
+	"open_quests": true, "world_clocks": true, "while_away": true, "worked_out": true, "since_last_here": true,
 }
 
 // Every home block is either offered on pages, one of the six placeable
