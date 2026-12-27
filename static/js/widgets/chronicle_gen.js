@@ -2120,7 +2120,13 @@ var PRESET_ROWS = {
   'st-elmos-fire': ['St Elmo’s Fire', 'Severe', 'storm', '#6fa8ff', 0.95, 0.5, 0.8, 'fleeting', null, 0, 0, -2, 0.6, 14, 0, 'storms', 'st-elmo'],
   'ball-lightning': ['Ball Lightning', 'Severe', 'storm', '#b8ccff', 0.85, 0.4, 0.6, 'fleeting', null, 0, 0, -2, 0.7, 4, 0, 'storms', 'ball-lightning'],
   'eruption': ['Eruption', 'Environmental', 'storm', '#d2552a', 0.3, 0, 0.6, 'fleeting', null, 0, 1, 1, 0.8, 6, 0, 'smoke-ash', 'volcano'],
-  'leviathans': ['Sky Leviathans', 'Fantasy', 'clear', '#8aa0c0', 0.15, 0, 0.2, 'fleeting', null, 0, 0, 0, 1, 0, 0, 'fantasy', 'leviathans']
+  'leviathans': ['Sky Leviathans', 'Fantasy', 'clear', '#8aa0c0', 0.15, 0, 0.2, 'fleeting', null, 0, 0, 0, 1, 0, 0, 'fantasy', 'leviathans'],
+  'storm-giant': ['Storm Giant', 'Fantasy', 'storm', '#5d7396', 0.95, 0.5, 0.85, 'fleeting', null, 0, -1, -2, 0.6, 12, 0, 'fantasy', 'storm-giant'],
+  'held-rain': ['Held Rain', 'Fantasy', 'rain', '#8fa0c0', 0.9, 0.6, 0.1, 'fleeting', null, 0, -1, -1, 0.6, -4, 0, 'fantasy', 'held-rain'],
+  'blade-rain': ['Rain of Blades', 'Fantasy', 'storm', '#7fb2e6', 0.9, 0.1, 0.7, 'fleeting', null, 0, 0, 0, 0.7, 8, 0, 'fantasy', 'blade-rain'],
+  'cloudfall': ['Cloudfall', 'Fantasy', 'cloud', '#d8b7a6', 0.3, 0.2, 0.25, 'fleeting', null, 0, -1, 0, 1, 2, 0, 'fantasy', 'cloudfall'],
+  'drowned-sky': ['Drowned Sky', 'Fantasy', 'cloud', '#3aa0a0', 0.1, 0.3, 0.1, 'fleeting', null, 0, -1, 0, 0.5, -4, 0, 'fantasy', 'drowned-sky'],
+  'page-storm': ['Page Storm', 'Fantasy', 'cloud', '#cdb585', 0.6, 0, 0.75, 'fleeting', null, 0, 0, 0, 0.9, 18, 0, 'fantasy', 'page-storm']
 };
 var PRESETS = {};
 var PERSIST = { stable: 1, normal: 0.75, fleeting: 0.3 };
@@ -2424,10 +2430,10 @@ var CLIMATES = {
     name: 'Leylands', blurb: 'Country where the lines of power run near the surface: fair weather shot through with sparks, strange rains, and doors in the sky.',
     latitude: 'mid', flavor: 'inland', dirs: 'W:2 SW:2 S:1 NW:1 E:1', inertia: 0.5, magic: true,
     seasons: {
-      winter: S([-1, 8], 16, 7, 'cloudy:2.5 partly-cloudy:2.5 clear:2 overcast:2 snow:1 flurries:0.8 aether-haze:1 arcane-winds:0.8 witchfire:0.5 star-rain:0.4 ley-surge:0.3 sky-rift:0.12 glass-rain:0.2 nullfront:0.3 fey-lights:0.3', 'ley-storm:0.06 rift-storm:0.03'),
-      spring: S([7, 17], 16, 9, 'partly-cloudy:3 clear:2.5 cloudy:2 showers:1.5 rain:1 aether-haze:1 arcane-winds:1 golden-rain:0.4 rainbow:0.6 ley-surge:0.4 witchfire:0.4 sky-rift:0.12 featherfall:0.2 thunderstorm:0.4', 'ley-storm:0.07 gilded-days:0.03 rift-storm:0.03'),
-      summer: S([17, 27], 12, 10, 'clear:3.5 partly-cloudy:3 cloudy:1.5 thunderstorm:1 aether-haze:1 ley-surge:0.6 witchfire:0.6 star-rain:0.5 dry-lightning:0.4 sky-rift:0.15 divine-light:0.3 fey-lights:0.4 meteor-shower:0.3 glass-rain:0.15 leviathans:0.15 ball-lightning:0.1 st-elmos-fire:0.1', 'ley-storm:0.08 rift-storm:0.04 thunder-break:0.06'),
-      autumn: S([7, 16], 16, 8, 'cloudy:2.5 partly-cloudy:2.5 clear:2 rain:1.2 showers:1 mist:1 aether-haze:1.2 arcane-winds:1.2 nullfront:0.4 witchfire:0.5 star-rain:0.4 ley-surge:0.4 sky-rift:0.12 featherfall:0.2 ink-rain:0.15 leviathans:0.15', 'ley-storm:0.07 rift-storm:0.03 ink-tide:0.02')
+      winter: S([-1, 8], 16, 7, 'cloudy:2.5 partly-cloudy:2.5 clear:2 overcast:2 snow:1 flurries:0.8 aether-haze:1 arcane-winds:0.8 witchfire:0.5 star-rain:0.4 ley-surge:0.3 sky-rift:0.12 glass-rain:0.2 nullfront:0.3 fey-lights:0.3 held-rain:0.12 storm-giant:0.12', 'ley-storm:0.06 rift-storm:0.03'),
+      spring: S([7, 17], 16, 9, 'partly-cloudy:3 clear:2.5 cloudy:2 showers:1.5 rain:1 aether-haze:1 arcane-winds:1 golden-rain:0.4 rainbow:0.6 ley-surge:0.4 witchfire:0.4 sky-rift:0.12 featherfall:0.2 thunderstorm:0.4 cloudfall:0.3 page-storm:0.12', 'ley-storm:0.07 gilded-days:0.03 rift-storm:0.03'),
+      summer: S([17, 27], 12, 10, 'clear:3.5 partly-cloudy:3 cloudy:1.5 thunderstorm:1 aether-haze:1 ley-surge:0.6 witchfire:0.6 star-rain:0.5 dry-lightning:0.4 sky-rift:0.15 divine-light:0.3 fey-lights:0.4 meteor-shower:0.3 glass-rain:0.15 leviathans:0.15 ball-lightning:0.1 st-elmos-fire:0.1 drowned-sky:0.12 blade-rain:0.1', 'ley-storm:0.08 rift-storm:0.04 thunder-break:0.06'),
+      autumn: S([7, 16], 16, 8, 'cloudy:2.5 partly-cloudy:2.5 clear:2 rain:1.2 showers:1 mist:1 aether-haze:1.2 arcane-winds:1.2 nullfront:0.4 witchfire:0.5 star-rain:0.4 ley-surge:0.4 sky-rift:0.12 featherfall:0.2 ink-rain:0.15 leviathans:0.15 cloudfall:0.3 page-storm:0.15 storm-giant:0.12', 'ley-storm:0.07 rift-storm:0.03 ink-tide:0.02')
     }
   },
   duskmarch: {
@@ -3181,6 +3187,12 @@ function readingCandidates(d, prev, next, f, hist, reg) {
     case 'ball-lightning': add('Ball lightning drifting low', 2); add('Slow lights in the storm'); add('Glowing orbs in the thunder'); break;
     case 'eruption': add('The mountain erupting', 2); add('Fire and ash from the peak'); add('Lava glow on the horizon'); break;
     case 'leviathans': add('Great shapes in the far sky', 2); add('Sky whales passing over'); add('Leviathans drifting high'); break;
+    case 'storm-giant': add('Something vast in the storm', 2); add('A crowned shape in the cloud'); add('Thunder like footsteps'); break;
+    case 'held-rain': add('Rain hanging still in the air', 2); add('The rain has stopped mid-fall'); add('Someone walks in the held rain'); break;
+    case 'blade-rain': add('Swords falling from the sky', 2); add('Blades rain down: stay inside'); add('A field of fallen swords'); break;
+    case 'cloudfall': add('Cloud pouring over the ridges', 2); add('Cloud falling like water'); add('Valleys filling with cloud'); break;
+    case 'drowned-sky': add('The sky is the sea today', 2); add('Fish passing over the roofs'); add('Sunlight falling through water'); break;
+    case 'page-storm': add('Loose pages on the wind', 2); add('A storm of torn-out pages'); add('Pages from no known book'); break;
   }
   if (!c.length) add(P.label, 1);
   if (z >= 1.6 && rank >= 3 && !wet) add('Unseasonably warm', 1.2);
@@ -3599,7 +3611,10 @@ var EFFECT_ROWS = [
   ['fey-lights', 'Fey lights', 'Magic', false],
   ['mammatus', 'Hanging pouches', 'Clouds and sky', false], ['lenticular', 'Lens clouds', 'Clouds and sky', false],
   ['st-elmo', 'St Elmo’s fire', 'Rain and snow', false], ['ball-lightning', 'Ball lightning', 'Rain and snow', false],
-  ['volcano', 'Eruption', 'Fire and smoke', false], ['leviathans', 'Sky leviathans', 'Living things', false]
+  ['volcano', 'Eruption', 'Fire and smoke', false], ['leviathans', 'Sky leviathans', 'Living things', false],
+  ['storm-giant', 'Giant in the storm', 'Magic', false], ['held-rain', 'Held rain', 'Rain and snow', false],
+  ['blade-rain', 'Rain of blades', 'Rain and snow', false], ['cloudfall', 'Cloudfall', 'Clouds and sky', false],
+  ['drowned-sky', 'Drowned sky', 'Magic', false], ['page-storm', 'Page storm', 'Magic', false]
 ];
 var EFFECTS = EFFECT_ROWS.map(function (r) { return r[0]; });
 var EFFECT_INFO = {};
