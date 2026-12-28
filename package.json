@@ -19,6 +19,6 @@
     "highlight.js": "^11.13.0",
     "lowlight": "^3.3.0",
     "mermaid": "12.3.0",
-    "three": "0.187.0"
+    "three": "0.188.0"
   }
 }
