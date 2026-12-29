@@ -282,14 +282,7 @@ func (h *Handler) LastTimeBlock(c *echo.Context) error {
 	}
 	// The Director previewing as a player reads what a player reads: serve the
 	// recap for a context with no DM standing.
-	served := cc
-	if campaigns.ViewingAsPlayer(c, cc) {
-		pc := *cc
-		pc.MemberRole = campaigns.RolePlayer
-		pc.IsDmGranted = false
-		served = &pc
-	}
-	h.serveRecap(c, served, s)
+	h.serveRecap(c, asReader(c, cc), s)
 	excerpt := ""
 	if s.RecapHTML != nil {
 		excerpt = recapExcerpt(*s.RecapHTML)
@@ -301,7 +294,7 @@ func (h *Handler) LastTimeBlock(c *echo.Context) error {
 		Name:    s.Name,
 		Date:    glanceDay(s.ScheduledDate, time.Now().In(loc)),
 		Excerpt: excerpt,
-		Href:    "/campaigns/" + cc.Campaign.ID + "/sessions/" + s.ID,
+		Href:    logbookHref(cc.Campaign.ID, s.ID),
 	}
 	return middleware.Render(c, http.StatusOK, lastTimeBlock(view))
 }

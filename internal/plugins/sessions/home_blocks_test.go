@@ -171,7 +171,7 @@ func TestLastTimeBlock(t *testing.T) {
 	h := lastTimeHandler(&recap)
 
 	player := call(h, campaigns.RolePlayer, false)
-	for _, want := range []string{"Session 13", "We rested.", "Read the whole recap", "/campaigns/camp-1/sessions/s1"} {
+	for _, want := range []string{"Session 13", "We rested.", "Read the whole recap", "/campaigns/camp-1/logbook#night-s1"} {
 		if !strings.Contains(player, want) {
 			t.Errorf("player's block missing %q:\n%s", want, player)
 		}

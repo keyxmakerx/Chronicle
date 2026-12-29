@@ -1,0 +1,109 @@
+package sessions
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// logbookPage is the campaign's story in one place: a rail of nights, each
+// night's recap, and the pages it names. The rail's rows are plain links to
+// the nights on the page, so it works before static/js/logbook.js arrives;
+// that file only moves the marker and folds the rail on a phone.
+templ logbookPage(v logbookView) {
+	@layouts.App("The logbook - " + v.CampaignName) {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/logbook.css") }/>
+		@layouts.AppFrame() {
+			@components.Breadcrumbs([]components.BreadcrumbItem{
+				{Label: v.CampaignName, Href: "/campaigns/" + v.CampaignID},
+				{Label: "Game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"},
+				{Label: "The logbook"},
+			})
+			if len(v.Nights) == 0 {
+				@layouts.AppOpening(layouts.AppOpeningData{
+					Name:  "The logbook",
+					Empty: true,
+					Intros: layouts.AppIntros{
+						Player: "Every game night's recap, in order, will be here to read. " + layouts.GMTerm(ctx) + " or a Scribe writes one on the night's own page.",
+						CoDM:   "Every game night's recap, in order, will be here to read. The owner or a Scribe writes one on the night's own page.",
+						Owner:  "Every game night's recap, in order, will be here to read. Open a night you have played and write what happened; it appears here by itself.",
+					},
+					Action: &layouts.AppAction{Label: "See the game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"},
+				})
+			} else {
+				<h1 class="sr-only">The logbook</h1>
+				<div class="lb" data-widget="logbook">
+					<button type="button" class="lb-now" data-lb-now aria-expanded="false" aria-controls="lb-rail">
+						<span class="lb-now-n" data-lb-now-name>{ v.Nights[0].Name }</span>
+						<span class="lb-now-d" data-lb-now-day>{ v.Nights[0].Day }</span>
+						<span class="sr-only">Show every night</span>
+					</button>
+					<nav class="lb-rail" id="lb-rail" aria-label="Game nights">
+						<div class="lb-panel">
+							<div class="lb-line">
+								<span class="lb-fill" data-lb-fill aria-hidden="true"></span>
+								for _, n := range v.Nights {
+									<a class="lb-stop" href={ templ.SafeURL("#" + logbookAnchor(n.ID)) } data-lb-stop data-day={ n.Day }>
+										<span class="lb-day">{ n.Day }</span>
+										<span class="lb-name">{ n.Name }</span>
+										if n.Away {
+											<span class="lb-away">you were away</span>
+										}
+									</a>
+								}
+								if v.Next != nil {
+									<a class="lb-stop lb-next" href={ templ.SafeURL(v.Next.Href) }>
+										<span class="lb-day">{ v.Next.Day }</span>
+										<span class="lb-name">{ v.Next.Name }</span>
+										if v.Next.Wait != "" {
+											<span class="lb-wait">{ v.Next.Wait }</span>
+										}
+									</a>
+								}
+								<span class="lb-mark" data-lb-mark aria-hidden="true"></span>
+							</div>
+						</div>
+					</nav>
+					<div class="lb-nights">
+						for _, n := range v.Nights {
+							<section class="lb-night" id={ logbookAnchor(n.ID) } data-lb-night aria-labelledby={ "lb-h-" + n.ID }>
+								<div class="lb-text">
+									<h2 class="lb-h" id={ "lb-h-" + n.ID }>
+										<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/sessions/%s", v.CampaignID, n.ID)) }>{ n.Name }</a>
+									</h2>
+									if n.Day != "" {
+										<p class="lb-date">{ n.Day }</p>
+									}
+									<div class="prose lb-prose">
+										@templ.Raw(n.HTML)
+									</div>
+								</div>
+								if len(n.Pages) > 0 {
+									<aside class="lb-who" aria-label={ "In " + n.Name }>
+										<p class="lb-cap">In this night</p>
+										<ul>
+											for _, p := range n.Pages {
+												<li>
+													<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, p.ID)) } class="lb-page">
+														<span class="lb-page-w">
+															<span class="lb-page-n">{ p.Name }</span>
+															<span class="lb-page-k">{ p.Kind }</span>
+														</span>
+														if p.Image != "" {
+															<img src={ layouts.MediaThumbURL(ctx, p.Image, "300") } alt="" loading="lazy" width="40" height="40"/>
+														}
+													</a>
+												</li>
+											}
+										</ul>
+									</aside>
+								}
+							</section>
+						}
+					</div>
+				</div>
+			}
+		}
+	}
+}

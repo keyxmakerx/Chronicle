@@ -57,6 +57,9 @@ type Handler struct {
 	// placement tells the home blocks whether the owner placed them on a page
 	// a guest may open. Nil means only the Guests home counts.
 	placement campaigns.BlockPlacementChecker
+	// logbook and logbookPages feed the logbook page. Nil-safe.
+	logbook      LogbookSource
+	logbookPages LogbookPageSource
 }
 
 // SetPlacementChecker wires the check a guest-facing block asks for a page placement.

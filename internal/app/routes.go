@@ -4782,6 +4782,7 @@ func (a *App) RegisterRoutes() {
 	syncService.SetPendingDeviceBell(pendingDeviceBell{camps: campaignService, bell: sessionsService})
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
+	sessionsHandler.SetLogbook(sessions.NewLogbookReader(a.DB), &logbookPagesAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
 	sessionsHandler.SetMailSender(smtpService, a.Config.BaseURL)
 	// People's notification choices (Account settings) filter the bell and
@@ -4793,7 +4794,7 @@ func (a *App) RegisterRoutes() {
 	sightingService := sessions.NewSightingService(sessions.NewSightingRepository(a.DB), sessionsRepo,
 		&entityCampaignCheckerAdapter{svc: entityService}, &entityVisibilityFilterAdapter{svc: entityService})
 	sessionsHandler.SetSightingService(sightingService)
-	// The Last seen block's, the session edit dialog's and the night's Real date card's scripts load on
+	// The Last seen block's, the logbook's, the session edit dialog's and the night's Real date card's scripts load on
 	// sight (ADR-063); the block itself is
 	// registered with the other page blocks below.
 	a.registerPlugin(PluginRegistration{
@@ -4802,6 +4803,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "availability", Scripts: []string{"/static/js/availability.js"}},
 			{Name: "last-seen", Scripts: []string{"js/last_seen.js"}},
+			{Name: "logbook", Scripts: []string{"js/logbook.js"}},
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},
 			{Name: "night-date", Scripts: []string{"js/night_date.js"}},
 		},
