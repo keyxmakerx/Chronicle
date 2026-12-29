@@ -148,8 +148,8 @@ test('a count of 0 reads Not used with its note, is skipped, and is never sent',
   await pg.locator('.hc-rail .hc-row').last().click();
   await pg.fill('[data-name]', 'Tess');
   assert.match(await text(pg, '.hc-sum'), /kit\s*not used/i);
-  await pg.click('[data-act="create"]');
-  await pg.waitForTimeout(100);
+  await Promise.all([pg.waitForRequest((r) => r.method() === 'POST'), pg.click('[data-act="create"]')]);
+  while (!seen.post.length) await pg.waitForTimeout(20);
   assert.deepEqual(Object.keys(seen.post[0].picks).sort(), ['ancestry', 'class', 'subclass']);
 });
 
@@ -178,8 +178,8 @@ test('a class that picks its subclass later says the level, and sends none', { s
   await pg.locator('.hc-rail .hc-row').last().click();
   assert.match(await text(pg, '.hc-sum'), /subclass\s*at level 3/i);
   await pg.fill('[data-name]', 'Tess');
-  await pg.click('[data-act="create"]');
-  await pg.waitForTimeout(100);
+  await Promise.all([pg.waitForRequest((r) => r.method() === 'POST'), pg.click('[data-act="create"]')]);
+  while (!seen.post.length) await pg.waitForTimeout(20);
   assert.deepEqual(Object.keys(seen.post[0].picks), ['class']);
 });
 
