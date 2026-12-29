@@ -1276,6 +1276,7 @@ GET	/campaigns/:id/entities/:eid/system-state/:system/:key	session	plugins/syste
 PUT	/campaigns/:id/entities/:eid/system-state/:system/:key	session	plugins/systemstate.(*Handler).Put	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/entities/:eid/tags	public-capable	widgets/tags.(*Handler).GetEntityTags	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 PUT	/campaigns/:id/entities/:eid/tags	session	widgets/tags.(*Handler).SetEntityTags	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/entities/:eid/ties	public-capable	plugins/entities.(*Handler).TiesAPI	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/entities/bulk-delete	session	plugins/entities.(*Handler).BulkDeleteAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 POST	/campaigns/:id/entities/bulk-move	session	plugins/entities.(*Handler).BulkMoveAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 POST	/campaigns/:id/entities/bulk-tags	session	plugins/entities.(*Handler).BulkTagsAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
@@ -1454,6 +1455,7 @@ POST	/campaigns/:id/level-ups/:lid/open	session	plugins/dmscreen.(*Handler).Open
 POST	/campaigns/:id/level-ups/:lid/picks	session	plugins/dmscreen.(*Handler).PickLevelUp	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/level-ups/card	session	plugins/dmscreen.(*Handler).LevelUpCard	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/level-ups/mine	session	plugins/dmscreen.(*Handler).MyLevelUps	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/logbook	session	plugins/sessions.(*Handler).Logbook	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/maps	public-capable	plugins/maps.(*Handler).Index	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireViewAccess
 POST	/campaigns/:id/maps	session	plugins/maps.(*Handler).CreateMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole
 DELETE	/campaigns/:id/maps/:mid	session	plugins/maps.(*Handler).DeleteMapAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/maps.requireMapVisible > plugins/campaigns.RequireRole

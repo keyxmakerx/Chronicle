@@ -82,8 +82,8 @@
         self.measure();
         self.paint(clock());
         self.el.classList.add('is-ready');
-        self.announce();
         self.kick();
+        self.announce();
       });
     }).catch(function (err) {
       if (window.console) console.warn('[header-sky] the sky could not be read', err);

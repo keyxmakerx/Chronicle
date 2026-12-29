@@ -23,7 +23,7 @@ function response(status, data) {
 async function boot(file, slug, config, answer) {
   const calls = [];
   let impl;
-  const el = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+  const el = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], toggleAttribute() {}, addEventListener() {} };
   const Chronicle = {
     register: (name, i) => { if (name === slug) impl = i; },
     apiFetch: (url, opts) => { calls.push({ url, opts: opts || {} }); return Promise.resolve(answer(url, opts || {})); },
