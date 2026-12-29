@@ -108,6 +108,7 @@ type WidgetBlockLister interface {
 // Handler handles HTTP requests for entity operations. Handlers are thin:
 // bind request, call service, render response. No business logic lives here.
 type Handler struct {
+	ties               TieSource           // Optional: what other plugins tie a page to; see page_ties.go.
 	characterPanel     *PagePanel          // Optional panel under character pages; see page_panel.go.
 	pageBoards         func(ctx context.Context, campaignID, entityID string) bool // see page_boards.go
 	systemPanels       SystemPanelResolver // Optional game-system panels under the title; see system_panels.go.
@@ -4221,29 +4222,38 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 		return apperror.NewNotFound("entity not found")
 	}
 
-	// Try Redis cache for JSON response. The campaign is part of the key because
-	// the result set is campaign-scoped (mention ids alone are not). canSeeGM is
-	// part of the key too, explicitly, so a Scribe's cached (unstripped) entries
-	// can never be served to a player or anonymous visitor even if some future
-	// change makes two viewers share a role/userID pairing.
-	cacheKey := fmt.Sprintf("backlinks:%s:%s:%d:%s:%t", cc.Campaign.ID, entityID, role, userID, canSeeGM)
-	var entries []BacklinkEntry
+	entries, err := h.backlinksFor(ctx, cc.Campaign.ID, entityID, role, userID, canSeeGM)
+	if err != nil {
+		return err
+	}
+	if isHTMX(c) {
+		return middleware.Render(c, http.StatusOK, blockBacklinks(cc, entries))
+	}
+	return c.JSON(http.StatusOK, map[string]any{"backlinks": entries})
+}
 
+// backlinksFor lists the pages that mention a page as one viewer may see them,
+// kept for a few minutes. The caller has checked that the viewer may open the
+// page and that it is this campaign's.
+func (h *Handler) backlinksFor(ctx context.Context, campaignID, entityID string, role int, userID string, canSeeGM bool) ([]BacklinkEntry, error) {
+	// The campaign is part of the key because the result set is
+	// campaign-scoped (mention ids alone are not). canSeeGM is part of the
+	// key too, explicitly, so a Scribe's cached (unstripped) entries can never
+	// be served to a player or anonymous visitor even if some future change
+	// makes two viewers share a role/userID pairing.
+	cacheKey := fmt.Sprintf("backlinks:%s:%s:%d:%s:%t", campaignID, entityID, role, userID, canSeeGM)
+	var entries []BacklinkEntry
 	if h.cache != nil {
-		cached, err := h.cache.Get(ctx, cacheKey).Result()
-		if err == nil {
+		if cached, err := h.cache.Get(ctx, cacheKey).Result(); err == nil {
 			if err := json.Unmarshal([]byte(cached), &entries); err == nil {
-				if isHTMX(c) {
-					return middleware.Render(c, http.StatusOK, blockBacklinks(cc, entries))
-				}
-				return c.JSON(http.StatusOK, map[string]any{"backlinks": entries})
+				return entries, nil
 			}
 		}
 	}
 
-	entries, err = h.service.GetBacklinksWithSnippets(ctx, cc.Campaign.ID, entityID, role, userID, canSeeGM)
+	entries, err := h.service.GetBacklinksWithSnippets(ctx, campaignID, entityID, role, userID, canSeeGM)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if entries == nil {
 		entries = []BacklinkEntry{}
@@ -4252,7 +4262,7 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 	// player role, no personal grants, secrets stripped) wouldn't get, so
 	// player view can hide them.
 	if role > int(campaigns.RolePlayer) && len(entries) > 0 {
-		if asPlayer, err := h.service.GetBacklinksWithSnippets(ctx, cc.Campaign.ID, entityID, int(campaigns.RolePlayer), "", false); err == nil {
+		if asPlayer, err := h.service.GetBacklinksWithSnippets(ctx, campaignID, entityID, int(campaigns.RolePlayer), "", false); err == nil {
 			shown := make([]string, len(entries))
 			for i, e := range entries {
 				shown[i] = e.Entity.ID
@@ -4268,7 +4278,6 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 		}
 	}
 
-	// Cache in Redis.
 	if h.cache != nil {
 		if data, err := json.Marshal(entries); err == nil {
 			if err := h.cache.Set(ctx, cacheKey, string(data), backlinksCacheTTL).Err(); err != nil {
@@ -4276,11 +4285,7 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 			}
 		}
 	}
-
-	if isHTMX(c) {
-		return middleware.Render(c, http.StatusOK, blockBacklinks(cc, entries))
-	}
-	return c.JSON(http.StatusOK, map[string]any{"backlinks": entries})
+	return entries, nil
 }
 
 // isHTMX returns true if the request was sent by HTMX.

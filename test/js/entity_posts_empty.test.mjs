@@ -1,6 +1,5 @@
 // entity_posts_empty.test.mjs — what the Posts block says on a page that has
-// no posts: a writer is told what a post is for, a reader only that there are
-// none.
+// no posts: a writer is told what a post is for, a reader gets no empty box.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +24,7 @@ async function draw(config, posts) {
   const noop = () => {};
   const document = { addEventListener: noop, removeEventListener: noop };
   vm.runInNewContext(src, { Chronicle, window: { Chronicle }, document, console, setTimeout });
-  const el = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], addEventListener: noop };
+  const el = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], addEventListener: noop, toggleAttribute: noop };
   widget.init(el, { endpoint: '/campaigns/c1/entities/e1/posts', campaignId: 'c1', entityId: 'e1', ...config });
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
   return el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -37,10 +36,12 @@ test('a writer is told what a post is for', async () => {
   assert.doesNotMatch(words, /sub-notes/i);
 });
 
-test('a reader is only told there are none', async () => {
-  const words = await draw({ editable: false }, []);
-  assert.match(words, /No posts yet\.$/);
-  assert.doesNotMatch(words, /Add a post/);
+test('a reader gets nothing at all', async () => {
+  assert.equal(await draw({ editable: false }, []), '');
+});
+
+test('a reader still gets the posts there are', async () => {
+  assert.match(await draw({ editable: false }, [{ id: 'p1', name: 'Rumours', isPrivate: false }]), /Posts.*Rumours/);
 });
 
 test('a page with posts says neither', async () => {

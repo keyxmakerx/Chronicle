@@ -5694,8 +5694,9 @@ html[data-motion="off"] .manage-find { transition: none; }
    player. Real players never receive the hidden content, so this is the
    owner's preview only. On the page after the switch, data-pv-reveal holds
    back what is about to fold in, and the title keeps its rule drawn since the
-   page is the same one (widgets/player_view.js). */
-[data-view-as-player] :is([data-dm-only], [data-secret]),
+   page is the same one (widgets/player_view.js). A box that is empty
+   (data-empty-box) hides nothing, so it goes without being counted. */
+[data-view-as-player] :is([data-dm-only], [data-secret], [data-empty-box]),
 :root:not([data-view-as-player]) [data-player-only],
 [data-pv-reveal] :is([data-dm-only], [data-secret]):not([data-pv-shown]),
 [data-pv-reveal] [data-pv-banner]:not([data-pv-shown]) { display: none !important; }

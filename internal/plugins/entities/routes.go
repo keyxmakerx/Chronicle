@@ -264,6 +264,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	pub.GET("/your-hero", h.YourHeroBlock, campaigns.RequireViewAccess())
 	pub.GET("/entities/:eid/peek", h.Peek, campaigns.RequireViewAccess())
 	pub.GET("/entities/:eid/backlinks", h.BacklinksFragment, campaigns.RequireViewAccess())
+	pub.GET("/entities/:eid/ties", h.TiesAPI, campaigns.RequireViewAccess())
 	// /characters — the campaign Cast (party + NPCs). Public so a public
 	// campaign's cast is browsable signed out, like the old NPC gallery; the
 	// handler lists only what the viewer's visibility role allows.

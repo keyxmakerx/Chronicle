@@ -1081,6 +1081,7 @@ type BacklinkEntity struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	TypeName  string `json:"type_name"`
+	TypeSlug  string `json:"type_slug"`
 	TypeIcon  string `json:"type_icon"`
 	TypeColor string `json:"type_color"`
 }

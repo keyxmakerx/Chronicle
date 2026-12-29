@@ -6050,6 +6050,11 @@ func (a *App) RegisterRoutes() {
 
 	registerWhereItIsBlock(blockRegistry, mapsService)
 	registerLastSeenBlock(blockRegistry, sightingService)
+	entityHandler.SetTieSource(&pageTiesAdapter{
+		addons: addonService, pages: entityService, rels: relHandler, maps: mapsService,
+		sightings: sightingService, nights: sessionsService, answers: sessions.NewLogbookReader(a.DB),
+	})
+	registerFitsInBlock(blockRegistry, entityHandler)
 
 	// NPC gallery block — embeds a compact NPC grid on entity pages/dashboards.
 	blockRegistry.Register(entities.BlockMeta{

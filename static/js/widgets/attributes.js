@@ -339,8 +339,13 @@ Chronicle.register('attributes', {
         renderCustomizePanel(content);
       } else if (state.isEditing) {
         renderEditForm(content);
-      } else {
-        renderReadOnly(content);
+      } else if (!renderReadOnly(content)) {
+        // A player or visitor gets no empty box, nor does an owner looking
+        // at the page as one. A note to the reader is something to show.
+        if (!state.error && !card.querySelector('.ag-rules')) {
+          if (!canEdit()) return;
+          card.setAttribute('data-empty-box', '');
+        }
       }
 
       card.appendChild(content);
@@ -484,6 +489,7 @@ Chronicle.register('attributes', {
 
     // --- Read-only view ---
 
+    // Returns whether the page has a value to show.
     function renderReadOnly(container) {
       var hasValues = false;
       // Fields are grouped by section in the edit form's order. Each group is
@@ -621,6 +627,7 @@ Chronicle.register('attributes', {
           : 'No attributes set.';
         container.appendChild(empty);
       }
+      return hasValues;
     }
 
     // renderSetAside draws the GM's fold of the values a field switch took off

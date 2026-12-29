@@ -8,6 +8,7 @@ package sessions
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -133,6 +134,27 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 		}
 	}
 	return out, links.Err()
+}
+
+// DeclinedOn is whether the member said they weren't coming on one night: their
+// answer for that date of a series, or for a single night its own answer.
+func (r *LogbookReader) DeclinedOn(ctx context.Context, sessionID, date, userID string) (bool, error) {
+	var answer string
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COALESCE(CASE WHEN s.is_recurring THEN o.status ELSE a.status END, '')
+		 FROM sessions s
+		 LEFT JOIN session_attendees a ON a.session_id = s.id AND a.user_id = ?
+		 LEFT JOIN session_occurrence_rsvps o
+		        ON o.session_id = s.id AND o.user_id = ? AND o.occurrence_date = ?
+		 WHERE s.id = ? AND s.deleted_at IS NULL`,
+		userID, userID, date, sessionID).Scan(&answer)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading an answer for a night: %w", err)
+	}
+	return answer == RSVPDeclined, nil
 }
 
 // logbookEntry is one night as the page draws it.

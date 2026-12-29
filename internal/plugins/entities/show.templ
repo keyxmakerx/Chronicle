@@ -635,17 +635,19 @@ templ blockDetails(cc *campaigns.CampaignContext, entity *Entity) {
 			<span class="text-sm text-fg-secondary" data-page-label hidden?={ derefStr(entity.TypeLabel) == "" }>{ derefStr(entity.TypeLabel) }</span>
 			@visibilityGlance(cc, entity, nil)
 		</div>
-		<!-- Metadata -->
-		<div class="pt-2 border-t border-edge-light text-xs text-fg-muted space-y-1">
-			<div>Created
-			{ " " }
-			@components.Date(entity.CreatedAt, timeutil.DateShort)
+		<!-- When it was made is for the people who write the pages. -->
+		if cc.MemberRole >= campaigns.RoleScribe && !layouts.IsViewingAsPlayer(ctx) {
+			<div class="pt-2 border-t border-edge-light text-xs text-fg-muted space-y-1">
+				<div>Created
+				{ " " }
+				@components.Date(entity.CreatedAt, timeutil.DateShort)
+				</div>
+				<div>Updated
+				{ " " }
+				@components.Date(entity.UpdatedAt, timeutil.DateShort)
+				</div>
 			</div>
-			<div>Updated
-			{ " " }
-			@components.Date(entity.UpdatedAt, timeutil.DateShort)
-			</div>
-		</div>
+		}
 	</div>
 }
 
@@ -941,7 +943,7 @@ func entityBlockTextContent(config map[string]any) string {
 // blockChildren renders a sub-pages section showing direct children of this entity,
 // plus a "Create sub-page" button for users with write access.
 templ blockChildren(cc *campaigns.CampaignContext, entity *Entity, children []Entity) {
-	<div class="mt-8">
+	<div class="mt-8" data-empty-box?={ len(children) == 0 }>
 		<div class="flex items-center justify-between mb-4">
 			<h2 class="cb-head text-lg font-semibold text-fg">
 				Sub-pages
