@@ -1,0 +1,31 @@
+/* About (pages/landing.templ): what Chronicle is, in three of its own screens.
+   The pictures are cut from the ones in docs/images/readme. */
+
+@font-face { font-family: 'Oswald'; font-weight: 500 600; font-display: swap; src: url(/static/fonts/customize/oswald-latin-var.woff2) format('woff2'); }
+
+.abt { max-width: 70rem; margin: 0 auto; padding: 2.125rem 1.5rem 2.5rem; }
+.abt-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1.25rem 2rem; }
+.abt-words { flex: 1 1 24rem; min-width: 0; }
+/* The site look's heading face when an admin picked one, else the tall capitals. */
+.abt :is(h1, h2) { font-family: var(--font-heading, 'Oswald', 'Arial Narrow', sans-serif); text-transform: uppercase; }
+.abt h1 { margin: 0; font-size: clamp(2rem, 1.4rem + 2.2vw, 2.875rem); font-weight: 600; line-height: 1.1; color: var(--color-text-primary); }
+.abt-words p { margin: 0.5rem 0 0; font-size: 1.0625rem; line-height: 1.5; color: var(--color-text-secondary); }
+.abt-go { flex: none; padding: 0.6875rem 1.375rem; }
+
+.abt-shot { margin: 0; min-width: 0; }
+.abt-shot img { display: block; width: 100%; height: auto; border-radius: var(--shape-r-panel); box-shadow: var(--elev-hover); }
+.abt-shot h2 { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1.3; color: var(--color-text-primary); }
+.abt-shot p { margin: 0; font-size: 0.90625rem; line-height: 1.5; color: var(--color-text-secondary); }
+.abt-shot figcaption { margin-top: 0.75rem; }
+.abt-wide { margin-top: 1.5rem; }
+.abt-wide figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.875rem; }
+.abt-pair { display: grid; gap: 1.75rem; margin-top: 1.75rem; }
+
+@media (min-width: 48rem) { .abt-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 39.99rem) {
+  .abt { padding-inline: 1rem; }
+  .abt-go { flex: 1 1 100%; text-align: center; }
+  /* A strip this wide would shrink to a ribbon, so the street keeps its height and loses its ends. */
+  .abt-wide img { height: 13rem; object-fit: cover; object-position: 62% 50%; }
+}
+@media (pointer: coarse) { .abt-go { min-height: 2.75rem; } }

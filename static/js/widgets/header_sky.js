@@ -82,11 +82,24 @@
         self.measure();
         self.paint(clock());
         self.el.classList.add('is-ready');
+        self.announce();
         self.kick();
       });
     }).catch(function (err) {
       if (window.console) console.warn('[header-sky] the sky could not be read', err);
     });
+  };
+  // announce tells the page what was just painted, for words beside the sky
+  // (discover_sky.js). It is kept in `now` for a listener that comes later.
+  Sky.prototype.announce = function () {
+    var cal = this.model.calendar;
+    if (!this.W) return;
+    var st = this.S.state(this.model, this.rm ? 0 : clock(), 0);
+    this.now = {
+      calendar: cal, sunDeg: st.altSun, falling: !!st.eve, through: st.tNow - Math.floor(st.tNow),
+      weather: st.weatherLabel, moonsUp: st.moons.filter(function (M) { return M.up && M.y < st.L.hor; }).length
+    };
+    this.el.dispatchEvent(new CustomEvent('chronicle:sky', { detail: this.now }));
   };
   Sky.prototype.maybeRefresh = function () {
     if (!document.hidden && !this.gone && Date.now() - (this.loadedAt || 0) > REFRESH_MS) this.load();

@@ -3479,8 +3479,13 @@ func (a *App) RegisterRoutes() {
 	// authenticated users get the App layout with sidebar, while guests
 	// see a standalone page with signup CTA.
 	discoverPages := discoverPagesAdapter{pages: entities.NewVisitorPages(a.DB, entityHandler)}
+	// The calendar is built further down, so its answer is filled in there.
+	frontSky := func(context.Context, string) string { return "" }
 	e.GET("/", func(c *echo.Context) error {
 		worlds := campaigns.BuildDiscover(c.Request().Context(), campaignService, discoverPages)
+		if worlds.WantsSky() {
+			worlds.SkyCalendarID = frontSky(c.Request().Context(), worlds.Lead.ID)
+		}
 		if auth.GetSession(c) != nil {
 			return middleware.Render(c, http.StatusOK, pages.DiscoverAuthPage(worlds))
 		}
@@ -4498,6 +4503,16 @@ func (a *App) RegisterRoutes() {
 	calendarKindRepo := calendar.NewEventKindRepository(a.DB)
 	calendarWeatherRepo := calendar.NewWeatherRepository(a.DB)
 	calendarService := calendar.NewCalendarService(calendarRepo, calendarEventRepo, calendarKindRepo, calendarWeatherRepo)
+	// The front page's sky, read as a visitor with no account sees it, whoever
+	// is looking: it is the same page for everyone.
+	if a.PluginHealth == nil || a.PluginHealth.IsHealthy(calendar.PluginSlug) {
+		frontSky = func(ctx context.Context, campaignID string) string {
+			if on, err := addonService.IsEnabledForCampaign(ctx, campaignID, calendar.PluginSlug); err != nil || !on {
+				return ""
+			}
+			return headerSkyCalendarID(ctx, calendarService, campaignID, permissions.RequestViewer(permissions.RoleNone, ""))
+		}
+	}
 	// The players' weather forecast is blurred under a key from the site
 	// secret, so the blur cannot be replayed and stays put across restarts.
 	if keyed, ok := calendarService.(interface{ SetForecastSecret(string) }); ok {
@@ -8514,6 +8529,7 @@ var coreWidgets = []PluginWidget{
 	// The calendar and the look page ask for these two when they show a sky.
 	{Name: "sky-pane", Scripts: skyScripts},
 	{Name: "header-sky", Scripts: withSky(headerSkyScript)},
+	{Name: "discover-sky", Scripts: []string{"/static/js/widgets/discover_sky.js"}},
 	{Name: "campaign-leave", Scripts: []string{"/static/js/widgets/campaign_leave.js"}},
 	{Name: "account-campaign", Scripts: []string{"/static/js/widgets/account_campaign.js"}},
 	{Name: "invitation-time", Scripts: []string{"/static/js/widgets/invitation_time.js"}},
