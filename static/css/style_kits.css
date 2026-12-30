@@ -105,25 +105,37 @@
 }
 
 /* ---------- Every kit: the chrome that sits outside the page area ---------- */
-/* The call-to-action strip, the Jot notes tab and the avatar are drawn outside
-   #main-content, so the page's palette never reaches them. They take the
+/* The call-to-action strip, the Jot notes tab, the avatar and quick search are
+   drawn outside #main-content, so the page's palette never reaches them. They take the
    kit's colours through the same shared tokens the page uses; the accent fill
    is the kit's accent (the campaign's colour when one is picked) and its words
    are the kit's page colour. Sidebars are left as they are. */
-[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, .jot-tab, [data-pk-av]) {
+[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, .jot-tab, [data-pk-av], #topbar-search) {
   --color-accent: var(--kit-acc);
   --color-accent-link: var(--kit-acc);
   --color-accent-fill: var(--kit-acc);
   --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
   --color-accent-on-fill: var(--k-page);
 }
-[data-cz-page="annals"][data-cz-kit] .cta-bar {
+[data-cz-page="annals"][data-cz-kit] #topbar-search-input:focus {
+  border-color: var(--kit-acc);
+  --tw-ring-color: color-mix(in srgb, var(--kit-acc) 30%, transparent);
+}
+[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, #topbar-search #topbar-search-results) {
   --color-bg-secondary: var(--k-page);
   --color-border: var(--k-hair);
   --color-text-primary: var(--k-ink);
   --color-text-body: var(--k-ink);
   --color-text-secondary: var(--k-mut);
   --color-text-muted: var(--k-mut);
+}
+/* What quick search finds reads like the page under it. */
+[data-cz-page="annals"][data-cz-kit] #topbar-search #topbar-search-results {
+  --color-bg-secondary: var(--k-paper);
+  --color-card-bg: var(--k-paper);
+  --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 6%, var(--k-paper));
+  background: var(--k-paper);
+  font-family: var(--kit-bf, inherit);
 }
 [data-cz-page="annals"][data-cz-kit] .jot-tab { box-shadow: 0 8px 22px color-mix(in srgb, var(--kit-acc) 45%, transparent); }
 
@@ -141,6 +153,7 @@
   --color-border: var(--k-hair);
   --color-accent-link: var(--kit-acc);
   --annals-acc: var(--kit-acc);
+  --annals-acc-text: var(--kit-acc);
   --annals-link: var(--kit-acc);
   --annals-line: var(--k-hair);
   background: var(--k-page);
@@ -720,6 +733,28 @@
 [data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content {
   --shape-r-tag: 3px; --shape-r-small: 4px; --shape-r-ctl: 6px; --shape-r-panel: 8px;
   --shape-edge: 1.5px;
+}
+
+/* ---------- A page of several long parts ----------
+   Values for a page whose parts each open like a page of their own (the
+   logbook's nights): the weight of a part's name (--kit-hw), and the mark the
+   kit draws between two parts, from the dividers it draws elsewhere. Material
+   sets none, and leaves space there. */
+[data-cz-page="annals"][data-cz-kit] #main-content { --kit-hw: 600; --kit-div: ""; }
+[data-cz-page="annals"][data-cz-kit="sharp"] #main-content { --kit-div-h: 2px; --kit-div-fill: var(--k-ink); }
+[data-cz-page="annals"][data-cz-kit="ornate"] #main-content {
+  --kit-div-h: 18px; --kit-div-fill: var(--k-gilt); --kit-div-mask: var(--k-flourish) center / auto 18px no-repeat;
+}
+[data-cz-page="annals"][data-cz-kit="flowing"] #main-content {
+  --kit-div-h: 8px; --kit-div-fill: color-mix(in srgb, var(--kit-acc) 55%, transparent); --kit-div-mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
+}
+[data-cz-page="annals"][data-cz-kit="lumen"] #main-content {
+  --kit-hw: 400;
+  --kit-div-h: 1px; --kit-div-fill: linear-gradient(90deg, transparent, var(--kit-acc), transparent);
+}
+[data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content {
+  --kit-hw: 700;
+  --kit-div-h: 7px; --kit-div-fill: var(--k-line); --kit-div-mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
 }
 
 /* ---------- The Director's mark is the same in every kit ----------

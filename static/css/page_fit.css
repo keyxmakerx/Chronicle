@@ -1,15 +1,15 @@
 /* "How it fits in" (entities/page_fit.templ): the page's ties as a sentence,
    set a step above the page's own text so it reads as the page's opening. */
 
-.pf-line { max-width: 40rem; margin: 0.25rem 0; font-size: 1.125rem; line-height: 1.75; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.pf-line { --pf-acc: var(--annals-link, var(--color-accent-link)); max-width: 40rem; margin: 0.25rem 0; font-size: 1.125rem; line-height: 1.75; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .pf-line a {
   font-weight: 600; color: var(--color-text-primary);
   text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px;
-  text-decoration-color: rgb(var(--color-accent-rgb) / .55);
+  text-decoration-color: color-mix(in srgb, var(--pf-acc) 40%, transparent);
   transition: text-decoration-color var(--dur-micro) var(--ease-out);
 }
-.pf-line a:hover { text-decoration-color: rgb(var(--color-accent-rgb)); }
-.pf-line a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: var(--shape-r-ctl); }
+.pf-line a:hover { text-decoration-color: var(--pf-acc); }
+.pf-line a:focus-visible { outline: 2px solid var(--pf-acc); outline-offset: 2px; border-radius: var(--shape-r-ctl); }
 .pf-dm { font-size: 1rem; }
 .pf-dm > .cb-dm { margin-right: 0.375rem; font-size: 0.875rem; }
 .pf-none { max-width: 40rem; margin: 0.25rem 0; font-size: 0.875rem; line-height: 1.6; color: var(--color-text-muted); }

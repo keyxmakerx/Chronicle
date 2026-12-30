@@ -327,6 +327,7 @@ test('Right steps from page to page, Left comes back to the search', { skip }, a
   await p.keyboard.press('ArrowRight');
   await p.waitForSelector('.ts-row');
   assert.deepEqual(await steps(p), ['Ferryman Osk']);
+  assert.equal(await p.locator('.ts-step[data-fade]').count(), 0, 'a step taken from the keyboard does not animate');
   assert.equal(await p.textContent('.ts-head'), 'Keeper of the light. <b>Missing.</b>', 'the first line is words, never markup');
   await p.keyboard.press('ArrowRight');
   await p.waitForFunction(() => document.querySelectorAll('.ts-row').length === 4);
@@ -357,6 +358,7 @@ test('a pointer steps in by the arrow and back by a step, and typing starts afre
   await p.hover('.ts-hit');
   await p.click('.ts-hit .ts-in');
   await p.waitForSelector('.ts-row');
+  assert.equal(await p.locator('.ts-step[data-fade]').count(), 1, 'a step taken with the pointer fades in');
   await p.click('.ts-row .ts-in');
   await p.waitForFunction(() => document.querySelectorAll('.ts-trail button').length === 2);
   await p.click('.ts-trail button >> nth=0');

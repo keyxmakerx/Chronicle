@@ -86,6 +86,7 @@
     var stops = [].slice.call(root.querySelectorAll('[data-lb-stop]'));
     var nights = [].slice.call(root.querySelectorAll('[data-lb-night]'));
     var current = -1;
+    var counts = false;
     var frame = 0;
     if (!nights.length) return function () {};
 
@@ -106,16 +107,23 @@
       var y = markTop(stops.map(function (s) { return s.offsetTop; }), at, level());
       mark.style.transform = 'translateY(' + y + 'px)';
       fill.style.transform = 'scaleY(' + (fill.offsetHeight ? y / fill.offsetHeight : 0) + ')';
-      if (at.index === current) return;
+      // While the night's own heading shows, the line above it counts the
+      // nights instead of saying the same name again.
+      var head = nights[at.index].querySelector('.lb-h');
+      var counting = !!head && head.getBoundingClientRect().bottom > now.getBoundingClientRect().bottom;
+      if (at.index === current && counting === counts) return;
       current = at.index;
+      counts = counting;
+      now.toggleAttribute('data-counting', counting);
       stops.forEach(function (s, i) {
         s.classList.toggle('is-read', i <= current);
         if (i === current) s.setAttribute('aria-current', 'location');
         else s.removeAttribute('aria-current');
       });
       var stop = stops[current];
-      nowName.textContent = stop.querySelector('.lb-name').textContent;
-      nowDay.textContent = stop.getAttribute('data-day') || '';
+      nowName.textContent = counting ? 'Night ' + (current + 1) + ' of ' + nights.length : stop.querySelector('.lb-name').textContent;
+      // A copy of the date itself, which dates.js may still be about to rewrite.
+      nowDay.innerHTML = stop.querySelector('[data-lb-day]').innerHTML;
       var box = scroller();
       box.scrollTop = keepInView(box.scrollTop, box.clientHeight, stop.offsetTop, stop.offsetTop + stop.offsetHeight, 24);
     }

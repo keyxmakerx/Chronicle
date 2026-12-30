@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -161,7 +162,8 @@ func (r *LogbookReader) DeclinedOn(ctx context.Context, sessionID, date, userID 
 type logbookEntry struct {
 	ID    string
 	Name  string
-	Day   string // "5 Dec", with the year when it is not this one
+	Date  string // YYYY-MM-DD, empty when the night has none
+	Form  timeutil.DateForm
 	Away  bool
 	HTML  string
 	Pages []LogbookPage
@@ -171,7 +173,8 @@ type logbookEntry struct {
 type logbookNext struct {
 	Href string
 	Name string
-	Day  string
+	Date string
+	Form timeutil.DateForm
 	Wait string
 }
 
@@ -204,6 +207,14 @@ func asReader(c *echo.Context, cc *campaigns.CampaignContext) *campaigns.Campaig
 	pc.MemberRole = campaigns.RolePlayer
 	pc.IsDmGranted = false
 	return &pc
+}
+
+// nightForm writes a night's day and month, with the year when it is not this one.
+func nightForm(date string, now time.Time) timeutil.DateForm {
+	if strings.HasPrefix(date, now.Format("2006-")) {
+		return timeutil.DateDay
+	}
+	return timeutil.DateShort
 }
 
 // waitWords says how far off a night is, counting calendar days: "tonight",
@@ -260,12 +271,8 @@ func (h *Handler) Logbook(c *echo.Context) error {
 		if !recapReadable(*s.RecapHTML, SinceViewer{DMTeam: reader.CanAuthorDmOnly()}) {
 			continue
 		}
-		var date *string
-		if n.Date != "" {
-			date = &n.Date
-		}
 		view.Nights = append(view.Nights, logbookEntry{
-			ID: n.ID, Name: n.Name, Day: glanceDay(date, now), Away: n.Declined, HTML: *s.RecapHTML,
+			ID: n.ID, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, now), Away: n.Declined, HTML: *s.RecapHTML,
 		})
 		mine := append(sanitize.MentionIDs(*s.RecapHTML), n.PageIDs...)
 		ids = append(ids, mine)
@@ -299,7 +306,8 @@ func (h *Handler) Logbook(c *echo.Context) error {
 		view.Next = &logbookNext{
 			Href: "/campaigns/" + cc.Campaign.ID + "/sessions/" + next.SessionID,
 			Name: next.Name,
-			Day:  glanceDay(&next.Date, now),
+			Date: next.Date,
+			Form: nightForm(next.Date, now),
 			Wait: waitWords(next.Date, now.Format("2006-01-02")),
 		}
 	}

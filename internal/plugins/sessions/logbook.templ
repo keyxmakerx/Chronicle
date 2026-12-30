@@ -32,20 +32,28 @@ templ logbookPage(v logbookView) {
 					Action: &layouts.AppAction{Label: "See the game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"},
 				})
 			} else {
-				<h1 class="sr-only">The logbook</h1>
+				// The path above says the name. The marked title is what has a style
+				// kit dress the page (style_kits.css).
+				<h1 class="sr-only"><span class="cb-title">The logbook</span></h1>
 				<div class="lb" data-widget="logbook">
 					<button type="button" class="lb-now" data-lb-now aria-expanded="false" aria-controls="lb-rail">
 						<span class="lb-now-n" data-lb-now-name>{ v.Nights[0].Name }</span>
-						<span class="lb-now-d" data-lb-now-day>{ v.Nights[0].Day }</span>
-						<span class="sr-only">Show every night</span>
+						<span class="lb-now-d" data-lb-now-day>
+							@components.Day(v.Nights[0].Date, v.Nights[0].Form)
+						</span>
+						<i class="fa-solid fa-chevron-down lb-now-i" aria-hidden="true"></i>
+						<i class="fa-solid fa-xmark lb-now-i" aria-hidden="true"></i>
+						<span class="sr-only">Every night</span>
 					</button>
 					<nav class="lb-rail" id="lb-rail" aria-label="Game nights">
 						<div class="lb-panel">
 							<div class="lb-line">
 								<span class="lb-fill" data-lb-fill aria-hidden="true"></span>
 								for _, n := range v.Nights {
-									<a class="lb-stop" href={ templ.SafeURL("#" + logbookAnchor(n.ID)) } data-lb-stop data-day={ n.Day }>
-										<span class="lb-day">{ n.Day }</span>
+									<a class="lb-stop" href={ templ.SafeURL("#" + logbookAnchor(n.ID)) } data-lb-stop>
+										<span class="lb-day" data-lb-day>
+											@components.Day(n.Date, n.Form)
+										</span>
 										<span class="lb-name">{ n.Name }</span>
 										if n.Away {
 											<span class="lb-away">you were away</span>
@@ -54,7 +62,9 @@ templ logbookPage(v logbookView) {
 								}
 								if v.Next != nil {
 									<a class="lb-stop lb-next" href={ templ.SafeURL(v.Next.Href) }>
-										<span class="lb-day">{ v.Next.Day }</span>
+										<span class="lb-day">
+											@components.Day(v.Next.Date, v.Next.Form)
+										</span>
 										<span class="lb-name">{ v.Next.Name }</span>
 										if v.Next.Wait != "" {
 											<span class="lb-wait">{ v.Next.Wait }</span>
@@ -72,8 +82,10 @@ templ logbookPage(v logbookView) {
 									<h2 class="lb-h" id={ "lb-h-" + n.ID }>
 										<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/sessions/%s", v.CampaignID, n.ID)) }>{ n.Name }</a>
 									</h2>
-									if n.Day != "" {
-										<p class="lb-date">{ n.Day }</p>
+									if n.Date != "" {
+										<p class="lb-date">
+											@components.Day(n.Date, n.Form)
+										</p>
 									}
 									<div class="prose lb-prose">
 										@templ.Raw(n.HTML)
@@ -81,11 +93,11 @@ templ logbookPage(v logbookView) {
 								</div>
 								if len(n.Pages) > 0 {
 									<aside class="lb-who" aria-label={ "In " + n.Name }>
-										<p class="lb-cap">In this night</p>
+										<p class="lb-cap cb-group">In this night</p>
 										<ul>
 											for _, p := range n.Pages {
 												<li>
-													<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, p.ID)) } class="lb-page">
+													<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, p.ID)) } class="lb-page cb-link" data-entity-preview={ fmt.Sprintf("/campaigns/%s/entities/%s/preview", v.CampaignID, p.ID) }>
 														<span class="lb-page-w">
 															<span class="lb-page-n">{ p.Name }</span>
 															<span class="lb-page-k">{ p.Kind }</span>

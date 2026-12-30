@@ -183,7 +183,7 @@
       // outside the search.
       e.stopPropagation();
       var b = e.target.closest('button[data-step]');
-      if (b) stepBack(Number(b.getAttribute('data-step')) + 1);
+      if (b) stepBack(Number(b.getAttribute('data-step')) + 1, true);
       input.focus();
     });
     said = document.createElement('span');
@@ -201,7 +201,7 @@
   }
 
   // stepIn lists what a page is tied to in place of the results.
-  function stepIn(r) {
+  function stepIn(r, byPointer) {
     var campaignId = getCampaignId();
     if (!campaignId || !r.pageId) return;
     var mine = ++stepping;
@@ -222,11 +222,11 @@
           kind: page.kind || '',
           url: r.url,
           rows: (page.rows || []).map(function (row) {
-            return { label: row.label, name: row.name, line: row.line || '', url: sameSite(row.href), pageId: row.id || '', locked: !!row.dmOnly };
+            return { label: row.label, name: row.name, line: dayWords(row) || row.line || '', url: sameSite(row.href), pageId: row.id || '', locked: !!row.dmOnly };
           })
         });
         input.value = '';
-        showStep(0, 'in');
+        showStep(0, byPointer);
       })
       .catch(function () {
         if (mine === stepping && isActive && window.Chronicle && Chronicle.notify) Chronicle.notify('That page could not be read. Try again.', 'error');
@@ -235,12 +235,12 @@
 
   // stepBack keeps the first n steps and lists the last of them again, or the
   // search the first step was taken from.
-  function stepBack(n) {
+  function stepBack(n, byPointer) {
     if (n >= trail.length) return;
     stepping++;
     var was = before;
     trail = trail.slice(0, n);
-    if (trail.length) { showStep(trail[trail.length - 1].activeIndex || 0, 'back'); return; }
+    if (trail.length) { showStep(trail[trail.length - 1].activeIndex || 0, byPointer); return; }
     before = null;
     drawTrail();
     input.value = was ? was.query : '';
@@ -250,12 +250,12 @@
     say('Back to your search');
   }
 
-  function showStep(at, way) {
+  function showStep(at, byPointer) {
     var page = trail[trail.length - 1];
     results = page.rows;
     activeIndex = results.length ? Math.min(at, results.length - 1) : -1;
     drawTrail();
-    renderResults('', way);
+    renderResults('', byPointer);
     say(page.name + ', ' + (results.length === 1 ? '1 thing' : results.length + ' things') + ' tied to it');
   }
 
@@ -274,6 +274,11 @@
         '<button type="button" tabindex="-1" data-step="' + i + '"' + (last ? ' aria-current="step"' : '') + '>' + Chronicle.escapeHtml(p.name) + '</button>';
     }).join('');
     chips.scrollLeft = chips.scrollWidth;
+  }
+
+  // dayWords writes a game night's date the reader's own way (dates.js).
+  function dayWords(row) {
+    return row.date && Chronicle.realDate ? Chronicle.realDate(row.date, row.dateForm) : null;
   }
 
   // sameSite follows only a path on this site.
@@ -501,12 +506,12 @@
   }
 
   // stepHtml is one page's ties: its first line, then a row for each thing.
-  function stepHtml(way) {
+  function stepHtml(fade) {
     var page = trail[trail.length - 1], esc = Chronicle.escapeHtml, attr = Chronicle.escapeAttr;
     var lockLabel = (Chronicle.gmTerm ? Chronicle.gmTerm() : 'GM') + ' team only';
     // A touch screen has no Left key, and its step back is off the box's edge.
     var from = trail.length > 1 ? trail[trail.length - 2].name : 'your search';
-    var html = '<div class="ts-step" data-way="' + (way || '') + '">' +
+    var html = '<div class="ts-step"' + (fade ? ' data-fade' : '') + '>' +
       '<button type="button" class="ts-back" data-step-back><i class="fa-solid fa-chevron-left" aria-hidden="true"></i>Back to ' + esc(from) + '</button>' +
       '<a class="ts-head' + (activeIndex < 0 ? ' is-on' : '') + '" data-index="-1"' + (page.line || page.kind ? ' data-name="' + attr(page.name) + '"' : '') + ' href="' + attr(page.url || '#') + '">' + esc(page.line || page.kind || page.name) + '</a>';
     if (!results.length) html += '<p class="ts-none">Nothing is tied to this page yet.</p>';
@@ -526,9 +531,9 @@
     return '<button type="button" class="ts-in" tabindex="-1" data-step-in="' + i + '" aria-label="' + label + '" title="Step in"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>';
   }
 
-  function renderResults(heading, way) {
+  function renderResults(heading, fade) {
     if (trail.length) {
-      resultsCt.innerHTML = stepHtml(way);
+      resultsCt.innerHTML = stepHtml(fade);
       resultsCt.classList.remove('hidden');
       bindRows();
       return;
@@ -572,12 +577,12 @@
     var on = resultsCt.querySelector('.is-on');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     var back = resultsCt.querySelector('[data-step-back]');
-    if (back) back.addEventListener('click', function (e) { e.stopPropagation(); stepBack(trail.length - 1); });
+    if (back) back.addEventListener('click', function (e) { e.stopPropagation(); stepBack(trail.length - 1, true); });
     resultsCt.querySelectorAll('[data-step-in]').forEach(function (b) {
       b.addEventListener('click', function (e) {
         e.stopPropagation(); // redrawn too, as the steps are
         activeIndex = Number(b.getAttribute('data-step-in'));
-        stepIn(results[activeIndex]);
+        stepIn(results[activeIndex], true);
         input.focus();
       });
     });

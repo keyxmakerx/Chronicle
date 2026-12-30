@@ -740,7 +740,9 @@ the dice settle in under 480ms.
   joined) is written the way the reader's device writes dates, as times follow
   their time zone, with the month always a word. A recent change says "Edited 2
   days ago". In-world dates are the calendar's own. A template uses
-  `components.Date`, never its own layout (`tools/check-date-format.sh`). Some
+  `components.Date`, or `components.Day` for a date with no time such as a game
+  night's, never its own layout (`tools/check-date-format.sh`); a script uses
+  `Chronicle.realDate`. Some
   sentences built in Go, such as the ones on home, still write a fixed order.
 
 ## Phones and tablets
@@ -989,6 +991,12 @@ its kit's opening by carrying `data-kit-open` and showing itself with the `hidde
   board, map frames, encounters, the hover card) keep them in every kit, with two exceptions:
   the DM Screen wears the kit, since the Director keeps it docked beside the pages, and so does
   the hover card on a time line (under **Opening and closing**).
+- **A page wears its kit through the shared parts.** The kit's palette and faces reach a page
+  that holds a `cb-title`; a page whose path already names it keeps one inside its hidden
+  heading. A page of several long parts draws the kit's mark between them from `--kit-div-*`
+  and takes its heading weight from `--kit-hw`, both set per kit in `style_kits.css`. The
+  header's quick search takes the kit's accent, paper and face too, since what it finds reads
+  like a page; the header's menus keep the theme's own surface.
 - **Ornate's gilt is brass** (light `#8a8350`, dark `#b8b07f`), well apart from the Director's
   amber, and does not take the campaign's colour.
 

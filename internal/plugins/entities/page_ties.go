@@ -21,6 +21,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
 // TiedPage is a page linked with another one. Label reads from the other page:
@@ -134,6 +135,10 @@ type tieRow struct {
 	Label string `json:"label"`
 	Name  string `json:"name"`
 	Line  string `json:"line,omitempty"`
+	// Date and DateForm say a night's date for the browser to write the
+	// reader's own way; Line has it in words already, for a reader without.
+	Date     string            `json:"date,omitempty"`
+	DateForm timeutil.DateForm `json:"dateForm,omitempty"`
 	// ID is set for a page, which can be stepped into in its turn.
 	ID     string `json:"id,omitempty"`
 	Href   string `json:"href"`
@@ -190,12 +195,15 @@ func (h *Handler) TiesAPI(c *echo.Context) error {
 	for _, m := range t.Maps {
 		rows = append(rows, tieRow{Label: "On the map", Name: m.Name, Href: base + "/maps/" + m.ID, DmOnly: m.DmOnly})
 	}
-	if t.Last != nil {
-		rows = append(rows, tieRow{Label: "Last seen", Name: t.Last.Name, Line: nightDay(t.Last.Date, true, time.Now()), Href: base + "/sessions/" + t.Last.ID})
+	night := func(label string, n *TiedNight) {
+		if n == nil {
+			return
+		}
+		words, form := nightDay(n.Date, timeutil.DateWeekday, time.Now())
+		rows = append(rows, tieRow{Label: label, Name: n.Name, Line: words, Date: n.Date, DateForm: form, Href: base + "/sessions/" + n.ID})
 	}
-	if t.Next != nil {
-		rows = append(rows, tieRow{Label: "Next game", Name: t.Next.Name, Line: nightDay(t.Next.Date, true, time.Now()), Href: base + "/sessions/" + t.Next.ID})
-	}
+	night("Last seen", t.Last)
+	night("Next game", t.Next)
 	return c.JSON(http.StatusOK, map[string]any{
 		"id": entity.ID, "name": entity.Name, "kind": entity.TypeName, "line": line(entity.ID),
 		"href": base + "/entities/" + entity.ID, "rows": rows,
@@ -223,21 +231,17 @@ func (h *Handler) firstLines(ctx context.Context, cc *campaigns.CampaignContext,
 	}
 }
 
-// nightDay is a night's date in words, "5 December", with the year when it is
-// not this one and the weekday when asked.
-func nightDay(date string, weekday bool, now time.Time) string {
-	d, err := time.Parse("2006-01-02", date)
+// nightDay is a night's date in words and the form they are in: the one asked
+// for, or the full date when it is not this year's.
+func nightDay(date string, form timeutil.DateForm, now time.Time) (string, timeutil.DateForm) {
+	d, err := time.Parse(time.DateOnly, date)
 	if err != nil {
-		return ""
-	}
-	layout := "2 January"
-	if weekday {
-		layout = "Monday " + layout
+		return "", ""
 	}
 	if d.Year() != now.Year() {
-		layout += " 2006"
+		form = timeutil.DateLong
 	}
-	return d.Format(layout)
+	return timeutil.FixedDate(d, form), form
 }
 
 // labelCase is a link's name as a label: "In Inventory Of" reads "In inventory of".
