@@ -551,6 +551,11 @@
           if (!state.conflict && !state.saving) saveContent(state);
         };
         document.addEventListener('visibilitychange', state.onHidden);
+        // Words that missed their save go out the moment the connection is back.
+        state.onOnline = function () {
+          if (state.isEditing && state.autosaveInterval > 0 && state.dirty && !state.saving) saveContent(state);
+        };
+        window.addEventListener('online', state.onOnline);
       }
 
       // "On this page" outline, for the main page entry only. It watches
@@ -593,6 +598,7 @@
         state.lastWords = textBody(state);
       }
       if (state.onHidden) document.removeEventListener('visibilitychange', state.onHidden);
+      if (state.onOnline) window.removeEventListener('online', state.onOnline);
 
       if (state.autosaveTimer) {
         clearInterval(state.autosaveTimer);
