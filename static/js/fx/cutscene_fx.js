@@ -39,14 +39,12 @@
   };
   // Painted grey pictures, all one size, held as the slices of one texture so
   // a full scene stays within the sixteen a phone can read at once.
-  var PAINTS = ['char', 'dust', 'fog'];
-  // The scene changes that start from a painting.
-  var CHANGE_PAINT = { burn: 'char', dust: 'dust' };
+  var PAINTS = ['char', 'fog'];
   // Which paintings a scene needs.
   function paintsOf(scene) {
-    var bg = scene.background || {}, c = bg.kind === 'fade-to-black' && CHANGE_PAINT[bg.params && bg.params.look];
+    var bg = scene.background || {}, burns = bg.kind === 'fade-to-black' && !!bg.params && bg.params.look === 'burn';
     return PAINTS.filter(function (n) {
-      return n === c || (scene.overlays || []).some(function (o) { return LAYERS[o.kind] && LAYERS[o.kind].paint === n; });
+      return (n === 'char' && burns) || (scene.overlays || []).some(function (o) { return LAYERS[o.kind] && LAYERS[o.kind].paint === n; });
     });
   }
   // The eyes: a number for the shader, and whether each is worked out in it
@@ -74,14 +72,11 @@
   // so a scene with one fire on black does not pay for the rest.
   var SRC = FX.NOISE + [
     'uniform sampler2D nz,bedT,fireT,fireM,smokeT,milkyT,stormT,eyeT,eyeM,eyeO,irisT,sigT,boltT;',
-    '#ifdef WALL',
-    'uniform sampler2D wallT,wallM;uniform float wallOn;',
-    '#endif',
     'uniform float t,asp,letter,bgLook,bgP,dim,seed;',
     'uniform vec4 fire,ember,fog,rain,dust,snow,stars,storm,sigil,eye;uniform vec4 has,has2;',
     'uniform float fogRise,flash,boltOn,own,unseen;uniform vec4 fireBox;uniform vec4 eyeBox;uniform vec4 eyeSt;uniform vec4 eyeC;uniform vec4 eye2;uniform vec4 eyeK;uniform vec4 eyeP;uniform vec4 eyeG;uniform vec4 eyeH;uniform vec4 sigBox;uniform vec4 sigP;uniform float sigTurn;uniform vec4 fall;',
     '#ifdef PAINT',
-    'precision highp sampler2DArray;uniform sampler2DArray paint;uniform vec3 drawn;',
+    'precision highp sampler2DArray;uniform sampler2DArray paint;uniform vec2 drawn;',
     // A painting, tiled either as it is (P) or mirrored at each edge (PM).
     'float P(vec2 u,float l){return texture(paint,vec3(u,l)).r;}float PM(vec2 u,float l){return texture(paint,vec3(1.-abs(fract(u*.5)*2.-1.),l)).r;}float PB(vec2 u,float l,float b){return texture(paint,vec3(1.-abs(fract(u*.5)*2.-1.),l),b).r;}',
     '#endif',
@@ -128,25 +123,19 @@
     // A dust storm rolls in: a billowing wall from the left, its front lit
     // amber, grains streaking ahead of it, and the dark left behind it.
     ' if(bgLook>3.5){',
-    // The wall is a simulated front of heavy dust, played once as it crosses:
-    // its heads swell, roll and swallow each other. In the sheet 0 is clear
-    // air and .15 up is dust, brighter where lit. The painting gives it fine
-    // grain, carried along by the same movement and renewed in two phases.
-    '  float on=step(.001,k),end=1.-smoothstep(.86,1.,k),F=mix(-.10,1.,k)*(asp+1.05);float x=F-(p.x+asp*.5),body=0.,lit=0.,ft=.9;',
-    '#ifdef WALL',
-    '  {float f=min(k*37.,34.99);ft=mix(.565,.795,f/35.)*1.397;vec2 q=vec2((ft-x)/1.397,uv.y);vec2 u=clamp(q,vec2(.004,.004),vec2(1.,.996));',
-    '   float g=(q.x>=1.?0.:flip(wallT,wallM,u,f,vec2(6.),-36.,vec2(.003,.004)))*wallOn;',
-    '   float i=floor(f);vec2 mv=(textureLod(wallM,cell(clamp(u,.03,.97),i,vec2(6.)),0.).rg*255.-128.)/127.*.12;',
-    '   float ph=fract(f/8.),pj=fract(f/8.+.5);vec2 b=vec2(q.x*1.397,q.y)*1.25+.02*vec2(N(p*7.+t*.5),N(p*7.+4.-t*.5)),mm=mv*vec2(1.397,1.)*10.;',
-    '   float d=mix(PM(b-mm*(ph-.5)+.21,L_DUST),PM(b-mm*(pj-.5)+vec2(.83,.47),L_DUST),abs(1.-2.*ph));d=mix(.42,min(d,.62+.3*(d-.62)),drawn.y);',
-    '   body=smoothstep(.015,.13,g+(d-.42)*.05*step(.01,g));lit=clamp((g-.14)/.80,0.,1.);lit=pow(lit,1.5)*(.22+1.45*d)+.04*d;}',
-    '#endif',
-    // Without its film the front is plain and soft. Far behind it there is
-    // nothing left to see.
-    '  body=max(body,smoothstep(.12,.60,x+N3(vec2(uv.y*2.,t*.3))*.2));float deep=smoothstep(.22,.92,x/ft);',
-    '  vec3 dc=(mix(vec3(.30,.135,.050),vec3(.44,.255,.115),lit)*lit*.50+vec3(.022,.011,.006))*(1.-deep)*end;',
-    '  float ahead=exp(-max(-x,0.)*3.2)*.55*on*end;float gr=smoothstep(.86,1.,gnoise(vec2(p.x*22.-t*11.,uv.y*120.))*.5+.5)*exp(-max(-x,0.)*2.2)*on*end*(1.-deep);',
-    '  float a=max(body*on,ahead*(1.-body));return vec4(dc*body*on+vec3(.050,.027,.0115)*.75*ahead*(1.-body)+vec3(1.,.75,.45)*gr*.16,clamp(max(a,step(1.,k)),0.,1.));}',
+    // Billows: big heads of dust bulge out of the front and roll forward.
+    '  vec2 w=vec2(p.x*1.8-t*.5,uv.y*2.2);w+=.8*vec2(N3(w*.8+vec2(-t*.2,0.)),N3(w*.8+5.+t*.1));',
+    '  float roll=N(w)*.5+.5;float heads=N3(vec2(uv.y*1.7,t*.18))*.22+N3(vec2(uv.y*4.,t*.35+4.))*.07;',
+    '  float e=uv.x-mix(-.35,1.9,k)+heads+(roll-.5)*.16;',
+    '  float body=1.-smoothstep(-.03,.03,e);float deep=1.-smoothstep(-.6,-.05,e);',
+    '  vec3 amber=vec3(.55,.28,.09);float end=1.-smoothstep(.85,1.,k);float on=step(.001,k);',
+    // Lit from ahead: the billows facing the light glow, the folds stay dark.
+    '  float face=clamp((roll-(N(w-vec2(.09,.04))*.5+.5))*5.+.5,0.,1.);',
+    '  vec3 dc=amber*(.06+.5*face*roll)*(1.-deep)*end;',
+    '  float rim=exp(-e*e/.0008)*(.35+.6*face)*on*end;',
+    '  float gr=smoothstep(.82,1.,gnoise(vec2(p.x*26.-t*9.,uv.y*110.))*.5+.5)*(1.-smoothstep(0.,.3,abs(e)))*on*end;',
+    '  vec3 l=amber*rim*.35+vec3(1.,.75,.45)*gr*.25;float haze=(1.-smoothstep(0.,.45,e))*.45*on;',
+    '  return vec4(dc*body+amber*.05*haze*(1.-body)+l,clamp(max(max(body,haze*(1.-body)),lum(l)*.8),0.,1.));}',
     // Light sweeps: a light crosses the page and leaves the dark behind it.
     // It is a shaft of light through dusty air: many uneven rays along its
     // length, dust turning in it, and motes that shine only while it passes.
@@ -349,7 +338,7 @@
     '#ifdef PAINT',
     // Painted banks at three depths: the far ones small, high and faint, the
     // near one wide and low, each drifting at its own pace and slowly turning.
-    '  ds=drawn.z;if(uv.y<.86+fogRise)for(int i=0;i<3;i++){float fi=float(i),w=1.05+fi*.62,h=(.62+fi*.16)*(1.+.30*N3(vec2(p.x*.9+fi*5.+t*.03,fi))),base=.17-fi*.16;float dr=(i==1?-.020:.016+fi*.017)*t+fi*.63;',
+    '  ds=drawn.y;if(uv.y<.86+fogRise)for(int i=0;i<3;i++){float fi=float(i),w=1.05+fi*.62,h=(.62+fi*.16)*(1.+.30*N3(vec2(p.x*.9+fi*5.+t*.03,fi))),base=.17-fi*.16;float dr=(i==1?-.020:.016+fi*.017)*t+fi*.63;',
     '   vec2 q=vec2(p.x/w+dr,(uv.y-fogRise-base)/h);q+=vec2(.050,.045)*vec2(N3(vec2(q.x*3.+t*.05,q.y*3.+fi*5.)),N3(vec2(q.x*3.+4.-t*.04,q.y*4.+fi)));',
     '   float v=PM(vec2(q.x,clamp(q.y,.12,.985)),L_FOG);v*=smoothstep(1.,.72,q.y);float solid=smoothstep(.55,.1,q.y);float m=clamp(max(smoothstep(.02,.42,v),solid*.55),0.,1.)*(.50+fi*.17);',
     '   float lt=pow(v,1.25)*1.35+.035*solid;m*=d*ds;tot=1.-(1.-tot)*(1.-m);lit=lit*(1.-m*.75)+c*lt*(.24+.25*fi)*m*1.35;}',
@@ -399,7 +388,7 @@
     ' {float d=snow.a;vec2 q=vec2(p.x*1.1+t*.05,uv.y*2.4);q+=.4*vec2(N3(q+t*.05),N3(q+3.));float m=(N(q)*.5+.5)*(1.-smoothstep(0.,.45,uv.y));vec3 l=snow.rgb*m*m*.05*d;',
     '#ifdef PAINT',
     // Spindrift: the wind lifts loose snow off the ground in long torn sheets.
-    '  float gu=.55+.45*sin(t*.31+1.)+.25*sin(t*.83);if(uv.y<.50)for(int i=0;i<2;i++){float fi=float(i);vec2 s=vec2(p.x/(1.2+fi*.5)+t*(.13+.12*fi)+fi*.4,(uv.y+.10+fi*.10)/(.50+fi*.10));s+=vec2(.05,.05)*vec2(N3(s*vec2(3.,4.)+t*.14),N3(s*vec2(3.,4.)+vec2(5.,-t*.12)));float v=PB(vec2(s.x,clamp(s.y,.2,.98)),L_FOG,2.4)*smoothstep(1.,.6,s.y);l+=snow.rgb*pow(v,2.)*(.085+.06*fi)*gu*(.35+.9*smoothstep(-.4,.6,N3(vec2(p.x*1.6-t*.5,fi*4.+t*.1))))*d*drawn.z;}',
+    '  float gu=.55+.45*sin(t*.31+1.)+.25*sin(t*.83);if(uv.y<.50)for(int i=0;i<2;i++){float fi=float(i);vec2 s=vec2(p.x/(1.2+fi*.5)+t*(.13+.12*fi)+fi*.4,(uv.y+.10+fi*.10)/(.50+fi*.10));s+=vec2(.05,.05)*vec2(N3(s*vec2(3.,4.)+t*.14),N3(s*vec2(3.,4.)+vec2(5.,-t*.12)));float v=PB(vec2(s.x,clamp(s.y,.2,.98)),L_FOG,2.4)*smoothstep(1.,.6,s.y);l+=snow.rgb*pow(v,2.)*(.085+.06*fi)*gu*(.35+.9*smoothstep(-.4,.6,N3(vec2(p.x*1.6-t*.5,fi*4.+t*.1))))*d*drawn.y;}',
     '#endif',
     '  col+=l;a=max(a,clamp(lum(l)*2.,0.,1.));}',
     '#endif',
@@ -620,8 +609,6 @@
       this.paints.forEach(function (n, i) { defs += '#define L_' + n.toUpperCase() + ' ' + i + '.\n'; });
       var look = scene.background && scene.background.params && scene.background.params.look;
       if (look === 'burn' && this.paints.indexOf('char') >= 0) defs += '#define BURN\n';
-      if (look === 'dust' && this.paints.indexOf('dust') >= 0) defs += '#define WALL\n';
-      this.wall = this.paints.indexOf('dust') >= 0;
       this.kinds = kinds;
       this.pr = fx.prog(defs + SRC);
       if (/embers|firelight|snow|rain|dust|eye/.test(kinds.join()) || look === 'burn') this.bp = fx.prog(BITS_FS, BITS_VS);
@@ -637,7 +624,6 @@
     this.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); self.lose(); });
     this.T = {}; this.ready = {}; this.painted = {};
     this.paints.forEach(function (n) { self.paint(n); });
-    if (this.wall) { this.fetch('wallT', 'wall*.webp'); this.fetch('wallM', 'wall_m.png'); }
     (scene.overlays || []).forEach(function (o) {
       var L = LAYERS[o.kind];
       if (!L) return;
@@ -936,8 +922,6 @@
       U.sigil = [u.sigil[0], u.sigil[1], u.sigil[2], u.sigil[3] * (s > 0 ? 0.88 + 0.12 * Math.sin(s * 1.6 + 1.57) : 1)];
     }
     for (k in { bedT: 1, fireT: 1, fireM: 1, smokeT: 1, milkyT: 1, stormT: 1, eyeT: 1, eyeM: 1, eyeO: 1, irisT: 1, sigT: 1, boltT: 1 }) U[k] = this.T[k] || this.blank;
-    if (this.wall) { U.wallT = this.T.wallT || this.blank; U.wallM = this.T.wallM || this.blank; }
-    if (this.wall) U.wallOn = this.has(['wallT', 'wallM'], dt);
     U.drawn = PAINTS.map(function (n) { return this.drawn(n, dt); }, this);
     if (this.paints.length) {
       gl.useProgram(this.pr.p);

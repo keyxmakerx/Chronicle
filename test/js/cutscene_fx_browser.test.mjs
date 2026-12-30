@@ -173,15 +173,6 @@ test('a fire out of sight still lights the screen and loads no picture of a fire
   assert.deepEqual(errors, []);
 });
 
-test('the dust wall loads its film, its movement and its painting', { skip }, async (t) => {
-  const { pg, errors, asked } = await open(t);
-  if (!(await can(pg))) { t.skip('this Chromium has no WebGL2'); return; }
-  await pg.evaluate((s) => { window.run = ChronicleCutscene.play(document.body, s, {}); }, CHANGE('dust'));
-  await pg.waitForTimeout(700);
-  assert.deepEqual(asked.sort(), ['paint_dust_s.webp', 'wall_m.png', 'wall_s.webp']);
-  assert.deepEqual(errors, []);
-});
-
 test('every painting a scene can ask for is there, small and large', () => {
   const names = /var PAINTS = \[([^\]]+)\]/.exec(readFileSync(new URL('../../static/js/fx/cutscene_fx.js', import.meta.url), 'utf8'))[1].match(/\w+/g);
   for (const n of names) for (const s of ['', '_s']) assert.ok(existsSync(new URL(`../../static/js/fx/cut_tex/paint_${n}${s}.webp`, import.meta.url)), n + s);
