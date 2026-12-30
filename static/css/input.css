@@ -9467,11 +9467,14 @@ html[data-motion="off"] .ts-step { animation: none; }
   .ts-hit .ts-in { opacity: 1; }
   .ts-hit > a, .ts-row > a { min-height: 2.75rem; }
   .ts-trail button { padding-block: 0.375rem; }
+  /* No Esc key to leave room for. */
+  .ts-trail { right: 0.5rem; }
 }
 @media (max-width: 39.99rem) {
   .ts-row > a { grid-template-columns: minmax(0, 1fr); }
   /* The box is too short here for the step's own name, so the answer opens
      with it and the box holds only the way back. */
   .ts-trail button[aria-current] { display: none; }
+  .ts-trail button { padding-inline: 0; max-width: min(14rem, calc(100% - 1rem)); }
   .ts-head[data-name]::before { content: attr(data-name); display: block; font-weight: 600; color: var(--color-text-primary); }
 }
