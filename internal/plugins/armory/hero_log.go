@@ -205,10 +205,27 @@ func groupLog(entries []LogEntry, nights []Night, today string) []LogNight {
 	}
 	sort.Slice(order, func(i, j int) bool { return order[i] > order[j] })
 	out := make([]LogNight, 0, len(order))
+	names := map[string]int{}
 	for _, k := range order {
-		out = append(out, *groups[k])
+		names[groups[k].Name]++
+	}
+	for _, k := range order {
+		g := *groups[k]
+		// A series' nights share a name, so the date tells them apart.
+		if d, err := time.Parse(time.DateOnly, sortedDate(sorted, k)); err == nil && names[g.Name] > 1 {
+			g.Name += ", " + d.Format("2 Jan")
+		}
+		out = append(out, g)
 	}
 	return out
+}
+
+// sortedDate is the date of the night at k, "" for lines before the first.
+func sortedDate(nights []Night, k int) string {
+	if k < 0 {
+		return ""
+	}
+	return nights[k].Date
 }
 
 // logLead is a line's opening words with the campaign's word for its game

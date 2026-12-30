@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -109,7 +110,7 @@ func TestHeroLog_NightLines(t *testing.T) {
 	if err := CharacterPanel(v, "tok").Render(ctx, &sb); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"tonight…", "It goes on the night’s page too.", `name="audience"`, "The party", "You and GM", "Only you",
+	for _, want := range []string{"tonight…", "It goes in the logbook too, under tonight.", `name="audience"`, "The party", "You and GM", "Only you",
 		"Down the well", "you and GM", "/log/a-b/delete", "An old line"} {
 		if !strings.Contains(sb.String(), want) {
 			t.Errorf("missing %q", want)
@@ -134,8 +135,8 @@ func TestLogBoxWords(t *testing.T) {
 		placeholder, help string
 	}{
 		{nil, "Write a line about Orrin…", "It stays in this log."},
-		{past, "Write a line about Orrin…", "It goes on the page of The Bell, Thu 8 Jan too. Lines there that name Orrin show here."},
-		{&HeroNight{On: true}, "Write a line about Orrin tonight…", "It goes on the night’s page too. Lines there that name Orrin show here."},
+		{past, "Write a line about Orrin…", "It goes in the logbook too, under The Bell, Thu 8 Jan. Lines there that name Orrin show here."},
+		{&HeroNight{On: true}, "Write a line about Orrin tonight…", "It goes in the logbook too, under tonight. Lines there that name Orrin show here."},
 	} {
 		w := HeroWrite{First: "Orrin", Named: "Orrin", Night: c.night}
 		if logPlaceholder(w) != c.placeholder || logHelp(w) != c.help {
@@ -164,6 +165,18 @@ func TestHeroNames(t *testing.T) {
 		_, got, err := s.heroNames(context.Background(), "camp", robin, ref)
 		if err != nil || !slices.Equal(got, c.want) {
 			t.Errorf("%s beside %s: %v %v, want %v", c.name, c.other, got, err, c.want)
+		}
+	}
+}
+
+func TestGroupLogDatesNightsOfOneSeries(t *testing.T) {
+	at := func(d string) time.Time { v, _ := time.Parse(time.DateOnly, d); return v.Add(20 * time.Hour) }
+	nights := []Night{{"s1", "Weekly game", "2026-12-14"}, {"s1", "Weekly game", "2026-12-21"}, {"s2", "The Bell", "2026-12-26"}}
+	got := groupLog([]LogEntry{{At: at("2026-12-27")}, {At: at("2026-12-22")}, {At: at("2026-12-15")}, {At: at("2026-12-01")}}, nights, "2026-12-30")
+	want := []string{"The Bell", "Weekly game, 21 Dec", "Weekly game, 14 Dec", ""}
+	for i, g := range got {
+		if len(got) != len(want) || g.Name != want[i] {
+			t.Fatalf("group %d = %q, want %v", i, g.Name, want)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -67,6 +68,20 @@ var _ HeroLines = (*nightEntryService)(nil)
 // heroRecentDays is how far back a series is walked first, so the walk's cap
 // cannot stop it short of the present.
 const heroRecentDays = 400
+
+// BegunDates are the dates of s up to now's, for a list that groups things by
+// night: its own, and for a series those of the last heroRecentDays too.
+func BegunDates(s Session, now time.Time) []string {
+	own, to := strPtrVal(s.ScheduledDate), now.UTC().Format(time.DateOnly)
+	if own == "" {
+		return nil
+	}
+	dates := occurrenceDates(s, now.UTC().AddDate(0, 0, -heroRecentDays).Format(time.DateOnly), to)
+	if own <= to && !s.Skipped[own] && !slices.Contains(dates, own) {
+		dates = append([]string{own}, dates...)
+	}
+	return dates
+}
 
 // heroOverfetch is how many candidates are read per line wanted, since SQL can
 // only find a name roughly.

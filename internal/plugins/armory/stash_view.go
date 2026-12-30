@@ -419,13 +419,13 @@ func logHelp(w HeroWrite) string {
 	if w.Night == nil {
 		return "It stays in this log."
 	}
-	where := "It goes on the night’s page too."
+	where := "It goes in the logbook too, under tonight."
 	if !w.Night.On {
 		name := w.Night.Name
 		if d, err := time.Parse("2006-01-02", w.Night.Date); err == nil {
 			name += ", " + d.Format("Mon 2 Jan")
 		}
-		where = "It goes on the page of " + name + " too."
+		where = "It goes in the logbook too, under " + name + "."
 	}
 	return where + " Lines there that name " + w.Named + " show here."
 }
