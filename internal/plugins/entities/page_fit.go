@@ -15,13 +15,21 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
 // BlockFitsIn is the block's type key in saved layouts: never rename.
 const BlockFitsIn = "fits_in"
 
-// fitPart is a run of the sentence, a link when it has an address.
-type fitPart struct{ Text, Href string }
+// fitPart is a run of the sentence, a link when it has an address. Page marks a
+// link to a page, which has a hover card. Date is set when Text is a date, for
+// the browser to write the reader's own way.
+type fitPart struct {
+	Text, Href string
+	Page       bool
+	Date       string
+	Form       timeutil.DateForm
+}
 
 // fitKind is what the page is, for the words about the last night.
 type fitKind int
@@ -130,7 +138,7 @@ func groupPages(base string, pages []TiedPage) []fitGroup {
 			at[label] = i
 			out = append(out, fitGroup{label: label})
 		}
-		out[i].names = append(out[i].names, fitPart{p.Name, base + "/entities/" + p.ID})
+		out[i].names = append(out[i].names, fitPart{Text: p.Name, Href: base + "/entities/" + p.ID, Page: true})
 	}
 	return out
 }
@@ -213,7 +221,7 @@ func fitSentences(base, name string, kind fitKind, t pageTies, now time.Time) []
 	if len(t.Maps) > 0 {
 		names := make([]fitPart, len(t.Maps))
 		for i, m := range t.Maps {
-			names[i] = fitPart{mapWords(m.Name), base + "/maps/" + m.ID}
+			names[i] = fitPart{Text: mapWords(m.Name), Href: base + "/maps/" + m.ID}
 		}
 		tails = append(tails, append([]fitPart{{Text: "marked on the "}}, joinNames(names)...))
 	}
@@ -230,7 +238,7 @@ func fitSentences(base, name string, kind fitKind, t pageTies, now time.Time) []
 	if n := len(t.Quests); n > 0 {
 		names := make([]fitPart, n)
 		for i, q := range t.Quests {
-			names[i] = fitPart{q.Name, base + "/entities/" + q.ID}
+			names[i] = fitPart{Text: q.Name, Href: base + "/entities/" + q.ID, Page: true}
 		}
 		count := strconv.Itoa(n)
 		if n < len(fitCounts) {
@@ -245,10 +253,10 @@ func fitSentences(base, name string, kind fitKind, t pageTies, now time.Time) []
 		out = append(out, fitPart{Text: ". "})
 	}
 	if t.Last != nil && kind != fitHero {
-		if day := nightDay(t.Last.Date, false, now); day != "" {
+		if day, form := nightDay(t.Last.Date, timeutil.DateDayLong, now); day != "" {
 			href := base + "/sessions/" + t.Last.ID
-			out = append(out, fitPart{Text: lastWords(kind, t.Last.Away)}, fitPart{day, href},
-				fitPart{Text: ", the night of "}, fitPart{t.Last.Name, href}, fitPart{Text: ". "})
+			out = append(out, fitPart{Text: lastWords(kind, t.Last.Away)}, fitPart{Text: day, Href: href, Date: t.Last.Date, Form: form},
+				fitPart{Text: ", the night of "}, fitPart{Text: t.Last.Name, Href: href}, fitPart{Text: ". "})
 		}
 	}
 	out = append(out, after...)
@@ -331,7 +339,15 @@ func fitWordsOf(parts []fitPart) templ.Component {
 				b.WriteString(templ.EscapeString(p.Text))
 				continue
 			}
-			b.WriteString(`<a href="` + templ.EscapeString(string(templ.URL(p.Href))) + `">` + templ.EscapeString(p.Text) + `</a>`)
+			href, words := templ.EscapeString(string(templ.URL(p.Href))), templ.EscapeString(p.Text)
+			if p.Date != "" {
+				words = `<time datetime="` + templ.EscapeString(p.Date) + `" data-date="` + string(p.Form) + `">` + words + `</time>`
+			}
+			b.WriteString(`<a href="` + href + `"`)
+			if p.Page {
+				b.WriteString(` data-entity-preview="` + href + `/preview"`)
+			}
+			b.WriteString(`>` + words + `</a>`)
 		}
 		_, err := io.WriteString(w, b.String())
 		return err

@@ -13,6 +13,7 @@ import (
 	emw "github.com/labstack/echo/v5/middleware"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
 func (m *backlinkGuardSvc) GetEntityTypeByID(context.Context, int) (*EntityType, error) {
@@ -77,8 +78,8 @@ func TestTiesAPIIsGuarded(t *testing.T) {
 			if s := strings.Join(words, "; "); s != want {
 				t.Errorf("rows\n got %s\nwant %s", s, want)
 			}
-			if got.Rows[3].Line != "Saturday 5 December 2020" {
-				t.Errorf("the night's day reads %q", got.Rows[3].Line)
+			if got.Rows[3].Line != "5 December 2020" || got.Rows[3].Date != "2020-12-05" || got.Rows[3].DateForm != timeutil.DateLong {
+				t.Errorf("the night's day reads %+v", got.Rows[3])
 			}
 		})
 	}

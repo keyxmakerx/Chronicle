@@ -90,7 +90,7 @@ func TestFitsInKeepsTheDMsTiesApart(t *testing.T) {
 			t.Errorf("%q is missing from the DM's line", name)
 		}
 	}
-	if !strings.Contains(out, `<a href="/campaigns/c/entities/a">Open &lt;Hand&gt;</a>. `) && !strings.Contains(out, `<a href="/campaigns/c/entities/a">Open &lt;Hand&gt;</a>.`) {
+	if !strings.Contains(out, `<a href="/campaigns/c/entities/a" data-entity-preview="/campaigns/c/entities/a/preview">Open &lt;Hand&gt;</a>.`) {
 		t.Errorf("the linked name is wrong: %s", out)
 	}
 	words := html.UnescapeString(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(out[:cut], ""))
