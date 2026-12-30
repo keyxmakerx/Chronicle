@@ -99,6 +99,20 @@
     return { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[key] || null;
   };
 
+  /**
+   * The id of the wiki page an address is on, "" elsewhere. Matches
+   * /campaigns/{id}/entities/{eid}[/...]. The panel and Quick Capture both
+   * decide where a jot goes by it.
+   */
+  JP.pageId = function (pathname) {
+    var parts = pathname.split('/');
+    if (parts.length >= 5 && parts[3] === 'entities' &&
+        parts[4] !== 'new' && parts[4] !== 'search' && parts[4] !== '') {
+      return parts[4];
+    }
+    return '';
+  };
+
   root.Chronicle = root.Chronicle || {};
   root.Chronicle.JotPlace = JP;
 })(typeof window !== 'undefined' ? window : this);

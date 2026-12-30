@@ -3,7 +3,7 @@
  *
  * One entry point, a small "Jot notes" tab bottom-right with this page's
  * count, opens the panel: This page / All my jots, how many Journal notes
- * reference the page, flat jot cards (no folders: those live in the Journal),
+ * reference the page (when any do), flat jot cards (no folders: those live in the Journal),
  * and a button to add a jot. A jot can be sent to the Journal, which makes a
  * private Journal note linked to the page and remembers it on the jot.
  *
@@ -735,7 +735,7 @@ Chronicle.register('notes', {
 
     // --- External Events ---
     // Listen for note-created events (from quick capture modal) to refresh.
-    var _onNoteCreated = function () { if (state.open) loadNotes(); };
+    var _onNoteCreated = function () { if (state.open) loadNotes(); else loadCount(); };
     window.addEventListener('chronicle:note-created', _onNoteCreated);
 
     // An "open this note" request (search, session journal): a jot opens here;
@@ -1225,13 +1225,11 @@ Chronicle.register('notes', {
     function renderRefs() {
       if (!refsBox) return;
       var refs = state.refs || [];
+      // Nothing linking here is nothing to say.
+      refsBox.hidden = refs.length === 0;
       refsBox.querySelector('.jot-refs-count').textContent = refs.length;
       refsBox.querySelector('.jot-refs-noun').textContent = refs.length === 1 ? 'Journal note references this page' : 'Journal notes reference this page';
       var list = refsBox.querySelector('.jot-refs-list');
-      if (!refs.length) {
-        list.innerHTML = '<div class="refline">No Journal notes link to this page yet.</div>';
-        return;
-      }
       var html = refs.slice(0, REF_CAP).map(function (r) {
         return '<a class="refline" href="' + Chronicle.escapeAttr(journalUrl(r.id)) + '" data-open-note="' + Chronicle.escapeAttr(r.id) + '">' +
           Chronicle.escapeHtml(r.title || 'Untitled') + ' <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>';
@@ -2034,7 +2032,7 @@ Chronicle.register('notes', {
         '</div>';
 
       var refsHtml = eid
-        ? '<details class="jot-refs"><summary><i class="fa-solid fa-link" aria-hidden="true"></i> <span class="jot-refs-count">0</span> <span class="jot-refs-noun">Journal notes reference this page</span></summary>' +
+        ? '<details class="jot-refs" hidden><summary><i class="fa-solid fa-link" aria-hidden="true"></i> <span class="jot-refs-count">0</span> <span class="jot-refs-noun">Journal notes reference this page</span></summary>' +
           '<div class="jot-refs-list"></div></details>'
         : '';
 
@@ -2093,7 +2091,7 @@ Chronicle.register('notes', {
     function onNavigated() {
       // SPA navigation tears the widget down; flush any unsaved edit first.
       flushAutosave();
-      var newEntityId = extractEntityIdFromUrl();
+      var newEntityId = JP.pageId(window.location.pathname);
       if (newEntityId !== entityId) {
         if (newEntityId) {
           el.setAttribute('data-entity-id', newEntityId);
@@ -2106,19 +2104,6 @@ Chronicle.register('notes', {
         Chronicle.destroyWidget(el);
         Chronicle.mountWidget(el);
       }
-    }
-
-    /**
-     * Extract entity ID from the current URL.
-     * Matches /campaigns/{id}/entities/{eid}[/...].
-     */
-    function extractEntityIdFromUrl() {
-      var parts = window.location.pathname.split('/');
-      if (parts.length >= 5 && parts[3] === 'entities' &&
-          parts[4] !== 'new' && parts[4] !== 'search' && parts[4] !== '') {
-        return parts[4];
-      }
-      return '';
     }
 
     window.addEventListener('chronicle:navigated', onNavigated);

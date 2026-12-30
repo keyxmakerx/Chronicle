@@ -3,7 +3,8 @@
  *
  * Ctrl+Shift+N opens a modal for instant note creation in the current
  * campaign (title pre-filled "Quick Note - YYYY-MM-DD HH:MM"), posting to
- * POST /campaigns/:id/notes.
+ * POST /campaigns/:id/notes. On a wiki page with Jot notes on it saves a jot
+ * on that page and says so; elsewhere it saves a Journal note.
  */
 (function () {
   'use strict';
@@ -13,6 +14,8 @@
   var overlay = null;
   var isOpen = false;
   var draftFor = ''; // the campaign the kept text was written in
+  var draftPage = ''; // the page it will be a jot on, "" for a Journal note
+  var draftPageName = '';
 
   // --- Campaign ID Extraction ---
 
@@ -23,6 +26,39 @@
       return parts[2];
     }
     return '';
+  }
+
+  // --- Where it goes ---
+
+  // The Jot notes tab is on the page only where the add-on is on for this
+  // campaign, so its mount is what says jots can be taken.
+  function jotPage(cid) {
+    var mounts = document.querySelectorAll('[data-widget="notes"]');
+    for (var i = 0; i < mounts.length; i++) {
+      if (mounts[i].getAttribute('data-campaign-id') === cid && Chronicle.JotPlace) {
+        return Chronicle.JotPlace.pageId(window.location.pathname);
+      }
+    }
+    return '';
+  }
+
+  function showWhere() {
+    var where = document.getElementById('qc-where');
+    where.textContent = draftPage ? 'On ' + (draftPageName || 'this page') : '';
+    where.style.display = draftPage ? '' : 'none';
+  }
+
+  function nameDraftPage(cid) {
+    var page = draftPage;
+    if (!page || draftPageName) return;
+    Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + '/notes/page-names?ids=' + encodeURIComponent(page))
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (names) {
+        if (page !== draftPage) return;
+        draftPageName = (names && names[page]) || '';
+        showWhere();
+      })
+      .catch(function () { /* the line says "On this page" */ });
   }
 
   // --- Date Formatting ---
@@ -65,6 +101,10 @@
     var body = document.createElement('div');
     body.className = 'p-4 space-y-3';
 
+    var where = document.createElement('p');
+    where.className = 'text-xs text-fg-muted break-words';
+    where.id = 'qc-where';
+
     // Title input.
     var titleLabel = document.createElement('label');
     titleLabel.className = 'block text-xs font-medium text-fg-secondary mb-1';
@@ -87,6 +127,7 @@
     contentArea.placeholder = 'Write your note...';
     contentArea.id = 'qc-content';
 
+    body.appendChild(where);
     body.appendChild(titleLabel);
     body.appendChild(titleInput);
     body.appendChild(contentLabel);
@@ -152,8 +193,13 @@
     if (!contentArea.value.trim() || draftFor !== cid) {
       titleInput.value = 'Quick Note - ' + formatDate(now) + ' ' + formatTime(now);
       contentArea.value = '';
+      // A new draft takes the page it is begun on; kept text keeps its own.
+      draftPage = jotPage(cid);
+      draftPageName = '';
     }
     draftFor = cid;
+    showWhere();
+    nameDraftPage(cid);
 
     overlay.style.display = '';
     isOpen = true;
@@ -201,12 +247,13 @@
     submitBtn.disabled = true;
     submitBtn.textContent = 'Creating...';
 
+    var body = { title: title, content: blocks };
+    var jot = !!draftPage;
+    if (jot) body.entityId = draftPage;
+
     Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + '/notes', {
       method: 'POST',
-      body: {
-        title: title,
-        content: blocks,
-      },
+      body: body,
     })
       .then(function (res) {
         if (!res.ok) throw new Error('Failed to create note: ' + res.status);
@@ -214,10 +261,24 @@
       })
       .then(function (note) {
         discard();
-        // The link opens the Journal at the new note.
-        var journalUrl = '/campaigns/' + encodeURIComponent(cid) + '/journal' +
-          (note && note.id ? '/' + encodeURIComponent(note.id) : '');
-        Chronicle.notify('Note created.', 'success', { duration: 6000, action: { label: 'View in Journal', href: journalUrl } });
+        if (jot) {
+          // Opens the jot in the panel, as a search result for it does.
+          Chronicle.notify('Jot saved.', 'success', {
+            duration: 6000,
+            action: {
+              label: 'Open the jot',
+              dismiss: true,
+              onClick: function () {
+                window.dispatchEvent(new CustomEvent('chronicle:open-note', { detail: { noteId: note && note.id } }));
+              }
+            }
+          });
+        } else {
+          // The link opens the Journal at the new note.
+          var journalUrl = '/campaigns/' + encodeURIComponent(cid) + '/journal' +
+            (note && note.id ? '/' + encodeURIComponent(note.id) : '');
+          Chronicle.notify('Note created.', 'success', { duration: 6000, action: { label: 'View in Journal', href: journalUrl } });
+        }
         // Dispatch event so the notes widget can refresh its list.
         window.dispatchEvent(new CustomEvent('chronicle:note-created'));
       })
