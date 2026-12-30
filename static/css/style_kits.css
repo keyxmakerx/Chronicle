@@ -117,11 +117,16 @@
   --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
   --color-accent-on-fill: var(--k-page);
 }
+/* Under a kit with no band of its own the box is a shade of the kit's page. */
+[data-cz-page="annals"]:is([data-cz-kit="sharp"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"]) #topbar-search {
+  --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 8%, var(--k-page));
+  --surface-alt: var(--color-bg-tertiary);
+}
 [data-cz-page="annals"][data-cz-kit] #topbar-search-input:focus {
   border-color: var(--kit-acc);
   --tw-ring-color: color-mix(in srgb, var(--kit-acc) 30%, transparent);
 }
-[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, #topbar-search #topbar-search-results) {
+[data-cz-page="annals"][data-cz-kit] :is(.cta-bar, #app-topbar #topbar-search #topbar-search-results) {
   --color-bg-secondary: var(--k-page);
   --color-border: var(--k-hair);
   --color-text-primary: var(--k-ink);
@@ -130,10 +135,12 @@
   --color-text-muted: var(--k-mut);
 }
 /* What quick search finds reads like the page under it. */
-[data-cz-page="annals"][data-cz-kit] #topbar-search #topbar-search-results {
+[data-cz-page="annals"][data-cz-kit] #app-topbar #topbar-search #topbar-search-results {
   --color-bg-secondary: var(--k-paper);
   --color-card-bg: var(--k-paper);
   --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 6%, var(--k-paper));
+  /* Worked out once at the root, so it is named again for the lit row. */
+  --surface-alt: var(--color-bg-tertiary);
   background: var(--k-paper);
   font-family: var(--kit-bf, inherit);
 }
