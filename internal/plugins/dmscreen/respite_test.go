@@ -359,3 +359,30 @@ func TestTakeRespiteRefusesWithEveryHeroLeftOut(t *testing.T) {
 		t.Errorf("projects rolled (%d) or the date moved (%v) with nobody resting", rest.logged, world.advanced)
 	}
 }
+
+// The preview the Foundry module reads names every hero's changes and writes
+// nothing; a scribe, an empty party and a system with no respite get none.
+func TestPreviewRespite(t *testing.T) {
+	svc, rest, _ := respiteRig(tyneAndBrin())
+	rv, err := svc.PreviewRespite(context.Background(), "c", restDM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rv.Heroes) != 2 || rv.Heroes[0].ID != "tyne" || rv.Days != 1 || rv.Projects != 2 {
+		t.Fatalf("preview = %+v", rv)
+	}
+	if len(rest.writes) != 0 {
+		t.Fatalf("the preview wrote %v", rest.writes)
+	}
+	if _, err := svc.PreviewRespite(context.Background(), "c", Viewer{Role: 2}); err == nil {
+		t.Error("a scribe read the preview")
+	}
+	empty, _, _ := respiteRig(nil)
+	if _, err := empty.PreviewRespite(context.Background(), "c", restDM); err == nil {
+		t.Error("an empty party has nothing to preview")
+	}
+	svc.src.System = fakeSystemSource{fakeSystem{m: &systems.SystemManifest{DMScreen: &systems.DMScreenDef{}}}}
+	if _, err := svc.PreviewRespite(context.Background(), "c", restDM); err == nil {
+		t.Error("a system with no respite previewed one")
+	}
+}

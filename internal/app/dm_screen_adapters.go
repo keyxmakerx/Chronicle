@@ -795,3 +795,19 @@ func (a *dmScreenSyncAPIAdapter) Reveal(ctx context.Context, entityID, campaignI
 func (a *dmScreenSyncAPIAdapter) SetDowntime(ctx context.Context, campaignID, userID string, role int, open bool) (any, error) {
 	return a.svc.SetDowntime(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, open)
 }
+
+func (a *dmScreenSyncAPIAdapter) Respite(ctx context.Context, campaignID, userID string, role int) (any, error) {
+	return a.svc.PreviewRespite(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role})
+}
+
+func (a *dmScreenSyncAPIAdapter) TakeRespite(ctx context.Context, campaignID, userID string, role int, in syncapi.DMScreenRespite) (any, error) {
+	return a.svc.TakeRespite(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, dmscreen.RespiteInput(in))
+}
+
+func (a *dmScreenSyncAPIAdapter) UndoRespite(ctx context.Context, campaignID, userID string, role int, undo []syncapi.DMScreenRespiteUndo) (any, error) {
+	list := make([]dmscreen.RespiteUndo, 0, len(undo))
+	for _, u := range undo {
+		list = append(list, dmscreen.RespiteUndo(u))
+	}
+	return a.svc.UndoRespite(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, list)
+}
