@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/keyxmakerx/chronicle/internal/database/dbtest"
+	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
 )
@@ -15,7 +16,7 @@ import (
 // backup, a night the series has moved away from included.
 func TestIntegration_NightRecapsExportImport(t *testing.T) {
 	db := dbtest.Open(t, dbtest.Options{Prefix: "chronicle_nightrec_", Plugins: []dbtest.PluginMigrations{
-		dbtest.PluginDir(t, "calendar"), dbtest.PluginDir(t, "sessions"),
+		dbtest.PluginDir(t, calendar.PluginSlug), dbtest.PluginDir(t, sessions.SessionsAddonSlug),
 	}})
 	ctx := context.Background()
 	exec := func(q string, args ...any) {

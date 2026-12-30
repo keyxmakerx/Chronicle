@@ -231,7 +231,7 @@ func dateCtx(date string) (*echo.Context, *httptest.ResponseRecorder) {
 // with the recap of the date asked for.
 func TestRecapReadersByDate(t *testing.T) {
 	h := seriesHandler()
-	for name, read := range map[string]func(*echo.Context) error{"editor": h.GetRecapAPI, "calendar": h.NightPageAPI, "page": h.ShowSession} {
+	for name, read := range map[string]func(*echo.Context) error{"editor": h.GetRecapAPI, "night panel": h.NightPageAPI, "page": h.ShowSession} {
 		for _, tt := range []struct{ date, want, not string }{
 			{"2026-10-10", "week two", "week one"},
 			{"2026-10-03", "week one", "week two"},

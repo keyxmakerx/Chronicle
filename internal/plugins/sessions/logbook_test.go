@@ -81,7 +81,7 @@ func TestLogbook(t *testing.T) {
 			body, pages := call(tc.role, tc.preview)
 			for _, want := range []string{"We rested.", `id="night-s1"`, `href="#night-s1"`, "Low tide", "you were away", "Page linked", "7 Nov 2000",
 				// The mark a style kit looks for before it dresses a page.
-				`class="cb-title"`} {
+				`class="cb-title `} {
 				if !strings.Contains(body, want) {
 					t.Errorf("missing %q", want)
 				}

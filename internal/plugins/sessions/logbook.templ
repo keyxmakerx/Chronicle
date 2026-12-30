@@ -36,9 +36,7 @@ templ logbookPage(v logbookView) {
 					Action: action,
 				})
 			} else {
-				// The path above says the name. The marked title is what has a style
-				// kit dress the page (style_kits.css).
-				<h1 class="sr-only"><span class="cb-title">The logbook</span></h1>
+				@layouts.AppOpening(layouts.AppOpeningData{Name: "The logbook"})
 				<div class="lb" data-widget="logbook">
 					<button type="button" class="lb-now" data-lb-now aria-expanded="false" aria-controls="lb-rail">
 						<span class="lb-now-n" data-lb-now-name>
