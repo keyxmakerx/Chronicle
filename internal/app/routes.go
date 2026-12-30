@@ -8569,6 +8569,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "relation-graph", Scripts: []string{"/static/js/widgets/relation_graph.js"}},
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
+	{Name: "empty-parts", Scripts: []string{"/static/js/widgets/empty_parts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},

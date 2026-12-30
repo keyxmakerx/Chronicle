@@ -189,7 +189,7 @@
         }
         html += '</h2>';
         if (editable) {
-          html += '<button class="btn-secondary text-sm" data-action="create-post">';
+          html += '<button class="btn-secondary text-sm" data-action="create-post" data-part-start="focus">';
           html += '<i class="fa-solid fa-plus word-ic"></i>Add post';
           html += '</button>';
         }
@@ -211,6 +211,8 @@
         Object.keys(editors).forEach(function (id) { if (editors[id].parentNode) editors[id].parentNode.removeChild(editors[id]); });
         el.innerHTML = html;
         el.toggleAttribute('data-empty-box', state.posts.length === 0);
+        if (state.posts.length === 0) el.setAttribute('data-part-empty', 'a post');
+        else el.removeAttribute('data-part-empty');
         placeEditor();
         if (Chronicle.EditorDiagram && Chronicle.EditorDiagram.hydrate) Chronicle.EditorDiagram.hydrate(el);
         // [[links]] to notes in a post's HTML are labelled for this reader.

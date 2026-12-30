@@ -199,6 +199,8 @@
 
     function render() {
       if (dead) return;
+      if (lines().length || (D.drop && D.drop.also)) el.removeAttribute('data-part-empty');
+      else el.setAttribute('data-part-empty', 'drops');
       var ls = lines(), h = '<div class="cdp-head"><h3 class="cdp-label">Drops</h3>' +
         '<span class="cdp-dm cb-dm">' + LOCK + ' Only the ' + esc(Chronicle.gmTerm ? Chronicle.gmTerm() : 'Director') + ' sees this</span>' +
         '<span class="cdp-state" role="status" aria-live="polite">' + esc(state) + '</span>' +
@@ -213,7 +215,7 @@
           '<ul class="cdp-rows">' + alsoRow() + ls.map(row).join('') + '</ul>';
       } else h += '<p class="cdp-empty">' + esc(name()) + ' drops nothing yet.</p>';
       h += '<div class="cdp-acts">' +
-        (ls.length < MAX_LINES ? '<button type="button" class="cdp-word" data-act="add">+ Add a drop</button>' : '<span class="cdp-fine">' + MAX_LINES + ' lines is the most a list holds.</span>') +
+        (ls.length < MAX_LINES ? '<button type="button" class="cdp-word" data-act="add" data-part-start="focus">+ Add a drop</button>' : '<span class="cdp-fine">' + MAX_LINES + ' lines is the most a list holds.</span>') +
         '<button type="button" class="cdp-word" data-act="pick" data-id="copy" aria-expanded="' + (open === 'copy') + '">Copy from another creature</button>' +
         (D.drop && D.drop.also ? '' : '<button type="button" class="cdp-word" data-act="pick" data-id="also" aria-expanded="' + (open === 'also') + '">Drops what another creature drops</button>') +
         '</div>' + (open === 'copy' || open === 'also' ? pickFold(open) : '') +
@@ -229,7 +231,7 @@
         D.usedIn = D.usedIn || {};
         render();
       }, function (err) {
-        if (err.status === 403 || err.status === 404) { el.innerHTML = ''; el.classList.remove('cdp'); el.removeAttribute('data-dm-only'); dead = true; return; }
+        if (err.status === 403 || err.status === 404) { el.innerHTML = ''; el.classList.remove('cdp'); el.removeAttribute('data-part-empty'); el.removeAttribute('data-dm-only'); dead = true; return; }
         el.innerHTML = '<p class="cdp-fine">The drop list didn’t load: ' + esc(err.message) + '</p>';
       });
     }

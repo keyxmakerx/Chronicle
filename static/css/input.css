@@ -9328,6 +9328,18 @@ html[data-motion="off"] .el-pick { transition: none; }
   .el-views { margin-left: 0; flex: 1 0 100%; }
 }
 
+/* A part with nothing in it waits as a word in one line at the page's end
+   (widgets/empty_parts.js), for whoever could fill it. While the page is being
+   edited every part shows. */
+[data-quiet-parts][data-editing] .ep-line { display: none; }
+[data-quiet-parts]:not([data-editing]) [data-part-empty]:not([data-part-open]) { display: none !important; }
+.ep-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; margin-top: 1.75rem; padding-top: 0.875rem; border-top: var(--shape-rule, 1px) solid var(--color-border); font-size: 0.875rem; color: var(--color-text-secondary); }
+.ep-line[hidden] { display: none; }
+.ep-names { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.ep-who { margin-left: auto; font-size: 0.8125rem; }
+@media (pointer: coarse) { .ep-names .quiet-word { min-height: 2.75rem; } }
+@media (max-width: 640px) { .ep-who { margin-left: 0; } }
+
 /* What's next, at the foot of a page: the next page large with its first line,
    the one before it small beside it. Stacked where there is no room, next
    first, since that is the one a reader is after. */

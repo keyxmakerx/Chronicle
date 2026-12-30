@@ -9,6 +9,12 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
+// characterPanelEmpty reports whether the panel holds nothing a reader would
+// miss: no item, coin, bench, line in the log or past move.
+func characterPanelEmpty(v *CharacterPanelView) bool {
+	return len(v.Items) == 0 && v.Money == 0 && !v.Bench && len(v.Log) == 0 && len(v.History) == 0
+}
+
 // CharacterPanel shows what a character carries and lets its player move it.
 // The root reloads on the armory-moved event so a move is reflected without a
 // page refresh. The Give box opens in place in the fold above the list, and a
@@ -23,6 +29,9 @@ templ CharacterPanel(v *CharacterPanelView, csrfToken string) {
 			hx-get={ benchPanelURL(v.CampaignID, v.Character.ID) }
 		} else {
 			hx-get={ panelURL(v.CampaignID, v.Character.ID) }
+		}
+		if characterPanelEmpty(v) {
+			data-part-empty="items and money"
 		}
 		hx-trigger="armory-moved from:body"
 		hx-swap="outerHTML"
@@ -40,6 +49,7 @@ templ CharacterPanel(v *CharacterPanelView, csrfToken string) {
 						type="button"
 						class="btn-secondary text-xs"
 						data-open-give
+						data-part-start="press"
 						aria-expanded="false"
 						onclick={ giveOpenOnClick(giveDialogURL(v.CampaignID, "character", v.Character.ID)) }
 					><i class="fa-solid fa-gift"></i>Give an item</button>

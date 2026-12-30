@@ -24,7 +24,7 @@ async function draw(config, posts) {
   const noop = () => {};
   const document = { addEventListener: noop, removeEventListener: noop };
   vm.runInNewContext(src, { Chronicle, window: { Chronicle }, document, console, setTimeout });
-  const el = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], addEventListener: noop, toggleAttribute: noop };
+  const el = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], addEventListener: noop, toggleAttribute: noop, setAttribute: noop, removeAttribute: noop };
   widget.init(el, { endpoint: '/campaigns/c1/entities/e1/posts', campaignId: 'c1', entityId: 'e1', ...config });
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
   return el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
