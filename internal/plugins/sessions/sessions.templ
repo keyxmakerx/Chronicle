@@ -114,7 +114,12 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 								data-url={ fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID) }
 								onclick="Chronicle.apiFetch(this.dataset.url,{method:'PUT',body:{status:'completed'}}).then(function(r){if(r.ok)location.reload();else Chronicle.notify('Failed to complete session','error');});"
 							>
-								<i class="fa-solid fa-check word-ic"></i> Mark Complete
+								<i class="fa-solid fa-check word-ic"></i>
+								if recap.Completes != "" {
+									Mark { recap.Completes } complete
+								} else {
+									Mark Complete
+								}
 							</button>
 						}
 						if isOwner {

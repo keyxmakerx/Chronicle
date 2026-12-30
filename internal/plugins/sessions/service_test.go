@@ -37,6 +37,7 @@ type mockSessionRepo struct {
 	stampWorldDateCalendarFn   func(ctx context.Context, campaignID, calendarID string) (int64, error)
 	remapMonthPositionsFn      func(ctx context.Context, campaignID, calendarID string, remap map[int]int) (int64, error)
 	searchByCampaignFn         func(ctx context.Context, campaignID, query string) ([]Session, error)
+	handOnErr                  error
 	updateFn                   func(ctx context.Context, s *Session) error
 	updateRecapFn              func(ctx context.Context, id string, recap, recapHTML *string) error
 	deleteFn                   func(ctx context.Context, id string) error
@@ -295,7 +296,7 @@ func (m *mockSessionRepo) UpsertNightRecap(_ context.Context, id, date string, r
 }
 
 func (m *mockSessionRepo) HandOnNightRecaps(context.Context, string, string, string) error {
-	return nil
+	return m.handOnErr
 }
 
 func (m *mockSessionRepo) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, _ string) error {
@@ -413,7 +414,7 @@ func (m *mockSessionRepo) SearchByCampaign(ctx context.Context, campaignID, quer
 	return nil, nil
 }
 
-func (m *mockSessionRepo) Update(ctx context.Context, s *Session, _ *RecapRekey) error {
+func (m *mockSessionRepo) Update(ctx context.Context, s *Session, _ func(StoredNight) *RecapRekey) error {
 	if m.updateFn != nil {
 		return m.updateFn(ctx, s)
 	}

@@ -466,6 +466,9 @@ type RecapView struct {
 	StartWriting bool
 	// Played marks a planned night already behind the viewer (isPlayed).
 	Played bool
+	// Completes names the night Mark Complete completes, when the page shows
+	// another one; "" otherwise.
+	Completes string
 	// Picture is the night's picture, read only for whoever may change it.
 	Picture nightPictureView
 	// Query is "?date=..." for the recap and picture endpoints, "" when the

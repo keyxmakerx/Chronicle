@@ -3704,11 +3704,16 @@
         // Each date of a repeating night has its own recap.
         Chronicle.apiFetch(base + '/recap?date=' + encodeURIComponent(date), { method: 'PUT', body: { recap: text, recap_html: html } })
           .then(function (resp) {
-            if (!resp.ok) return Promise.reject();
+            if (!resp.ok) {
+              // A refused date says where the night went.
+              return resp.json().catch(function () { return {}; }).then(function (b) {
+                return Promise.reject(b && b.error === 'not_saved' ? b.message : '');
+              });
+            }
             self._gnRecapFor = null;
             return reload('Recap saved.');
           })
-          .catch(function () { fail('The recap didn’t save. Try again.'); });
+          .catch(function (why) { fail(typeof why === 'string' && why ? why : 'The recap didn’t save. Try again.'); });
       } else if (t.hasAttribute('data-gn-entry')) {
         // The entry is made here, then opened where it is written.
         t.disabled = true;

@@ -70,9 +70,11 @@ type SessionRepository interface {
 	// reads every old value before any is replaced. Returns rows changed.
 	RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) (int64, error)
 	SearchByCampaign(ctx context.Context, campaignID, query string) ([]Session, error)
-	// Update saves the row. rekey, when the own date changes, keeps recaps on
-	// their dates in the same transaction.
-	Update(ctx context.Context, s *Session, rekey *RecapRekey) error
+	// Update saves the row's editable fields, never its recap. merge, when
+	// set, sees the row as locked for this write, may correct s from it, and
+	// says how recaps must be refiled for a new own date; that happens in the
+	// same transaction.
+	Update(ctx context.Context, s *Session, merge func(StoredNight) *RecapRekey) error
 	UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error
 	Delete(ctx context.Context, id string) error
 
@@ -431,33 +433,49 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 	return sessions, rows.Err()
 }
 
-// Update updates a session's editable fields.
-func (r *sessionRepository) Update(ctx context.Context, s *Session, rekey *RecapRekey) error {
+// StoredNight is what a full update reads again under the row lock, because
+// another request may have changed it since the caller's copy was loaded.
+type StoredNight struct {
+	Date       string // YYYY-MM-DD, "" for none
+	DayOfMonth *int
+	Status     string
+	Recurring  bool
+}
+
+// Update updates a session's editable fields. The recap columns are left to
+// their own targeted writes, so a copy loaded before a recap was saved can't
+// undo it.
+func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(StoredNight) *RecapRekey) error {
 	query := `UPDATE sessions SET
 		name = ?, summary = ?, notes = ?, notes_html = ?,
-		` + recapPostedSet + `
-		recap = ?, recap_html = ?,
 		scheduled_date = ?, scheduled_time = ?, scheduled_tz = ?, calendar_id = ?, calendar_year = ?, calendar_month = ?, calendar_day = ?,
 		status = ?, is_recurring = ?, recurrence_type = ?, recurrence_interval = ?,
 		recurrence_day_of_week = ?, recurrence_end_date = ?, recurrence_day_of_month = ?, updated_at = ?
-		WHERE id = ? AND deleted_at IS NULL`
+		WHERE id = ?`
 
-	now := time.Now().UTC()
 	return r.inTx(ctx, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(ctx, query,
+		var stored StoredNight
+		err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(DATE_FORMAT(scheduled_date, '%Y-%m-%d'), ''), recurrence_day_of_month, status, is_recurring
+			 FROM sessions WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, s.ID).
+			Scan(&stored.Date, &stored.DayOfMonth, &stored.Status, &stored.Recurring)
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperror.NewNotFound("session not found")
+		}
+		if err != nil {
+			return fmt.Errorf("locking session: %w", err)
+		}
+		var rekey *RecapRekey
+		if merge != nil {
+			rekey = merge(stored)
+		}
+		if _, err := tx.ExecContext(ctx, query,
 			s.Name, s.Summary, s.Notes, s.NotesHTML,
-			s.RecapHTML, now,
-			s.Recap, s.RecapHTML,
 			s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ, s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
 			s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
-			s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, now, s.ID,
-		)
-		if err != nil {
+			s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, time.Now().UTC(), s.ID,
+		); err != nil {
 			return fmt.Errorf("updating session: %w", err)
-		}
-		n, _ := result.RowsAffected()
-		if n == 0 {
-			return apperror.NewNotFound("session not found")
 		}
 		if rekey != nil {
 			return applyRekey(ctx, tx, s.ID, *rekey)

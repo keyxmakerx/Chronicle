@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -270,8 +271,8 @@ func TestDB_NightRecaps_DateAndRepeatChanges(t *testing.T) {
 	}
 }
 
-// A one-off night takes its recap along when it moves, and never writes over
-// a recap already on the date it lands on.
+// A one-off night takes its recap along when it moves, and is refused a date
+// that already has a written recap of its own.
 func TestDB_NightRecaps_OneOffMove(t *testing.T) {
 	f := newRecapFixture(t)
 	f.write(f.id, "2026-10-10", "two")
@@ -283,10 +284,19 @@ func TestDB_NightRecaps_OneOffMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.expect(f.id, "<p>one</p>", map[string]string{"2026-10-10": "<p>two</p>"})
-	if _, err := f.update(UpdateSessionInput{ScheduledDate: patch.Of("2026-10-10")}); err != nil {
-		t.Fatal(err)
+	_, err := f.update(UpdateSessionInput{ScheduledDate: patch.Of("2026-10-10")})
+	if apperror.SafeCode(err) != http.StatusConflict {
+		t.Fatalf("moving onto a written night: %v", err)
+	}
+	for _, want := range []string{"Sat, Oct 10, 2026", "Delete the text of one of them"} {
+		if msg := apperror.SafeMessage(err); !strings.Contains(msg, want) {
+			t.Errorf("message %q does not say %q", msg, want)
+		}
 	}
 	f.expect(f.id, "<p>one</p>", map[string]string{"2026-10-10": "<p>two</p>"})
+	if s, err := f.svc.GetSession(context.Background(), f.id); err != nil || strPtrVal(s.ScheduledDate) != "2026-10-08" {
+		t.Errorf("the refused move changed the date: %v", err)
+	}
 }
 
 // Correcting a played night's date takes its recap with it.

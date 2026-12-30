@@ -158,9 +158,6 @@ func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Rec
 		}
 		if len(same) == 0 {
 			for _, n := range hits {
-				if n.Repeats == "" || n.Status == StatusCompleted {
-					continue
-				}
 				ok, err := k.store.LaterNight(ctx, n.ID, d)
 				if err != nil {
 					return nil, "", err
@@ -169,6 +166,8 @@ func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Rec
 					series = append(series, n)
 				}
 			}
+			// A row that is played or no longer repeats still holds the
+			// dated records the lookup lists, so `date` reaches those too.
 			if len(series) == 1 {
 				return &series[0], d, nil
 			}
@@ -278,7 +277,7 @@ func (k *AIGameNights) Plan(ctx context.Context, campaignID string, a aiplug.Act
 				s += "; "
 			}
 			s += "replaces the recap, which every member can read"
-			if hit.Repeats != "" {
+			if hit.Repeats != "" || night != "" {
 				if on := cmp.Or(night, hit.Date); on != "" {
 					s += " (the night of " + on + ")"
 				}
@@ -418,14 +417,15 @@ func (k *AIGameNights) oneNight(ctx context.Context, campaignID string, r aiplug
 	var b strings.Builder
 	b.WriteString("## Game night\n\n" + hit.line() + "\n\n")
 	heading := "### Recap"
-	if hit.Repeats != "" {
-		others, err := k.store.WrittenNights(ctx, hit.ID)
-		if err != nil {
-			return "Game nights", "", err
-		}
-		if len(others) > 0 {
-			b.WriteString("Other dates of this series with a recap: " + strings.Join(others, ", ") + ". Add `date` to read one.\n\n")
-		}
+	// Not only series: a row that stopped repeating keeps its dated recaps.
+	others, err := k.store.WrittenNights(ctx, hit.ID)
+	if err != nil {
+		return "Game nights", "", err
+	}
+	if len(others) > 0 {
+		b.WriteString("Other dates of this series with a recap: " + strings.Join(others, ", ") + ". Add `date` to read one.\n\n")
+	}
+	if hit.Repeats != "" || night != "" || len(others) > 0 {
 		if on := cmp.Or(night, hit.Date); on != "" {
 			heading += ", " + on
 		}

@@ -1269,7 +1269,15 @@
             return null;
           });
         }
-        if (!res.ok) throw new Error('Save failed: ' + res.status);
+        if (!res.ok) {
+          // "not_saved" carries words for the writer, who now holds the only
+          // copy of the text.
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            var err = new Error('Save failed: ' + res.status);
+            if (data && data.error === 'not_saved') err.say = data.message;
+            throw err;
+          });
+        }
         return res.json().catch(function () { return {}; });
       })
       .then(function (data) {
@@ -1289,9 +1297,9 @@
       })
       .catch(function (err) {
         console.error('[Editor] Save error:', err);
-        Chronicle.notify('Failed to save content', 'error');
+        Chronicle.notify(err.say || 'Failed to save content', 'error');
         state.saving = false;
-        setStatus(state.statusEl, 'error', 'Failed to save');
+        setStatus(state.statusEl, 'error', err.say || 'Failed to save');
       });
   }
 

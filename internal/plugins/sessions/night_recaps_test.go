@@ -258,6 +258,10 @@ func TestRecapReadersByDate(t *testing.T) {
 				t.Errorf("%s %s: wrong night's recap", name, tt.date)
 			}
 		}
+		// The page redirects instead; see TestShowSession_RefusedDateRedirects.
+		if name == "page" {
+			continue
+		}
 		c, _ := dateCtx("2026-10-11")
 		if err := read(c); apperror.SafeCode(err) != http.StatusBadRequest {
 			t.Errorf("%s: a date that is not a night: %v", name, err)

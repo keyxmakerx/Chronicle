@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -20,9 +21,38 @@ import (
 // notANightMessage refuses a date the game night has no recap record for.
 const notANightMessage = "that date is not one of this game night's dates"
 
-// recapClashMessage refuses a date change that would need one of two written
-// recaps to replace the other.
-const recapClashMessage = "both this date and the new one already have their own written recap, so the date was not changed"
+// recapClash refuses a date change that would need one of two written recaps
+// of date to replace the other.
+func recapClash(date string) error {
+	return apperror.NewConflict("There is already a written recap for " + nightLabel(date) +
+		", and this night has one too, so the date was not changed. Delete the text of one of them (copy anything you want to keep first), then change the date again.")
+}
+
+// Why a date is refused when the night has gone somewhere else.
+const (
+	handedOnMessage  = "this night was marked played, so later dates now belong to the series' next game night; open it from Game nights"
+	movedAwayMessage = "that night was moved to another day; open it from Game nights"
+)
+
+// refusedNight words the refusal of a date session holds no night for.
+func refusedNight(s *Session, date string) error {
+	switch {
+	case s.Skipped[date]:
+		return apperror.NewBadRequest(movedAwayMessage)
+	case s.IsRecurring && s.Status == StatusCompleted && date > strPtrVal(s.ScheduledDate):
+		return apperror.NewBadRequest(handedOnMessage)
+	}
+	return apperror.NewBadRequest(notANightMessage)
+}
+
+// movedAway reports whether the row's own date was moved to another day and
+// has no recap, so there is no night there to write up.
+func movedAway(s *Session) bool {
+	return s.Skipped[strPtrVal(s.ScheduledDate)] && !hasRecap(s)
+}
+
+// blankRecapMarkup is what the editor leaves behind once its text is deleted.
+var blankRecapMarkup = regexp.MustCompile(`(?i)</?(p|br)\b[^>]*>|&nbsp;`)
 
 // DatedRecap is the stored recap and picture of one later night of a series.
 // Its recap holds whatever was saved, so it goes through serveRecap before a
@@ -91,7 +121,7 @@ func (s *sessionService) ResolveNight(ctx context.Context, session *Session, dat
 		return NightRecap{Date: slot, Slot: slot, Recap: stored.Recap, RecapHTML: stored.RecapHTML}, nil
 	}
 	if !repeatsOn(session) || len(occurrenceDates(*session, slot, slot)) == 0 {
-		return NightRecap{}, apperror.NewBadRequest(notANightMessage)
+		return NightRecap{}, refusedNight(session, slot)
 	}
 	return NightRecap{Date: slot, Slot: slot}, nil
 }
@@ -164,7 +194,7 @@ const recapNightsShown = 8
 func otherRecapNights(s *Session, shown, today string, canWrite bool) []string {
 	own := strPtrVal(s.ScheduledDate)
 	set := map[string]bool{}
-	if own != "" && (hasRecap(s) || (canWrite && own <= today)) {
+	if own != "" && !movedAway(s) && (hasRecap(s) || (canWrite && own <= today)) {
 		set[own] = true
 	}
 	for _, n := range s.NightRecaps {
@@ -208,8 +238,13 @@ type recapRecord struct {
 	posted               sql.NullTime
 }
 
+// written reports whether the record holds words. A recap emptied in the
+// editor is stored as blank markup, which is none.
 func (r recapRecord) written() bool {
-	return strings.TrimSpace(r.html.String) != "" || strings.TrimSpace(r.recap.String) != ""
+	if html := strings.TrimSpace(r.html.String); html != "" {
+		return strings.TrimSpace(blankRecapMarkup.ReplaceAllString(html, "")) != ""
+	}
+	return strings.TrimSpace(r.recap.String) != ""
 }
 
 func (r recapRecord) empty() bool { return !r.written() && !r.picture.Valid }
@@ -282,28 +317,28 @@ func writeDatedRecord(ctx context.Context, tx *sql.Tx, id, date string, r recapR
 }
 
 // foldNight moves the dated record of (fromID, date) into toID's own columns.
-// When both are written, both are kept where they are.
-func foldNight(ctx context.Context, tx *sql.Tx, fromID, date, toID string) error {
+// When both are written, both are kept where they are and clash is true.
+func foldNight(ctx context.Context, tx *sql.Tx, fromID, date, toID string) (clash bool, err error) {
 	dated, found, err := readDatedRecord(ctx, tx, fromID, date)
 	if err != nil || !found {
-		return err
+		return false, err
 	}
 	own, err := readOwnRecord(ctx, tx, toID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	merged, ok := mergeRecords(own, dated)
 	if !ok {
-		return nil
+		return true, nil
 	}
 	if err := writeOwnRecord(ctx, tx, toID, merged); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM session_night_recaps WHERE session_id = ? AND night_date = ?`, fromID, date); err != nil {
-		return fmt.Errorf("folding a night's recap: %w", err)
+		return false, fmt.Errorf("folding a night's recap: %w", err)
 	}
-	return nil
+	return false, nil
 }
 
 // applyRekey keeps recaps on their dates while a row's own date changes.
@@ -321,7 +356,7 @@ func applyRekey(ctx context.Context, tx *sql.Tx, id string, k RecapRekey) error 
 			if found {
 				merged, ok := mergeRecords(dated, own)
 				if !ok {
-					return apperror.NewConflict(recapClashMessage)
+					return recapClash(k.Was)
 				}
 				own = merged
 			}
@@ -336,14 +371,19 @@ func applyRekey(ctx context.Context, tx *sql.Tx, id string, k RecapRekey) error 
 	if k.Now == "" {
 		return nil
 	}
-	return foldNight(ctx, tx, id, k.Now, id)
+	clash, err := foldNight(ctx, tx, id, k.Now, id)
+	if err == nil && clash {
+		return recapClash(k.Now)
+	}
+	return err
 }
 
 // moveNightRecord gives the night at slot of a series to the one-off night
 // made in its place.
 func moveNightRecord(ctx context.Context, tx *sql.Tx, seriesID, slot, toID string) error {
 	if slot != "" {
-		return foldNight(ctx, tx, seriesID, slot, toID)
+		_, err := foldNight(ctx, tx, seriesID, slot, toID)
+		return err
 	}
 	own, err := readOwnRecord(ctx, tx, seriesID)
 	if err != nil || own.empty() {
@@ -376,7 +416,7 @@ func (r *sessionRepository) inTx(ctx context.Context, fn func(tx *sql.Tx) error)
 // dated records. Earlier dates stay with the played row.
 func (r *sessionRepository) HandOnNightRecaps(ctx context.Context, fromID, toID, nextDate string) error {
 	return r.inTx(ctx, func(tx *sql.Tx) error {
-		if err := foldNight(ctx, tx, fromID, nextDate, toID); err != nil {
+		if _, err := foldNight(ctx, tx, fromID, nextDate, toID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx,

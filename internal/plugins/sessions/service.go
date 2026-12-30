@@ -637,7 +637,6 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 	// Track whether this is a planned→completed transition for recurring logic.
 	wasPlanned := session.Status == StatusPlanned
 	wasRecurring := session.IsRecurring
-	wasStatus := session.Status
 	beforeDate, beforeType := derefStr(session.ScheduledDate), derefStr(session.RecurrenceType)
 	beforeName := session.Name
 
@@ -671,16 +670,33 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 	}
 	s.stampWorldDateCalendar(ctx, session)
 
-	var rekey *RecapRekey
-	if after := derefStr(session.ScheduledDate); after != beforeDate {
-		rekey = &RecapRekey{
-			Was: beforeDate, Now: after,
+	merge := func(stored StoredNight) *RecapRekey {
+		// The date may have moved since the row was loaded. An edit that
+		// does not send one must not put the old one back, and recaps are
+		// refiled from the date the row really has.
+		if !input.ScheduledDate.Present() && stored.Date != beforeDate {
+			session.ScheduledDate = nil
+			if stored.Date != "" {
+				session.ScheduledDate = &stored.Date
+			}
+			session.RecurrenceDayOfMonth = stored.DayOfMonth
+			if stored.DayOfMonth == nil || derefStr(session.RecurrenceType) != beforeType || !session.IsRecurring {
+				stampSeriesDay(session)
+			}
+		}
+		beforeDate = stored.Date
+		after := derefStr(session.ScheduledDate)
+		if after == stored.Date {
+			return nil
+		}
+		return &RecapRekey{
+			Was: stored.Date, Now: after,
 			// A played row is one night, so its recap moves with it.
-			KeepOnDate: wasStatus != StatusCompleted && (wasRecurring || session.IsRecurring),
-			Begun:      beforeDate <= s.today(),
+			KeepOnDate: stored.Status != StatusCompleted && (stored.Recurring || session.IsRecurring),
+			Begun:      stored.Date <= s.today(),
 		}
 	}
-	if err := s.repo.Update(ctx, session, rekey); err != nil {
+	if err := s.repo.Update(ctx, session, merge); err != nil {
 		return nil, err
 	}
 
@@ -1120,8 +1136,6 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 
 // generateNextOccurrence creates the next session in a recurring series.
 // Returns nil if no next occurrence should be created (past end date, etc.).
-// The error says the next night was made but the recaps written ahead for it
-// stayed on the played row.
 func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *Session) (*Session, error) {
 	if completed.ScheduledDate == nil || *completed.ScheduledDate == "" {
 		return nil, nil
@@ -1189,8 +1203,11 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	}
 
 	// Recaps written ahead for later nights belong to the continuing row. A
-	// failure leaves them readable on the played row, on their own dates.
-	recapErr := s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
+	// failure leaves them readable on the played row, on their own dates, and
+	// must not stop what follows marking a night played.
+	if err := s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate); err != nil {
+		slog.Error("handing night recaps to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
+	}
 
 	// Copy attendees from the completed session (all reset to "invited").
 	attendees, err := s.repo.ListAttendees(ctx, completed.ID)
@@ -1200,10 +1217,6 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		}
 	}
 
-	if recapErr != nil {
-		slog.Error("handing night recaps to the next row", slog.String("session_id", completed.ID), slog.Any("error", recapErr))
-		return next, apperror.NewConflict("The night was marked played and the next one made, but the recaps written ahead for later nights stayed on the played night.")
-	}
 	return next, nil
 }
 

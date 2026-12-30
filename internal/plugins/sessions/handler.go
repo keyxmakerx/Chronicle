@@ -134,6 +134,12 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 		date = pageNight(session, today)
 	}
 	night, err := h.svc.ResolveNight(ctx, session, date)
+	if apperror.SafeCode(err) == http.StatusBadRequest {
+		// An old link or an open page can name a night the row has since
+		// given away. No row records which one continues it, so the page
+		// opens on its own default night rather than a guess.
+		return c.Redirect(http.StatusSeeOther, fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID))
+	}
 	if err != nil {
 		return err
 	}
@@ -145,7 +151,7 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 	session.Recap, session.RecapHTML = view.Recap, view.RecapHTML
 
 	recap := RecapView{
-		Open: cc.IsMember && recapOpen(view, today),
+		Open: cc.IsMember && recapOpen(view, today) && (night.Slot != "" || !movedAway(&own)),
 		// Home's "Write it up" lands here with ?write=1 and the editor
 		// opens ready to type.
 		StartWriting: isScribe && c.QueryParam("write") == "1",
@@ -159,6 +165,10 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 		for _, d := range otherRecapNights(&own, night.Date, today, isScribe) {
 			recap.Others = append(recap.Others, recapNightLink{Href: base + d + "#session-recap", Label: nightLabel(d)})
 		}
+	}
+	// Mark Complete completes the row's own date, whichever night is shown.
+	if t, err := time.Parse("2006-01-02", strPtrVal(own.ScheduledDate)); err == nil && night.Date != strPtrVal(own.ScheduledDate) {
+		recap.Completes = timeutil.FixedDate(t, timeutil.DateDayLong)
 	}
 	if isScribe && recap.Open {
 		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID, night.Slot)
@@ -476,7 +486,7 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 	date := c.QueryParam("date")
 	night, err := h.svc.ResolveNight(c.Request().Context(), stored, date)
 	if err != nil {
-		return err
+		return recapNotSaved(c, err)
 	}
 	// Judged on the night being written, not on the row's own date.
 	if h.serveRecap(c, cc, night.On(stored)) {
@@ -497,9 +507,24 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 	}
 
 	if err := h.svc.UpdateNightRecap(c.Request().Context(), sessionID, date, req.Recap, req.RecapHTML); err != nil {
-		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
+		return recapNotSaved(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// recapNotSaved answers a recap save that failed. A refused date gets the
+// "not_saved" shape, whose message an open editor shows as it is, since the
+// writer still holds the only copy of the text.
+func recapNotSaved(c *echo.Context, err error) error {
+	code := apperror.SafeCode(err)
+	if code != http.StatusBadRequest {
+		return c.JSON(code, map[string]string{"error": apperror.SafeMessage(err)})
+	}
+	return c.JSON(code, map[string]string{
+		"error": "not_saved",
+		"message": "Your text was not saved: " + apperror.SafeMessage(err) +
+			". Copy your text before you leave this page.",
+	})
 }
 
 // --- RSVP ---
