@@ -141,6 +141,8 @@ type NightTag struct {
 
 // NightEntryService gives members their game-night entries and reads them.
 type NightEntryService interface {
+	// HeroLines is the night log as a hero's log reads and writes it.
+	HeroLines
 	// ForNight returns the entries v can read for one night of sess (date is
 	// one of its occurrences) and, for the DM, the check-in. sess must carry
 	// its linked pages. It makes nothing: entries start on request.

@@ -18,11 +18,25 @@ import (
 // it. Only what is shared with the party is read for the recap and the DM's
 // check-in; a line marked Just me is read by nobody else, ever.
 
-// Who may read a line.
+// Who may read a line. AudienceGM is its writer and whoever sees DM-only
+// content.
 const (
 	AudienceParty = "party"
 	AudienceMe    = "me"
+	AudienceGM    = "gm"
 )
+
+// canReadLine is the one rule for who reads a line. Anything but a party or
+// GM line, unknown values included, is its writer's alone.
+func canReadLine(l NightLineRow, v permissions.Viewer) bool {
+	switch {
+	case l.Audience == AudienceParty:
+		return true
+	case v.UserID() != "" && l.UserID == v.UserID():
+		return true
+	}
+	return l.Audience == AudienceGM && seesDM(v)
+}
 
 const (
 	// maxLinesPerNight bounds what one member can put on one night.
@@ -63,6 +77,10 @@ type NightItem struct {
 	// entry, which belongs to it.
 	Added   bool   `json:"added,omitempty"`
 	NoteURL string `json:"noteUrl,omitempty"`
+	// CharacterID and CharacterName are the hero a line was written about,
+	// left out when the reader may not see that page.
+	CharacterID   string `json:"characterId,omitempty"`
+	CharacterName string `json:"characterName,omitempty"`
 }
 
 // NightOffer is one of the viewer's own notes the night offers to take in.
@@ -74,8 +92,11 @@ type NightOffer struct {
 // NightLineInput is a new line.
 type NightLineInput struct {
 	Text string
-	// Audience is "party" or "me"; empty means party.
+	// Audience is "party", "gm" or "me"; empty means party.
 	Audience string
+	// CharacterID and ItemID are set by a line written from a hero's log,
+	// whose caller has checked both.
+	CharacterID, ItemID string
 }
 
 // EditNightLineInput changes a line. An absent field is kept; neither field
@@ -96,7 +117,9 @@ func (s *nightEntryService) SetLines(lines NightLineRepository, pages NightPageR
 	s.lines, s.resolver, s.offers = lines, pages, offers
 }
 
-func validAudience(a string) bool { return a == AudienceParty || a == AudienceMe }
+func validAudience(a string) bool {
+	return a == AudienceParty || a == AudienceMe || a == AudienceGM
+}
 
 // writableNight checks what every write to a night's log needs: a member,
 // a night that is still on, and a date the night really has.
@@ -127,7 +150,7 @@ func (s *nightEntryService) AddLine(ctx context.Context, sess *Session, date str
 		in.Audience = AudienceParty
 	}
 	if !validAudience(in.Audience) {
-		return nil, apperror.NewBadRequest("audience must be party or me")
+		return nil, apperror.NewBadRequest("audience must be party, gm or me")
 	}
 	text, err := lineText(in.Text)
 	if err != nil {
@@ -151,7 +174,8 @@ func (s *nightEntryService) AddLine(ctx context.Context, sess *Session, date str
 		return nil, err
 	}
 	row := NightLineRow{ID: uuid.NewString(), CampaignID: sess.CampaignID, SessionID: sess.ID, Date: date,
-		UserID: v.UserID(), BodyHTML: body, Audience: in.Audience, CreatedAt: time.Now().UTC()}
+		UserID: v.UserID(), BodyHTML: body, Audience: in.Audience, CreatedAt: time.Now().UTC(),
+		CharacterID: in.CharacterID, ItemID: in.ItemID}
 	if err := s.lines.InsertLine(ctx, row); err != nil {
 		return nil, err
 	}
@@ -202,7 +226,7 @@ func (s *nightEntryService) EditLine(ctx context.Context, sess *Session, lineID 
 	}
 	if a, ok := in.Audience.Get(); ok {
 		if !validAudience(a) {
-			return nil, apperror.NewBadRequest("audience must be party or me")
+			return nil, apperror.NewBadRequest("audience must be party, gm or me")
 		}
 		aud = &a
 		l.Audience = a
@@ -212,8 +236,11 @@ func (s *nightEntryService) EditLine(ctx context.Context, sess *Session, lineID 
 			return nil, err
 		}
 	}
-	it := lineItem(*l, v.UserID())
-	return &it, nil
+	it := []NightItem{lineItem(*l, v.UserID())}
+	if err := s.nameHeroes(ctx, sess.CampaignID, v, it, map[string]string{l.ID: l.CharacterID}); err != nil {
+		return nil, err
+	}
+	return &it[0], nil
 }
 
 func (s *nightEntryService) RemoveLine(ctx context.Context, sess *Session, lineID string, v permissions.Viewer) error {
@@ -297,7 +324,7 @@ func (s *nightEntryService) noteItem(campaignID string, v permissions.Viewer, n 
 const maxMentionChecks = 100
 
 // nightItems merges what the viewer may read into one log, oldest first.
-// Lines are the party's and the viewer's own Just me ones; the notes arrive
+// Lines are those canReadLine gives the viewer; the notes arrive
 // already filtered to what the viewer can read. A line written by someone else
 // keeps a page link only while the viewer can view that page now: the writer's
 // own lookup said nothing about the reader, and sharing changes later.
@@ -307,7 +334,7 @@ func (s *nightEntryService) nightItems(ctx context.Context, campaignID string, v
 	var ids []string
 	seen := map[string]bool{}
 	for _, l := range lines {
-		if l.Audience != AudienceParty && (v.UserID() == "" || l.UserID != v.UserID()) {
+		if !canReadLine(l, v) {
 			continue
 		}
 		shown = append(shown, l)
@@ -328,7 +355,9 @@ func (s *nightEntryService) nightItems(ctx context.Context, campaignID string, v
 			return nil, err
 		}
 	}
+	heroes := map[string]string{}
 	for _, l := range shown {
+		heroes[l.ID] = l.CharacterID
 		if v.UserID() == "" || l.UserID != v.UserID() {
 			l.BodyHTML = unlinkHiddenMentions(l.BodyHTML, visible)
 		}
@@ -339,6 +368,9 @@ func (s *nightEntryService) nightItems(ctx context.Context, campaignID string, v
 	}
 	for _, n := range added {
 		out = append(out, s.noteItem(campaignID, v, n, true))
+	}
+	if err := s.nameHeroes(ctx, campaignID, v, out, heroes); err != nil {
+		return nil, err
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	return out, nil

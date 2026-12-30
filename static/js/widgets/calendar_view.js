@@ -654,15 +654,17 @@
   function gnInitials(name) {
     return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
   }
-  // Who can read an item on a night's log: the two words a line can carry,
-  // and for a note the sharing it already has. A note for the Director
-  // carries the Director's amber.
+  // Who can read an item on a night's log: the words a line can carry, and
+  // for a note the sharing it already has. An item for the Director carries
+  // the Director's amber.
   function gnAudWords(a) {
     if (a === 'party') return { icon: 'fa-users', text: 'Party' };
     if (a === 'me') return { icon: 'fa-eye-slash', text: 'Just me' };
     if (a === 'gm') return { icon: 'fa-user-shield', text: Chronicle.gmTerm() + ' only', dm: true };
     return { icon: 'fa-user-group', text: 'Specific people' };
   }
+  // A line someone else wrote for the Director.
+  function gnForGM(x) { return x.kind === 'line' && x.audience === 'gm' && !x.mine; }
   // "9:12pm": when an item was written, in the viewer's own zone. Something
   // written on another day than the night (and not in its small hours) shows
   // that day instead, "13 Dec", so a note from later doesn't read as played.
@@ -3362,14 +3364,14 @@
       if (t === 'recap' && showRecap) return t;
       if (t === 'party' || (t === 'mine' && counts.mineTab)) return t;
       if (showRecap && p.recapHtml) return 'recap';
-      if (counts.party) return 'party';
+      if (counts.party || counts.forGM) return 'party';
       return counts.mineTab ? 'mine' : (showRecap ? 'recap' : 'party');
     },
 
     _gnLogHTML: function (sid, date, p, showRecap, scribe, cid) {
       var key = sid + '|' + date, items = p.items || [];
-      var counts = { party: 0, mine: 0 };
-      items.forEach(function (x) { if (x.audience === 'party') counts.party++; if (x.mine) counts.mine++; });
+      var counts = { party: 0, mine: 0, forGM: 0 };
+      items.forEach(function (x) { if (x.audience === 'party') counts.party++; if (x.mine) counts.mine++; if (gnForGM(x)) counts.forGM++; });
       counts.mineTab = !!p.canWrite || counts.mine > 0;
       var tab = this._gnTabFor(key, p, showRecap, counts);
       var defs = [];
@@ -3390,7 +3392,9 @@
 
     _gnPartyHTML: function (sid, date, p) {
       var self = this, st = this._gnLogState(sid + '|' + date);
-      var list = (p.items || []).filter(function (x) { return x.audience === 'party'; });
+      // Lines others wrote for the Director are only ever sent to whoever may
+      // read them; they sit here, marked, as this is where others' lines are.
+      var list = (p.items || []).filter(function (x) { return x.audience === 'party' || gnForGM(x); });
       if (!list.length) return '<div class="none gnl-none">Nothing has been shared with the party for this night yet.</div>';
       return '<div class="gnl-items">' + list.map(function (x) { return self._gnItemHTML(x, 'party', st, date); }).join('') + '</div>';
     },
@@ -3432,10 +3436,16 @@
       if (isLine) h += '<span class="gnl-tx">' + x.html + '</span>';
       else h += '<span class="gnl-nt"><a href="' + esc(x.noteUrl || ('/campaigns/' + cid + '/journal/' + encodeURIComponent(x.id))) + '"><b><i class="fa-regular fa-file-lines" aria-hidden="true"></i>' + esc(x.title || 'Untitled note') + '</b></a>' +
         (x.excerpt ? '<span>' + esc(x.excerpt) + '</span>' : '') + '</span>';
+      // A player's own line for the Director is read by them too.
       var aw = gnAudWords(x.audience);
-      if (tab === 'party') return h + '<span class="gnl-who">' + esc(x.mine ? 'You' : (x.authorName || 'A member')) + '</span></div>';
+      if (isLine && x.audience === 'gm' && x.mine && !this.canAuthorDmOnly) aw = { icon: aw.icon, text: 'You and ' + Chronicle.gmTerm(), dm: true };
+      var hero = x.characterName ? '<small> · ' + esc(x.characterName) + '</small>' : '';
+      if (tab === 'party') return h + '<span class="gnl-who">' + esc(x.mine ? 'You' : (x.authorName || 'A member')) + hero +
+        (x.audience === 'party' ? '' : '<small> · ' + aw.text + '</small>') + '</span></div>';
       var chip = '<i class="fa-solid ' + aw.icon + '" aria-hidden="true"></i> ' + esc(aw.text);
-      if (isLine) {
+      // Only Party and Just me are switched here: one press must not widen a
+      // line written for the Director.
+      if (isLine && (x.audience === 'party' || x.audience === 'me')) {
         var to = x.audience === 'party' ? 'me' : 'party';
         h += '<button type="button" class="gnl-vis" data-gn-aud="' + id + '" data-gn-to="' + to + '" title="' + esc('Switch to ' + gnAudWords(to).text) + '" aria-label="' + esc('Shared with: ' + aw.text + '. Switch to ' + gnAudWords(to).text) + '">' + chip + '</button>';
       } else {

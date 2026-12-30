@@ -217,7 +217,7 @@ func TestNightLines_AddLine(t *testing.T) {
 		{"a party line", nil, nightOn, playerViewer, NightLineInput{Text: "Sorrel has a ledger page", Audience: "party"}, 0, "party"},
 		{"no audience means party", nil, nightOn, playerViewer, NightLineInput{Text: "hello"}, 0, "party"},
 		{"a just-me line", nil, nightOn, playerViewer, NightLineInput{Text: "ask Vey", Audience: "me"}, 0, "me"},
-		{"a bad audience", nil, nightOn, playerViewer, NightLineInput{Text: "x", Audience: "gm"}, http.StatusBadRequest, ""},
+		{"a bad audience", nil, nightOn, playerViewer, NightLineInput{Text: "x", Audience: "custom"}, http.StatusBadRequest, ""},
 		{"empty text", nil, nightOn, playerViewer, NightLineInput{Text: "  \n "}, http.StatusBadRequest, ""},
 		{"500 characters fit", nil, nightOn, playerViewer, NightLineInput{Text: strings.Repeat("é", 500)}, 0, "party"},
 		{"501 do not", nil, nightOn, playerViewer, NightLineInput{Text: strings.Repeat("é", 501)}, http.StatusBadRequest, ""},
@@ -331,7 +331,7 @@ func TestNightLines_EditAndRemoveAreOwnOnly(t *testing.T) {
 		}{
 			{"someone else's line", theirs.ID, playerViewer, EditNightLineInput{Text: patch.Of("x")}, http.StatusNotFound},
 			{"a line that is not there", "nope", playerViewer, EditNightLineInput{Text: patch.Of("x")}, http.StatusNotFound},
-			{"a bad audience", mine.ID, playerViewer, EditNightLineInput{Audience: patch.Of("gm")}, http.StatusBadRequest},
+			{"a bad audience", mine.ID, playerViewer, EditNightLineInput{Audience: patch.Of("custom")}, http.StatusBadRequest},
 			{"an explicit null text", mine.ID, playerViewer, EditNightLineInput{Text: patch.Null[string]()}, http.StatusBadRequest},
 			{"too long", mine.ID, playerViewer, EditNightLineInput{Text: patch.Of(strings.Repeat("a", 501))}, http.StatusBadRequest},
 			{"not a member", mine.ID, permissions.RequestViewer(permissions.RoleNone, "admin"), EditNightLineInput{Text: patch.Of("x")}, http.StatusForbidden},
@@ -772,4 +772,17 @@ func TestLineHTMLMentionAfterCurlyQuote(t *testing.T) {
 	if !strings.Contains(got, `data-mention-id="`+veyID+`"`) {
 		t.Errorf("no mention after a curly quote: %s", got)
 	}
+}
+
+// HeroLineRows applies only the query's hero and audience, the way the SQL
+// does; names are left to the service's own check.
+func (f *fakeLineRepo) HeroLineRows(_ context.Context, q heroRowQuery) ([]heroRow, error) {
+	var out []heroRow
+	for _, l := range f.lines {
+		v := l.Audience == AudienceParty || (q.ViewerID != "" && l.UserID == q.ViewerID) || (q.SeesDM && l.Audience == AudienceGM)
+		if v && l.CampaignID == q.CampaignID && (!q.OwnOnly || l.CharacterID == q.CharacterID) && len(out) < q.Limit {
+			out = append(out, heroRow{NightLineRow: l})
+		}
+	}
+	return out, nil
 }

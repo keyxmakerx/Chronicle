@@ -5486,6 +5486,10 @@ func (a *App) RegisterRoutes() {
 	nightJournal := &nightJournalAdapter{svc: noteSvc}
 	nightEntries.SetLines(sessions.NewNightLineRepository(a.DB), &nightPageResolver{svc: entityService}, nightJournal)
 	sessionsHandler.SetNightEntryService(nightEntries)
+	// The hero's log shares its written lines with the night's.
+	if a.PluginHealth.IsHealthy(sessions.PluginSlug) {
+		stashSvc.SetHeroNights(&armoryHeroNightAdapter{lines: nightEntries, addons: addonService})
+	}
 	journalNights := &journalNightsAdapter{svc: nightEntries, sessions: sessionsService, addons: addonService}
 	noteSvc.SetNightEntries(journalNights)
 	noteHandler.SetNightEntries(journalNights)
@@ -8610,6 +8614,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "shop_good_note", Scripts: []string{"/static/js/widgets/shop_good_note.js"}},
 	{Name: "shop_inventory", Scripts: []string{"/static/js/widgets/shop_stock_gen.js", "/static/js/widgets/shop_stock_fill.js", "/static/js/widgets/shop_inventory.js"}},
 	{Name: "hero-pack", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "/static/js/widgets/hero_pack.js"}},
+	{Name: "hero-log", Scripts: []string{"/static/js/widgets/hero_log.js"}},
 	// The street reads the calendar's hour and weather with the sky's own code.
 	{Name: "shop_street", Scripts: withSky("/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront_architecture.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_front_painted.js", "/static/js/widgets/shop_room_live.js", "/static/js/widgets/shop_street.js")},
 	{Name: "item_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/item_look.js"}},
