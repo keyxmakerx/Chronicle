@@ -43,6 +43,17 @@
   }
 
   /**
+   * readingLine: where on the page a night counts as being read. It is `base`,
+   * but a night near the page's end can stop short of that: `rest` is where the
+   * last one stops, `left` the scrolling still to go. So over the last `span`
+   * of scrolling the line moves down to `rest`, and each short night gets its turn.
+   */
+  function readingLine(base, rest, left, span) {
+    if (rest <= base || left >= span) return base;
+    return base + (rest - base) * (1 - Math.max(0, left) / span);
+  }
+
+  /**
    * markTop: where the marker sits on the rail, from the dots' offsets. Only
    * full motion slides between dots, and the last night has no dot to slide to.
    */
@@ -65,9 +76,12 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { motionOf: motionOf, reading: reading, markTop: markTop, keepInView: keepInView };
+    module.exports = { motionOf: motionOf, reading: reading, readingLine: readingLine, markTop: markTop, keepInView: keepInView };
   }
   if (typeof document === 'undefined') return;
+
+  // What a reader does to scroll by hand; pointerdown is the scroll bar.
+  var BY_HAND = ['wheel', 'touchmove', 'keydown', 'pointerdown'];
 
   function level() {
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -88,6 +102,9 @@
     var current = -1;
     var counts = false;
     var frame = 0;
+    // The night just pressed, until the reader scrolls by hand: the marker stays
+    // on it even where the page ends too soon to bring it to the top.
+    var pressed = -1;
     if (!nights.length) return function () {};
 
     function scroller() {
@@ -102,8 +119,12 @@
       var atEnd = area.scrollTop > 0 && area.scrollTop + area.clientHeight >= area.scrollHeight - 2;
       // The line is where a pressed row lands its night, so the marker then
       // rests exactly on that night's dot.
-      var line = (parseFloat(getComputedStyle(nights[0]).scrollMarginTop) || 0) + 2;
-      var at = reading(tops, last.getBoundingClientRect().bottom - top, atEnd, line);
+      var base = (parseFloat(getComputedStyle(nights[0]).scrollMarginTop) || 0) + 2;
+      var room = area.scrollHeight - area.clientHeight;
+      var left = Math.max(0, room - area.scrollTop);
+      var line = pressed >= 0 ? Math.max(base, tops[pressed] - left + 1)
+        : readingLine(base, tops[tops.length - 1] - left, left, Math.min(area.clientHeight, room));
+      var at = reading(tops, last.getBoundingClientRect().bottom - top, atEnd && pressed < 0, line);
       var y = markTop(stops.map(function (s) { return s.offsetTop; }), at, level());
       mark.style.transform = 'translateY(' + y + 'px)';
       fill.style.transform = 'scaleY(' + (fill.offsetHeight ? y / fill.offsetHeight : 0) + ')';
@@ -131,6 +152,11 @@
       box.scrollTop = keepInView(box.scrollTop, box.clientHeight, stop.offsetTop, stop.offsetTop + stop.offsetHeight, 24);
     }
 
+    function release(e) {
+      if (e.type === 'pointerdown' && rail.contains(e.target)) return;
+      pressed = -1;
+    }
+
     function later() { if (!frame) frame = requestAnimationFrame(draw); }
 
     function open(on) {
@@ -147,6 +173,8 @@
       if (!night) return;
       e.preventDefault();
       open(false);
+      pressed = nights.indexOf(night);
+      later();
       night.scrollIntoView({ behavior: level() === 'full' ? 'smooth' : 'auto', block: 'start' });
       // The address keeps the night, so the page can be shared or reloaded there.
       history.replaceState(history.state, '', '#' + night.id);
@@ -169,6 +197,7 @@
     function arrive() {
       var to = nights.filter(function (n) { return '#' + n.id === location.hash; })[0];
       if (!to) return;
+      pressed = nights.indexOf(to);
       to.scrollIntoView({ block: 'start' });
       var css = document.querySelector('link[href*="logbook.css"]');
       if (css && !css.sheet) css.addEventListener('load', function () { to.scrollIntoView({ block: 'start' }); later(); }, { once: true });
@@ -179,6 +208,7 @@
     root.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onOutside);
     area.addEventListener('scroll', later, { passive: true });
+    BY_HAND.forEach(function (type) { document.addEventListener(type, release, { passive: true }); });
     // A picture that loads, a panel that docks and a turned phone all move the nights.
     var sizes = window.ResizeObserver ? new ResizeObserver(later) : null;
     if (sizes) sizes.observe(root);
@@ -189,6 +219,7 @@
     return function () {
       document.removeEventListener('pointerdown', onOutside);
       area.removeEventListener('scroll', later);
+      BY_HAND.forEach(function (type) { document.removeEventListener(type, release); });
       if (sizes) sizes.disconnect();
       if (frame) cancelAnimationFrame(frame);
     };

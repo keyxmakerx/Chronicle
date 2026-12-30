@@ -81,6 +81,7 @@ function page({ path = '/campaigns/c1/entities/e1', jots = true } = {}) {
     },
     close() { find(body, 'qc-content').listeners.keydown({ key: 'Escape', preventDefault() {} }); },
     async save() { find(body, 'qc-submit').listeners.click(); await settle(); await settle(); },
+    button() { return find(body, 'qc-submit').innerHTML.replace(/<[^>]*>/g, '').trim(); },
     where() {
       const el = find(body, 'qc-where');
       return el.style.display === 'none' ? '' : el.textContent;
@@ -92,6 +93,7 @@ test('on a wiki page it saves a jot there and opens it from the toast', async ()
   const p = page();
   await p.open('a thought');
   assert.equal(p.where(), 'On Lions Gate');
+  assert.equal(p.button(), 'Save jot');
   await p.save();
   assert.equal(p.posts[0].body.entityId, 'e1');
   const toast = p.toasts[0];

@@ -42,6 +42,11 @@
     return '';
   }
 
+  function labelSubmit() {
+    document.getElementById('qc-submit').innerHTML = '<i class="fa-solid fa-check word-ic mr-1"></i> ' +
+      (draftPage ? 'Save jot' : 'Create Note');
+  }
+
   function showWhere() {
     var where = document.getElementById('qc-where');
     where.textContent = draftPage ? 'On ' + (draftPageName || 'this page') : '';
@@ -146,7 +151,6 @@
     var submitBtn = document.createElement('button');
     submitBtn.type = 'button';
     submitBtn.className = 'btn-primary text-sm px-4 py-1.5';
-    submitBtn.innerHTML = '<i class="fa-solid fa-check word-ic mr-1"></i> Create Note';
     submitBtn.id = 'qc-submit';
     submitBtn.addEventListener('click', submitNote);
 
@@ -199,6 +203,7 @@
     }
     draftFor = cid;
     showWhere();
+    labelSubmit();
     nameDraftPage(cid);
 
     overlay.style.display = '';
@@ -245,7 +250,7 @@
     }
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Creating...';
+    submitBtn.textContent = 'Saving...';
 
     var body = { title: title, content: blocks };
     var jot = !!draftPage;
@@ -288,7 +293,7 @@
       })
       .finally(function () {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = '<i class="fa-solid fa-check word-ic mr-1"></i> Create Note';
+        labelSubmit();
       });
   }
 

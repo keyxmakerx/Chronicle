@@ -78,7 +78,7 @@ func TestRecapSaveRefusal(t *testing.T) {
 func TestShowSession_MarkCompleteNamesItsNight(t *testing.T) {
 	h := handlerFor(weekly, nil)
 	for _, tt := range []struct{ date, want string }{
-		{"2026-10-10", "Mark 3 October complete"},
+		{"2026-10-10", "Mark Oct 3 complete"},
 		{"2026-10-03", "Mark Complete"},
 	} {
 		c, rec := dateCtx(tt.date)

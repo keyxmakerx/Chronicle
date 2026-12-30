@@ -27,6 +27,18 @@ test('reading: the last night at or above the line, and how far through it', () 
   for (const c of cases) assert.deepEqual(J(L.reading(c.tops, c.end, c.atEnd, 10)), c.want, c.name);
 });
 
+test('readingLine: near the end every short night gets its turn', () => {
+  // 1000 tall, three short nights stopping at 700, 800 and 900 when fully scrolled.
+  const at = (left) => {
+    const tops = [-600, 700, 800, 900].map((y) => y + left);
+    return L.reading(tops, 1000 + left, left === 0, L.readingLine(10, 900, left, 1000)).index;
+  };
+  assert.deepEqual([1000, 200, 90, 40, 0].map(at), [0, 0, 1, 2, 3]);
+  assert.equal(L.readingLine(10, 900, 1000, 1000), 10, 'far from the end the line stays put');
+  assert.equal(L.readingLine(10, -300, 0, 1000), 10, 'a long last night needs no help');
+  assert.equal(L.readingLine(10, 900, 0, 0), 10, 'a page that does not scroll');
+});
+
 test('markTop: slides between dots under full motion, steps under calm and off', () => {
   const stops = [0, 104, 208];
   assert.equal(L.markTop(stops, { index: 1, part: 0.5 }, 'full'), 156);

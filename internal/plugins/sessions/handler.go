@@ -168,7 +168,7 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 	}
 	// Mark Complete completes the row's own date, whichever night is shown.
 	if t, err := time.Parse("2006-01-02", strPtrVal(own.ScheduledDate)); err == nil && night.Date != strPtrVal(own.ScheduledDate) {
-		recap.Completes = timeutil.FixedDate(t, timeutil.DateDayLong)
+		recap.Completes = t.Format("Jan 2")
 	}
 	if isScribe && recap.Open {
 		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID, night.Slot)
