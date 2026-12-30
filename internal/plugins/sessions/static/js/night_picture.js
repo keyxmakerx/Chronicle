@@ -16,7 +16,11 @@
       .then(function (res) {
         if (res.ok) {
           Chronicle.notify(done, 'success');
-          setTimeout(function () { window.location.reload(); }, 700);
+          // A page that can redraw the night itself cancels the reload, which
+          // would lose whatever is being written there.
+          var redrawn = !root.dispatchEvent(new CustomEvent('chronicle:picture-saved', { bubbles: true, cancelable: true }));
+          if (redrawn) root._npBusy = false;
+          else setTimeout(function () { window.location.reload(); }, 700);
           return null;
         }
         return res.json().catch(function () { return {}; }).then(function (body) {

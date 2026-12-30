@@ -1,7 +1,7 @@
-// night_page_layout_browser.test.mjs — a date-less night's own page at phone
-// width: the line under the title wraps rather than squeezing its date
-// wording into a narrow column, nothing scrolls sideways, and the Real date
-// field and button are at least 44px tall. The page is the real Templ output
+// night_page_layout_browser.test.mjs — a date-less night's chapter at phone
+// width: the line under its name wraps rather than squeezing its date
+// wording into a narrow column, nothing scrolls sideways, and the real date
+// field and button, folded open, are at least 44px tall. The page is the real Templ output
 // (dumped by a Go test), styled with the built static/css/app.css; the CDN
 // fonts and icons are not fetched. Skips locally, and fails under CI, when
 // playwright-core or a Chromium is missing.
@@ -24,11 +24,11 @@ function renderPage() {
   return readFileSync(out, 'utf8');
 }
 
-test('the night page at 360 wide wraps its meta line and keeps the date card tappable', { skip: skip || (!existsSync(join(root, 'static/css/app.css')) && 'static/css/app.css is not built (make tailwind)') }, async (t) => {
+test('a date-less night at 360 wide wraps its sentence and keeps the date fold tappable', { skip: skip || (!existsSync(join(root, 'static/css/app.css')) && 'static/css/app.css is not built (make tailwind)') }, async (t) => {
   const html = renderPage();
   const browser = await pw.chromium.launch({ executablePath: chromePath });
   t.after(() => browser.close());
-  const p = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  const p = await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
   await p.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.hostname !== 'chronicle.test') return route.abort();
@@ -50,6 +50,7 @@ test('the night page at 360 wide wraps its meta line and keeps the date card tap
   const scrollsSideways = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   assert.equal(scrollsSideways, false, 'the page scrolls sideways');
 
+  await p.$eval('[data-testid="set-real-date"]', (el) => { el.hidden = false; });
   for (const sel of ['#night-real-date', '#night-real-date-btn']) {
     const h = await p.$eval(sel, (el) => el.getBoundingClientRect().height);
     assert.ok(h >= 44, `${sel} is ${h}px tall`);

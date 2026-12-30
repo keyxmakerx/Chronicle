@@ -55,6 +55,8 @@
         group._cuBusy = false;
         if (group._cuWant !== status) { save(el, group); return; }
         say(el, label + '. Answer saved.');
+        // A page that words who is coming draws that sentence again.
+        el.dispatchEvent(new CustomEvent('chronicle:answer-saved', { bubbles: true }));
         refreshAsks();
       })
       .catch(function () {

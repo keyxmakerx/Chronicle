@@ -1184,6 +1184,7 @@
       // JSON yet; open the HTML so editing starts from what the page shows.
       openText(state.editor, data.entry_html);
     }
+    state.loaded = true;
     if (typeof data.rev === 'number') state.rev = data.rev;
     if (data.locked === true && state.headerEl) {
       state.locked = true;
@@ -1226,6 +1227,46 @@
       state.editor.commands.setContent(typeof content === 'string' && content.charAt(0) === '{' ? JSON.parse(content) : content, { emitUpdate: true });
       return true;
     },
+  };
+
+  /**
+   * For a page that takes the editor away: saves what is unsaved and answers
+   * true once nothing is, false when it could not be, so the words stay put.
+   */
+  Chronicle.EditorFlush = function (el) {
+    var state = editors.get(el);
+    if (!state) return Promise.resolve(true);
+    state.failed = false;
+    return new Promise(function (done) {
+      (function look() {
+        if (state.conflict) return done(false);
+        if (state.saving) return setTimeout(look, 50);
+        if (!state.dirty) return done(true);
+        if (state.failed) return done(false);
+        saveContent(state);
+        setTimeout(look, 50);
+      })();
+    });
+  };
+
+  /**
+   * Adds stored HTML as its own paragraph after the one the caret is in, or in
+   * its place when that one is empty. False until the text has loaded.
+   */
+  Chronicle.EditorInsertParagraph = function (el, html) {
+    var state = editors.get(el);
+    if (!state || !state.loaded || !state.editor.isEditable) return false;
+    var editor = state.editor, $at = editor.state.selection.$to;
+    var from = $at.depth ? $at.before(1) : $at.pos;
+    var to = $at.depth ? $at.after(1) : $at.pos;
+    var empty = $at.depth === 1 && $at.parent.type.name === 'paragraph' && !$at.parent.content.size;
+    var box = document.createElement('div');
+    box.innerHTML = String(html || '');
+    if (!box.querySelector('p, ul, ol, blockquote, h1, h2, h3, pre')) box.innerHTML = '<p>' + box.innerHTML + '</p>';
+    // The writer goes on from the end of it.
+    editor.chain().insertContentAt(empty ? { from: from, to: to } : to, box.innerHTML)
+      .focus(null, { scrollIntoView: false }).run();
+    return true;
   };
 
   /** Nothing in it: no words, no hint, no picture or other piece. */
@@ -1296,6 +1337,7 @@
         Chronicle.markClean('editor');
       })
       .catch(function (err) {
+        state.failed = true;
         console.error('[Editor] Save error:', err);
         Chronicle.notify(err.say || 'Failed to save content', 'error');
         state.saving = false;

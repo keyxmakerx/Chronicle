@@ -3343,7 +3343,7 @@
       } else {
         // The server sanitizes recap HTML when it is saved.
         h += p.recapHtml ? '<div class="notes gnrtext">' + p.recapHtml + '</div>' : '<div class="none">No recap yet.</div>';
-        if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/sessions/' + encodeURIComponent(sid) + '?date=' + encodeURIComponent(date) + '"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
+        if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/logbook?night=' + encodeURIComponent(sid) + '&date=' + encodeURIComponent(date) + '&write=1"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
         else if (scribe) h += '<button type="button" class="lnk" data-gn-recap="edit"><i class="fa-solid fa-pen"></i> ' + (p.recapHtml ? 'Edit the recap' : 'Write the recap') + '</button>';
       }
       return h + '</section>';

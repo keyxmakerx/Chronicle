@@ -5759,11 +5759,14 @@ html[data-motion="off"] .manage-find { transition: none; }
 }
 .cu-ans button:hover { background: var(--color-bg-tertiary); }
 .cu-ans button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+/* The answer given is filled, and ticked so it doesn't rest on colour alone. */
 .cu-ans button[aria-pressed="true"] {
-  background: rgb(var(--color-accent-rgb) / 0.12);
-  border-color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent), inset 0 -3px 0 var(--color-accent);
+  background: var(--color-accent-fill, var(--color-accent));
+  border-color: var(--color-accent-fill, var(--color-accent));
+  color: var(--color-accent-on-fill, #fff);
+  font-weight: 600;
 }
+.cu-ans button[aria-pressed="true"]::before { content: "\2713\00a0"; }
 .cu-later:not([hidden]) { animation: cu-unfold var(--dur-everyday) var(--ease-out); }
 @keyframes cu-unfold { from { opacity: 0; transform: translateY(-4px); } }
 .cu-date {
