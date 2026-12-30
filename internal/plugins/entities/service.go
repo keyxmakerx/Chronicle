@@ -3956,6 +3956,11 @@ func htmlToPlain(s string) string {
 
 var htmlTagRegex = regexp.MustCompile(`<[^>]*>`)
 
+// blockEndRegex matches the end of a line of text: without a space there, a
+// heading's last word and the next paragraph's first are indexed as one word,
+// which no search finds and a snippet shows run together.
+var blockEndRegex = regexp.MustCompile(`(?i)</(?:p|h[1-6]|li|blockquote|pre|td|th|div|summary)>|<br\s*/?>`)
+
 // stripHTMLTags removes HTML tags from a string, leaving only text content.
 func stripHTMLTags(s string) string {
 	return htmlTagRegex.ReplaceAllString(s, "")
@@ -3991,7 +3996,7 @@ func buildSearchText(entryHTML string, fieldsData map[string]any) string {
 	if entryHTML == "" {
 		return values
 	}
-	entry := stripHTMLTags(sanitize.DropMentionText(sanitize.StripSecretsHTML(entryHTML)))
+	entry := stripHTMLTags(blockEndRegex.ReplaceAllString(sanitize.DropMentionText(sanitize.StripSecretsHTML(entryHTML)), " $0"))
 	if values == "" {
 		return cutBytes(entry, searchTextMaxBytes)
 	}
