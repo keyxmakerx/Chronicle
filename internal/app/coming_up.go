@@ -112,6 +112,11 @@ type comingUpRow struct {
 	AnswerTone string
 	// Chip is the event kind, shown as a small pill.
 	Chip string
+	// Recurring says the night is one of a series, so an answer must name
+	// its date.
+	Recurring bool
+	// LaterDates are the series' other dates, answered behind a quiet word.
+	LaterDates []comingUpDate
 	// SessionID and Date name a game night, so the calendar can open it in
 	// place instead of following Href.
 	SessionID string
@@ -119,6 +124,16 @@ type comingUpRow struct {
 	// OwnColour marks a calendar event with a colour or kind colour of its
 	// own; it keeps the neutral tile rather than the campaign's colour.
 	OwnColour bool
+}
+
+// comingUpDate is one further date of a series, with the viewer's answer.
+type comingUpDate struct {
+	Date  string
+	Tally string
+	// Answer is sessions.NightYes, NightMaybe, NightNo or NightNoAnswer.
+	Answer string
+	// Moved marks an answer given before the night moved.
+	Moved bool
 }
 
 // comingUpView is the card's content. Sections with no rows are not drawn.
@@ -170,7 +185,7 @@ func buildComingUp(ctx context.Context, src comingUpSources, req comingUpRequest
 			nights, ok := comingUpNightList(ctx, src, req, now)
 			if ok {
 				view.Answered++
-				view.Nights, waiting = comingUpNightRows(nights, base, userID)
+				view.Nights, waiting = comingUpNightRows(nights, base, userID, now)
 			}
 		}
 		if polls, ok := comingUpPolls(ctx, src.Nights, req, base); ok {
@@ -255,13 +270,16 @@ func comingUpNightList(ctx context.Context, src comingUpSources, req comingUpReq
 }
 
 // comingUpNightRows turns nights into the "Game nights" rows and the
-// "Waiting on you" rows for this viewer. A night the viewer has not answered,
-// or that moved after they answered, is waiting on them and goes only there.
+// "Waiting on you" rows for this viewer. A series gets one row for its next
+// date, waiting if the viewer owes an answer there. A later date is waiting
+// only when the viewer's answer to it went stale, never for being unanswered.
 // Past nights are skipped.
-func comingUpNightRows(nights []sessions.GameNight, base, userID string) (shown, waiting []comingUpRow) {
+func comingUpNightRows(nights []sessions.GameNight, base, userID string, now time.Time) (shown, waiting []comingUpRow) {
 	live := make([]sessions.GameNight, 0, len(nights))
 	for _, n := range nights {
-		if n.Past {
+		// A series moves on once its night has ended, as its emails and
+		// the bell do.
+		if n.Past || (n.Recurring && sessions.NightOver(n.Date, n.Time, n.TZ, now)) {
 			continue
 		}
 		n.ForViewer(userID, false)
@@ -274,41 +292,79 @@ func comingUpNightRows(nights []sessions.GameNight, base, userID string) (shown,
 		}
 		return live[i].Time < live[j].Time
 	})
+	var order []string
+	series := map[string][]sessions.GameNight{}
 	for _, n := range live {
-		href := fmt.Sprintf("%s/game-nights?session=%s&date=%s", base, url.QueryEscape(n.SessionID), url.QueryEscape(n.Date))
-		tileTop, tileBig := nightTile(n.Date)
-		title := n.Name
-		if c := nightClock(n.Time); c != "" {
-			title += " · " + c
+		key := n.SessionID
+		if !n.Recurring {
+			key += "|" + n.Date
 		}
-		mine := n.Mine
-		owes := mine != nil && (mine.Answer == sessions.NightNoAnswer || mine.Recheck)
-
-		// A night the viewer owes an answer on is listed once, under
-		// "Waiting on you", so the card never shows the same night twice.
-		if owes {
-			sub := nightTallyLabel(n.Tally) + " · you haven't answered"
-			if mine.Answer != sessions.NightNoAnswer {
-				sub = nightTallyLabel(n.Tally) + " · moved since you answered"
-			}
-			waiting = append(waiting, comingUpRow{
-				TileTop: tileTop, TileBig: tileBig, Title: title, Sub: sub,
-				Waiting: true, Href: href, Action: "Answer", Primary: true,
-				SessionID: n.SessionID, Date: n.Date,
-			})
+		if _, ok := series[key]; !ok {
+			order = append(order, key)
+		}
+		series[key] = append(series[key], n)
+	}
+	for _, key := range order {
+		dates := series[key]
+		next, later := dates[0], dates[1:]
+		if owesAnswer(next.Mine) {
+			waiting = append(waiting, comingUpAskRow(next, later, base, userID))
 			continue
 		}
+		// An answer that went stale further on is asked about in its own
+		// row; the next date keeps its place below, and no date is listed
+		// in both.
+		for i, n := range later {
+			if n.Mine != nil && n.Mine.Recheck {
+				waiting = append(waiting, comingUpAskRow(n, later[i+1:], base, userID))
+				later = later[:i]
+				break
+			}
+		}
 		if len(shown) < comingUpNightsShown {
-			answer, tone := nightAnswerPill(mine)
-			shown = append(shown, comingUpRow{
-				TileTop: tileTop, TileBig: tileBig, Title: title,
-				Sub: nightTallyLabel(n.Tally), Href: href,
-				Answer: answer, AnswerTone: tone,
-				SessionID: n.SessionID, Date: n.Date,
-			})
+			row := comingUpNightRow(next, later, base)
+			row.Sub = nightTallyLabel(next.Tally)
+			row.Answer, row.AnswerTone = nightAnswerPill(next.Mine)
+			shown = append(shown, row)
 		}
 	}
+	sort.SliceStable(waiting, func(i, j int) bool { return waiting[i].Date < waiting[j].Date })
 	return shown, waiting
+}
+
+// owesAnswer reports whether a night is still waiting on this viewer.
+func owesAnswer(mine *sessions.NightAnswer) bool {
+	return mine != nil && (mine.Answer == sessions.NightNoAnswer || mine.Recheck)
+}
+
+// comingUpNightRow is the part of a night's row both sections share.
+func comingUpNightRow(n sessions.GameNight, later []sessions.GameNight, base string) comingUpRow {
+	tileTop, tileBig := nightTile(n.Date)
+	title := n.Name
+	if c := nightClock(n.Time); c != "" {
+		title += " · " + c
+	}
+	row := comingUpRow{
+		TileTop: tileTop, TileBig: tileBig, Title: title,
+		Href:      fmt.Sprintf("%s/game-nights?session=%s&date=%s", base, url.QueryEscape(n.SessionID), url.QueryEscape(n.Date)),
+		SessionID: n.SessionID, Date: n.Date, Recurring: n.Recurring,
+	}
+	for _, l := range later {
+		d := comingUpDate{Date: l.Date, Tally: nightTallyLabel(l.Tally)}
+		if l.Mine != nil {
+			d.Answer, d.Moved = l.Mine.Answer, l.Mine.Recheck
+		}
+		row.LaterDates = append(row.LaterDates, d)
+	}
+	return row
+}
+
+// comingUpAskRow is a "Waiting on you" row for one night.
+func comingUpAskRow(n sessions.GameNight, later []sessions.GameNight, base, userID string) comingUpRow {
+	row := comingUpNightRow(n, later, base)
+	row.Sub = nightAskLine(n, userID)
+	row.Waiting, row.Action, row.Primary = true, "Answer", true
+	return row
 }
 
 // comingUpPolls lists open date polls the viewer has not answered yet.
@@ -391,6 +447,69 @@ func nightClock(hhmm string) string {
 // organizer left out of the count are already excluded from the tally.
 func nightTallyLabel(t sessions.NightTally) string {
 	return fmt.Sprintf("%d of %d coming", t.Going, t.Going+t.Maybe+t.Cant+t.NoAnswer)
+}
+
+// nightAskLine says in words how often a night repeats, whether it moved
+// since the viewer answered, and who else is coming.
+func nightAskLine(n sessions.GameNight, userID string) string {
+	var parts []string
+	if every := nightRepeats(n); every != "" {
+		parts = append(parts, every)
+	}
+	if n.Mine != nil && n.Mine.Recheck {
+		parts = append(parts, "It moved since you answered.")
+	}
+	var names []string
+	for _, a := range n.Roster {
+		if a.UserID != userID && !a.Excluded && a.Answer == sessions.NightYes {
+			names = append(names, a.Name)
+		}
+	}
+	switch l := len(names); {
+	case l == 0 && n.Mine != nil && n.Mine.Answer == sessions.NightYes:
+		parts = append(parts, "Nobody else has said yes.")
+	case l == 0:
+		parts = append(parts, "Nobody has said yes yet.")
+	case l == 1:
+		parts = append(parts, names[0]+" is coming.")
+	case l <= 3:
+		parts = append(parts, strings.Join(names[:l-1], ", ")+" and "+names[l-1]+" are coming.")
+	default:
+		parts = append(parts, fmt.Sprintf("%d people are coming.", l))
+	}
+	return strings.Join(parts, " ")
+}
+
+// nightRepeats words how often a series meets; "" for a single night.
+func nightRepeats(n sessions.GameNight) string {
+	if !n.Recurring {
+		return ""
+	}
+	switch n.RecurrenceType {
+	case sessions.RecurrenceWeekly:
+		return "Every week."
+	case sessions.RecurrenceBiWeekly:
+		return "Every two weeks."
+	case sessions.RecurrenceMonthly:
+		return "Every month."
+	case sessions.RecurrenceCustom:
+		switch {
+		case n.RecurrenceInterval <= 1:
+			return "Every week."
+		case n.RecurrenceInterval == 2:
+			return "Every two weeks."
+		}
+		return fmt.Sprintf("Every %d weeks.", n.RecurrenceInterval)
+	}
+	return ""
+}
+
+// laterDatesLabel words the quiet control that opens a series' other dates.
+func laterDatesLabel(n int) string {
+	if n == 1 {
+		return "1 later date"
+	}
+	return fmt.Sprintf("%d later dates", n)
 }
 
 // nightAnswerPill words the viewer's own answer to a night they have

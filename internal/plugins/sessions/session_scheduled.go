@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -71,6 +72,10 @@ func takesAnswers(s *Session, today string) bool {
 // night that is over. The bell keeps the row either way, since it is a
 // record of what was said.
 //
+// A series is asked about its next night only: the ask stays while that night
+// exists and the member has not answered it, and comes back with that night's
+// date and link. The stored row is not changed.
+//
 // today gives the reader's own date for a campaign's nights, which is the
 // day the night's page marks it Played by; nil means the day where the date
 // ends last, so no night is closed early.
@@ -82,7 +87,7 @@ func takesAnswers(s *Session, today string) bool {
 // banner asking after the question was settled.
 func (s *sessionService) OpenAsks(ctx context.Context, notes []Notification, today func(campaignID string) string) []Notification {
 	out := make([]Notification, 0, len(notes))
-	open := map[string]bool{}
+	asks := map[string]nightAsk{}
 	polls := map[string]bool{}
 	for _, n := range notes {
 		if pid := proposalIDFromLink(n.Link); n.Type == NotifProposalCreated && n.ReadAt == nil && pid != "" {
@@ -102,25 +107,83 @@ func (s *sessionService) OpenAsks(ctx context.Context, notes []Notification, tod
 			out = append(out, n)
 			continue
 		}
-		takes, seen := open[id]
+		key := id + "|" + n.UserID
+		ask, seen := asks[key]
 		if !seen {
-			// A night that cannot be read is not asked about: saying nothing
-			// is the banner's answer to anything it cannot confirm.
-			sess, err := s.repo.FindByID(ctx, id)
-			if err == nil && sess != nil {
-				day := s.today()
-				if today != nil {
-					day = today(sess.CampaignID)
-				}
-				takes = takesAnswers(sess, day)
-			}
-			open[id] = takes
+			ask = s.nightAsk(ctx, id, n.UserID, today)
+			asks[key] = ask
 		}
-		if takes {
-			out = append(out, n)
+		if !ask.open {
+			continue
 		}
+		if ask.link != "" {
+			n = askingAbout(n, ask)
+		}
+		out = append(out, n)
 	}
 	return out
+}
+
+// nightAsk is where one session's "are you coming?" stands for one member.
+// link and detail are set only for a series, to name the night being asked.
+type nightAsk struct {
+	open         bool
+	link, detail string
+}
+
+// nightAsk judges a session's ask. A night that cannot be read is not asked
+// about: saying nothing is the banner's answer to anything it cannot confirm.
+func (s *sessionService) nightAsk(ctx context.Context, sessionID, userID string, today func(campaignID string) string) nightAsk {
+	sess, err := s.repo.FindByID(ctx, sessionID)
+	if err != nil || sess == nil {
+		return nightAsk{}
+	}
+	day := s.today()
+	if today != nil {
+		day = today(sess.CampaignID)
+	}
+	if !takesAnswers(sess, day) {
+		return nightAsk{}
+	}
+	if !isSeries(sess) {
+		return nightAsk{open: true}
+	}
+	date := s.nextNightToAnswer(sess)
+	if date == "" {
+		return nightAsk{}
+	}
+	rows, err := s.repo.ListOccurrenceRSVPs(ctx, sessionID, date)
+	if err != nil {
+		return nightAsk{}
+	}
+	for _, r := range rows {
+		// An answer given before the night moved is one still owed.
+		if answer, _ := nightAnswerFor(r.Status); r.UserID == userID && answer != NightNoAnswer && !r.NeedsRecheck {
+			return nightAsk{}
+		}
+	}
+	night := *sess
+	night.ScheduledDate = &date
+	return nightAsk{open: true, link: nightsLink(sess.CampaignID, sessionID, date), detail: night.FormatScheduledWhen()}
+}
+
+// askingAbout is a copy of an ask's bell row naming the night in question.
+func askingAbout(n Notification, ask nightAsk) Notification {
+	link := ask.link
+	n.Link = &link
+	if n.Payload == nil {
+		return n
+	}
+	var p notificationPayload
+	if err := json.Unmarshal([]byte(*n.Payload), &p); err != nil {
+		return n
+	}
+	p.Detail = ask.detail
+	if raw, err := json.Marshal(p); err == nil {
+		payload := string(raw)
+		n.Payload = &payload
+	}
+	return n
 }
 
 // pollAwaits reports whether a date poll is still waiting on this member: it

@@ -4824,6 +4824,7 @@ func (a *App) RegisterRoutes() {
 		StaticFS: echo.MustSubFS(sessions.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
 			{Name: "availability", Scripts: []string{"/static/js/availability.js"}},
+			{Name: "coming-up", Scripts: []string{"/static/js/widgets/coming_up.js"}},
 			{Name: "last-seen", Scripts: []string{"js/last_seen.js"}},
 			{Name: "logbook", Scripts: []string{"js/logbook.js"}},
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},

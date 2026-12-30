@@ -297,6 +297,7 @@ type SessionService interface {
 	// the bell; for the banner it also drops date-poll asks whose poll is
 	// closed or already answered. today is the reader's own date for a campaign's nights; nil
 	// means the day where the date ends last, so no night is closed early.
+	// A series' ask comes back worded and linked for its next night.
 	OpenAsks(ctx context.Context, notes []Notification, today func(campaignID string) string) []Notification
 	// ListMyUnreadAsks returns the member's unread "are you coming?" asks.
 	ListMyUnreadAsks(ctx context.Context, userID string) ([]Notification, error)
@@ -869,7 +870,7 @@ func (s *sessionService) RespondRSVP(ctx context.Context, session *Session, user
 			err = s.answerNextNight(ctx, session, userID, status)
 		}
 	}
-	if err == nil {
+	if err == nil && s.answersAsk(session, strPtrVal(occurrenceDate)) {
 		s.clearScheduledAsk(ctx, userID, session.CampaignID, session.ID)
 	}
 	return err
@@ -1116,7 +1117,7 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	}
 	// The series' own row stands for its next night, so an answer about a later
 	// one must not change it.
-	later := sess != nil && sess.IsRecurring && token.Night != "" && token.Night != nextUpcomingOccurrenceDate(sess, s.today())
+	later := sess != nil && sess.IsRecurring && token.Night != "" && token.Night != s.nextNightToAnswer(sess)
 	if !later {
 		if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
 			return nil, err
@@ -1127,12 +1128,15 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	}
 	// A series' answers are read per night, so the one the email asked about
 	// needs its own.
-	if date, ok := mailedNight(sess, token); ok && date != "" {
+	date, ok := mailedNight(sess, token)
+	if ok && date != "" {
 		if err := s.repo.UpsertOccurrenceRSVP(ctx, sess.ID, token.UserID, date, token.Action, nil); err != nil {
 			return nil, err
 		}
 	}
-	s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
+	if s.answersAsk(sess, date) {
+		s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
+	}
 	return token, nil
 }
 

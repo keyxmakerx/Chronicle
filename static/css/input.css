@@ -5744,6 +5744,36 @@ html[data-motion="off"] .manage-find { transition: none; }
   .cu-words { flex-basis: calc(100% - 3.25rem); }
   .cu-end { margin-inline-start: 3.25rem; }
 }
+/* A night answered in place: everything under the words lines up with them.
+   A pressed answer has a heavier edge and a bar under its word, so it does
+   not rest on colour alone, and pressing moves nothing. */
+.cu-name { display: block; }
+.cu-more { padding-inline-start: 4.25rem; }
+.cu-ans { display: flex; flex-wrap: wrap; gap: 8px; }
+.cu-ans button {
+  min-height: 34px; padding: 6px 14px;
+  font-size: 0.8125rem; font-weight: 500; color: var(--color-text-primary);
+  background: transparent;
+  border: 1px solid var(--color-border); border-radius: var(--shape-r-ctl);
+  transition: background-color var(--dur-micro) var(--ease-standard), border-color var(--dur-micro) var(--ease-standard);
+}
+.cu-ans button:hover { background: var(--color-bg-tertiary); }
+.cu-ans button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.cu-ans button[aria-pressed="true"] {
+  background: rgb(var(--color-accent-rgb) / 0.12);
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent), inset 0 -3px 0 var(--color-accent);
+}
+.cu-later:not([hidden]) { animation: cu-unfold var(--dur-everyday) var(--ease-out); }
+@keyframes cu-unfold { from { opacity: 0; transform: translateY(-4px); } }
+.cu-date {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  padding-block: 8px; border-top: 1px solid var(--color-border-light);
+}
+.cu-date-words { display: flex; flex-direction: column; min-width: 0; }
+@media (pointer: coarse) {
+  .cu-ans button, .cu-more .quiet-word { min-height: 44px; }
+}
 /* Header widgets (app.templ, topbarCenterContent). Below md only the first
    widget sits in the bar and the button opens the tray with the rest. At any
    width, when the bar can't fit even the first widget, every widget moves to

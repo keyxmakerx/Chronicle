@@ -42,9 +42,12 @@ func (h *Handler) ListNotificationsAPI(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
-	settled := h.settledAsks(c.Request().Context(), userID, ns)
+	settled, reworded := h.settledAsks(c.Request().Context(), userID, ns)
 	out := make([]notifDTO, 0, len(ns))
 	for _, n := range ns {
+		if r, ok := reworded[n.ID]; ok {
+			n = r
+		}
 		d := notifDTO{
 			ID:   n.ID,
 			Type: n.Type,
@@ -76,7 +79,8 @@ func (h *Handler) NotificationBadgeAPI(c *echo.Context) error {
 	// An ask about a night that is over is no longer waiting on anyone, so
 	// it leaves the count; a failed read leaves the count as it was.
 	if asks, err := h.svc.ListMyUnreadAsks(ctx, userID); err == nil {
-		n -= len(h.settledAsks(ctx, userID, asks))
+		settled, _ := h.settledAsks(ctx, userID, asks)
+		n -= len(settled)
 	}
 	if n <= 0 {
 		return c.HTML(http.StatusOK, "")
@@ -91,12 +95,14 @@ func (h *Handler) NotificationBadgeAPI(c *echo.Context) error {
 }
 
 // settledAsks returns the ids, among notes, of the member's unread "are you
-// coming?" asks whose night no longer takes an answer on the member's own
-// day. The bell lists them as read and leaves them out of its count; the
-// rows themselves are not changed, so an ask comes back if its night is
-// moved to a later date.
-func (h *Handler) settledAsks(ctx context.Context, userID string, notes []Notification) map[string]bool {
-	settled := map[string]bool{}
+// coming?" asks that are not to be counted: the night no longer takes an
+// answer, the member has given the one asked for, or a newer row (notes come
+// newest first) already asks about the same night. The bell lists them as
+// read; the rows themselves are not changed, so an ask comes back if its
+// night moves. reworded holds the open asks as they should be shown, with a
+// series' row naming its next night.
+func (h *Handler) settledAsks(ctx context.Context, userID string, notes []Notification) (settled map[string]bool, reworded map[string]Notification) {
+	settled, reworded = map[string]bool{}, map[string]Notification{}
 	var asks []Notification
 	for _, n := range notes {
 		if n.Type == NotifSessionScheduled && n.ReadAt == nil && sessionIDFromLink(n.Link) != "" {
@@ -104,18 +110,21 @@ func (h *Handler) settledAsks(ctx context.Context, userID string, notes []Notifi
 		}
 	}
 	if len(asks) == 0 {
-		return settled
+		return settled, reworded
 	}
-	open := map[string]bool{}
+	asked := map[string]bool{}
 	for _, n := range h.svc.OpenAsks(ctx, asks, h.viewerDays(ctx, userID, time.Now())) {
-		open[n.ID] = true
+		if n.Link != nil && !asked[*n.Link] {
+			asked[*n.Link] = true
+			reworded[n.ID] = n
+		}
 	}
 	for _, n := range asks {
-		if !open[n.ID] {
+		if _, ok := reworded[n.ID]; !ok {
 			settled[n.ID] = true
 		}
 	}
-	return settled
+	return settled, reworded
 }
 
 // MarkNotificationReadAPI marks one of the current user's notifications read.

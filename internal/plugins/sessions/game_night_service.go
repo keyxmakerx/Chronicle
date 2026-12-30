@@ -358,8 +358,13 @@ func (s *sessionService) nextNightToAnswer(session *Session) string {
 // nightEnded reports whether a series' night on date is over: 12 hours after
 // it starts, or 30 hours after its day does when it has no time.
 func nightEnded(session *Session, date string, now time.Time) bool {
-	hhmm := strPtrVal(session.ScheduledTime)
-	at, ok := nightInstant(date, hhmm, strPtrVal(session.ScheduledTZ))
+	return NightOver(date, strPtrVal(session.ScheduledTime), strPtrVal(session.ScheduledTZ), now)
+}
+
+// NightOver is nightEnded for a caller that holds a night rather than its
+// series, so every list moves on to the next date at the same moment.
+func NightOver(date, hhmm, tz string, now time.Time) bool {
+	at, ok := nightInstant(date, hhmm, tz)
 	if !ok {
 		return false
 	}
@@ -369,6 +374,18 @@ func nightEnded(session *Session, date string, now time.Time) bool {
 		over = untimedNight - 24*time.Hour
 	}
 	return !now.Before(at.Add(over))
+}
+
+// isSeries reports whether a session's answers are asked date by date.
+func isSeries(s *Session) bool {
+	return s.IsRecurring && s.RecurrenceType != nil && strPtrVal(s.ScheduledDate) != ""
+}
+
+// answersAsk reports whether an answer for the named date settles the
+// session's "are you coming?" ask. A series asks about its next night only,
+// so an answer about a later one leaves the ask standing. "" names the next.
+func (s *sessionService) answersAsk(session *Session, date string) bool {
+	return date == "" || !isSeries(session) || date == s.nextNightToAnswer(session)
 }
 
 // mailedNight is the night of a series a mailed link answers: the one its

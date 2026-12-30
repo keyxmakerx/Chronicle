@@ -3,12 +3,21 @@
 // dashboard shell that lazy-loads it lives in campaigns.dashComingUp.
 package app
 
-import "fmt"
+import (
+	"fmt"
+	"net/url"
+	"time"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/sessions"
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
+)
 
 // comingUpFragment is the whole block. It replaces the shell's placeholder
 // (hx-swap outerHTML), so it carries the same data-block marker.
 templ comingUpFragment(campaignID string, v comingUpView) {
-	<div data-block="coming-up">
+	<div data-block="coming-up" data-widget="coming-up">
+		<p class="sr-only" aria-live="polite" data-cu-live></p>
 		<div class="flex items-center justify-between mb-3">
 			<h2 class="text-sm font-semibold text-fg-secondary uppercase tracking-wider">
 				<i class="fa-solid fa-dice-d20 mr-1.5"></i>Coming up
@@ -23,26 +32,30 @@ templ comingUpFragment(campaignID string, v comingUpView) {
 			if v.Empty() {
 				<p class="px-4 py-5 text-sm text-fg-muted">Nothing is planned yet. Game nights and nearby events will show here.</p>
 			}
-			@comingUpSection("Waiting on you", v.Waiting, true)
-			@comingUpSection("Next game nights", v.Nights, false)
-			@comingUpSection("On the calendar", v.World, false)
+			@comingUpSection(campaignID, "Waiting on you", v.Waiting, true)
+			@comingUpSection(campaignID, "Next game nights", v.Nights, false)
+			@comingUpSection(campaignID, "On the calendar", v.World, false)
 		</div>
 	</div>
 }
 
 // comingUpSection draws one labelled group, or nothing when it has no rows.
-// count shows the number of rows beside the label.
-templ comingUpSection(label string, rows []comingUpRow, count bool) {
+// count shows the number of rows beside the label when there are several.
+templ comingUpSection(campaignID, label string, rows []comingUpRow, count bool) {
 	if len(rows) > 0 {
 		<section class="py-1" aria-label={ label }>
 			<h3 class="flex items-center gap-2 px-4 pt-2.5 pb-1 text-[11px] font-semibold text-fg-muted uppercase tracking-wider">
 				{ label }
-				if count {
+				if count && len(rows) > 1 {
 					<span class="px-1.5 rounded-full bg-warn/10 text-warn text-[10.5px] normal-case tracking-normal">{ fmt.Sprint(len(rows)) }</span>
 				}
 			</h3>
 			for _, r := range rows {
-				@comingUpRowView(r)
+				if r.SessionID != "" && (r.Waiting || len(r.LaterDates) > 0) {
+					@comingUpNightView(campaignID, r)
+				} else {
+					@comingUpRowView(r)
+				}
 			}
 		</section>
 	}
@@ -62,9 +75,86 @@ templ comingUpRowView(r comingUpRow) {
 	}
 }
 
+// comingUpNightView is a night answered in place: the name alone is the link,
+// with the answers and the later dates under the words.
+templ comingUpNightView(campaignID string, r comingUpRow) {
+	<div>
+		<div class="cu-row flex items-center gap-3 px-4 py-2">
+			@comingUpTile(r)
+			<span class="cu-words flex-1 min-w-0">
+				<a href={ templ.SafeURL(r.Href) } class="cu-name text-sm font-medium text-fg break-words hover:text-accent transition-colors">{ r.Title }</a>
+				<span class="block text-xs text-fg-muted">{ r.Sub }</span>
+			</span>
+			if !r.Waiting && r.Answer != "" {
+				<span class={ "cu-end shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-full", answerPillClass(r.AnswerTone) }>{ r.Answer }</span>
+			}
+		</div>
+		<div class="cu-more pr-4 pb-2">
+			if r.Waiting {
+				@comingUpAnswers(campaignID, r, r.Date, "")
+			}
+			if len(r.LaterDates) > 0 {
+				<button type="button" class="quiet-word" data-cu-later aria-expanded="false" aria-controls={ laterID(r) }>{ laterDatesLabel(len(r.LaterDates)) }</button>
+				<ul id={ laterID(r) } class="cu-later" hidden>
+					for _, d := range r.LaterDates {
+						<li class="cu-date">
+							<span class="cu-date-words">
+								<span class="text-sm text-fg">
+									@components.Day(d.Date, timeutil.DateWeekday)
+								</span>
+								<span class="text-xs text-fg-muted">
+									if d.Moved {
+										Moved since you answered.
+									}
+									{ d.Tally }
+								</span>
+							</span>
+							@comingUpAnswers(campaignID, r, d.Date, d.Answer)
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	</div>
+}
+
+// comingUpAnswers is Going, Maybe and Can't for one date; static/js/widgets/
+// coming_up.js saves a press.
+templ comingUpAnswers(campaignID string, r comingUpRow, date, pressed string) {
+	<div
+		class="cu-ans"
+		role="group"
+		aria-label={ fmt.Sprintf("Your answer for %s on %s", r.Title, dayWords(date)) }
+		data-cu-url={ fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", url.PathEscape(campaignID), url.PathEscape(r.SessionID)) }
+		if r.Recurring {
+			data-cu-date={ date }
+		}
+	>
+		<button type="button" data-cu-status={ sessions.RSVPAccepted } aria-pressed={ fmt.Sprint(pressed == sessions.NightYes) }>Going</button>
+		<button type="button" data-cu-status={ sessions.RSVPTentative } aria-pressed={ fmt.Sprint(pressed == sessions.NightMaybe) }>Maybe</button>
+		<button type="button" data-cu-status={ sessions.RSVPDeclined } aria-pressed={ fmt.Sprint(pressed == sessions.NightNo) }>{ "Can’t" }</button>
+	</div>
+}
+
 // A long name wraps; it is never cut short. In a narrow card the button or
 // answer at the end drops under the words (.cu-card in input.css).
 templ comingUpRowBody(r comingUpRow) {
+	@comingUpTile(r)
+	<span class="cu-words flex-1 min-w-0">
+		<span class="block text-sm font-medium text-fg break-words group-hover:text-accent transition-colors">{ r.Title }</span>
+		<span class="block text-xs text-fg-muted">{ r.Sub }</span>
+	</span>
+	if r.Action != "" {
+		<span class={ "cu-end shrink-0 text-xs font-medium px-3 py-1.5 rounded-lg", templ.KV("bg-accent text-white", r.Primary), templ.KV("border border-edge text-fg", !r.Primary) }>{ r.Action }</span>
+	} else if r.Answer != "" {
+		<span class={ "cu-end shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-full", answerPillClass(r.AnswerTone) }>{ r.Answer }</span>
+	} else if r.Chip != "" {
+		<span class="cu-end shrink-0 text-xs px-2.5 py-0.5 rounded-full bg-surface-alt text-fg-secondary">{ r.Chip }</span>
+	}
+}
+
+// comingUpTile is the date tile at the head of a row.
+templ comingUpTile(r comingUpRow) {
 	<span
 		class={ "shrink-0 w-10 h-10 rounded-lg flex flex-col items-center justify-center leading-none", tileClass(r) }
 		style={ tileStyle(r) }
@@ -77,17 +167,20 @@ templ comingUpRowBody(r comingUpRow) {
 			<span class="text-base font-semibold mt-0.5">{ r.TileBig }</span>
 		}
 	</span>
-	<span class="cu-words flex-1 min-w-0">
-		<span class="block text-sm font-medium text-fg break-words group-hover:text-accent transition-colors">{ r.Title }</span>
-		<span class="block text-xs text-fg-muted">{ r.Sub }</span>
-	</span>
-	if r.Action != "" {
-		<span class={ "cu-end shrink-0 text-xs font-medium px-3 py-1.5 rounded-lg", templ.KV("bg-accent text-white", r.Primary), templ.KV("border border-edge text-fg", !r.Primary) }>{ r.Action }</span>
-	} else if r.Answer != "" {
-		<span class={ "cu-end shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-full", answerPillClass(r.AnswerTone) }>{ r.Answer }</span>
-	} else if r.Chip != "" {
-		<span class="cu-end shrink-0 text-xs px-2.5 py-0.5 rounded-full bg-surface-alt text-fg-secondary">{ r.Chip }</span>
+}
+
+// laterID names a row's fold-open list; a series has at most one row per date.
+func laterID(r comingUpRow) string {
+	return "cu-later-" + r.SessionID + "-" + r.Date
+}
+
+// dayWords is a date for a screen reader's label.
+func dayWords(date string) string {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
 	}
+	return timeutil.FixedDate(d, timeutil.DateWeekday)
 }
 
 // tileClass tints the tile of the table's own items (nights, polls, asks)
