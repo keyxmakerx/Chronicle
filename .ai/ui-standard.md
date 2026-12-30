@@ -703,6 +703,9 @@ the dice settle in under 480ms.
   headings with a hairline under them; 14 reading text and controls; 12.5 labels,
   hints and timestamps; 11 caps group labels, tracked, in the accent. Reading
   text stays near 62 to 70 characters wide. Numbers in columns are tabular.
+- **Long reading is larger.** On a page made for reading a long story, such as the
+  logbook's recaps, the story text is 17.5 (16.5 on a phone) under headings of 24
+  (22). Everything else there, and a sentence or two anywhere, keeps the sizes above.
 - **Spacing is on steps of 4** (4, 8, 12, 16, 24, 32, 48): 8 inside a control, 12
   to 16 between related things, 24 to 32 between sections. Gaps belong to
   layouts, not to each item. Space, not a box, groups things on a page.
@@ -992,8 +995,8 @@ its kit's opening by carrying `data-kit-open` and showing itself with the `hidde
   the DM Screen wears the kit, since the Director keeps it docked beside the pages, and so does
   the hover card on a time line (under **Opening and closing**).
 - **A page wears its kit through the shared parts.** The kit's palette and faces reach a page
-  that holds a `cb-title`; a page whose path already names it keeps one inside its hidden
-  heading. A page of several long parts draws the kit's mark between them from `--kit-div-*`
+  that holds a `cb-title`, which `layouts.AppOpening` draws; a page without one keeps the
+  site's own look. A page of several long parts draws the kit's mark between them from `--kit-div-*`
   and takes its heading weight from `--kit-hw`, both set per kit in `style_kits.css`. The
   header's quick search takes the kit's accent, paper and face too, since what it finds reads
   like a page; the header's menus keep the theme's own surface.

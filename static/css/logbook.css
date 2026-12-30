@@ -84,12 +84,13 @@
   text-transform: var(--annals-hcase, none);
   font-weight: var(--kit-hw, var(--annals-hw, var(--cz-hw, 600)));
   letter-spacing: var(--annals-hls, var(--cz-hls, 0));
-  font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.125rem); line-height: 1.15;
+  /* The heading size for long reading (.ai/ui-standard.md, Type). */
+  font-size: clamp(1.375rem, 1.2rem + 0.6vw, 1.5rem); line-height: 1.25;
   color: var(--lb-ink); overflow-wrap: anywhere;
 }
 .lb-h a { color: inherit; text-decoration: none; }
 .lb-h a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
-.lb-date { margin: 4px 0 16px; font-size: 14px; color: var(--lb-muted); }
+.lb-date { margin: 2px 0 16px; font-size: 14px; color: var(--lb-muted); }
 .lb-prose { max-width: none; font-size: 17.5px; line-height: 1.75; color: var(--color-text-body); }
 .lb-prose > :first-child { margin-top: 0; }
 .lb-prose > :last-child { margin-bottom: 0; }
