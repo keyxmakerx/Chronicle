@@ -623,6 +623,7 @@
     this.dead = false;
     this.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); self.lose(); });
     this.T = {}; this.ready = {}; this.painted = {};
+    if (this.paints.length) this.shelve();
     this.paints.forEach(function (n) { self.paint(n); });
     (scene.overlays || []).forEach(function (o) {
       var L = LAYERS[o.kind];
@@ -681,6 +682,17 @@
       self.T[key] = self.put(im, { colour: key === 'milkyT' || key === 'bedT' || /M$/.test(key), repeat: key === 'smokeT' || key === 'milkyT' || key === 'irisT', mips: key === 'eyeO' || key === 'irisT' || key === 'milkyT' });
     }).catch(function () { self.T[key] = false; });
   };
+  // The empty slices, made before the first frame: a driver may build the
+  // shader again when a texture first appears, a second pause mid-scene.
+  Renderer.prototype.shelve = function () {
+    var gl = this.fx.gl, A = gl.TEXTURE_2D_ARRAY, side = this.small ? 512 : 1024;
+    this.paintT = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + PAINT_UNIT);
+    gl.bindTexture(A, this.paintT);
+    gl.texStorage3D(A, Math.round(Math.log2(side)) + 1, gl.R8, side, side, this.paints.length);
+    gl.texParameteri(A, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(A, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.activeTexture(gl.TEXTURE0);
+  };
   // One painting, put in its slice when it arrives. A slice nobody asked for
   // stays empty and is never read.
   Renderer.prototype.paint = function (name) {
@@ -689,12 +701,7 @@
       if (self.dead) return;
       var gl = self.fx.gl, A = gl.TEXTURE_2D_ARRAY, n = self.paints.indexOf(name);
       gl.activeTexture(gl.TEXTURE0 + PAINT_UNIT);
-      if (!self.paintT) {
-        self.paintT = gl.createTexture();
-        gl.bindTexture(A, self.paintT);
-        gl.texStorage3D(A, Math.round(Math.log2(side)) + 1, gl.R8, side, side, self.paints.length);
-        gl.texParameteri(A, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(A, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      } else gl.bindTexture(A, self.paintT);
+      gl.bindTexture(A, self.paintT);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
       gl.texSubImage3D(A, 0, 0, 0, n, side, side, 1, gl.RED, gl.UNSIGNED_BYTE, im);
