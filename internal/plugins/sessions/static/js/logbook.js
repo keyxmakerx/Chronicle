@@ -762,7 +762,13 @@
       pressed = nights.indexOf(to);
       var go = function () { to.scrollIntoView({ block: 'start' }); };
       go();
-      focusHead(to);
+      // The name itself, not its link: a keyboard starts here, and nothing the
+      // reader didn't press shows a ring.
+      var head = to.querySelector('.lb-h');
+      if (head) {
+        head.tabIndex = -1;
+        head.focus({ preventScroll: true });
+      }
       var css = document.querySelector('link[href*="logbook.css"]');
       if (css && !css.sheet) css.addEventListener('load', function () { go(); later(); }, { once: true });
     }

@@ -117,6 +117,12 @@
   --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
   --color-accent-on-fill: var(--k-page);
 }
+/* A given answer is drawn inside the page, where the fill alone keeps the
+   site's own colour. */
+[data-cz-page="annals"][data-cz-kit] .cu-ans {
+  --color-accent-fill: var(--kit-acc);
+  --color-accent-on-fill: var(--k-page);
+}
 /* Under a kit with no band of its own the box is a shade of the kit's page.
    A header with light words keeps the see-through box those words read on. */
 [data-cz-page="annals"]:is([data-cz-kit="sharp"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"]) #app-topbar:not(.cz-hdr-light) #topbar-search {

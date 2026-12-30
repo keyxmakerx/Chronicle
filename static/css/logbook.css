@@ -23,7 +23,10 @@
   grid-template-columns: 180px minmax(0, 1fr);
   gap: 32px;
 }
-.lb :focus-visible { outline: 2px solid var(--lb-acc); outline-offset: 3px; border-radius: var(--shape-r-tag, 4px); }
+/* Focus is put on a night's name when a link opens the page at it, which the
+   reader did not ask to see. */
+.lb-h:focus, .lb-h:focus-visible { outline: none; }
+.lb :focus-visible:not(.lb-h, .lb-add-in) { outline: 2px solid var(--lb-acc); outline-offset: 3px; border-radius: var(--shape-r-tag, 4px); }
 
 /* ---------- The rail ---------- */
 .lb-rail {
@@ -152,7 +155,7 @@
 .lb-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 16px; }
 .lb-ask > .lb-note { flex-basis: 100%; margin: 0; }
 .lb-ask-q { font-size: 16px; color: var(--color-text-body); }
-.lb-ask .cu-ans button { min-height: 44px; min-width: 64px; padding: 8px 20px; font-size: 0.9375rem; }
+.lb-ask .cu-ans button { min-height: 44px; min-width: 64px; padding: 8px 26px; font-size: 0.9375rem; }
 .lb-bare + .lb-ask, .lb-date + .lb-ask { margin-top: 0; }
 .lb-fold { margin-top: 12px; }
 .lb-fold[hidden] { display: none; }
@@ -189,6 +192,7 @@
 /* The few marks a recap needs; the rest keep their keys, and saving is its own. */
 .lb-editor .chronicle-editor__btn:is([data-cmd="strike"], [data-cmd="code"], [data-cmd="horizontalRule"], [data-cmd="heading1"], [data-cmd="heading3"], [data-cmd="taskList"], [data-cmd="redo"], [data-cmd="save"]),
 .lb-editor .chronicle-editor__separator { display: none; }
+.lb-editor .chronicle-editor__insert-trigger { color: var(--lb-acc); }
 .lb-editor .chronicle-editor__conflict { order: 1; }
 .lb-editor .chronicle-editor__content { order: 2; }
 .lb-editor .chronicle-editor__content .tiptap {
@@ -236,6 +240,9 @@
   color: var(--lb-ink); background: transparent;
   border: 0; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); border-radius: 0;
 }
+/* The form default's own ring and blue edge would be a second mark. */
+.lb-edit-in:focus, .lb-add-in:focus { border-color: var(--lb-acc); box-shadow: none; }
+.lb-add-in:focus, .lb-add-in:focus-visible { outline: none; }
 .lb-add-in::placeholder { color: var(--lb-muted); }
 .lb-add-aud {
   display: none; max-width: 100%; min-height: 32px; font-size: 13px; color: var(--lb-muted);

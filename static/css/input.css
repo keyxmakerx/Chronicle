@@ -5744,14 +5744,13 @@ html[data-motion="off"] .manage-find { transition: none; }
   .cu-words { flex-basis: calc(100% - 3.25rem); }
   .cu-end { margin-inline-start: 3.25rem; }
 }
-/* A night answered in place: everything under the words lines up with them.
-   A pressed answer has a heavier edge and a bar under its word, so it does
-   not rest on colour alone, and pressing moves nothing. */
+/* A night answered in place: everything under the words lines up with them. */
 .cu-name { display: block; }
 .cu-more { padding-inline-start: 4.25rem; }
 .cu-ans { display: flex; flex-wrap: wrap; gap: 8px; }
 .cu-ans button {
-  min-height: 34px; padding: 6px 14px;
+  position: relative;
+  min-height: 34px; padding: 6px 26px;
   font-size: 0.8125rem; font-weight: 500; color: var(--color-text-primary);
   background: transparent;
   border: 1px solid var(--color-border); border-radius: var(--shape-r-ctl);
@@ -5759,14 +5758,14 @@ html[data-motion="off"] .manage-find { transition: none; }
 }
 .cu-ans button:hover { background: var(--color-bg-tertiary); }
 .cu-ans button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-/* The answer given is filled, and ticked so it doesn't rest on colour alone. */
+/* The answer given is filled, and ticked so it doesn't rest on colour alone.
+   The tick stands in the button's own padding, so pressing moves nothing. */
 .cu-ans button[aria-pressed="true"] {
   background: var(--color-accent-fill, var(--color-accent));
   border-color: var(--color-accent-fill, var(--color-accent));
   color: var(--color-accent-on-fill, #fff);
-  font-weight: 600;
 }
-.cu-ans button[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.cu-ans button[aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 9px; }
 .cu-later:not([hidden]) { animation: cu-unfold var(--dur-everyday) var(--ease-out); }
 @keyframes cu-unfold { from { opacity: 0; transform: translateY(-4px); } }
 .cu-date {
@@ -7594,12 +7593,12 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
 .hl-lab { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--color-text-secondary); }
 .hl-write { margin-bottom: 10px; }
 .hl-line { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--color-border); }
-.hl-line:focus-within { border-bottom-color: var(--color-accent); }
+.hl-line:focus-within { border-bottom-color: var(--color-accent-link, var(--color-accent)); }
 .hl-write textarea { flex: 1 1 0; width: 100%; min-width: 0; height: 40px; min-height: 40px; max-height: 120px; padding: 8px 2px; border: 0; border-radius: 0; resize: none; background: transparent; box-shadow: none; font-size: 15px; line-height: 1.5; color: var(--color-text-primary); }
 .hl-write textarea:focus { outline: none; box-shadow: none; }
 .hl-pick { position: relative; flex: none; display: inline-flex; align-items: center; color: var(--color-accent-link, var(--color-accent)); }
 .hl-pick select { appearance: none; -webkit-appearance: none; max-width: 46vw; padding: 6px 16px 6px 4px; border: 0; background: transparent; box-shadow: none; font: inherit; font-size: 13px; font-weight: 500; color: inherit; text-align: right; cursor: pointer; }
-.hl-pick select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: var(--shape-r-ctl, 8px); }
+.hl-pick select:focus-visible { outline: 2px solid var(--color-accent-link, var(--color-accent)); outline-offset: 2px; border-radius: var(--shape-r-ctl, 8px); }
 .hl-pick i { position: absolute; right: 2px; font-size: 8px; pointer-events: none; }
 .hl-under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
 .hl-help { flex: 1 1 240px; margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--color-text-muted); }
