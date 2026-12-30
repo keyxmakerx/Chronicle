@@ -5723,7 +5723,7 @@ html[data-motion="off"] .manage-find { transition: none; }
 /* The soft shadow on the header's words and icons over a picture or the sky
    is in topbar_shade.css. */
 
-/* The header's "+N" tray opens over the page, so it keeps the page's own ink
+/* The header's "+N" tray and what quick search finds lie over the page, so they keep its own ink
    rather than the light ink above. The snapshot is taken on <html>, where the
    page tones and dark mode set these, so it follows both. */
 :root {
@@ -5765,7 +5765,7 @@ html[data-motion="off"] .manage-find { transition: none; }
   .tb-more { display: inline-flex; }
 }
 
-.cz-hdr-light #topbar-tray {
+.cz-hdr-light :is(#topbar-tray, #topbar-search-results) {
   --color-text-primary: var(--cz-page-ink-1);
   --color-text-body: var(--cz-page-ink-2);
   --color-text-secondary: var(--cz-page-ink-3);
@@ -9431,7 +9431,9 @@ dialog.np-sheet {
 .ts-trail i { flex: none; font-size: 0.5625rem; color: var(--color-text-muted); }
 .ts-trail button { flex: none; max-width: min(14rem, 100%); overflow: hidden; text-overflow: ellipsis; padding: 0.125rem 0.5rem; border-radius: var(--shape-r-ctl); font-size: 0.8125rem; font-weight: 600; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
 .ts-trail button:hover { color: var(--color-text-primary); }
-.ts-trail button[aria-current] { background: var(--color-accent-fill); color: var(--color-accent-on-fill, #fff); }
+.ts-trail button[aria-current] { background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-accent-link); }
+/* The accent is made to read on the page, not on a dark header. */
+.cz-hdr-light .ts-trail button[aria-current] { background: rgb(255 255 255 / 0.24); color: var(--color-text-primary); }
 input[data-stepping] { caret-color: transparent; }
 
 .ts-hit, .ts-row { display: flex; align-items: stretch; }

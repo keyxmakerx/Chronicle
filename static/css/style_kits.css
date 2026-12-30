@@ -122,6 +122,10 @@
   --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 8%, var(--k-page));
   --surface-alt: var(--color-bg-tertiary);
 }
+/* On a dark band the step you are on is a lighter shade of the band's words. */
+[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="lumen"]) #app-topbar:not(:has(#topbar-bg > *)) .ts-trail button[aria-current] {
+  background: color-mix(in srgb, var(--k-band-fg) 24%, transparent); color: var(--k-band-fg);
+}
 [data-cz-page="annals"][data-cz-kit] #topbar-search-input:focus {
   border-color: var(--kit-acc);
   --tw-ring-color: color-mix(in srgb, var(--kit-acc) 30%, transparent);
