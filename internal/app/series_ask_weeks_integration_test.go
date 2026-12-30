@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,5 +127,44 @@ func TestIntegration_SeriesAskOverThreeWeeks(t *testing.T) {
 	var unread int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL`, pia).Scan(&unread); err != nil || unread != 1 {
 		t.Errorf("unread rows = %d, %v; want the one ask", unread, err)
+	}
+
+	// Sixty newer rows push the ask out of both lists' reach; the bar and the
+	// bell still show what the badge counts.
+	for range 60 {
+		exec(`INSERT INTO notifications (id, user_id, campaign_id, type, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP() + INTERVAL 1 HOUR)`,
+			uuid.NewString(), pia, camp, sessions.NotifProposalConfirmed)
+	}
+	reads := func(fn func(*echo.Context) error) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
+		c.Set("auth_user_id", pia)
+		if err := fn(c); err != nil {
+			t.Fatal(err)
+		}
+		return rec.Body.String()
+	}
+	if bar, bell := reads(h.CalloutAPI), reads(h.ListNotificationsAPI); !strings.Contains(bar, "Answer now") || strings.Count(bell, `"type":"session_scheduled"`) != 1 {
+		t.Errorf("a buried ask: bar %q, bell %s", bar, bell)
+	}
+
+	// Turning Repeats off leaves the ask unread; an answer already given still counts.
+	exec(`UPDATE sessions SET is_recurring = 0, recurrence_type = NULL, scheduled_date = ? WHERE id = ?`, day(3), row)
+	if bar := reads(h.CalloutAPI); !strings.Contains(bar, "Answer now") {
+		t.Errorf("one night, unanswered: bar %q", bar)
+	}
+	exec(`INSERT INTO session_attendees (session_id, user_id, status) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status), needs_recheck = 0`,
+		row, pia, sessions.RSVPAccepted)
+	if bar := reads(h.CalloutAPI); strings.Contains(bar, "Answer now") {
+		t.Errorf("one night, answered: bar %q", bar)
+	}
+
+	exec(`DELETE FROM session_attendees WHERE user_id = ?`, pia)
+	if err := sessions.NewSessionRepository(db).ReadCampaignAsks(ctx, camp, pia); err != nil {
+		t.Fatal(err)
+	}
+	if bar := reads(h.CalloutAPI); strings.Contains(bar, "Answer now") {
+		t.Errorf("asked after leaving: bar %q", bar)
 	}
 }

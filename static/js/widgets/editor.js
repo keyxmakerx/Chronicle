@@ -545,8 +545,10 @@
       if (canEdit) {
         state.onHidden = function () {
           if (document.visibilityState !== 'hidden') return;
-          if (state.conflict) stashDraft(state, textBody(state));
-          else if (state.dirty && !state.saving) saveContent(state);
+          if (!state.conflict && !state.dirty) return;
+          // Put by first: the save may never land, and one that does drops it.
+          if (state.conflict || !state.offered) stashDraft(state, textBody(state));
+          if (!state.conflict && !state.saving) saveContent(state);
         };
         document.addEventListener('visibilitychange', state.onHidden);
       }
@@ -1347,7 +1349,8 @@
       .catch(function (err) {
         state.failed = true;
         console.error('[Editor] Save error:', err);
-        if (state.editor.isDestroyed) stashDraft(state, state.lastWords || body);
+        // A reload is often what follows, and it never closes the editor.
+        stashDraft(state, state.lastWords || (state.editor.isDestroyed ? body : textBody(state)));
         Chronicle.notify(err.say || 'Failed to save content', 'error');
         state.saving = false;
         setStatus(state.statusEl, 'error', err.say || 'Failed to save');
@@ -1451,9 +1454,9 @@
   }
 
   // --- Words put by ---
-  // Text that could not be saved by an editor the reader has left is kept in
-  // this tab, under the endpoint and the reader, and offered back when the
-  // same text is next opened.
+  // Text that could not be saved is kept in this tab, under the endpoint and
+  // the reader, and offered back when the same text is next opened. Signing
+  // out clears it (boot.js); a session that ran out does not.
 
   function draftKey(state) {
     var reader = document.documentElement.getAttribute('data-signed-in') || '';
@@ -1461,7 +1464,7 @@
   }
 
   function stashDraft(state, body) {
-    if (!state.endpoint) return;
+    if (!state.endpoint || Chronicle.signingOut) return;
     try {
       sessionStorage.setItem(draftKey(state), JSON.stringify({
         entry: body.entry, rev: body.base_rev !== undefined ? body.base_rev : state.rev
@@ -1472,6 +1475,7 @@
 
   function dropDraft(state) {
     state.stashed = false;
+    state.offered = false;
     try { sessionStorage.removeItem(draftKey(state)); } catch (e) { /* nothing to drop */ }
   }
 
@@ -1515,6 +1519,7 @@
     bar.appendChild(msg);
     bar.appendChild(actions);
     state.el.insertBefore(bar, state.contentEl);
+    state.offered = true;
   }
 
   // --- Status ---

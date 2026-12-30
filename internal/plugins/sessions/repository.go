@@ -219,6 +219,8 @@ type SessionRepository interface {
 	// session, painted hours or opened a proposal.
 	ListCampaignIDsUsingGameNights(ctx context.Context) ([]string, error)
 	CountUnreadNotifications(ctx context.Context, userID string) (int, error)
+	// ReadCampaignAsks marks read what a campaign still asks a person who left it.
+	ReadCampaignAsks(ctx context.Context, campaignID, userID string) error
 	MarkNotificationRead(ctx context.Context, userID, notificationID string) error
 	MarkAllNotificationsRead(ctx context.Context, userID string) error
 	// MoveUnreadNotificationLink re-addresses unread notifications of a type.

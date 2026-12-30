@@ -5548,6 +5548,13 @@ func (a *App) RegisterRoutes() {
 			}
 		}
 	})
+	// A night's question is not asked of someone who has left its campaign.
+	campaigns.OnMemberRemoved(campaignService, func(ctx context.Context, campaignID, userID string) {
+		if err := sessionsRepo.ReadCampaignAsks(ctx, campaignID, userID); err != nil {
+			slog.Error("clearing a former member's game-night asks failed",
+				slog.String("campaign_id", campaignID), slog.String("user_id", userID), slog.Any("error", err))
+		}
+	})
 	// Merging a guest: their characters and notes in the campaign go to the
 	// account they merged into, before the guest account is emptied.
 	auth.OnGuestMerged(authService, func(ctx context.Context, campaignID, guestID, targetID string) error {

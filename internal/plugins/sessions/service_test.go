@@ -730,6 +730,8 @@ func (m *mockSessionRepo) ListUnreadNotificationsOfType(ctx context.Context, use
 	return nil, nil
 }
 
+func (m *mockSessionRepo) ReadCampaignAsks(context.Context, string, string) error { return nil }
+
 func (m *mockSessionRepo) CountUnreadNotifications(ctx context.Context, userID string) (int, error) {
 	if m.countUnreadNotificationsFn != nil {
 		return m.countUnreadNotificationsFn(ctx, userID)

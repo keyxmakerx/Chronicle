@@ -147,6 +147,13 @@ func TestDB_AccountNightRecords(t *testing.T) {
 		f.exec(`INSERT INTO session_night_presence (session_id, night_date, user_id, was_there, set_by) VALUES (?,?,?,1,?)`, f.id, p.date, p.user, p.by)
 	}
 
+	// Everyone is invited as the account's own row, which is no answer.
+	single := f.night("Single", time.Now().UTC().AddDate(0, 0, 5))
+	f.exec(`INSERT INTO session_attendees (session_id, user_id, status, note) VALUES (?,?,?,NULL), (?,?,?,'late')`,
+		single, f.player, RSVPInvited, single, guest, RSVPAccepted)
+	f.answer(f.id, f.player, "2026-10-24", RSVPCarriedYes)
+	f.answer(f.id, guest, "2026-10-24", RSVPDeclined)
+
 	for range 2 {
 		if _, err := repo.ReassignNightRecords(ctx, f.camp, guest, f.player); err != nil {
 			t.Fatal(err)
@@ -170,6 +177,12 @@ func TestDB_AccountNightRecords(t *testing.T) {
 	var kept string
 	if err := f.db.QueryRow(`SELECT status FROM session_occurrence_rsvps WHERE user_id=? AND occurrence_date=?`, f.player, d).Scan(&kept); err != nil || kept != RSVPDeclined {
 		t.Errorf("the account's own answer = %q %v", kept, err)
+	}
+	if n := count(`SELECT COUNT(*) FROM session_attendees WHERE session_id=? AND user_id=? AND status=? AND note='late'`, single, f.player, RSVPAccepted); n != 1 {
+		t.Error("the guest's yes and note were lost to the account's invitation")
+	}
+	if n := count(`SELECT COUNT(*) FROM session_occurrence_rsvps WHERE user_id=? AND occurrence_date='2026-10-24' AND status=?`, f.player, RSVPDeclined); n != 1 {
+		t.Error("the guest's no was lost to the account's carried yes")
 	}
 	if n := count(`SELECT COUNT(*) FROM session_night_lines WHERE user_id = ?`, f.player); n != 2 {
 		t.Errorf("lines moved = %d", n)

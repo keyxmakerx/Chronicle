@@ -151,6 +151,17 @@ func (s *sessionService) nightAsk(ctx context.Context, sessionID, userID string,
 		return nightAsk{}
 	}
 	if !isSeries(sess) {
+		// Answering a single night marks its ask read, but a series' ask stays
+		// unread, and turning Repeats off leaves it that way.
+		people, err := s.repo.ListAttendees(ctx, sessionID)
+		if err != nil {
+			return nightAsk{}
+		}
+		for _, a := range people {
+			if answer, _ := nightAnswerFor(a.Status); a.UserID == userID && answer != NightNoAnswer && !a.NeedsRecheck {
+				return nightAsk{}
+			}
+		}
 		return nightAsk{open: true}
 	}
 	date := s.nextNightToAnswer(sess)

@@ -42,9 +42,16 @@ func (h *Handler) ListNotificationsAPI(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
+	recent := len(ns)
+	if asks, err := h.svc.ListMyUnreadAsks(c.Request().Context(), userID); err == nil {
+		ns = withOlderAsks(ns, asks)
+	}
 	settled, reworded := h.settledAsks(c.Request().Context(), userID, ns)
 	out := make([]notifDTO, 0, len(ns))
-	for _, n := range ns {
+	for i, n := range ns {
+		if i >= recent && settled[n.ID] {
+			continue // an old row is listed only for what it still asks
+		}
 		if r, ok := reworded[n.ID]; ok {
 			n = r
 		}
@@ -64,6 +71,23 @@ func (h *Handler) ListNotificationsAPI(c *echo.Context) error {
 		out = append(out, d)
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// withOlderAsks adds to the newest notifications the unread asks too old to
+// be among them. A series' row keeps the day it was first sent, so it would
+// sink out of reach while the badge still counts it. Both lists come newest
+// first, and so does the result.
+func withOlderAsks(recent, asks []Notification) []Notification {
+	have := make(map[string]bool, len(recent))
+	for _, n := range recent {
+		have[n.ID] = true
+	}
+	for _, n := range asks {
+		if !have[n.ID] {
+			recent = append(recent, n)
+		}
+	}
+	return recent
 }
 
 // NotificationBadgeAPI returns the unread-count badge as an HTML fragment for

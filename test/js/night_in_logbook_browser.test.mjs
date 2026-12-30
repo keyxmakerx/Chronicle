@@ -268,6 +268,34 @@ test('words caught in a save clash are offered back after the editor is taken aw
   assert.equal(await p.$(`${bell} .chronicle-editor__draft`), null);
 });
 
+test('a refused save puts the words by, a good one drops them, and signing out clears them', { skip }, async (t) => {
+  const p = await open(t);
+  const kept = () => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('chronicle-draft:')).map((k) => sessionStorage[k]).join());
+  await write(p);
+  await p.evaluate(() => { window.save = 401; });
+  await p.click(recap);
+  await p.keyboard.type(' Kept.');
+  await p.click(`${bell} [data-lb-done]`);
+  await p.waitForFunction(() => sessionStorage.length > 0);
+  assert.match(await kept(), /Kept\./);
+  await p.evaluate(() => { window.save = 200; });
+  await p.click(`${bell} [data-lb-done]`);
+  await p.waitForFunction(() => sessionStorage.length === 0);
+
+  // boot.js's own listener, against the menu's form.
+  await p.evaluate((src) => {
+    sessionStorage.setItem('chronicle-draft:u:/x', 'private');
+    sessionStorage.setItem('other', 'stays');
+    const from = src.indexOf('  Chronicle.signingOut = false;');
+    new Function(src.slice(from, src.indexOf('  // The back button can', from)))();
+    document.body.insertAdjacentHTML('beforeend', '<form id="out" method="POST" action="/logout"></form>');
+    const f = document.getElementById('out');
+    f.addEventListener('submit', (e) => e.preventDefault());
+    f.requestSubmit();
+  }, source('static/js/boot.js'));
+  assert.deepEqual(await p.evaluate(() => [Object.keys(sessionStorage), window.Chronicle.signingOut]), [['other'], true]);
+});
+
 test('under a mouse the own-line controls take no row of their own, even in a narrow margin', { skip }, async (t) => {
   const p = await open(t);
   await p.addStyleTag({ content: source('static/css/logbook.css') });

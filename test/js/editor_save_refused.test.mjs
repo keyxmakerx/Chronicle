@@ -21,9 +21,9 @@ function loadSave(response) {
     notify: (msg) => said.push(msg),
     markClean: () => assert.fail('a refused save must not mark the page clean'),
   };
-  const save = new Function('Chronicle', 'setStatus', 'textBody', 'updateSaveButton', 'scheduleTypingSave', 'showConflict', 'console',
+  const save = new Function('Chronicle', 'setStatus', 'textBody', 'updateSaveButton', 'scheduleTypingSave', 'showConflict', 'stashDraft', 'console',
     src.slice(start, end) + '\nreturn saveContent;')(
-    Chronicle, (el, type, msg) => statuses.push([type, msg]), () => ({}), () => {}, () => {}, () => {}, { error() {} });
+    Chronicle, (el, type, msg) => statuses.push([type, msg]), () => ({}), () => {}, () => {}, () => {}, (state, body) => { state.kept = body; }, { error() {} });
   return { save, said, statuses };
 }
 
@@ -40,6 +40,7 @@ test('a refused save shows the server\'s words', async () => {
   assert.deepEqual(s.statuses.at(-1), ['error', message]);
   assert.equal(state.dirty, true);
   assert.equal(state.saving, false);
+  assert.ok(state.kept, 'the words are put by, since a reload never closes the editor');
 });
 
 test('any other failure keeps the plain words', async () => {
