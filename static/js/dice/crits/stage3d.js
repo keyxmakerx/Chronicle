@@ -39,8 +39,7 @@ function settle(x, f) {
   g.position.y += (x.rest - g.position.y) * f;
 }
 
-// The grand die's moment. o: { sub, color, fumble, key, dark, life, e0, build(x) -> tick(x) }.
-// Where something that hovers beside the die goes (a loose hole, a pair of eyes): of 24 directions round
+// Where something that hovers beside the die goes (a loose hole, a white hole): of 24 directions round
 // it, the one whose spot has the most room from every other die and from the board's edge, leaning
 // toward the table's middle when room is equal. r is the thing's reach. The point carries k, how far to
 // shrink it (1 is full size, never under 0.45) when even the best side has less room than r, so it
@@ -62,6 +61,7 @@ export function roomBeside(x, dist, h, r) {
   var P = new T.Vector3(best.x, h, best.z); P.k = Math.max(0.45, Math.min(1, best.room / r)); return P;
 }
 
+// The grand die's moment. o: { sub, color, fumble, key, dark, life, e0, build(x) -> tick(x) }.
 export function stage(o) {
   return function (st, die, fi) {
     var c = at(die), s = die.size, t = 0, E0 = o.e0 == null ? 0.55 : o.e0, LIFE = o.life || 9, objs = [], drops = [], lit = false, flags = {};

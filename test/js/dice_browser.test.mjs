@@ -194,7 +194,7 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
   assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout', 'medusa']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout']);
   for (const x of c.crits.succ.concat(c.crits.fail)) {
     assert.ok(x.name && x.what && x.echoWhat, x.key);
     // The Dice tab's shelf shows every crit as its still.
@@ -374,7 +374,7 @@ test('a portrait is a still picture of the set\'s own die, drawn on one kept tab
   assert.equal(out.tables, 1, 'one hidden table draws every portrait');
 });
 
-test('a loose hole or a pair of eyes goes on the side of the die with room, never over the die beside it', { skip, timeout: 120000 }, async (t) => {
+test('a loose hole goes on the side of the die with room, never over the die beside it', { skip, timeout: 120000 }, async (t) => {
   const p = await enginePage(t);
   const out = await p.evaluate(async () => {
     const { roomBeside, T } = await import('/static/js/dice/crits/stage3d.js');

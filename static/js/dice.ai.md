@@ -53,10 +53,10 @@ can't be thrown in Foundry.
   see-through table shows outside the opening. Keep pits shallow or the floor shifts off the rim.
   A die that is pulled stops short of every other die (`clearTo`). Additive layers never write the
   canvas's alpha (`ADD`). The key light casts shadows except at Basic quality.
-- **Retired crits.** Twenty-two crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
+- **Retired crits.** Twenty-one crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
   hoard, Thunderstruck, Constellation, Geode, Dawn halo, Hawking radiation and White hole for a
   success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void, Bound in chains,
-  Candles snuffed, Void hunger, The hole gets out and Medusa's gaze for a fail. The three black hole
+  Candles snuffed, Void hunger and The hole gets out for a fail. The three black hole
   crits (`crits/blackhole.js`) also drive the hole sealed in a Singularity die when they play on one. An old name in a saved pick or roll plays its nearest one
   (`CRIT_MOVED` here, `retiredCrits` in the rolls plugin; keep the two equal).
 - **Shared objects.** Each throw has its own renderer, freed when the dice go. Anything several

@@ -283,7 +283,7 @@ var (
 		"dichroic", "machined", "opal", "liquidcore", "rutile", "gem", "stones", "spellglass", "singularity", "vampire",
 	}
 	CritSuccKeys = []string{"godlight", "dragoneye", "seal", "feybloom", "goldhoard", "thunder", "constellation", "geode", "halo", "hawking", "whitehole"}
-	CritFailKeys = []string{"rot", "pit", "rift", "wilt", "brokentable", "void", "chains", "candles", "voidhunger", "holeout", "medusa"}
+	CritFailKeys = []string{"rot", "pit", "rift", "wilt", "brokentable", "void", "chains", "candles", "voidhunger", "holeout"}
 )
 
 // retiredCrits names the crits the engine no longer draws and the one that
