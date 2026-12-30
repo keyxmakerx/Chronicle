@@ -49,7 +49,7 @@ func TestIntegration_NightRecapsExportImport(t *testing.T) {
 	if err := svc.RestoreNightRecap(ctx, s.ID, "2026-10-07", &gone, &gone); err != nil {
 		t.Fatal(err)
 	}
-	if err := pictures.SetPicture(ctx, s.ID, "2026-10-10", pic); err != nil {
+	if err := pictures.RestorePicture(ctx, s.ID, "2026-10-10", pic); err != nil {
 		t.Fatal(err)
 	}
 

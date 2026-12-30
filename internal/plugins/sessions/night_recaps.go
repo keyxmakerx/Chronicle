@@ -54,6 +54,16 @@ func movedAway(s *Session) bool {
 // blankRecapMarkup is what the editor leaves behind once its text is deleted.
 var blankRecapMarkup = regexp.MustCompile(`(?i)</?(p|br)\b[^>]*>|&nbsp;`)
 
+// recapWritten reports whether a stored recap holds words. A recap emptied in
+// the editor is left as blank markup, which is none. The HTML is judged when
+// there is any, else the text.
+func recapWritten(recap, html *string) bool {
+	if h := strings.TrimSpace(strPtrVal(html)); h != "" {
+		return strings.TrimSpace(blankRecapMarkup.ReplaceAllString(h, "")) != ""
+	}
+	return strings.TrimSpace(strPtrVal(recap)) != ""
+}
+
 // DatedRecap is the stored recap and picture of one later night of a series.
 // Its recap holds whatever was saved, so it goes through serveRecap before a
 // reader sees it.
@@ -132,19 +142,19 @@ func (s *sessionService) UpdateNightRecap(ctx context.Context, id, date string, 
 	if date == "" {
 		return s.UpdateSessionRecap(ctx, id, recap, recapHTML)
 	}
-	session, err := s.repo.FindByID(ctx, id)
-	if err != nil {
-		return err
-	}
-	night, err := s.ResolveNight(ctx, session, date)
-	if err != nil {
-		return err
-	}
-	if night.Slot == "" {
-		return s.UpdateSessionRecap(ctx, id, recap, recapHTML)
-	}
 	recap, recapHTML = cleanRecap(recap, recapHTML)
-	return s.repo.UpsertNightRecap(ctx, id, night.Slot, recap, recapHTML)
+	return saveNight(func() (NightTarget, error) {
+		session, err := s.repo.FindByID(ctx, id)
+		if err != nil {
+			return NightTarget{}, err
+		}
+		if _, err := s.ResolveNight(ctx, session, date); err != nil {
+			return NightTarget{}, err
+		}
+		return targetOf(session, date), nil
+	}, func(night NightTarget) error {
+		return s.repo.SaveNightRecap(ctx, id, night, recap, recapHTML)
+	})
 }
 
 // RestoreNightRecap puts back a dated recap from a backup. It does not ask
@@ -198,7 +208,7 @@ func otherRecapNights(s *Session, shown, today string, canWrite bool) []string {
 		set[own] = true
 	}
 	for _, n := range s.NightRecaps {
-		if n.RecapHTML != nil && strings.TrimSpace(*n.RecapHTML) != "" {
+		if recapWritten(n.Recap, n.RecapHTML) {
 			set[n.Date] = true
 		}
 	}
@@ -238,30 +248,30 @@ type recapRecord struct {
 	posted               sql.NullTime
 }
 
-// written reports whether the record holds words. A recap emptied in the
-// editor is stored as blank markup, which is none.
+// written reports whether the record holds words.
 func (r recapRecord) written() bool {
-	if html := strings.TrimSpace(r.html.String); html != "" {
-		return strings.TrimSpace(blankRecapMarkup.ReplaceAllString(html, "")) != ""
-	}
-	return strings.TrimSpace(r.recap.String) != ""
+	return recapWritten(&r.recap.String, &r.html.String)
 }
 
 func (r recapRecord) empty() bool { return !r.written() && !r.picture.Valid }
 
-// mergeRecords joins two records of one night without overwriting written
-// text; ok is false when both are written. The written one's picture wins.
+// picturesMeet reports whether the two records hold different pictures, of
+// which one record could keep only one.
+func picturesMeet(a, b recapRecord) bool {
+	return a.picture.Valid && b.picture.Valid && a.picture.String != b.picture.String
+}
+
+// mergeRecords joins two records of one night without losing anything; ok is
+// false when both are written or each has its own picture.
 func mergeRecords(into, from recapRecord) (recapRecord, bool) {
-	if into.written() && from.written() {
+	if (into.written() && from.written()) || picturesMeet(into, from) {
 		return into, false
 	}
 	out := into
 	if from.written() {
 		out.recap, out.html, out.posted = from.recap, from.html, from.posted
-		if from.picture.Valid {
-			out.picture = from.picture
-		}
-	} else if !out.picture.Valid {
+	}
+	if from.picture.Valid {
 		out.picture = from.picture
 	}
 	return out, true
@@ -341,41 +351,76 @@ func foldNight(ctx context.Context, tx *sql.Tx, fromID, date, toID string) (clas
 	return false, nil
 }
 
-// applyRekey keeps recaps on their dates while a row's own date changes.
+// pictureClash refuses a date change that would leave one night two pictures.
+func pictureClash(date string) error {
+	return apperror.NewConflict("There is already a picture for " + nightLabel(date) +
+		", and this night has one too, so the date was not changed. Take one of the pictures off first, then change the date again.")
+}
+
+// parkRecord files r on date as a dated record, joining one already there.
+func parkRecord(ctx context.Context, tx *sql.Tx, id, date string, r recapRecord) error {
+	dated, found, err := readDatedRecord(ctx, tx, id, date)
+	if err != nil {
+		return err
+	}
+	if found {
+		merged, ok := mergeRecords(dated, r)
+		if !ok {
+			if dated.written() && r.written() {
+				return recapClash(date)
+			}
+			return pictureClash(date)
+		}
+		r = merged
+	}
+	return writeDatedRecord(ctx, tx, id, date, r)
+}
+
+// applyRekey keeps recaps on their dates while a row's own date changes. Where
+// the row and its new date each have a picture, one stays on the old date, so
+// that neither is lost.
 func applyRekey(ctx context.Context, tx *sql.Tx, id string, k RecapRekey) error {
-	if k.KeepOnDate && k.Was != "" {
-		own, err := readOwnRecord(ctx, tx, id)
-		if err != nil {
+	own, err := readOwnRecord(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	var target recapRecord
+	if k.Now != "" {
+		if target, _, err = readDatedRecord(ctx, tx, id, k.Now); err != nil {
 			return err
 		}
-		if own.written() || (!own.empty() && k.Begun) {
-			dated, found, err := readDatedRecord(ctx, tx, id, k.Was)
-			if err != nil {
-				return err
-			}
-			if found {
-				merged, ok := mergeRecords(dated, own)
-				if !ok {
-					return recapClash(k.Was)
-				}
-				own = merged
-			}
-			if err := writeDatedRecord(ctx, tx, id, k.Was, own); err != nil {
-				return err
-			}
-			if err := writeOwnRecord(ctx, tx, id, recapRecord{}); err != nil {
-				return err
-			}
+	}
+	meet := picturesMeet(own, target)
+	stays := (k.KeepOnDate && (own.written() || (!own.empty() && k.Begun))) || (meet && !own.written())
+	if k.Was != "" && stays {
+		if err := parkRecord(ctx, tx, id, k.Was, own); err != nil {
+			return err
+		}
+		if err := writeOwnRecord(ctx, tx, id, recapRecord{}); err != nil {
+			return err
+		}
+	} else if k.Was != "" && meet {
+		// A written one-off takes its own picture along, so the other one is
+		// left on the old date.
+		if err := parkRecord(ctx, tx, id, k.Was, recapRecord{picture: target.picture}); err != nil {
+			return err
+		}
+		target.picture = sql.NullString{}
+		if err := writeDatedRecord(ctx, tx, id, k.Now, target); err != nil {
+			return err
 		}
 	}
 	if k.Now == "" {
 		return nil
 	}
 	clash, err := foldNight(ctx, tx, id, k.Now, id)
-	if err == nil && clash {
+	if err != nil || !clash {
+		return err
+	}
+	if target.written() {
 		return recapClash(k.Now)
 	}
-	return err
+	return pictureClash(k.Now)
 }
 
 // moveNightRecord gives the night at slot of a series to the one-off night
@@ -397,7 +442,11 @@ func moveNightRecord(ctx context.Context, tx *sql.Tx, seriesID, slot, toID strin
 
 // inTx runs fn in one transaction.
 func (r *sessionRepository) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+	return inTx(ctx, r.db, fn)
+}
+
+func inTx(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("starting a transaction: %w", err)
 	}
@@ -416,6 +465,9 @@ func (r *sessionRepository) inTx(ctx context.Context, fn func(tx *sql.Tx) error)
 // dated records. Earlier dates stay with the played row.
 func (r *sessionRepository) HandOnNightRecaps(ctx context.Context, fromID, toID, nextDate string) error {
 	return r.inTx(ctx, func(tx *sql.Tx) error {
+		if err := lockSession(ctx, tx, fromID); err != nil {
+			return err
+		}
 		if _, err := foldNight(ctx, tx, fromID, nextDate, toID); err != nil {
 			return err
 		}
@@ -464,12 +516,27 @@ func (r *sessionRepository) ListNightRecaps(ctx context.Context, sessionID strin
 	return out, rows.Err()
 }
 
+// SaveNightRecap saves the recap of the night resolved as target, in
+// whichever record holds that night once the row is locked.
+func (r *sessionRepository) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string) error {
+	return writeNight(ctx, r.db, id, night, func(tx *sql.Tx, slot string) error {
+		if slot == "" {
+			return updateOwnRecap(ctx, tx, id, recap, recapHTML)
+		}
+		return upsertNightRecap(ctx, tx, id, slot, recap, recapHTML)
+	})
+}
+
 // UpsertNightRecap saves one dated record's text, stamping recap_posted_at
 // the first time it goes from empty to written.
 func (r *sessionRepository) UpsertNightRecap(ctx context.Context, sessionID, date string, recap, recapHTML *string) error {
+	return upsertNightRecap(ctx, r.db, sessionID, date, recap, recapHTML)
+}
+
+func upsertNightRecap(ctx context.Context, db execer, sessionID, date string, recap, recapHTML *string) error {
 	now := time.Now().UTC()
 	// MariaDB assigns left to right, so the stamp is judged before recap_html changes.
-	if _, err := r.db.ExecContext(ctx,
+	if _, err := db.ExecContext(ctx,
 		`INSERT INTO session_night_recaps (session_id, night_date, recap, recap_html, recap_posted_at, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, IF(TRIM(COALESCE(?, '')) <> '', ?, NULL), ?, ?)
 		 ON DUPLICATE KEY UPDATE

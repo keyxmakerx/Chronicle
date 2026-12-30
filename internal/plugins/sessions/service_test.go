@@ -295,6 +295,13 @@ func (m *mockSessionRepo) UpsertNightRecap(_ context.Context, id, date string, r
 	return nil
 }
 
+func (m *mockSessionRepo) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string) error {
+	if slot := recapSlot(&Session{ScheduledDate: &night.own}, night.date); slot != "" {
+		return m.UpsertNightRecap(ctx, id, slot, recap, recapHTML)
+	}
+	return m.UpdateRecap(ctx, id, recap, recapHTML)
+}
+
 func (m *mockSessionRepo) HandOnNightRecaps(context.Context, string, string, string) error {
 	return m.handOnErr
 }
@@ -414,7 +421,7 @@ func (m *mockSessionRepo) SearchByCampaign(ctx context.Context, campaignID, quer
 	return nil, nil
 }
 
-func (m *mockSessionRepo) Update(ctx context.Context, s *Session, _ func(StoredNight) *RecapRekey) error {
+func (m *mockSessionRepo) Update(ctx context.Context, s *Session, _ func(Session) *RecapRekey) error {
 	if m.updateFn != nil {
 		return m.updateFn(ctx, s)
 	}

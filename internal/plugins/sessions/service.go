@@ -634,66 +634,40 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 		return nil, err
 	}
 
-	// Track whether this is a planned→completed transition for recurring logic.
-	wasPlanned := session.Status == StatusPlanned
-	wasRecurring := session.IsRecurring
-	beforeDate, beforeType := derefStr(session.ScheduledDate), derefStr(session.RecurrenceType)
-	beforeName := session.Name
-
-	// Load-merge-write. `session` is the row as stored, so every merge below
-	// defaults to the stored value and only a key the caller actually sent
-	// can change it.
-	session.Name = input.Name.Val(session.Name)
-	session.Summary = input.Summary.Ptr(session.Summary)
-	session.ScheduledDate = input.ScheduledDate.Ptr(session.ScheduledDate)
-	session.ScheduledTime = input.ScheduledTime.Ptr(session.ScheduledTime)
-	session.CalendarYear = input.CalendarYear.Ptr(session.CalendarYear)
-	session.CalendarMonth = input.CalendarMonth.Ptr(session.CalendarMonth)
-	session.CalendarDay = input.CalendarDay.Ptr(session.CalendarDay)
-	session.Status = input.Status.Val(session.Status)
-	session.IsRecurring = input.IsRecurring.Val(session.IsRecurring)
-	session.RecurrenceType = input.RecurrenceType.Ptr(session.RecurrenceType)
-	session.RecurrenceInterval = input.RecurrenceInterval.Val(session.RecurrenceInterval)
-	if session.RecurrenceInterval < 1 {
-		session.RecurrenceInterval = 1
-	}
-	session.RecurrenceDayOfWeek = input.RecurrenceDayOfWeek.Ptr(session.RecurrenceDayOfWeek)
-	session.RecurrenceEndDate = input.RecurrenceEndDate.Ptr(session.RecurrenceEndDate)
-	session.ScheduledTZ = input.ScheduledTZ.Ptr(session.ScheduledTZ)
-	// A changed date or repeat sets the series' day afresh; an edit that
-	// leaves both alone keeps the day, which a clamped night (the 31st on
-	// Feb 28) would otherwise lose. A series saved before the day was kept
-	// gets one now.
-	if derefStr(session.ScheduledDate) != beforeDate || derefStr(session.RecurrenceType) != beforeType ||
-		!session.IsRecurring || session.RecurrenceDayOfMonth == nil {
-		stampSeriesDay(session)
-	}
+	before := *session
+	applyUpdate(session, input)
+	// Looked up here so that no other service is called under the row lock.
 	s.stampWorldDateCalendar(ctx, session)
 
-	merge := func(stored StoredNight) *RecapRekey {
-		// The date may have moved since the row was loaded. An edit that
-		// does not send one must not put the old one back, and recaps are
-		// refiled from the date the row really has.
-		if !input.ScheduledDate.Present() && stored.Date != beforeDate {
-			session.ScheduledDate = nil
-			if stored.Date != "" {
-				session.ScheduledDate = &stored.Date
-			}
-			session.RecurrenceDayOfMonth = stored.DayOfMonth
-			if stored.DayOfMonth == nil || derefStr(session.RecurrenceType) != beforeType || !session.IsRecurring {
-				stampSeriesDay(session)
-			}
+	// What the row said just before the write, read again under its lock.
+	wasPlanned, wasRecurring := before.Status == StatusPlanned, before.IsRecurring
+	beforeDate, beforeName := derefStr(before.ScheduledDate), before.Name
+	merge := func(stored Session) *RecapRekey {
+		wasPlanned, wasRecurring = stored.Status == StatusPlanned, stored.IsRecurring
+		beforeDate, beforeName = derefStr(stored.ScheduledDate), stored.Name
+
+		// The edit is applied again to the row as it is now, so what another
+		// request changed meanwhile is kept unless this one sends it too.
+		next := stored
+		next.ID, next.CampaignID, next.CreatedBy = session.ID, session.CampaignID, session.CreatedBy
+		applyUpdate(&next, input)
+		switch {
+		case !next.HasCalendarDate():
+			next.CalendarID = nil
+		case next.CalendarID == nil:
+			next.CalendarID = session.CalendarID
 		}
-		beforeDate = stored.Date
-		after := derefStr(session.ScheduledDate)
-		if after == stored.Date {
+		*session = next
+
+		after := derefStr(next.ScheduledDate)
+		if after == beforeDate {
 			return nil
 		}
 		return &RecapRekey{
-			Was: stored.Date, Now: after,
+			Was: beforeDate, Now: after,
 			// A played row is one night, so its recap moves with it.
-			KeepOnDate: stored.Status != StatusCompleted && (stored.Recurring || session.IsRecurring),
-			Begun:      stored.Date <= s.today(),
+			KeepOnDate: stored.Status != StatusCompleted && (stored.IsRecurring || next.IsRecurring),
+			Begun:      beforeDate <= s.today(),
 		}
 	}
 	if err := s.repo.Update(ctx, session, merge); err != nil {
@@ -730,6 +704,36 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 // full move/delete/restore + needs-recheck logic this now shares).
 func (s *sessionService) DeleteSession(ctx context.Context, id string) ([]string, error) {
 	return s.cancelOrDeleteSession(ctx, id)
+}
+
+// applyUpdate merges an edit onto s: only a key the caller sent changes it.
+func applyUpdate(s *Session, input UpdateSessionInput) {
+	beforeDate, beforeType := derefStr(s.ScheduledDate), derefStr(s.RecurrenceType)
+	s.Name = input.Name.Val(s.Name)
+	s.Summary = input.Summary.Ptr(s.Summary)
+	s.ScheduledDate = input.ScheduledDate.Ptr(s.ScheduledDate)
+	s.ScheduledTime = input.ScheduledTime.Ptr(s.ScheduledTime)
+	s.CalendarYear = input.CalendarYear.Ptr(s.CalendarYear)
+	s.CalendarMonth = input.CalendarMonth.Ptr(s.CalendarMonth)
+	s.CalendarDay = input.CalendarDay.Ptr(s.CalendarDay)
+	s.Status = input.Status.Val(s.Status)
+	s.IsRecurring = input.IsRecurring.Val(s.IsRecurring)
+	s.RecurrenceType = input.RecurrenceType.Ptr(s.RecurrenceType)
+	s.RecurrenceInterval = input.RecurrenceInterval.Val(s.RecurrenceInterval)
+	if s.RecurrenceInterval < 1 {
+		s.RecurrenceInterval = 1
+	}
+	s.RecurrenceDayOfWeek = input.RecurrenceDayOfWeek.Ptr(s.RecurrenceDayOfWeek)
+	s.RecurrenceEndDate = input.RecurrenceEndDate.Ptr(s.RecurrenceEndDate)
+	s.ScheduledTZ = input.ScheduledTZ.Ptr(s.ScheduledTZ)
+	// A changed date or repeat sets the series' day afresh; an edit that
+	// leaves both alone keeps the day, which a clamped night (the 31st on
+	// Feb 28) would otherwise lose. A series saved before the day was kept
+	// gets one now.
+	if derefStr(s.ScheduledDate) != beforeDate || derefStr(s.RecurrenceType) != beforeType ||
+		!s.IsRecurring || s.RecurrenceDayOfMonth == nil {
+		stampSeriesDay(s)
+	}
 }
 
 // UpdateSessionRecap saves the post-session recap (visible to all members).
@@ -1205,7 +1209,12 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	// Recaps written ahead for later nights belong to the continuing row. A
 	// failure leaves them readable on the played row, on their own dates, and
 	// must not stop what follows marking a night played.
-	if err := s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate); err != nil {
+	err := s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
+	if err != nil {
+		// Most failures here are a lock conflict that clears at once.
+		err = s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
+	}
+	if err != nil {
 		slog.Error("handing night recaps to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
 	}
 

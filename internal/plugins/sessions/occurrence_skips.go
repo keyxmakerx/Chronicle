@@ -69,6 +69,11 @@ func loadSkippedNights(ctx context.Context, db *sql.DB, sessions []Session) erro
 // went.
 func (r *sessionRepository) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, recapSlot string) error {
 	err := r.inTx(ctx, func(tx *sql.Tx) error {
+		// First, before the insert's own shared lock on the row, or a recap
+		// save waiting on it deadlocks with this.
+		if err := lockSession(ctx, tx, sessionID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO session_occurrence_skips (session_id, occurrence_date, moved_to_session_id)
 			 VALUES (?, ?, ?)

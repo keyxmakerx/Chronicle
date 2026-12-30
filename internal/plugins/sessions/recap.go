@@ -3,7 +3,6 @@ package sessions
 import (
 	"encoding/json"
 	"log/slog"
-	"strings"
 
 	"github.com/labstack/echo/v5"
 
@@ -70,7 +69,7 @@ func isEditorDoc(recap string) bool {
 
 // hasRecap reports whether anyone has written the night up.
 func hasRecap(s *Session) bool {
-	return s.RecapHTML != nil && strings.TrimSpace(*s.RecapHTML) != ""
+	return recapWritten(s.Recap, s.RecapHTML)
 }
 
 // recapEditorBody is the recap in the page editor's load contract: the

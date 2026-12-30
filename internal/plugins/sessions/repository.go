@@ -30,6 +30,7 @@ type SessionRepository interface {
 	ListNightRecaps(ctx context.Context, sessionID string) ([]DatedRecap, error)
 	UpsertNightRecap(ctx context.Context, sessionID, date string, recap, recapHTML *string) error
 	HandOnNightRecaps(ctx context.Context, fromID, toID, nextDate string) error
+	SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string) error
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before
@@ -74,7 +75,7 @@ type SessionRepository interface {
 	// set, sees the row as locked for this write, may correct s from it, and
 	// says how recaps must be refiled for a new own date; that happens in the
 	// same transaction.
-	Update(ctx context.Context, s *Session, merge func(StoredNight) *RecapRekey) error
+	Update(ctx context.Context, s *Session, merge func(stored Session) *RecapRekey) error
 	UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error
 	Delete(ctx context.Context, id string) error
 
@@ -433,19 +434,11 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 	return sessions, rows.Err()
 }
 
-// StoredNight is what a full update reads again under the row lock, because
-// another request may have changed it since the caller's copy was loaded.
-type StoredNight struct {
-	Date       string // YYYY-MM-DD, "" for none
-	DayOfMonth *int
-	Status     string
-	Recurring  bool
-}
-
-// Update updates a session's editable fields. The recap columns are left to
-// their own targeted writes, so a copy loaded before a recap was saved can't
-// undo it.
-func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(StoredNight) *RecapRekey) error {
+// Update updates a session's editable fields. merge is given the row as it is
+// under the row lock, with only those fields set, so that the caller can redo
+// its edit on what is stored now rather than write back what it loaded. The
+// recap columns are left to their own targeted writes.
+func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(stored Session) *RecapRekey) error {
 	query := `UPDATE sessions SET
 		name = ?, summary = ?, notes = ?, notes_html = ?,
 		scheduled_date = ?, scheduled_time = ?, scheduled_tz = ?, calendar_id = ?, calendar_year = ?, calendar_month = ?, calendar_day = ?,
@@ -454,11 +447,17 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(S
 		WHERE id = ?`
 
 	return r.inTx(ctx, func(tx *sql.Tx) error {
-		var stored StoredNight
+		var st Session
 		err := tx.QueryRowContext(ctx,
-			`SELECT COALESCE(DATE_FORMAT(scheduled_date, '%Y-%m-%d'), ''), recurrence_day_of_month, status, is_recurring
+			`SELECT name, summary, notes, notes_html,
+			        DATE_FORMAT(scheduled_date, '%Y-%m-%d'), scheduled_time, scheduled_tz, calendar_id, calendar_year, calendar_month, calendar_day,
+			        status, is_recurring, recurrence_type, recurrence_interval,
+			        recurrence_day_of_week, DATE_FORMAT(recurrence_end_date, '%Y-%m-%d'), recurrence_day_of_month
 			 FROM sessions WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, s.ID).
-			Scan(&stored.Date, &stored.DayOfMonth, &stored.Status, &stored.Recurring)
+			Scan(&st.Name, &st.Summary, &st.Notes, &st.NotesHTML,
+				&st.ScheduledDate, &st.ScheduledTime, &st.ScheduledTZ, &st.CalendarID, &st.CalendarYear, &st.CalendarMonth, &st.CalendarDay,
+				&st.Status, &st.IsRecurring, &st.RecurrenceType, &st.RecurrenceInterval,
+				&st.RecurrenceDayOfWeek, &st.RecurrenceEndDate, &st.RecurrenceDayOfMonth)
 		if errors.Is(err, sql.ErrNoRows) {
 			return apperror.NewNotFound("session not found")
 		}
@@ -467,7 +466,7 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(S
 		}
 		var rekey *RecapRekey
 		if merge != nil {
-			rekey = merge(stored)
+			rekey = merge(st)
 		}
 		if _, err := tx.ExecContext(ctx, query,
 			s.Name, s.Summary, s.Notes, s.NotesHTML,
@@ -492,15 +491,35 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(S
 // recap HTML and the time.
 const recapPostedSet = `recap_posted_at = IF(TRIM(COALESCE(recap_html, '')) = '' AND TRIM(COALESCE(?, '')) <> '', ?, recap_posted_at),`
 
-// UpdateRecap saves the post-session recap content.
-func (r *sessionRepository) UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error {
+// execer is the database or a transaction on it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// updateOwnRecap writes the recap columns of the sessions row. Inside a
+// transaction that has locked the row, its existence needs no other check.
+func updateOwnRecap(ctx context.Context, db execer, id string, recap, recapHTML *string) error {
+	_, err := execOwnRecap(ctx, db, id, recap, recapHTML)
+	return err
+}
+
+func execOwnRecap(ctx context.Context, db execer, id string, recap, recapHTML *string) (sql.Result, error) {
 	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx,
+	result, err := db.ExecContext(ctx,
 		`UPDATE sessions SET `+recapPostedSet+` recap = ?, recap_html = ?, updated_at = ? WHERE id = ?`,
 		recapHTML, now, recap, recapHTML, now, id,
 	)
 	if err != nil {
-		return fmt.Errorf("updating session recap: %w", err)
+		return nil, fmt.Errorf("updating session recap: %w", err)
+	}
+	return result, nil
+}
+
+// UpdateRecap saves the post-session recap content.
+func (r *sessionRepository) UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error {
+	result, err := execOwnRecap(ctx, r.db, id, recap, recapHTML)
+	if err != nil {
+		return err
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {

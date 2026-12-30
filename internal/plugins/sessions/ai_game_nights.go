@@ -561,7 +561,7 @@ func (g serviceNights) WrittenNights(ctx context.Context, id string) ([]string, 
 	}
 	var out []string
 	for _, n := range s.NightRecaps {
-		if n.RecapHTML != nil && strings.TrimSpace(*n.RecapHTML) != "" {
+		if recapWritten(n.Recap, n.RecapHTML) {
 			out = append(out, n.Date)
 		}
 	}

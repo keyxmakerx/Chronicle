@@ -191,7 +191,7 @@ func TestDB_LogbookNights(t *testing.T) {
 	const pic = "0b0e7a5e-0000-4000-8000-000000000001"
 	exec(`INSERT INTO media_files (id, campaign_id, uploaded_by, filename, original_name, mime_type, file_size) VALUES (?,?,?,'a.jpg','a.jpg','image/jpeg',1)`, pic, camp, owner)
 	store := NewNightPictures(db)
-	if err := store.SetPicture(ctx, first, "", pic); err != nil {
+	if err := store.SetPicture(ctx, first, NightTarget{date: ""}, pic); err != nil {
 		t.Fatal(err)
 	}
 	withPic, err := NewLogbookReader(db).Nights(ctx, camp, tam)

@@ -151,7 +151,7 @@ func TestRecapRoutesByDate(t *testing.T) {
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: tt.campaign}, {Name: "sid", Value: "s1"}})
 			c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: tt.campaign}, MemberRole: tt.role, IsMember: true})
 
-			code := http.StatusOK
+			var code int
 			if err := h.UpdateRecapAPI(c); err != nil {
 				code = apperror.SafeCode(err)
 			} else {
@@ -192,8 +192,9 @@ func TestMergeRecords(t *testing.T) {
 		{"into an empty night", rec("", ""), rec("b", "p"), rec("b", "p"), true},
 		{"written text is never replaced", rec("a", ""), rec("b", ""), rec("a", ""), false},
 		{"a picture joins the written side", rec("a", ""), rec("", "p"), rec("a", "p"), true},
-		{"the written side's picture wins", rec("", "old"), rec("b", "new"), rec("b", "new"), true},
-		{"the written side keeps its picture", rec("a", "mine"), rec("", "p"), rec("a", "mine"), true},
+		{"two pictures are never joined", rec("", "old"), rec("b", "new"), rec("", "old"), false},
+		{"the same picture on both is one", rec("a", "p"), rec("", "p"), rec("a", "p"), true},
+		{"a second picture is never lost", rec("a", "mine"), rec("", "p"), rec("a", "mine"), false},
 	} {
 		got, ok := mergeRecords(tt.into, tt.from)
 		if ok != tt.ok || got != tt.want {

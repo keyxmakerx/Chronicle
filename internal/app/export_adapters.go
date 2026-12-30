@@ -3192,7 +3192,7 @@ func (a *sessionImportAdapter) restoreNightPicture(ctx context.Context, sessionI
 	}
 	if id, ok := restoredMediaID(idMap, pictureID); !ok {
 		report.Fail("sessions", "picture", name, "its picture was not restored")
-	} else if err := a.pictures.SetPicture(ctx, sessionID, slot, id); err != nil {
+	} else if err := a.pictures.RestorePicture(ctx, sessionID, slot, id); err != nil {
 		slog.Warn("import: restore night picture failed", slog.String("session", name), slog.Any("error", err))
 		report.Fail("sessions", "picture", name, apperror.SafeMessage(err))
 	}

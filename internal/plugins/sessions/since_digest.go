@@ -59,6 +59,9 @@ func recapReadable(recapHTML string, v SinceViewer) bool {
 	if !v.DMTeam {
 		recapHTML = sanitize.StripSecretsHTML(recapHTML)
 	}
+	if !recapWritten(nil, &recapHTML) {
+		return false
+	}
 	if strings.TrimSpace(recapTextTag.ReplaceAllString(recapHTML, "")) != "" {
 		return true
 	}

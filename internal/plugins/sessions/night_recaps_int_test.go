@@ -86,6 +86,16 @@ func (f *recapFixture) expect(id, own string, dated map[string]string) {
 	}
 }
 
+// target is the night of the fixture's game night a picture save names.
+func (f *recapFixture) target(date string) NightTarget {
+	f.t.Helper()
+	s, err := f.svc.GetSession(context.Background(), f.id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return targetOf(s, date)
+}
+
 func (f *recapFixture) update(in UpdateSessionInput) (*Session, error) {
 	return f.svc.UpdateSession(context.Background(), f.id, in)
 }
@@ -163,7 +173,7 @@ func TestDB_NightRecaps_MarkComplete(t *testing.T) {
 	f.write(f.id, "2026-10-10", "two")
 	f.write(f.id, "2026-10-17", "three")
 	store := NewNightPictures(f.db)
-	if err := store.SetPicture(ctx, f.id, "2026-10-10", fixturePic); err != nil {
+	if err := store.SetPicture(ctx, f.id, f.target("2026-10-10"), fixturePic); err != nil {
 		t.Fatal(err)
 	}
 	next, err := f.update(UpdateSessionInput{Status: patch.Of(StatusCompleted)})
@@ -220,7 +230,7 @@ func TestDB_NightRecaps_MoveOneNight(t *testing.T) {
 				f.write(f.id, "", "one")
 				f.write(f.id, tt.night, "moving")
 			}
-			if err := store.SetPicture(ctx, f.id, slot, fixturePic); err != nil {
+			if err := store.SetPicture(ctx, f.id, f.target(slot), fixturePic); err != nil {
 				t.Fatal(err)
 			}
 			one, err := f.svc.MoveOccurrence(ctx, f.camp, f.id, MoveOccurrenceInput{OccurrenceDate: tt.night, NewDate: tt.to, MovedBy: f.user})
@@ -325,7 +335,7 @@ func TestDB_NightRecaps_PictureAloneOnReschedule(t *testing.T) {
 			day, _ := time.Parse("2006-01-02", tt.today)
 			f.svc.(*sessionService).clock = func() time.Time { return day.Add(12 * time.Hour) }
 			store := NewNightPictures(f.db)
-			if err := store.SetPicture(ctx, f.id, "", fixturePic); err != nil {
+			if err := store.SetPicture(ctx, f.id, f.target(""), fixturePic); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := f.update(UpdateSessionInput{ScheduledDate: patch.Of("2026-10-04")}); err != nil {

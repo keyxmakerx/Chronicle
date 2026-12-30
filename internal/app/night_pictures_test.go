@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -45,7 +46,10 @@ type stubNightPictureStore map[string]string
 func (s stubNightPictureStore) Picture(_ context.Context, id, slot string) (string, error) {
 	return s[id+slot], nil
 }
-func (s stubNightPictureStore) SetPicture(_ context.Context, id, slot, mediaID string) error {
+func (s stubNightPictureStore) SetPicture(context.Context, string, sessions.NightTarget, string) error {
+	return errors.New("an import restores pictures, it does not set them")
+}
+func (s stubNightPictureStore) RestorePicture(_ context.Context, id, slot, mediaID string) error {
 	s[id+slot] = mediaID
 	return nil
 }

@@ -15,7 +15,12 @@ type stubNightPictures map[string]string
 func (s stubNightPictures) Picture(_ context.Context, id, slot string) (string, error) {
 	return s[id+slot], nil
 }
-func (s stubNightPictures) SetPicture(_ context.Context, id, slot, mediaID string) error {
+func (s stubNightPictures) SetPicture(_ context.Context, id string, night NightTarget, mediaID string) error {
+	s[id+recapSlot(&Session{ScheduledDate: &night.own}, night.date)] = mediaID
+	return nil
+}
+
+func (s stubNightPictures) RestorePicture(_ context.Context, id, slot, mediaID string) error {
 	s[id+slot] = mediaID
 	return nil
 }
