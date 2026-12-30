@@ -408,7 +408,7 @@ func buildNavDrawer(in navInputs, secs []campaigns.NavSection, drawer []campaign
 				Key: key, Label: p.row.Label, Icon: p.row.Icon, URL: p.row.URL, Line: d.line,
 				InSidebar: p.inSidebar, Pinned: p.pinned, Personal: p.row.Personal, Hidden: p.row.Hidden,
 			}
-			if owner && !d.system {
+			if owner && !d.system && !d.part {
 				for _, slug := range d.addons {
 					if id, ok := addonIDs[slug]; ok && in.enabled[slug] {
 						t.TurnOff = append(t.TurnOff, id)

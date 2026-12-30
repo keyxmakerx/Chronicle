@@ -1502,6 +1502,7 @@ type navAppDef struct {
 	pinned  bool   // starts in Pinned for a campaign that never arranged its sidebar
 	system  bool   // the enabled game system's reference; label, icon and path come from it
 	group   string // the app drawer's group (navDrawerGroups)
+	part    bool   // switched with another app's addons, so its drawer tile offers no Turn off
 	line    string // the app drawer's one line on what the app is for
 }
 
@@ -1515,6 +1516,9 @@ var navAppCatalog = []navAppDef{
 	{slug: "notes", label: "Journal", icon: "fa-book-open", path: "/journal", addons: []string{"notes"}, access: campaigns.NavAccessMember, pinned: true, group: "world", line: "Notes for you and for the party"},
 	{slug: "calendar", label: "Calendar", icon: "fa-calendar-days", path: "/apps/calendar", addons: []string{calendar.PluginSlug}, access: campaigns.NavAccessMemberOrAdmin, pinned: true, group: "table", line: "Days, moons, weather and what is coming"},
 	{slug: "sessions", label: "Game nights", icon: "fa-dice-d20", path: "/game-nights", addons: []string{"sessions"}, needs: []string{calendar.PluginSlug}, access: campaigns.NavAccessMember, group: "table", line: "When you play, and who can come"},
+	// A second page of Game nights: turning it off from its own tile would
+	// turn game nights off, so only Game nights carries that switch.
+	{slug: "logbook", label: "Logbook", icon: "fa-book-bookmark", path: "/logbook", addons: []string{"sessions"}, needs: []string{calendar.PluginSlug}, access: campaigns.NavAccessMember, group: "table", line: "Every game night's story, in order", part: true},
 	{slug: "maps", label: "Maps", icon: "fa-map", path: "/maps", addons: []string{"maps"}, access: campaigns.NavAccessAnyone, group: "world", line: "Your world, with pins to pages"},
 	{slug: "characters", label: "Characters", icon: "fa-masks-theater", path: "/characters", caption: "Party & NPCs", addons: []string{entities.AddonPlayerCharacterClaiming, "npcs"}, access: campaigns.NavAccessAnyone, group: "table", line: "The party and the people they meet"},
 	{slug: "armory", label: "Armory", icon: "fa-shield-halved", path: "/armory", addons: []string{"armory"}, access: campaigns.NavAccessAnyone, group: "goods", line: "Every item, and who carries it"},
