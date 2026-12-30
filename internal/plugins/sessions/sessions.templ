@@ -229,7 +229,7 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 						</p>
 					}
 					if len(recap.Others) > 0 {
-						<p class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm" data-testid="recap-other-nights">
+						<p class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm" data-testid="recap-other-nights">
 							<span class="text-fg-secondary">Other nights:</span>
 							for _, n := range recap.Others {
 								<a href={ templ.SafeURL(n.Href) } class="quiet-word">{ n.Label }</a>
