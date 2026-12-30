@@ -635,22 +635,24 @@
       };
     }
 
+    // Only the pressed member is sent, so two people correcting different
+    // names both stick.
     function came(button) {
       var list = button.closest('[data-lb-came-list]');
       var section = button.closest('section[data-lb-night]');
-      // One at a time, so an older answer can't land over a newer one.
-      if (list.hasAttribute('data-sending')) return;
+      // One press at a time per name, so an older one can't land over a newer.
+      if (button.hasAttribute('data-sending')) return;
       var was = button.getAttribute('aria-pressed');
-      button.setAttribute('aria-pressed', String(was !== 'true'));
-      list.setAttribute('data-sending', '');
-      var there = [].map.call(list.querySelectorAll('[data-lb-came][aria-pressed="true"]'), function (b) { return b.getAttribute('data-lb-came'); });
-      ask(list.getAttribute('data-url'), { method: 'PUT', body: { date: list.getAttribute('data-date'), there: there } },
+      var there = was !== 'true';
+      button.setAttribute('aria-pressed', String(there));
+      button.setAttribute('data-sending', '');
+      ask(list.getAttribute('data-url'), { method: 'PUT', body: { date: list.getAttribute('data-date'), user: button.getAttribute('data-lb-came'), there: there } },
         'Who came could not be saved. Try again.').then(function () {
         return refresh(section, sentence);
       }).catch(function (err) {
         button.setAttribute('aria-pressed', was);
         notify(err.message);
-      }).then(function () { list.removeAttribute('data-sending'); });
+      }).then(function () { button.removeAttribute('data-sending'); });
     }
 
     function longer(button) {

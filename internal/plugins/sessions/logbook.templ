@@ -86,9 +86,9 @@ templ logbookPage(v logbookView) {
 										if n.Away {
 											<span class="lb-away">you were away</span>
 										}
-										if n.Cancelled && n.Ahead {
+										if n.Cancelled {
 											<span class="lb-wait">cancelled</span>
-										} else if n.Ahead && n.Wait != "" {
+										} else if (n.Ahead || n.Ongoing) && n.Wait != "" {
 											<span class="lb-wait">{ n.Wait }</span>
 										}
 									</a>
@@ -278,7 +278,7 @@ templ logbookFacts(v logbookView, n logbookEntry, d *logbookDetail) {
 templ logbookAnswer(v logbookView, n logbookEntry) {
 	<div class="lb-ask" data-widget="coming-up">
 		if n.Coming.Mine != nil && n.Coming.Mine.Recheck {
-			<p class="lb-note">Moved since you answered.</p>
+			<p class="lb-note" data-cu-moved>Moved since you answered.</p>
 		}
 		<span class="lb-ask-q">Are you?</span>
 		@AnswerButtons(
@@ -427,9 +427,9 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 	}
 	if t != nil && !n.Writing && t.CanSetRealDate {
 		<div class="lb-fold lb-setdate" id={ id + "-date" } data-testid="set-real-date" data-widget="night-date" data-url={ t.SessionURL } hidden>
-			<label for="night-real-date">Real date</label>
-			<input type="date" id="night-real-date" class="input"/>
-			<button type="button" id="night-real-date-btn" class="quiet-word">Save the date</button>
+			<label for={ id + "-real-date" }>Real date</label>
+			<input type="date" id={ id + "-real-date" } class="input" data-night-date-input/>
+			<button type="button" class="quiet-word" data-night-date-save>Save the date</button>
 		</div>
 	}
 	if t != nil && !n.Writing && t.CanEdit {

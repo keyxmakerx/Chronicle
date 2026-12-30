@@ -67,7 +67,7 @@ func TestLogbook_SaysNoRealDate(t *testing.T) {
 					t.Errorf("page lacks %q", want)
 				}
 			}
-			if has := strings.Contains(out, `id="night-real-date"`); has != tt.wantInput {
+			if has := strings.Contains(out, `data-night-date-input`); has != tt.wantInput {
 				t.Errorf("date box present = %v, want %v", has, tt.wantInput)
 			}
 			// The card is a widget mount, so it works after a boosted swap

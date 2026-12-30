@@ -751,6 +751,10 @@ func (m *mockSessionRepo) MarkNotificationsReadForLink(ctx context.Context, user
 	return nil
 }
 
+func (m *mockSessionRepo) MoveUnreadNotificationLink(context.Context, string, string, string) error {
+	return nil
+}
+
 func (m *mockSessionRepo) MarkAllNotificationsRead(ctx context.Context, userID string) error {
 	if m.markAllNotificationsReadFn != nil {
 		return m.markAllNotificationsReadFn(ctx, userID)

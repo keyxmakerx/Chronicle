@@ -104,12 +104,12 @@ templ comingUpNightView(campaignID string, r comingUpRow) {
 								</span>
 								<span class="text-xs text-fg-muted">
 									if d.Moved {
-										Moved since you answered.
+										<span data-cu-moved>Moved since you answered.</span>
 									}
 									{ d.Tally }
 								</span>
 							</span>
-							@comingUpAnswers(campaignID, r, d.Date, d.Answer)
+							@comingUpAnswers(campaignID, r, d.Date, d.pressed())
 						</li>
 					}
 				</ul>

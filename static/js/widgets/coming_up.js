@@ -55,6 +55,10 @@
         group._cuBusy = false;
         if (group._cuWant !== status) { save(el, group); return; }
         say(el, label + '. Answer saved.');
+        // The answer is current again, so the note saying otherwise goes.
+        var around = group.closest('.cu-date, .lb-ask');
+        var moved = around && around.querySelector('[data-cu-moved]');
+        if (moved) moved.remove();
         // A page that words who is coming draws that sentence again.
         el.dispatchEvent(new CustomEvent('chronicle:answer-saved', { bubbles: true }));
         refreshAsks();

@@ -873,8 +873,8 @@ func (s *sessionService) RespondRSVP(ctx context.Context, session *Session, user
 			err = s.answerNextNight(ctx, session, userID, status)
 		}
 	}
-	if err == nil && s.answersAsk(session, strPtrVal(occurrenceDate)) {
-		s.clearScheduledAsk(ctx, userID, session.CampaignID, session.ID)
+	if err == nil {
+		s.clearScheduledAsk(ctx, userID, session)
 	}
 	return err
 }
@@ -1137,9 +1137,7 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 			return nil, err
 		}
 	}
-	if s.answersAsk(sess, date) {
-		s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
-	}
+	s.clearScheduledAsk(ctx, token.UserID, sess)
 	return token, nil
 }
 
@@ -1211,6 +1209,13 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		if err := s.follower.HandOnSeries(ctx, completed.ID, next.ID, nextDate); err != nil {
 			slog.Warn("handing game-night entries to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
 		}
+	}
+
+	// An ask still unread follows the series, or it would settle with the
+	// played row and the next date would never be asked about.
+	if err := s.repo.MoveUnreadNotificationLink(ctx, NotifSessionScheduled,
+		sessionLink(completed.CampaignID, completed.ID), sessionLink(next.CampaignID, next.ID)); err != nil {
+		slog.Warn("handing game-night asks to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
 	}
 
 	// Recaps written ahead for later nights belong to the continuing row. A

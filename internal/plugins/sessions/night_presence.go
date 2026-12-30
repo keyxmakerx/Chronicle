@@ -8,8 +8,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -58,9 +60,10 @@ func (p PresenceRecords) Away(sessionID, date, userID string) bool {
 type NightPresenceStore interface {
 	// Records reads the listed game nights of one campaign, every date.
 	Records(ctx context.Context, campaignID string, sessionIDs []string) (PresenceRecords, error)
-	// Save replaces the corrections of the listed members for the night
-	// resolved as target, keeping only those that differ from their answers.
-	Save(ctx context.Context, sessionID string, night NightTarget, date string, there map[string]bool, setBy string) error
+	// Save records whether one member was at the night resolved as target. A
+	// value that matches their answer removes the correction. Nobody else's
+	// row is touched, so two people can correct at once.
+	Save(ctx context.Context, sessionID string, night NightTarget, date, userID string, was bool, setBy string) error
 	// List returns a game night's corrections, for a backup.
 	List(ctx context.Context, sessionID string) ([]PresenceCorrection, error)
 	// Restore puts a backup's correction back.
@@ -164,46 +167,31 @@ func (r *NightPresenceRepo) each(ctx context.Context, q string, args []any, scan
 }
 
 // Save implements NightPresenceStore.
-func (r *NightPresenceRepo) Save(ctx context.Context, sessionID string, night NightTarget, date string, there map[string]bool, setBy string) error {
+func (r *NightPresenceRepo) Save(ctx context.Context, sessionID string, night NightTarget, date, userID string, was bool, setBy string) error {
 	return writeNight(ctx, r.db, sessionID, night, func(tx *sql.Tx, _ string) error {
-		q := `SELECT user_id, status FROM session_occurrence_rsvps WHERE session_id = ? AND occurrence_date = ?`
-		args := []any{sessionID, date}
+		q := `SELECT status FROM session_occurrence_rsvps WHERE session_id = ? AND occurrence_date = ? AND user_id = ?`
+		args := []any{sessionID, date, userID}
 		if !night.recurring && date == night.own {
-			q, args = `SELECT user_id, status FROM session_attendees WHERE session_id = ?`, args[:1]
+			q, args = `SELECT status FROM session_attendees WHERE session_id = ? AND user_id = ?`, []any{sessionID, userID}
 		}
-		rows, err := tx.QueryContext(ctx, q, args...)
+		var status string
+		if err := tx.QueryRowContext(ctx, q, args...).Scan(&status); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("reading a night's answer: %w", err)
+		}
+		var err error
+		if was == (status == RSVPAccepted) {
+			_, err = tx.ExecContext(ctx,
+				`DELETE FROM session_night_presence WHERE session_id = ? AND night_date = ? AND user_id = ?`,
+				sessionID, date, userID)
+		} else {
+			_, err = tx.ExecContext(ctx,
+				`INSERT INTO session_night_presence (session_id, night_date, user_id, was_there, set_by, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?)
+				 ON DUPLICATE KEY UPDATE was_there = VALUES(was_there), set_by = VALUES(set_by), updated_at = VALUES(updated_at)`,
+				sessionID, date, userID, was, setBy, time.Now().UTC())
+		}
 		if err != nil {
-			return fmt.Errorf("reading a night's answers: %w", err)
-		}
-		defer rows.Close()
-		accepted := map[string]bool{}
-		for rows.Next() {
-			var uid, status string
-			if err := rows.Scan(&uid, &status); err != nil {
-				return fmt.Errorf("scanning a night's answer: %w", err)
-			}
-			accepted[uid] = status == RSVPAccepted
-		}
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("reading a night's answers: %w", err)
-		}
-		rows.Close()
-		now := time.Now().UTC()
-		for uid, was := range there {
-			if was == accepted[uid] {
-				_, err = tx.ExecContext(ctx,
-					`DELETE FROM session_night_presence WHERE session_id = ? AND night_date = ? AND user_id = ?`,
-					sessionID, date, uid)
-			} else {
-				_, err = tx.ExecContext(ctx,
-					`INSERT INTO session_night_presence (session_id, night_date, user_id, was_there, set_by, updated_at)
-					 VALUES (?, ?, ?, ?, ?, ?)
-					 ON DUPLICATE KEY UPDATE was_there = VALUES(was_there), set_by = VALUES(set_by), updated_at = VALUES(updated_at)`,
-					sessionID, date, uid, was, setBy, now)
-			}
-			if err != nil {
-				return fmt.Errorf("saving who was there: %w", err)
-			}
+			return fmt.Errorf("saving who was there: %w", err)
 		}
 		return nil
 	})
@@ -259,25 +247,18 @@ func moveNightPresence(ctx context.Context, tx *sql.Tx, fromID, fromDate, toID, 
 	return nil
 }
 
-// setPresence records who was at one night. today is the writer's own date;
-// members are everyone in the campaign, and there those of them who came.
+// setPresence records whether one member was at one night. today is the
+// writer's own date; members are everyone in the campaign.
 func setPresence(ctx context.Context, svc SessionService, store NightPresenceStore, sessionID string,
-	load func() (*Session, error), date, today, setBy string, members, there []string) error {
+	load func() (*Session, error), date, today, setBy string, members []string, userID string, was bool) error {
 	if !isPlainDate(date) {
 		return apperror.NewBadRequest("date must look like 2026-12-24")
 	}
 	if date > today {
 		return apperror.NewBadRequest("that night hasn't happened yet")
 	}
-	came := make(map[string]bool, len(members))
-	for _, id := range members {
-		came[id] = false
-	}
-	for _, id := range there {
-		if _, ok := came[id]; !ok {
-			return apperror.NewBadRequest("only members of the campaign can be at a game night")
-		}
-		came[id] = true
+	if !slices.Contains(members, userID) {
+		return apperror.NewBadRequest("only members of the campaign can be at a game night")
 	}
 	return saveNight(func() (NightTarget, error) {
 		s, err := load()
@@ -296,7 +277,7 @@ func setPresence(ctx context.Context, svc SessionService, store NightPresenceSto
 		}
 		return targetOf(s, date), nil
 	}, func(target NightTarget) error {
-		return store.Save(ctx, sessionID, target, date, came, setBy)
+		return store.Save(ctx, sessionID, target, date, userID, was, setBy)
 	})
 }
 
@@ -304,8 +285,8 @@ func setPresence(ctx context.Context, svc SessionService, store NightPresenceSto
 // nothing about it and none can be corrected.
 func (h *Handler) SetNightPresence(p NightPresenceStore) { h.presence = p }
 
-// SetPresenceAPI records who was at one night.
-// PUT /campaigns/:id/sessions/:sid/presence  {"date": "YYYY-MM-DD", "there": ["user id"]}
+// SetPresenceAPI records whether one member was at one night.
+// PUT /campaigns/:id/sessions/:sid/presence  {"date": "YYYY-MM-DD", "user": "user id", "there": true}
 func (h *Handler) SetPresenceAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
@@ -316,11 +297,12 @@ func (h *Handler) SetPresenceAPI(c *echo.Context) error {
 		return apperror.NewNotFound("page not found")
 	}
 	var req struct {
-		Date  string    `json:"date"`
-		There *[]string `json:"there"`
+		Date  string `json:"date"`
+		User  string `json:"user"`
+		There *bool  `json:"there"`
 	}
-	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil || req.There == nil {
-		return apperror.NewBadRequest("date and there are required")
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil || req.There == nil || req.User == "" {
+		return apperror.NewBadRequest("date, user and there are required")
 	}
 	ctx := c.Request().Context()
 	list, err := h.memberLister.ListMembers(ctx, cc.Campaign.ID)
@@ -341,7 +323,7 @@ func (h *Handler) SetPresenceAPI(c *echo.Context) error {
 			return s, nil
 		}
 		return h.requireSessionInCampaign(c, session.ID, cc.Campaign.ID)
-	}, req.Date, today, userID, members, *req.There)
+	}, req.Date, today, userID, members, req.User, *req.There)
 	if err != nil {
 		return err
 	}

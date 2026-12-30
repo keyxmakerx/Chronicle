@@ -1,7 +1,7 @@
 package sessions
 
-// series_ask_test.go pins which answers settle a series' "are you coming?"
-// ask, and that the bell counts one night's asks once.
+// series_ask_test.go pins which answers mark an "are you coming?" ask read,
+// and that the bell counts one night's asks once.
 
 import (
 	"context"
@@ -11,7 +11,9 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/patch"
 )
 
-func TestSeriesAskClearedOnlyByTheNextNight(t *testing.T) {
+// A series' ask is asked again about the date after, so no answer marks it
+// read; a single night's answer does.
+func TestAnswerMarksAskRead(t *testing.T) {
 	now := time.Date(2026, 11, 18, 18, 0, 0, 0, time.UTC)
 	kind, start := RecurrenceWeekly, "2026-11-20"
 	const next, later = "2026-11-20", "2026-11-27"
@@ -19,24 +21,33 @@ func TestSeriesAskClearedOnlyByTheNextNight(t *testing.T) {
 
 	tests := []struct {
 		name    string
+		single  bool
 		app     *string // the date an answer in the app names; nil for none
 		mailed  string  // the night an email link names, when not in the app
 		cleared bool
 	}{
-		{name: "in the app, no date named", cleared: true},
-		{name: "in the app, the next night", app: day(next), cleared: true},
-		{name: "in the app, a later night", app: day(later)},
-		{name: "by email, the next night", mailed: next, cleared: true},
-		{name: "by email, a later night", mailed: later},
+		{name: "series, no date named"},
+		{name: "series, the next night", app: day(next)},
+		{name: "series, a later night", app: day(later)},
+		{name: "series, by email", mailed: next},
+		{name: "single night, in the app", single: true, cleared: true},
+		{name: "single night, by email", single: true, mailed: "-", cleared: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sess := &Session{ID: "S", CampaignID: "c1", Status: StatusPlanned, IsRecurring: true, RecurrenceType: &kind, ScheduledDate: &start}
+			if tt.single {
+				sess.IsRecurring, sess.RecurrenceType = false, nil
+			}
+			night := tt.mailed
+			if night == "-" {
+				night = ""
+			}
 			cleared := false
 			repo := &mockSessionRepo{
 				findByIDFn: func(context.Context, string) (*Session, error) { return sess, nil },
 				findRSVPTokenFn: func(context.Context, string) (*RSVPToken, error) {
-					return &RSVPToken{SessionID: "S", UserID: "me", Action: RSVPAccepted, Night: tt.mailed, ExpiresAt: time.Now().Add(time.Hour)}, nil
+					return &RSVPToken{SessionID: "S", UserID: "me", Action: RSVPAccepted, Night: night, ExpiresAt: time.Now().Add(time.Hour)}, nil
 				},
 				markReadForLinkFn: func(context.Context, string, string, string) error { cleared = true; return nil },
 			}

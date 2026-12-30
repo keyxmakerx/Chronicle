@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -108,27 +109,44 @@ func (h *Handler) logbookData(c *echo.Context, ask logbookAsk, only bool) (logbo
 		if first, err = r.writtenNights(&view, written); err != nil {
 			return view, err
 		}
-		r.addUnwritten(&view, written, first)
+		r.addUnwritten(&view, written, first, asked)
 	}
 
 	members := r.members()
-	open := -1
 	if asked != nil {
-		open = slices.IndexFunc(view.Nights, func(e logbookEntry) bool {
-			return e.ID == asked.ID && e.Date == askedNight.Date
-		})
-		if open < 0 {
-			e := r.entryFor(asked, askedNight)
-			view.Nights, open = insertByDate(view.Nights, e)
+		at := view.indexOf(asked.ID, askedNight.Date)
+		switch {
+		case at < 0:
+			view.Nights, at = insertByDate(view.Nights, r.entryFor(asked, askedNight))
+		case view.Nights[at].Unwritten:
+			// An empty place in the list holds nothing of the night itself.
+			view.Nights[at] = r.entryFor(asked, askedNight)
 		}
-		view.Nights[open].Asked = true
-	} else {
-		open = latestPlayed(view.Nights, r.today)
+		view.Nights[at].Asked = true
+	}
+	if !only {
+		if err := r.addCurrent(&view); err != nil {
+			return view, err
+		}
+	}
+	open := slices.IndexFunc(view.Nights, func(e logbookEntry) bool { return e.Asked })
+	if open < 0 {
+		// The night under way, else the latest played.
+		if open = lastCurrent(view.Nights); open < 0 {
+			open = latestPlayed(view.Nights, r.today)
+		}
 	}
 	if open >= 0 {
 		view.WriteUp = ""
 		if err := r.openNight(&view.Nights[open], asked, askedNight, ask.Write, members); err != nil {
 			return view, err
+		}
+	}
+	for i := range view.Nights {
+		if view.Nights[i].Current && !view.Nights[i].Open {
+			if err := r.openNight(&view.Nights[i], nil, NightRecap{}, false, members); err != nil {
+				return view, err
+			}
 		}
 	}
 	if !only {
@@ -140,6 +158,55 @@ func (h *Handler) logbookData(c *echo.Context, ask logbookAsk, only bool) (logbo
 	return view, nil
 }
 
+// underWay reports whether a night is current, meaning begun and either not
+// over or dated today, and whether it is still going on.
+func (r *logbookRead) underWay(date, hhmm, tz string, played bool) (current, ongoing bool) {
+	start, ok := nightStart(date, hhmm, tz)
+	if !ok || r.now.Before(start) {
+		return false, false
+	}
+	ongoing = !played && !NightOver(date, hhmm, tz, r.now)
+	return ongoing || date == r.today, ongoing
+}
+
+// addCurrent lists the nights that are current, written up or not. Without it
+// tonight would leave the page between its start and the reader's midnight,
+// being neither a night to come nor yet a played one.
+func (r *logbookRead) addCurrent(view *logbookView) error {
+	cid := r.cc.Campaign.ID
+	// A night begun yesterday can still be going; one a day ahead of the
+	// reader can have begun in its own zone.
+	nights, err := r.h.svc.ListCalendarNights(r.c.Request().Context(), cid,
+		r.now.AddDate(0, 0, -2).Format("2006-01-02"), r.now.AddDate(0, 0, 1).Format("2006-01-02"), r.today, nil)
+	if err != nil {
+		slog.Warn("sessions: finding the logbook's current night failed",
+			slog.String("campaign_id", cid), slog.Any("error", err))
+		return nil
+	}
+	for _, n := range nights {
+		if current, _ := r.underWay(n.Date, n.Time, n.TZ, n.Played); !current {
+			continue
+		}
+		at := view.indexOf(n.SessionID, n.Date)
+		if at < 0 {
+			s, err := r.h.requireSessionInCampaign(r.c, n.SessionID, cid)
+			if err != nil {
+				return err
+			}
+			night, err := r.night(s, n.Date)
+			if err != nil {
+				return err
+			}
+			if night.Date != n.Date {
+				continue
+			}
+			view.Nights, at = insertByDate(view.Nights, r.entryFor(s, night))
+		}
+		view.Nights[at].Current = true
+	}
+	return nil
+}
+
 // addNext puts the campaign's coming night in the book, open so it can be
 // answered where it stands. A night already listed is only marked.
 func (r *logbookRead) addNext(view *logbookView, members []campaigns.CampaignMember) error {
@@ -149,12 +216,21 @@ func (r *logbookRead) addNext(view *logbookView, members []campaigns.CampaignMem
 		slog.Warn("sessions: finding the logbook's next night failed",
 			slog.String("campaign_id", cid), slog.Any("error", err))
 	}
+	// A night with no time counts as ahead all its day, so tonight can come
+	// back here; the coming night is the one after it.
+	for next != nil {
+		if at := view.indexOf(next.SessionID, next.Date); at < 0 || !view.Nights[at].Current {
+			break
+		}
+		if next, err = r.h.svc.NextGameNight(r.c.Request().Context(), cid, next.At.Add(time.Second)); err != nil {
+			slog.Warn("sessions: finding the logbook's next night failed",
+				slog.String("campaign_id", cid), slog.Any("error", err))
+		}
+	}
 	if next == nil {
 		return nil
 	}
-	at := slices.IndexFunc(view.Nights, func(e logbookEntry) bool {
-		return e.ID == next.SessionID && e.Date == next.Date
-	})
+	at := view.indexOf(next.SessionID, next.Date)
 	if at < 0 {
 		s, err := r.h.requireSessionInCampaign(r.c, next.SessionID, cid)
 		if err != nil {
@@ -239,40 +315,58 @@ func (r *logbookRead) writtenNights(view *logbookView, written map[string]bool) 
 }
 
 // addUnwritten holds a place for each played night nobody wrote up. They start
-// where the reader's story does; with no story yet, only a writer is pointed
-// at the latest one.
-func (r *logbookRead) addUnwritten(view *logbookView, written map[string]bool, first string) {
+// where the reader's story does. With no story yet, only a writer is pointed
+// at the latest one. A writer who asked for a night of a series also gets that
+// series' empty places, however far back the story starts.
+func (r *logbookRead) addUnwritten(view *logbookView, written map[string]bool, first string, asked *Session) {
 	cid := r.cc.Campaign.ID
 	canWrite := r.cc.MemberRole >= campaigns.RoleScribe
-	if first == "" && (len(view.Nights) > 0 || !canWrite) {
-		return
+	var series, bare []UnwrittenNight
+	if canWrite && asked != nil && repeatsOn(asked) {
+		series = seriesUnwritten(asked, written, r.today)
 	}
-	bare, err := r.h.svc.UnwrittenNights(r.c.Request().Context(), cid, written, first, r.today)
-	if err != nil {
-		// The written story reads without the empty places.
-		slog.Warn("sessions: finding the logbook's unwritten nights failed",
-			slog.String("campaign_id", cid), slog.Any("error", err))
-	}
-	switch {
-	case len(view.Nights) > 0:
-		entries := make([]logbookEntry, 0, len(bare))
-		for _, n := range bare {
-			e := logbookEntry{
-				ID: n.SessionID, Slot: n.Slot, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, r.now), Unwritten: true,
-				Anchor: logbookAnchor(n.SessionID, n.Slot),
-				Href:   nightlink.Href(cid, n.SessionID, n.Date, false),
-				ByDate: headedByDate(n.Name, n.Date, r.now),
-			}
-			if canWrite {
-				e.WriteHref = nightlink.Href(cid, n.SessionID, n.Date, true)
-			}
-			entries = append(entries, e)
+	if first != "" || (len(view.Nights) == 0 && canWrite) {
+		var err error
+		if bare, err = r.h.svc.UnwrittenNights(r.c.Request().Context(), cid, written, first, r.today); err != nil {
+			// The written story reads without the empty places.
+			slog.Warn("sessions: finding the logbook's unwritten nights failed",
+				slog.String("campaign_id", cid), slog.Any("error", err))
 		}
-		view.Nights = placeUnwritten(view.Nights, entries)
-	case len(bare) > 0:
-		last := bare[len(bare)-1]
-		view.WriteUp = nightlink.Href(cid, last.SessionID, last.Date, true)
 	}
+	if len(view.Nights) == 0 {
+		if len(series) == 0 {
+			if len(bare) > 0 {
+				last := bare[len(bare)-1]
+				view.WriteUp = nightlink.Href(cid, last.SessionID, last.Date, true)
+			}
+			return
+		}
+		bare = nil
+	}
+	listed := map[string]bool{}
+	for _, n := range bare {
+		listed[nightKey(n.SessionID, n.Date)] = true
+	}
+	for _, n := range series {
+		if !listed[nightKey(n.SessionID, n.Date)] {
+			bare = append(bare, n)
+		}
+	}
+	slices.SortStableFunc(bare, func(a, b UnwrittenNight) int { return strings.Compare(a.Date, b.Date) })
+	entries := make([]logbookEntry, 0, len(bare))
+	for _, n := range bare {
+		e := logbookEntry{
+			ID: n.SessionID, Slot: n.Slot, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, r.now), Unwritten: true,
+			Anchor: logbookAnchor(n.SessionID, n.Slot),
+			Href:   nightlink.Href(cid, n.SessionID, n.Date, false),
+			ByDate: headedByDate(n.Name, n.Date, r.now),
+		}
+		if canWrite {
+			e.WriteHref = nightlink.Href(cid, n.SessionID, n.Date, true)
+		}
+		entries = append(entries, e)
+	}
+	view.Nights = placeUnwritten(view.Nights, entries)
 }
 
 // entryFor is the entry of a night the list does not hold: one with nothing
@@ -289,6 +383,7 @@ func (r *logbookRead) entryFor(s *Session, night NightRecap) logbookEntry {
 		Href:      nightlink.Href(cid, s.ID, "", false),
 		ByDate:    headedByDate(s.Name, night.Date, r.now),
 		Cancelled: s.Status == StatusCancelled,
+		stored:    written,
 	}
 	if (s.IsRecurring || night.Slot != "") && night.Date != "" {
 		e.Href = nightlink.Href(cid, s.ID, night.Date, false)
@@ -328,6 +423,21 @@ func insertByDate(list []logbookEntry, e logbookEntry) ([]logbookEntry, int) {
 	return slices.Insert(list, at, e), at
 }
 
+// indexOf is where a night is listed, or -1.
+func (v *logbookView) indexOf(sessionID, date string) int {
+	return slices.IndexFunc(v.Nights, func(e logbookEntry) bool { return e.ID == sessionID && e.Date == date })
+}
+
+// lastCurrent is the latest listed night that is current, or -1.
+func lastCurrent(list []logbookEntry) int {
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].Current {
+			return i
+		}
+	}
+	return -1
+}
+
 // latestPlayed is the night open when none is asked for: the latest dated by
 // today, else the last there is, else -1.
 func latestPlayed(list []logbookEntry, today string) int {
@@ -364,9 +474,13 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 		Status:      s.Status,
 		LevelUp:     s.Status == StatusCompleted && r.cc.CanAuthorDmOnly(),
 	}
-	// The day alone is already said under the name; the facts add the time.
+	// The day is already said under the name, so the facts add the time. A
+	// time that falls on another day for this reader keeps its date.
 	if view.hasRealDate() && view.FormatScheduledTime() != "" {
 		d.When = view.FormatScheduledFor(h.storedTZ(ctx, r.userID))
+		if day, err := time.Parse("2006-01-02", night.Date); err == nil {
+			d.When = strings.TrimPrefix(d.When, day.Format("Mon, Jan 2, 2006")+" · ")
+		}
 	}
 	if s.IsRecurring {
 		d.Repeats = s.RecurrenceLabel()
@@ -384,13 +498,26 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 		}
 	}
 
-	if r.cc.IsMember && h.nightEntries != nil && night.Date != "" && night.Date <= r.today &&
+	current, ongoing := r.underWay(night.Date, strPtrVal(s.ScheduledTime), strPtrVal(s.ScheduledTZ), s.Status == StatusCompleted)
+	if current && s.Status != StatusCancelled {
+		e.Ahead, e.Ongoing = false, ongoing
+		e.Unwritten = !ongoing && !e.stored && e.HTML == "" && (night.Slot != "" || !movedAway(s))
+		e.WriteHref = ""
+		if e.Unwritten && r.cc.MemberRole >= campaigns.RoleScribe {
+			e.WriteHref = nightlink.Href(cid, s.ID, night.Date, true)
+		}
+	}
+
+	if r.cc.IsMember && h.nightEntries != nil && night.Date != "" && (night.Date <= r.today || current) &&
 		nightIsOn(s) && len(occurrenceDates(*s, night.Date, night.Date)) > 0 {
 		d.LineDate = night.Date
 	}
-	if night.Date == "" || night.Date >= r.today {
+	if night.Date == "" || night.Date >= r.today || current {
 		if night.Date >= r.today {
 			e.Wait = waitWords(night.Date, r.today)
+		}
+		if e.Ongoing {
+			e.Wait = "tonight"
 		}
 		e.Coming = r.coming(s, night.Date, members)
 		d.AnswersOpen = r.cc.IsMember && e.Coming != nil && s.AcceptsRSVP() && !isPlayed(*s, gameNightsToday())
@@ -521,7 +648,7 @@ func (r *logbookRead) decorate(view *logbookView, members []campaigns.CampaignMe
 			if e.Date == "" || e.Date > r.today || e.Cancelled {
 				continue
 			}
-			if !e.Unwritten {
+			if !e.Unwritten && !e.Ongoing {
 				e.Away = rec.Away(e.ID, e.Date, r.userID)
 			}
 			for _, m := range members {

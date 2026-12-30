@@ -243,7 +243,8 @@ both. Behaviour: `internal/plugins/calendar/.ai.md`.
 | `member_availability_status` | That a member has answered at all, which is different from being free |
 | `slot_proposals`, `slot_proposal_options`, `slot_proposal_responses` | A Director's proposed times and the answers. Times here are UTC. Answers stay out of `session_attendees`, so campaign exports never carry them |
 | `session_night_sightings` | Who the party saw. A `not_seen` row keeps a dismissed suggestion dismissed |
-| `session_night_entries`, `session_night_notes`, `session_night_lines` | A member's own Journal entry for a night, notes they added to it, and short log lines. `note_id` is only a link, so the note's own sharing decides who reads it. A line's `audience` is `party` or `me` |
+| `session_night_entries`, `session_night_notes`, `session_night_lines` | A member's own Journal entry for a night, notes they added to it, and short log lines. `note_id` is only a link, so the note's own sharing decides who reads it. A line's `audience` is `party`, `gm` (its writer, the Owner and co-DMs) or `me`; `character_id` and `item_entity_id` name the hero and item a line from a hero's log is about, and clear if that page is deleted |
+| `session_night_presence` | Corrections to who was at a night. Presence is each member's answer for the date unless a row here (`was_there`, `set_by`) says otherwise |
 | `session_night_bells` | Reminders already sent, claimed before sending so none goes twice |
 | `session_event_dismissals` | Calendar events hidden with "Not this one" |
 | `notifications` | The bell's messages. `read_at` NULL means unread |

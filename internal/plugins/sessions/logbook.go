@@ -265,6 +265,10 @@ type logbookEntry struct {
 	// off a night still to come is.
 	Ahead, Next bool
 	Wait        string
+	// Current marks a night that has begun and is not over, or is today's;
+	// Ongoing one still going. stored is that something is written for it,
+	// seen by this reader or not.
+	Current, Ongoing, stored bool
 	// Margin is what the party wrote on the night that this reader may see,
 	// and their own private lines, oldest first.
 	Margin []NightItem
@@ -478,9 +482,10 @@ func showsMargin(e logbookEntry) bool {
 	return len(e.Margin) > 0 || (e.Detail != nil && e.Detail.LineDate != "")
 }
 
-// myAnswer is the reader's own answer for a night, "" for none.
+// myAnswer is the reader's own answer for a night, "" for none. One given
+// before the night moved is owed again, so it is not shown as given.
 func myAnswer(n *GameNight) string {
-	if n == nil || n.Mine == nil {
+	if n == nil || n.Mine == nil || n.Mine.Recheck {
 		return ""
 	}
 	return n.Mine.Answer

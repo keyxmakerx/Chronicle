@@ -136,6 +136,15 @@ type comingUpDate struct {
 	Moved bool
 }
 
+// pressed is the answer the date's buttons draw as given: none while it is
+// owed again, so pressing the same one confirms it.
+func (d comingUpDate) pressed() string {
+	if d.Moved {
+		return sessions.NightNoAnswer
+	}
+	return d.Answer
+}
+
 // comingUpView is the card's content. Sections with no rows are not drawn.
 type comingUpView struct {
 	// GameNightsHref is the Game nights page (the real-world calendar); it

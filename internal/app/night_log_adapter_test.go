@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +147,25 @@ func TestNightPageResolver_VisiblePages(t *testing.T) {
 		if got[id] != want {
 			t.Errorf("%s visible = %v, want %v", id, got[id], want)
 		}
+	}
+}
+
+// The logbook asks about every page its margin names at once, far more than
+// one batch; none past the first may read as hidden.
+func TestNightPageResolver_VisiblePagesBeyondOneBatch(t *testing.T) {
+	var found []entities.Entity
+	var ids []string
+	for i := range 3*maxVisiblePageChecks + 1 {
+		id := fmt.Sprintf("p%d", i)
+		ids = append(ids, id)
+		found = append(found, entities.Entity{ID: id, CampaignID: "c1", Name: id})
+	}
+	r := &nightPageResolver{svc: &searchOnly{found: found}}
+	got, err := r.VisiblePages(context.Background(), "c1", permissions.RequestViewer(permissions.RolePlayer, "ana"), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(ids) || !got[ids[len(ids)-1]] {
+		t.Errorf("answered %d of %d", len(got), len(ids))
 	}
 }

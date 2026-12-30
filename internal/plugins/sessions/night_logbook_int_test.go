@@ -147,10 +147,27 @@ func (f *bookFixture) corrections(sid string) []string {
 	return out
 }
 
-func (f *bookFixture) setPresence(w who, sid, date string, there ...string) error {
-	body, _ := json.Marshal(map[string]any{"date": date, "there": append([]string{}, there...)})
+func (f *bookFixture) setOne(w who, sid, date, user string, there bool) error {
+	body, _ := json.Marshal(map[string]any{"date": date, "user": user, "there": there})
 	c, _ := f.as(w, http.MethodPut, "/", string(body), sid)
 	return f.h.SetPresenceAPI(c)
+}
+
+// setPresence corrects the table one member at a time so that those listed,
+// and only they, came.
+func (f *bookFixture) setPresence(w who, sid, date string, there ...string) error {
+	users := []string{f.owner, f.scribe, f.player, f.codm}
+	for _, id := range there {
+		if !slices.Contains(users, id) {
+			users = append([]string{id}, users...)
+		}
+	}
+	for _, id := range users {
+		if err := f.setOne(w, sid, date, id, slices.Contains(there, id)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *bookFixture) answer(sid, user, date, status string) {
@@ -220,6 +237,33 @@ func TestDB_NightPresence(t *testing.T) {
 	c, _ := f.as(f.asScribe(), http.MethodPut, "/", `{"date":"2026-10-10"}`, f.id)
 	if err := f.h.SetPresenceAPI(c); apperror.SafeCode(err) != http.StatusBadRequest {
 		t.Errorf("a body without there: %v", err)
+	}
+}
+
+// Two people with the same page open each correct a different name: neither
+// press may undo the other's, or anyone else's standing correction.
+func TestDB_NightPresence_TwoCorrectors(t *testing.T) {
+	f := newBookFixture(t)
+	f.answer(f.id, f.scribe, "2026-10-10", RSVPAccepted)
+	if err := f.setOne(f.asScribe(), f.id, "2026-10-10", f.owner, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.setOne(f.asCoDM(), f.id, "2026-10-10", f.player, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.setOne(f.asScribe(), f.id, "2026-10-10", f.scribe, false); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"2026-10-10 owner true", "2026-10-10 player true", "2026-10-10 scribe false"}
+	if got := f.corrections(f.id); !reflect.DeepEqual(got, want) {
+		t.Fatalf("corrections = %v, want %v", got, want)
+	}
+	// Putting one back to the member's answer removes that row alone.
+	if err := f.setOne(f.asScribe(), f.id, "2026-10-10", f.scribe, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.corrections(f.id); !reflect.DeepEqual(got, want[:2]) {
+		t.Errorf("corrections = %v, want %v", got, want[:2])
 	}
 }
 

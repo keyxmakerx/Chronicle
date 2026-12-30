@@ -222,3 +222,18 @@ func TestSeriesAskAgrees(t *testing.T) {
 		})
 	}
 }
+
+// A later date whose night moved draws no answer as pressed, so pressing the
+// old one again confirms it.
+func TestComingUpMovedDateShowsNoAnswer(t *testing.T) {
+	moved := comingUpDate{Date: "2026-10-19", Answer: sessions.NightYes, Moved: true}
+	view := comingUpView{Nights: []comingUpRow{{SessionID: "S", Date: "2026-10-12", Title: "Friday", Recurring: true,
+		LaterDates: []comingUpDate{moved}}}, Answered: 1}
+	var out strings.Builder
+	if err := comingUpFragment("c1", view).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), `aria-pressed="true"`) || !strings.Contains(out.String(), "Moved since you answered.") {
+		t.Errorf("moved date drawn as answered:\n%s", out.String())
+	}
+}

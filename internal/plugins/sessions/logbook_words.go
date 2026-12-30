@@ -5,7 +5,6 @@ package sessions
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -16,18 +15,12 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
 )
 
-// namesShown is how many names a sentence holds before it counts the rest.
-const namesShown = 4
-
-// nameList joins names as a sentence does, "You" first when you is set, and
-// past namesShown keeps three and counts the others.
+// nameList joins names as a sentence does, "You" first when you is set. Every
+// name is said: a count would hide who it means.
 func nameList(names []string, you bool) string {
 	all := names
 	if you {
 		all = append([]string{"You"}, names...)
-	}
-	if len(all) > namesShown {
-		return fmt.Sprintf("%s and %d more", strings.Join(all[:namesShown-1], ", "), len(all)-namesShown+1)
 	}
 	if len(all) < 2 {
 		return strings.Join(all, "")
@@ -79,6 +72,8 @@ func comingWords(n *GameNight, viewerID string) string {
 		for _, a := range n.Roster {
 			switch {
 			case a.Answer != group.answer || a.Excluded:
+			// An answer owed again is said by the note beside the buttons.
+			case a.UserID == viewerID && a.Recheck:
 			case a.UserID == viewerID:
 				you = true
 			default:
@@ -145,7 +140,7 @@ func dayName(date string) string {
 // dayForm is how a night's day is written under its name: a coming night says
 // its weekday.
 func dayForm(n logbookEntry) timeutil.DateForm {
-	if n.Ahead && !n.Cancelled {
+	if (n.Ahead && !n.Cancelled) || n.Ongoing {
 		return timeutil.DateWeekday
 	}
 	return n.Form
@@ -155,9 +150,9 @@ func dayForm(n logbookEntry) timeutil.DateForm {
 // full stop that closes it when anything more is said.
 func afterDay(n logbookEntry) string {
 	switch {
-	case n.Ahead && !n.Cancelled && n.Wait != "":
+	case (n.Ahead && !n.Cancelled || n.Ongoing) && n.Wait != "":
 		return ", " + n.Wait + "."
-	case n.Ahead || thereWords(n.There, "") != "":
+	case n.Ahead || n.Cancelled || n.Ongoing || thereWords(n.There, "") != "":
 		return "."
 	}
 	return ""
@@ -166,15 +161,15 @@ func afterDay(n logbookEntry) string {
 // saysMore is whether anything is said under the name: a night headed by its
 // date with nobody known says nothing more.
 func saysMore(n logbookEntry, viewerID string) bool {
-	return n.Ahead || (n.Date != "" && n.ByDate == "") || thereWords(n.There, viewerID) != ""
+	return n.Ahead || n.Ongoing || n.Cancelled || (n.Date != "" && n.ByDate == "") || thereWords(n.There, viewerID) != ""
 }
 
 // afterWords is the rest of the sentence under a night's name.
 func afterWords(n logbookEntry, viewerID string) string {
 	switch {
-	case n.Ahead && n.Cancelled:
+	case n.Cancelled:
 		return " Cancelled."
-	case n.Ahead:
+	case n.Ahead || n.Ongoing:
 		words := comingWords(n.Coming, viewerID)
 		if n.ByDate != "" && n.Wait != "" {
 			return capitalFirst(n.Wait) + ". " + words

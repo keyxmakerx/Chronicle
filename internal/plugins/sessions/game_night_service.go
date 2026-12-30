@@ -381,13 +381,6 @@ func isSeries(s *Session) bool {
 	return s.IsRecurring && s.RecurrenceType != nil && strPtrVal(s.ScheduledDate) != ""
 }
 
-// answersAsk reports whether an answer for the named date settles the
-// session's "are you coming?" ask. A series asks about its next night only,
-// so an answer about a later one leaves the ask standing. "" names the next.
-func (s *sessionService) answersAsk(session *Session, date string) bool {
-	return date == "" || !isSeries(session) || date == s.nextNightToAnswer(session)
-}
-
 // mailedNight is the night of a series a mailed link answers: the one its
 // email named, whenever it is pressed. ok is false when the series no longer
 // has that night, because an old email must not answer another one. A link

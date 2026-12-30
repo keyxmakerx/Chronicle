@@ -69,3 +69,20 @@ func (s *sessionService) UnwrittenNights(ctx context.Context, campaignID string,
 	})
 	return out, nil
 }
+
+// seriesUnwritten is the latest begun nights of one series, before today, with
+// nothing written. A long-running series is walked from near its end.
+func seriesUnwritten(s *Session, written map[string]bool, today string) []UnwrittenNight {
+	t, err := time.Parse("2006-01-02", today)
+	if err != nil || s.Status == StatusCancelled || s.ScheduledDate == nil {
+		return nil
+	}
+	from := max(*s.ScheduledDate, t.AddDate(0, 0, -unwrittenSeriesDays).Format("2006-01-02"))
+	var out []UnwrittenNight
+	for _, date := range occurrenceDates(*s, from, t.AddDate(0, 0, -1).Format("2006-01-02")) {
+		if !written[nightKey(s.ID, date)] {
+			out = append(out, UnwrittenNight{SessionID: s.ID, Name: s.Name, Date: date, Slot: recapSlot(s, date)})
+		}
+	}
+	return out[max(0, len(out)-unwrittenPerSeries):]
+}

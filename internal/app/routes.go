@@ -5541,7 +5541,7 @@ func (a *App) RegisterRoutes() {
 	// the rest of what other plugins hold about the person goes.
 	auth.ConfigureAccountDeletion(authService, &accountDeletionAdapter{campaigns: campaignService})
 	auth.OnAccountDeleted(authService, func(ctx context.Context, userID string) {
-		forgetDeletedAccount(ctx, userID, entityRepo, entityNotesRepo, noteRepo, syncService)
+		forgetDeletedAccount(ctx, userID, entityRepo, entityNotesRepo, noteRepo, sessionsRepo, syncService)
 		if practiceRepo != nil {
 			if _, err := practiceRepo.DeleteForUserEverywhere(ctx, userID); err != nil {
 				slog.Error("clearing deleted account's practice heroes failed", slog.String("user_id", userID), slog.Any("error", err))
@@ -5551,7 +5551,7 @@ func (a *App) RegisterRoutes() {
 	// Merging a guest: their characters and notes in the campaign go to the
 	// account they merged into, before the guest account is emptied.
 	auth.OnGuestMerged(authService, func(ctx context.Context, campaignID, guestID, targetID string) error {
-		if err := moveGuestThings(ctx, campaignID, guestID, targetID, entityRepo, entityNotesRepo, noteRepo); err != nil {
+		if err := moveGuestThings(ctx, campaignID, guestID, targetID, entityRepo, entityNotesRepo, noteRepo, sessionsRepo); err != nil {
 			return err
 		}
 		if practiceRepo == nil {
@@ -8840,17 +8840,26 @@ func (a *nightPageResolver) ResolvePage(ctx context.Context, campaignID string, 
 	return hit, true, nil
 }
 
-// maxVisiblePageChecks bounds one batch visibility question.
+// maxVisiblePageChecks bounds one batch of a visibility question.
 const maxVisiblePageChecks = 100
 
 // VisiblePages reports which of ids v may view in the campaign, using the
 // entity service's own access check. A page of another campaign, a missing
 // one or one the check refuses is false.
 func (a *nightPageResolver) VisiblePages(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) (map[string]bool, error) {
-	if len(ids) > maxVisiblePageChecks {
-		ids = ids[:maxVisiblePageChecks]
+	// Asked in batches, so no one statement grows without bound and no page is
+	// left unanswered, which would read as hidden.
+	out := make(map[string]bool, len(ids))
+	for chunk := range slices.Chunk(ids, maxVisiblePageChecks) {
+		seen, err := a.svc.FilterViewableEntityIDs(ctx, campaignID, chunk, v.Role(), v.UserID())
+		if err != nil {
+			return nil, err
+		}
+		for id, ok := range seen {
+			out[id] = ok
+		}
 	}
-	return a.svc.FilterViewableEntityIDs(ctx, campaignID, ids, v.Role(), v.UserID())
+	return out, nil
 }
 
 // journalNightsAdapter adapts the sessions plugin to notes.NightEntries.
@@ -9733,11 +9742,11 @@ func (a *accountDeletionAdapter) LeaveAllCampaigns(ctx context.Context, userID s
 	return a.campaigns.LeaveAllForDeletedAccount(ctx, userID)
 }
 
-// moveGuestThings hands a merged guest's characters, notes and page notes
-// in their campaign to the account they merged into. A store that can't
+// moveGuestThings hands a merged guest's characters, notes, page notes and
+// game-night records in their campaign to the account they merged into. A store that can't
 // move is an error, never a skip: the guest's private notes are deleted
 // once the merge finishes, so anything left behind would be lost.
-func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, entityRepo, entityNotesRepo, noteRepo any) error {
+func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, entityRepo, entityNotesRepo, noteRepo, nightRepo any) error {
 	type mover func(context.Context, string, string, string) (int64, error)
 	var steps []mover
 	if r, ok := entityRepo.(interface {
@@ -9755,7 +9764,12 @@ func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, 
 	}); ok {
 		steps = append(steps, r.ReassignAuthor)
 	}
-	if len(steps) != 3 {
+	if r, ok := nightRepo.(interface {
+		ReassignNightRecords(context.Context, string, string, string) (int64, error)
+	}); ok {
+		steps = append(steps, r.ReassignNightRecords)
+	}
+	if len(steps) != 4 {
 		return fmt.Errorf("a store can't move a guest's things")
 	}
 	for _, fn := range steps {
@@ -9767,10 +9781,10 @@ func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, 
 }
 
 // forgetDeletedAccount clears what other plugins hold about a deleted
-// account: its characters' link to it, its private notes and its sync API
-// keys. Each repository is type-asserted so a test double without the
+// account: its characters' link to it, its private notes and night lines and
+// its sync API keys. Each repository is type-asserted so a test double without the
 // method just skips that step; a failure is logged and the rest still run.
-func forgetDeletedAccount(ctx context.Context, userID string, entityRepo, entityNotesRepo, noteRepo any, syncSvc syncapi.SyncAPIService) {
+func forgetDeletedAccount(ctx context.Context, userID string, entityRepo, entityNotesRepo, noteRepo, nightRepo any, syncSvc syncapi.SyncAPIService) {
 	type cleaner func(context.Context, string) (int64, error)
 	steps := map[string]cleaner{}
 	if r, ok := entityRepo.(interface {
@@ -9787,6 +9801,11 @@ func forgetDeletedAccount(ctx context.Context, userID string, entityRepo, entity
 		DeletePrivateByUser(context.Context, string) (int64, error)
 	}); ok {
 		steps["private notes"] = r.DeletePrivateByUser
+	}
+	if r, ok := nightRepo.(interface {
+		DeletePrivateNightLines(context.Context, string) (int64, error)
+	}); ok {
+		steps["private night lines"] = r.DeletePrivateNightLines
 	}
 	for name, fn := range steps {
 		if _, err := fn(ctx, userID); err != nil {

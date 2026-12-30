@@ -12,8 +12,7 @@ import (
 
 // NotifSessionScheduled tells members a new game night is on the calendar.
 // It asks for an answer, so it also raises the call-to-action banner
-// (calloutNotifTypes) until the member answers that night, when it is marked
-// read. Without it, a campaign with no email set up told players nothing.
+// (calloutNotifTypes) until the member answers that night. Without it, a campaign with no email set up told players nothing.
 const NotifSessionScheduled = "session_scheduled"
 
 // sessionLink is the address of one night as notices and mail keep it; it
@@ -49,12 +48,17 @@ func (s *sessionService) NotifySessionScheduled(ctx context.Context, session *Se
 		msg, session.FormatScheduledWhen(), sessionLink(session.CampaignID, session.ID))
 }
 
-// clearScheduledAsk marks the member's "are you coming?" for this session
-// read once they have answered it, so the banner stops asking. Best effort:
-// the answer is already saved, and a stale banner is not worth failing it.
-func (s *sessionService) clearScheduledAsk(ctx context.Context, userID, campaignID, sessionID string) {
-	if err := s.repo.MarkNotificationsReadForLink(ctx, userID, NotifSessionScheduled, sessionLink(campaignID, sessionID)); err != nil {
-		slog.Warn("clearing a scheduled-night notification", slog.String("session_id", sessionID), slog.Any("error", err))
+// clearScheduledAsk marks the member's "are you coming?" for a single night
+// read once they have answered it. A series keeps its ask unread: OpenAsks
+// hides it while the next date is answered, and it returns for the date after.
+// Best effort: the answer is already saved, and a stale banner is not worth
+// failing it.
+func (s *sessionService) clearScheduledAsk(ctx context.Context, userID string, sess *Session) {
+	if isSeries(sess) {
+		return
+	}
+	if err := s.repo.MarkNotificationsReadForLink(ctx, userID, NotifSessionScheduled, sessionLink(sess.CampaignID, sess.ID)); err != nil {
+		slog.Warn("clearing a scheduled-night notification", slog.String("session_id", sess.ID), slog.Any("error", err))
 	}
 }
 

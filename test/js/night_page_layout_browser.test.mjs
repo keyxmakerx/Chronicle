@@ -51,7 +51,7 @@ test('a date-less night at 360 wide wraps its sentence and keeps the date fold t
   assert.equal(scrollsSideways, false, 'the page scrolls sideways');
 
   await p.$eval('[data-testid="set-real-date"]', (el) => { el.hidden = false; });
-  for (const sel of ['#night-real-date', '#night-real-date-btn']) {
+  for (const sel of ['[data-night-date-input]', '[data-night-date-save]']) {
     const h = await p.$eval(sel, (el) => el.getBoundingClientRect().height);
     assert.ok(h >= 44, `${sel} is ${h}px tall`);
   }

@@ -203,7 +203,7 @@ func TestLogbookNight_WorksAfterASwap(t *testing.T) {
 	}
 	card := out[at:]
 	card = card[:strings.Index(card, "Save the date")]
-	for _, want := range []string{`data-widget="night-date"`, `id="night-real-date"`, `id="night-real-date-btn"`} {
+	for _, want := range []string{`data-widget="night-date"`, `data-night-date-input`, `data-night-date-save`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %s", want)
 		}
@@ -344,5 +344,67 @@ func TestDumpNightPageForBrowser(t *testing.T) {
 	}
 	if err := os.WriteFile(out, rec.Body.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An answer given before the night moved is owed again, so none is drawn as
+// pressed and the reader's own old one is not said back to them.
+func TestMovedAnswerIsNotDrawnAsGiven(t *testing.T) {
+	mine := NightAnswer{UserID: "me", Name: "Me", Answer: NightYes, Recheck: true}
+	n := &GameNight{Mine: &mine, Roster: []NightAnswer{mine}}
+	if got := myAnswer(n); got != NightNoAnswer {
+		t.Errorf("pressed = %q", got)
+	}
+	if got := comingWords(n, "me"); got != "" {
+		t.Errorf("words = %q", got)
+	}
+}
+
+func TestNameListNamesEveryone(t *testing.T) {
+	if got := nameList([]string{"Ana", "Bo", "Cy", "Di", "Ed"}, true); got != "You, Ana, Bo, Cy, Di and Ed" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// The facts under an open night add the time to the day already said, and keep
+// a date only when the reader's clock puts the start on another one.
+func TestLogbookNight_FactsDoNotRepeatTheDate(t *testing.T) {
+	date, at, tz := "2026-11-13", "19:00", "UTC"
+	s := &Session{ID: "s1", CampaignID: "camp-1", Name: "Night", Status: StatusPlanned,
+		ScheduledDate: &date, ScheduledTime: &at, ScheduledTZ: &tz}
+	out := nightFragment(t, nightHandler(s), "s1", reader{role: campaigns.RolePlayer, date: date})
+	facts := out[strings.Index(out, `data-testid="night-meta"`):]
+	facts = facts[:strings.Index(facts, "</p>")]
+	if !strings.Contains(facts, "7:00 PM UTC") || strings.Contains(facts, "Nov 13") {
+		t.Errorf("facts = %s", facts)
+	}
+}
+
+func TestUnderWay(t *testing.T) {
+	r := &logbookRead{now: time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC), today: "2026-12-30"}
+	for _, tt := range []struct {
+		name, date, at   string
+		played           bool
+		current, ongoing bool
+	}{
+		{"not begun", "2026-12-30", "22:00", false, false, false},
+		{"begun", "2026-12-30", "19:00", false, true, true},
+		{"today, over", "2026-12-30", "07:00", false, true, false},
+		{"today, marked played", "2026-12-30", "19:00", true, true, false},
+		{"yesterday, still going", "2026-12-29", "23:00", false, false, false},
+		{"yesterday, over", "2026-12-29", "08:00", false, false, false},
+		{"untimed today", "2026-12-30", "", false, true, true},
+		{"untimed tomorrow", "2026-12-31", "", false, false, false},
+	} {
+		if tt.name == "yesterday, still going" {
+			// Begun 22 hours ago is over; begun 10 hours ago is not.
+			r.now = time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+			tt.current, tt.ongoing = true, true
+		}
+		current, ongoing := r.underWay(tt.date, tt.at, "UTC", tt.played)
+		if current != tt.current || ongoing != tt.ongoing {
+			t.Errorf("%s: current %v ongoing %v, want %v %v", tt.name, current, ongoing, tt.current, tt.ongoing)
+		}
+		r.now = time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC)
 	}
 }
