@@ -101,11 +101,7 @@ func (v *VisitorPages) Newest(ctx context.Context, campaignID string, limit int)
 		if err != nil || access == nil || !access.CanView {
 			continue
 		}
-		line := liner.line(ctx, e)
-		if et, err := svc.GetEntityTypeByID(ctx, e.EntityTypeID); err == nil && v.h.wearsEras(ctx, cc, e, et) {
-			e = v.h.inEra(ctx, e, liner.era())
-		}
-		p := VisitorPage{ID: e.ID, Name: e.Name, Kind: e.TypeName, Line: line}
+		p := VisitorPage{ID: e.ID, Name: liner.asNow(ctx, e).Name, Kind: e.TypeName, Line: liner.line(ctx, e)}
 		if p.Line == "" {
 			bare = append(bare, p)
 		} else {

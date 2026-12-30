@@ -3505,6 +3505,7 @@ func (a *App) RegisterRoutes() {
 		practiceRepo = entities.NewPracticeRepository(a.DB)
 	}
 	entityHandler.SetSidebarNodeRepo(sidebarNodeRepo)
+	entityHandler.SetMenuRows(entities.NewMenuRowRepository(a.DB))
 	folderService := entities.NewFolderService(sidebarNodeRepo, entityRepo, entityTypeRepo, entities.NewChildOrderRepository(a.DB), entities.NewSidebarPinRepository(a.DB))
 	entityHandler.SetFolderService(folderService)
 	entityHandler.SetFavoriteRepo(favoriteRepo)

@@ -150,6 +150,7 @@ type Handler struct {
 	widgetBlockLister  WidgetBlockLister
 	contentTemplateSvc ContentTemplateService
 	sidebarNodeRepo    SidebarNodeRepository
+	menuRows           MenuRowRepository // Optional: the What's next block; see page_next.go.
 	folders            FolderService
 	favoriteRepo       FavoriteRepository
 	savedFilterRepo    SavedFilterRepository

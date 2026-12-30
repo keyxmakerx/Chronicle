@@ -71,9 +71,7 @@ func (l *pageLiner) line(ctx context.Context, e *Entity) string {
 			return ""
 		}
 	}
-	if l.h.wearsEras(ctx, l.cc, e, t.et) {
-		e = l.h.inEra(ctx, e, l.era())
-	}
+	e = l.asNow(ctx, e)
 	if e.EntryHTML == nil || *e.EntryHTML == "" {
 		return ""
 	}
@@ -82,6 +80,15 @@ func (l *pageLiner) line(ctx context.Context, e *Entity) string {
 		_, served, _ = serveText(ctx, l.h.service, l.cc.Campaign.ID, l.cc.VisibilityRole(), l.userID, nil, e.EntryHTML)
 	}
 	return startHereFirstLine(deref(served))
+}
+
+// asNow is the page as its own address shows it: the version for the calendar's
+// era, when it has one.
+func (l *pageLiner) asNow(ctx context.Context, e *Entity) *Entity {
+	if t := l.typeOf(ctx, e.EntityTypeID); t.et != nil && l.h.wearsEras(ctx, l.cc, e, t.et) {
+		return l.h.inEra(ctx, e, l.era())
+	}
+	return e
 }
 
 // addOpenings gives each listed page its first line. A list and a page's own
