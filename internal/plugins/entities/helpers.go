@@ -40,6 +40,16 @@ func entityKindWords(e *Entity) string {
 	return e.TypeName
 }
 
+// rowKindWords is the kind a row says at its end. In a category's own list the
+// category goes without saying, so only what differs is left: a sub-category
+// or the page's own label. home is nil in a list of every category.
+func rowKindWords(e *Entity, home *EntityType) string {
+	if home == nil || e.EntityTypeID != home.ID {
+		return entityKindWords(e)
+	}
+	return deref(e.TypeLabel)
+}
+
 // searchMatchSummary is the line under the All Pages title while a search
 // filters the list.
 func searchMatchSummary(total int, query string) string {

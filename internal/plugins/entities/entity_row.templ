@@ -1,7 +1,8 @@
 // entity_row.templ draws one page as a row on a hairline: the name first,
-// the Director's lock after it, then the owner's coloured tags on their own line, and at the end its category, when
-// it was edited and the page's own picture. The same row draws All pages and
-// every category's list, so a style kit that dresses one dresses both.
+// the Director's lock after it, then the page's first line, the owner's
+// coloured tags, and at the end its kind, when it was edited and the page's own
+// picture. The same row draws All pages and every category's list, so a style
+// kit that dresses one dresses both.
 
 package entities
 
@@ -14,12 +15,13 @@ import (
 	"time"
 )
 
-// EntityRow renders a page as a row. The link carries cb-link so the page
+// EntityRow renders a page as a row. home is the category whose own list this
+// is, nil on All pages. The link carries cb-link so the page
 // look and the kits restyle it, and data-dm-only when players can't see the
 // page so it gets the Director's amber edge. The tick box is not drawn here:
 // bulk_actions.js puts it in the margin of any [data-entity-row] it finds, so
 // a list nobody may change carries none.
-templ EntityRow(entity *Entity, cc *campaigns.CampaignContext) {
+templ EntityRow(entity *Entity, cc *campaigns.CampaignContext, home *EntityType) {
 	<li class="el-row" data-entity-row data-entity-id={ entity.ID }>
 		<a
 			href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, entity.ID)) }
@@ -33,6 +35,9 @@ templ EntityRow(entity *Entity, cc *campaigns.CampaignContext) {
 				<span class="el-name">{ entity.Name }</span>
 				@listLock(cc, entity)
 				@customShield(cc, entity)
+				if entity.Opening != "" {
+					<span class="el-line">{ entity.Opening }</span>
+				}
 				if len(entity.Tags) > 0 {
 					<span class="el-tags">
 						for _, tag := range entity.Tags {
@@ -42,7 +47,9 @@ templ EntityRow(entity *Entity, cc *campaigns.CampaignContext) {
 				}
 			</span>
 			<span class="el-end">
-				<span class="el-kind">{ entityKindWords(entity) }</span>
+				if kind := rowKindWords(entity, home); kind != "" {
+					<span class="el-kind">{ kind }</span>
+				}
 				<time class="el-when" datetime={ entity.UpdatedAt.UTC().Format(time.RFC3339) } title={ timeutil.FixedDate(entity.UpdatedAt, timeutil.DateWithTime) } data-date-title>{ timeutil.EditedAgo(entity.UpdatedAt, time.Now()) }</time>
 			</span>
 			<span class="el-pic" aria-hidden="true">

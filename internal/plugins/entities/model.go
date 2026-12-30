@@ -451,9 +451,9 @@ type Entity struct {
 	// picture; set by the handler that serves the page, never stored.
 	StandIn *StandIn `json:"standin,omitempty"`
 
-	// Opening is the page's first words as this reader is served them, set
-	// by the list handler for pages with no picture so the Gallery has
-	// something true to show. Never the stored text: it has had secrets and
+	// Opening is the page's first line as this reader is served it, set by
+	// the list handler for the rows, and for the Gallery's pages with no
+	// picture. Never the stored text: it has had secrets and
 	// links to hidden pages taken out.
 	Opening string `json:"-"`
 
