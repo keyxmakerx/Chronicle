@@ -142,19 +142,8 @@ func (s *sessionService) UpdateNightRecap(ctx context.Context, id, date string, 
 	if date == "" {
 		return s.UpdateSessionRecap(ctx, id, recap, recapHTML)
 	}
-	recap, recapHTML = cleanRecap(recap, recapHTML)
-	return saveNight(func() (NightTarget, error) {
-		session, err := s.repo.FindByID(ctx, id)
-		if err != nil {
-			return NightTarget{}, err
-		}
-		if _, err := s.ResolveNight(ctx, session, date); err != nil {
-			return NightTarget{}, err
-		}
-		return targetOf(session, date), nil
-	}, func(night NightTarget) error {
-		return s.repo.SaveNightRecap(ctx, id, night, recap, recapHTML)
-	})
+	_, err := s.SaveRecap(ctx, id, date, recap, recapHTML, nil)
+	return err
 }
 
 // RestoreNightRecap puts back a dated recap from a backup. It does not ask
@@ -476,6 +465,11 @@ func (r *sessionRepository) HandOnNightRecaps(ctx context.Context, fromID, toID,
 			toID, fromID, nextDate); err != nil {
 			return fmt.Errorf("handing on night recaps: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE session_night_presence SET session_id = ? WHERE session_id = ? AND night_date >= ?`,
+			toID, fromID, nextDate); err != nil {
+			return fmt.Errorf("handing on who was there: %w", err)
+		}
 		return nil
 	})
 }
@@ -517,14 +511,41 @@ func (r *sessionRepository) ListNightRecaps(ctx context.Context, sessionID strin
 }
 
 // SaveNightRecap saves the recap of the night resolved as target, in
-// whichever record holds that night once the row is locked.
-func (r *sessionRepository) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string) error {
-	return writeNight(ctx, r.db, id, night, func(tx *sql.Tx, slot string) error {
+// whichever record holds that night once the row is locked. base, when given,
+// is the version the writer loaded (see recapRev).
+func (r *sessionRepository) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string, base *int64) (RecapSaved, error) {
+	var out RecapSaved
+	err := writeNight(ctx, r.db, id, night, func(tx *sql.Tx, slot string) error {
+		out = RecapSaved{Rev: recapRev(recap, recapHTML)}
+		if base != nil {
+			var cur recapRecord
+			var err error
+			if slot == "" {
+				cur, err = readOwnRecord(ctx, tx, id)
+			} else {
+				cur, _, err = readDatedRecord(ctx, tx, id, slot)
+			}
+			if err != nil {
+				return err
+			}
+			stored := DatedRecap{Date: slot}
+			if cur.recap.Valid {
+				stored.Recap = &cur.recap.String
+			}
+			if cur.html.Valid {
+				stored.RecapHTML = &cur.html.String
+			}
+			if rev := recapRev(stored.Recap, stored.RecapHTML); recapClashes(base, rev, out.Rev) {
+				out = RecapSaved{Rev: rev, Clash: &stored}
+				return nil
+			}
+		}
 		if slot == "" {
 			return updateOwnRecap(ctx, tx, id, recap, recapHTML)
 		}
 		return upsertNightRecap(ctx, tx, id, slot, recap, recapHTML)
 	})
+	return out, err
 }
 
 // UpsertNightRecap saves one dated record's text, stamping recap_posted_at

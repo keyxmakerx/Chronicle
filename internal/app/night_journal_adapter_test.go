@@ -40,6 +40,16 @@ func (f *entryNoteStore) GetByID(_ context.Context, id string) (*notes.Note, err
 	return nil, apperror.NewNotFound("note not found")
 }
 
+func (f *entryNoteStore) GetByIDs(_ context.Context, ids []string) ([]notes.Note, error) {
+	var out []notes.Note
+	for _, id := range ids {
+		if n, ok := f.byID[id]; ok {
+			out = append(out, *n)
+		}
+	}
+	return out, nil
+}
+
 func (f *entryNoteStore) Create(_ context.Context, campaignID string, v permissions.Viewer, req notes.CreateNoteRequest) (*notes.Note, error) {
 	f.creates++
 	if f.failing {

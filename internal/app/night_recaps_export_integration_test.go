@@ -53,13 +53,18 @@ func TestIntegration_NightRecapsExportImport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := (&sessionExportAdapter{svc: svc, pictures: pictures}).ExportSessions(ctx, from, func(string) string { return "" })
+	presence := sessions.NewNightPresence(db)
+	if err := presence.Restore(ctx, s.ID, sessions.PresenceCorrection{Date: "2026-10-10", UserID: user, WasThere: true, SetBy: user}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := (&sessionExportAdapter{svc: svc, pictures: pictures, presence: presence}).ExportSessions(ctx, from, func(string) string { return "" })
 	if err != nil || len(out) != 1 || len(out[0].NightRecaps) != 2 {
 		t.Fatalf("export = %+v, %v", out, err)
 	}
 	ids, report := campaigns.NewIDMap(to), campaigns.NewImportReport()
 	ids.MediaIDs["old"] = pic
-	if err := (&sessionImportAdapter{svc: svc, pictures: pictures}).ImportSessions(ctx, to, user, out, ids, report); err != nil {
+	if err := (&sessionImportAdapter{svc: svc, pictures: pictures, presence: presence}).ImportSessions(ctx, to, user, out, ids, report); err != nil {
 		t.Fatal(err)
 	}
 	if report.HasFailures() {
@@ -68,6 +73,9 @@ func TestIntegration_NightRecapsExportImport(t *testing.T) {
 	list, err := svc.ListSessions(ctx, to)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("imported = %+v, %v", list, err)
+	}
+	if fixed, err := presence.List(ctx, list[0].ID); err != nil || len(fixed) != 1 || fixed[0].Date != "2026-10-10" || !fixed[0].WasThere {
+		t.Errorf("imported attendance = %+v, %v", fixed, err)
 	}
 	got, err := svc.GetSession(ctx, list[0].ID)
 	if err != nil {

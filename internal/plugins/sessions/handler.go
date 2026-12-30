@@ -63,6 +63,8 @@ type Handler struct {
 	// pictures and pictureAudience feed a night's picture. Nil-safe.
 	pictures        NightPictureStore
 	pictureAudience PictureAudience
+	// presence records who was at each night. Nil-safe.
+	presence NightPresenceStore
 }
 
 // SetPlacementChecker wires the check a guest-facing block asks for a page placement.
@@ -465,8 +467,12 @@ func (h *Handler) GetRecapAPI(c *echo.Context) error {
 	view := night.On(session)
 	hidden := h.serveRecap(c, cc, view)
 	body := recapEditorBody(view)
-	if hidden && cc.MemberRole >= campaigns.RoleScribe {
-		body["locked"] = true
+	// Only writers save, so only they need the version of the stored text.
+	if cc.MemberRole >= campaigns.RoleScribe {
+		body["rev"] = recapRev(night.Recap, night.RecapHTML)
+		if hidden {
+			body["locked"] = true
+		}
 	}
 	return c.JSON(http.StatusOK, body)
 }
@@ -498,6 +504,9 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 		RecapHTML *string `json:"recap_html"`
 		Entry     *string `json:"entry"`
 		EntryHTML *string `json:"entry_html"`
+		// BaseRev is the version the writer loaded; absent from clients that
+		// don't send one, which then save as before (last save wins).
+		BaseRev *int64 `json:"base_rev"`
 	}
 	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
@@ -506,10 +515,33 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 		req.Recap, req.RecapHTML = req.Entry, req.EntryHTML
 	}
 
-	if err := h.svc.UpdateNightRecap(c.Request().Context(), sessionID, date, req.Recap, req.RecapHTML); err != nil {
+	saved, err := h.svc.SaveRecap(c.Request().Context(), sessionID, date, req.Recap, req.RecapHTML, req.BaseRev)
+	if err != nil {
 		return recapNotSaved(c, err)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	if saved.Clash != nil {
+		return h.recapConflict(c, cc, saved)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"status": "ok", "rev": saved.Rev})
+}
+
+// recapConflict answers a save over newer text in the shape the page editor
+// reads. The newer text goes back to this writer, so it is served like a read.
+func (h *Handler) recapConflict(c *echo.Context, cc *campaigns.CampaignContext, saved RecapSaved) error {
+	s := &Session{Recap: saved.Clash.Recap, RecapHTML: saved.Clash.RecapHTML}
+	h.serveRecap(c, cc, s)
+	entry := ""
+	if s.Recap != nil && isEditorDoc(*s.Recap) {
+		entry = *s.Recap
+	} else {
+		entry = clashDoc(strPtrVal(s.RecapHTML))
+	}
+	return c.JSON(http.StatusConflict, map[string]any{
+		"error":      "edit_conflict",
+		"rev":        saved.Rev,
+		"entry":      entry,
+		"entry_html": strPtrVal(s.RecapHTML),
+	})
 }
 
 // recapNotSaved answers a recap save that failed. A refused date gets the

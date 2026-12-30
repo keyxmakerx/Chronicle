@@ -85,6 +85,18 @@ func (s *searchOnly) CheckEntityAccess(_ context.Context, id string, _ int, _ st
 	return &entities.EffectivePermission{CanView: !s.hide[id]}, nil
 }
 
+func (s *searchOnly) FilterViewableEntityIDs(_ context.Context, campaignID string, ids []string, _ int, _ string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		for _, e := range s.found {
+			if e.ID == id && e.CampaignID == campaignID && !s.hide[id] {
+				out[id] = true
+			}
+		}
+	}
+	return out, nil
+}
+
 func TestNightPageResolver(t *testing.T) {
 	page := func(id, name, camp string) entities.Entity {
 		return entities.Entity{ID: id, Name: name, CampaignID: camp}

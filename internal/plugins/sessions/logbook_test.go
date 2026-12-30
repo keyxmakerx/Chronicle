@@ -59,7 +59,10 @@ func TestLogbook(t *testing.T) {
 	call := func(role campaigns.Role, preview bool) (string, *stubLogbookPages) {
 		t.Helper()
 		pages := &stubLogbookPages{}
-		h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, &stubEntityVisibility{}))
+		repo := &mockSessionRepo{findByIDFn: func(_ context.Context, id string) (*Session, error) {
+			return &Session{ID: id, CampaignID: "camp-1", Status: StatusPlanned}, nil
+		}}
+		h := NewHandler(NewSessionService(repo, nil, &stubEntityVisibility{}))
 		h.SetMentionHider(recapSeesOnly{})
 		h.SetLogbook(nights, pages)
 		c, rec := recapCtx(role, false, http.MethodGet, "")
@@ -298,7 +301,14 @@ func TestLogbook_UnwrittenNights(t *testing.T) {
 		{ID: "gm", Name: "Night gm", Date: "2000-01-22", RecapHTML: `<p><span data-secret="true">The keeper lied.</span></p>`},
 		{ID: "blank", Name: "Night blank", Date: "2000-02-05", RecapHTML: "<p></p>"},
 	}
-	repo := &mockSessionRepo{listByCampaignFn: func(context.Context, string) ([]Session, error) { return list, nil }}
+	repo := &mockSessionRepo{
+		listByCampaignFn: func(context.Context, string) ([]Session, error) { return list, nil },
+		findByIDFn: func(_ context.Context, id string) (*Session, error) {
+			i := slices.IndexFunc(list, func(n Session) bool { return n.ID == id })
+			s := list[i]
+			return &s, nil
+		},
+	}
 	call := func(nights stubLogbook, role campaigns.Role, preview bool) string {
 		t.Helper()
 		h := NewHandler(NewSessionService(repo, nil, &stubEntityVisibility{}))
@@ -362,7 +372,9 @@ func TestLogbook_UnwrittenNights(t *testing.T) {
 
 // A night left with the form's name is headed by its date, said once.
 func TestLogbook_HeadsDefaultNameWithDate(t *testing.T) {
-	h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, &stubEntityVisibility{}))
+	h := NewHandler(NewSessionService(&mockSessionRepo{findByIDFn: func(_ context.Context, id string) (*Session, error) {
+		return &Session{ID: id, CampaignID: "camp-1", Status: StatusPlanned}, nil
+	}}, nil, &stubEntityVisibility{}))
 	h.SetLogbook(stubLogbook{{ID: "s1", Name: "Game night", Date: "2000-12-12", RecapHTML: "<p>x</p>"}}, &stubLogbookPages{})
 	c, rec := recapCtx(campaigns.RolePlayer, false, http.MethodGet, "")
 	if err := h.Logbook(c); err != nil {

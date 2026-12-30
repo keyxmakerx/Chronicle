@@ -22,6 +22,11 @@ type NightLineRepository interface {
 	// ListLines returns every line of one night, oldest first.
 	ListLines(ctx context.Context, sessionID, occurrenceDate string) ([]NightLineRow, error)
 
+	// ListLinesOfSessions and ListNotesOfSessions are ListLines and
+	// ListNightNotes for every night of the game nights, in the same order.
+	ListLinesOfSessions(ctx context.Context, sessionIDs []string) ([]NightLineRow, error)
+	ListNotesOfSessions(ctx context.Context, sessionIDs []string) ([]NightNoteRow, error)
+
 	// InsertNightNote records a note added to a night; false means it was
 	// already there.
 	InsertNightNote(ctx context.Context, row NightNoteRow) (bool, error)
@@ -121,11 +126,22 @@ func (r *nightLineRepository) DeleteLine(ctx context.Context, id string) error {
 }
 
 func (r *nightLineRepository) ListLines(ctx context.Context, sessionID, occurrenceDate string) ([]NightLineRow, error) {
+	return r.lines(ctx, `session_id = ? AND occurrence_date = ?`, sessionID, occurrenceDate)
+}
+
+func (r *nightLineRepository) ListLinesOfSessions(ctx context.Context, sessionIDs []string) ([]NightLineRow, error) {
+	if len(sessionIDs) == 0 {
+		return nil, nil
+	}
+	return r.lines(ctx, `session_id IN (`+placeholders(len(sessionIDs))+`)`, anys(sessionIDs)...)
+}
+
+func (r *nightLineRepository) lines(ctx context.Context, where string, args ...any) ([]NightLineRow, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, campaign_id, session_id, DATE_FORMAT(occurrence_date, '%Y-%m-%d'), user_id, body_html, audience, created_at
 		FROM session_night_lines
-		WHERE session_id = ? AND occurrence_date = ?
-		ORDER BY created_at, id`, sessionID, occurrenceDate)
+		WHERE `+where+`
+		ORDER BY created_at, id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing night lines: %w", err)
 	}
@@ -156,11 +172,22 @@ func (r *nightLineRepository) InsertNightNote(ctx context.Context, row NightNote
 }
 
 func (r *nightLineRepository) ListNightNotes(ctx context.Context, sessionID, occurrenceDate string) ([]NightNoteRow, error) {
+	return r.notes(ctx, `session_id = ? AND occurrence_date = ?`, sessionID, occurrenceDate)
+}
+
+func (r *nightLineRepository) ListNotesOfSessions(ctx context.Context, sessionIDs []string) ([]NightNoteRow, error) {
+	if len(sessionIDs) == 0 {
+		return nil, nil
+	}
+	return r.notes(ctx, `session_id IN (`+placeholders(len(sessionIDs))+`)`, anys(sessionIDs)...)
+}
+
+func (r *nightLineRepository) notes(ctx context.Context, where string, args ...any) ([]NightNoteRow, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT session_id, DATE_FORMAT(occurrence_date, '%Y-%m-%d'), user_id, note_id
 		FROM session_night_notes
-		WHERE session_id = ? AND occurrence_date = ?
-		ORDER BY created_at, note_id`, sessionID, occurrenceDate)
+		WHERE `+where+`
+		ORDER BY created_at, note_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing night notes: %w", err)
 	}

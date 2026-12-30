@@ -295,11 +295,11 @@ func (m *mockSessionRepo) UpsertNightRecap(_ context.Context, id, date string, r
 	return nil
 }
 
-func (m *mockSessionRepo) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string) error {
+func (m *mockSessionRepo) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string, _ *int64) (RecapSaved, error) {
 	if slot := recapSlot(&Session{ScheduledDate: &night.own}, night.date); slot != "" {
-		return m.UpsertNightRecap(ctx, id, slot, recap, recapHTML)
+		return RecapSaved{Rev: recapRev(recap, recapHTML)}, m.UpsertNightRecap(ctx, id, slot, recap, recapHTML)
 	}
-	return m.UpdateRecap(ctx, id, recap, recapHTML)
+	return RecapSaved{Rev: recapRev(recap, recapHTML)}, m.UpdateRecap(ctx, id, recap, recapHTML)
 }
 
 func (m *mockSessionRepo) HandOnNightRecaps(context.Context, string, string, string) error {

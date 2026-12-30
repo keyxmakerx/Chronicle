@@ -273,7 +273,10 @@ func TestRecapReadersByDate(t *testing.T) {
 // A series gives the logbook one entry per written date, each with its own
 // place on the page; the row's own date keeps the plain one.
 func TestLogbook_Series(t *testing.T) {
-	h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, &stubEntityVisibility{}))
+	h := NewHandler(NewSessionService(&mockSessionRepo{findByIDFn: func(_ context.Context, id string) (*Session, error) {
+		weekly, start := "weekly", "2000-11-21"
+		return &Session{ID: id, CampaignID: "camp-1", Status: StatusPlanned, ScheduledDate: &start, IsRecurring: true, RecurrenceType: &weekly}, nil
+	}}, nil, &stubEntityVisibility{}))
 	h.SetMentionHider(recapSeesOnly{})
 	h.SetLogbook(stubLogbook{
 		{ID: "s1", Name: "Friday", Date: "2000-11-21", RecapHTML: "<p>a</p>", Repeats: true},

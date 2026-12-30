@@ -880,6 +880,8 @@ type sessionExportAdapter struct {
 	svc sessions.SessionService
 	// pictures carries each night's picture. Nil-safe.
 	pictures sessions.NightPictureStore
+	// presence carries the corrections to who was at each night. Nil-safe.
+	presence sessions.NightPresenceStore
 }
 
 // ExportSessions gathers session data for a campaign export.
@@ -928,6 +930,16 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 			es.NightRecaps = append(es.NightRecaps, campaigns.ExportNightRecap{
 				Date: n.Date, Recap: n.Recap, RecapHTML: n.RecapHTML, PictureID: n.PictureID,
 			})
+		}
+
+		if a.presence != nil {
+			list, err := a.presence.List(ctx, sess.ID)
+			if err != nil {
+				return nil, fmt.Errorf("export game night %q: %w", listed.Name, err)
+			}
+			for _, p := range list {
+				es.Presence = append(es.Presence, campaigns.ExportNightPresence{Date: p.Date, UserID: p.UserID, WasThere: p.WasThere})
+			}
 		}
 
 		// Session entities.
@@ -3084,6 +3096,8 @@ type sessionImportAdapter struct {
 	svc sessions.SessionService
 	// pictures restores each night's picture. Nil-safe.
 	pictures sessions.NightPictureStore
+	// presence carries the corrections to who was at each night. Nil-safe.
+	presence sessions.NightPresenceStore
 }
 
 // ImportSessions creates sessions from import data.
@@ -3153,6 +3167,16 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 				}
 			}
 			a.restoreNightPicture(ctx, newSession.ID, n.Date, sess.Name+", "+n.Date, n.PictureID, idMap, report)
+		}
+
+		if a.presence != nil {
+			for _, p := range sess.Presence {
+				c := sessions.PresenceCorrection{Date: p.Date, UserID: p.UserID, WasThere: p.WasThere, SetBy: userID}
+				if err := a.presence.Restore(ctx, newSession.ID, c); err != nil {
+					slog.Warn("import: restore who was there failed", slog.String("session", sess.Name), slog.Any("error", err))
+					report.Fail("sessions", "session attendee list", sess.Name+", "+p.Date, apperror.SafeMessage(err))
+				}
+			}
 		}
 
 		// Link entities (LinkEntity requires campaignID for IDOR checks).

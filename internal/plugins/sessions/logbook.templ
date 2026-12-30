@@ -99,61 +99,66 @@ templ logbookPage(v logbookView) {
 					</nav>
 					<div class="lb-nights">
 						for _, n := range v.Nights {
-							<section class={ "lb-night", templ.KV("is-bare", n.Unwritten) } id={ n.Anchor } data-lb-night aria-labelledby={ logbookHeadingID(n.Anchor) }>
-								if n.Picture != "" {
-									<figure class="lb-open">
-										<div class="lb-pic">
-											<img src={ layouts.MediaURL(ctx, n.Picture) } alt="" loading="lazy" decoding="async"/>
-										</div>
-										<figcaption>
-											@logbookNightName(n)
-										</figcaption>
-									</figure>
-								}
-								<div class="lb-text">
-									if n.Picture == "" {
-										@logbookNightName(n)
-									}
-									if n.Unwritten {
-										<p class="lb-bare">
-											<span>Not written up yet</span>
-											if n.WriteHref != "" {
-												<a class="quiet-word lb-write" href={ templ.SafeURL(n.WriteHref) } aria-describedby={ logbookHeadingID(n.Anchor) }>Write it up</a>
-											}
-										</p>
-									} else {
-										<div class="prose lb-prose">
-											@templ.Raw(n.HTML)
-										</div>
-									}
-								</div>
-								if len(n.Pages) > 0 {
-									<aside class="lb-who" aria-label={ "In " + n.label() }>
-										<p class="lb-cap cb-group">In this night</p>
-										<ul>
-											for _, p := range n.Pages {
-												<li>
-													<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, p.ID)) } class="lb-page cb-link" data-entity-preview={ fmt.Sprintf("/campaigns/%s/entities/%s/preview", v.CampaignID, p.ID) }>
-														<span class="lb-page-w">
-															<span class="lb-page-n">{ p.Name }</span>
-															<span class="lb-page-k">{ p.Kind }</span>
-														</span>
-														if p.Image != "" {
-															<img src={ layouts.MediaThumbURL(ctx, p.Image, "300") } alt="" loading="lazy" width="40" height="40"/>
-														}
-													</a>
-												</li>
-											}
-										</ul>
-									</aside>
-								}
-							</section>
+							@logbookNight(v, n)
 						}
 					</div>
 				</div>
 			}
 		}
 	}
+}
+
+// logbookNight is one night's section, on the page and as its own fragment.
+templ logbookNight(v logbookView, n logbookEntry) {
+	<section class={ "lb-night", templ.KV("is-bare", n.Unwritten) } id={ n.Anchor } data-lb-night data-lb-current?={ n.Open } aria-labelledby={ logbookHeadingID(n.Anchor) }>
+		if n.Picture != "" {
+			<figure class="lb-open">
+				<div class="lb-pic">
+					<img src={ layouts.MediaURL(ctx, n.Picture) } alt="" loading="lazy" decoding="async"/>
+				</div>
+				<figcaption>
+					@logbookNightName(n)
+				</figcaption>
+			</figure>
+		}
+		<div class="lb-text">
+			if n.Picture == "" {
+				@logbookNightName(n)
+			}
+			if n.Unwritten {
+				<p class="lb-bare">
+					<span>Not written up yet</span>
+					if n.WriteHref != "" {
+						<a class="quiet-word lb-write" href={ templ.SafeURL(n.WriteHref) } aria-describedby={ logbookHeadingID(n.Anchor) }>Write it up</a>
+					}
+				</p>
+			} else {
+				<div class="prose lb-prose">
+					@templ.Raw(n.HTML)
+				</div>
+			}
+		</div>
+		if len(n.Pages) > 0 {
+			<aside class="lb-who" aria-label={ "In " + n.label() }>
+				<p class="lb-cap cb-group">In this night</p>
+				<ul>
+					for _, p := range n.Pages {
+						<li>
+							<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, p.ID)) } class="lb-page cb-link" data-entity-preview={ fmt.Sprintf("/campaigns/%s/entities/%s/preview", v.CampaignID, p.ID) }>
+								<span class="lb-page-w">
+									<span class="lb-page-n">{ p.Name }</span>
+									<span class="lb-page-k">{ p.Kind }</span>
+								</span>
+								if p.Image != "" {
+									<img src={ layouts.MediaThumbURL(ctx, p.Image, "300") } alt="" loading="lazy" width="40" height="40"/>
+								}
+							</a>
+						</li>
+					}
+				</ul>
+			</aside>
+		}
+	</section>
 }
 
 // logbookNightName is a night's name and day, over its text or under its

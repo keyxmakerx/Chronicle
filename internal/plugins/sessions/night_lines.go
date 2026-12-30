@@ -302,33 +302,49 @@ const maxMentionChecks = 100
 // keeps a page link only while the viewer can view that page now: the writer's
 // own lookup said nothing about the reader, and sharing changes later.
 func (s *nightEntryService) nightItems(ctx context.Context, campaignID string, v permissions.Viewer, entries, added []NightNote, lines []NightLineRow) ([]NightItem, error) {
-	out := make([]NightItem, 0, len(entries)+len(added)+len(lines))
-	var shown []NightLineRow
+	visible, err := s.visibleMentions(ctx, campaignID, v, lines, maxMentionChecks)
+	if err != nil {
+		return nil, err
+	}
+	return s.assembleItems(campaignID, v, entries, added, lines, visible), nil
+}
+
+// mayReadLine reports whether v reads a line: the party's, and their own.
+func mayReadLine(v permissions.Viewer, l NightLineRow) bool {
+	return l.Audience == AudienceParty || (v.UserID() != "" && l.UserID == v.UserID())
+}
+
+// visibleMentions asks, once, which of the pages named in other people's
+// readable lines v can view, up to max pages. One not asked about is left out,
+// so it reads as hidden.
+func (s *nightEntryService) visibleMentions(ctx context.Context, campaignID string, v permissions.Viewer, lines []NightLineRow, max int) (map[string]bool, error) {
 	var ids []string
 	seen := map[string]bool{}
 	for _, l := range lines {
-		if l.Audience != AudienceParty && (v.UserID() == "" || l.UserID != v.UserID()) {
-			continue
-		}
-		shown = append(shown, l)
-		if v.UserID() != "" && l.UserID == v.UserID() {
+		if !mayReadLine(v, l) || (v.UserID() != "" && l.UserID == v.UserID()) {
 			continue
 		}
 		for _, id := range lineMentions(l.BodyHTML) {
-			if !seen[id] && len(ids) < maxMentionChecks {
+			if !seen[id] && len(ids) < max {
 				seen[id] = true
 				ids = append(ids, id)
 			}
 		}
 	}
-	var visible map[string]bool
-	if len(ids) > 0 && s.resolver != nil {
-		var err error
-		if visible, err = s.resolver.VisiblePages(ctx, campaignID, v, ids); err != nil {
-			return nil, err
-		}
+	if len(ids) == 0 || s.resolver == nil {
+		return nil, nil
 	}
-	for _, l := range shown {
+	return s.resolver.VisiblePages(ctx, campaignID, v, ids)
+}
+
+// assembleItems is one night's log as v reads it, given which mentioned pages
+// they can view. It is the only place lines and notes are filtered.
+func (s *nightEntryService) assembleItems(campaignID string, v permissions.Viewer, entries, added []NightNote, lines []NightLineRow, visible map[string]bool) []NightItem {
+	out := make([]NightItem, 0, len(entries)+len(added)+len(lines))
+	for _, l := range lines {
+		if !mayReadLine(v, l) {
+			continue
+		}
 		if v.UserID() == "" || l.UserID != v.UserID() {
 			l.BodyHTML = unlinkHiddenMentions(l.BodyHTML, visible)
 		}
@@ -341,7 +357,7 @@ func (s *nightEntryService) nightItems(ctx context.Context, campaignID string, v
 		out = append(out, s.noteItem(campaignID, v, n, true))
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
-	return out, nil
+	return out
 }
 
 // offersFor lists the viewer's own recent notes that fit the evening.

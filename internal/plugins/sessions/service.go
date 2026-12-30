@@ -111,6 +111,8 @@ type SessionService interface {
 	// recap of one date of a game night; see night_recaps.go.
 	ResolveNight(ctx context.Context, session *Session, date string) (NightRecap, error)
 	UpdateNightRecap(ctx context.Context, id, date string, recap, recapHTML *string) error
+	// SaveRecap is UpdateNightRecap that refuses to replace a newer version.
+	SaveRecap(ctx context.Context, id, date string, recap, recapHTML *string, base *int64) (RecapSaved, error)
 	RestoreNightRecap(ctx context.Context, id, date string, recap, recapHTML *string) error
 	// LastNightToWriteUp is the latest one-off night of the past week that
 	// has no recap, for home's "Last night: write it up"; nil when none.

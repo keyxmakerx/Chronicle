@@ -4803,6 +4803,8 @@ func (a *App) RegisterRoutes() {
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetLogbook(sessions.NewLogbookReader(a.DB), &logbookPagesAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
 	nightPictures := sessions.NewNightPictures(a.DB)
+	nightPresence := sessions.NewNightPresence(a.DB)
+	sessionsHandler.SetNightPresence(nightPresence)
 	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler}
 	sessionsHandler.SetNightPictures(nightPictures, nightPicturesFor)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
@@ -6358,7 +6360,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetEntityExporter(&entityExportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
 	exportSvc.SetCalendarExporter(&calendarExportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineExporter(&timelineExportAdapter{svc: timelineSvc})
-	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService, pictures: nightPictures})
+	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService, pictures: nightPictures, presence: nightPresence})
 	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService})
 	exportSvc.SetNoteExporter(&noteExportAdapter{svc: noteSvc})
 	exportSvc.SetAddonExporter(&addonExportAdapter{svc: addonService})
@@ -6367,7 +6369,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetEntityImporter(&entityImportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
 	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService, users: authService})
 	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc, users: authService})
-	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService, pictures: nightPictures})
+	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService, pictures: nightPictures, presence: nightPresence})
 	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService, users: authService})
 	exportSvc.SetNoteImporter(&noteImportAdapter{svc: noteSvc})
 	exportSvc.SetAddonImporter(&addonImportAdapter{svc: addonService})
@@ -8734,16 +8736,18 @@ func (a *nightJournalAdapter) DeleteBlankEntry(ctx context.Context, campaignID, 
 }
 
 func (a *nightJournalAdapter) ReadableEntries(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) ([]sessions.NightNote, error) {
+	found, err := a.svc.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]*notes.Note, len(found))
+	for i := range found {
+		byID[found[i].ID] = &found[i]
+	}
 	out := make([]sessions.NightNote, 0, len(ids))
 	for _, id := range ids {
-		n, err := a.svc.GetByID(ctx, id)
-		if err != nil {
-			if isNotFound(err) {
-				continue // deleted by its writer
-			}
-			return nil, err
-		}
-		// The same predicate the notes routes apply before showing a note.
+		// Absent when its writer deleted it. The same predicate the notes routes apply before showing a note.
+		n := byID[id]
 		if n == nil || n.IsFolder || n.EntityID != nil || !n.CanView(v, campaignID) {
 			continue
 		}
@@ -8838,32 +8842,10 @@ const maxVisiblePageChecks = 100
 // entity service's own access check. A page of another campaign, a missing
 // one or one the check refuses is false.
 func (a *nightPageResolver) VisiblePages(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) (map[string]bool, error) {
-	out := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		if _, done := out[id]; done {
-			continue
-		}
-		if len(out) >= maxVisiblePageChecks {
-			break
-		}
-		out[id] = false
-		e, err := a.svc.GetByID(ctx, id)
-		if err != nil {
-			if isNotFound(err) {
-				continue
-			}
-			return nil, err
-		}
-		if e == nil || e.CampaignID != campaignID {
-			continue
-		}
-		perm, err := a.svc.CheckEntityAccess(ctx, id, v.Role(), v.UserID())
-		if err != nil || perm == nil {
-			continue
-		}
-		out[id] = perm.CanView
+	if len(ids) > maxVisiblePageChecks {
+		ids = ids[:maxVisiblePageChecks]
 	}
-	return out, nil
+	return a.svc.FilterViewableEntityIDs(ctx, campaignID, ids, v.Role(), v.UserID())
 }
 
 // journalNightsAdapter adapts the sessions plugin to notes.NightEntries.

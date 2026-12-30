@@ -30,7 +30,7 @@ type SessionRepository interface {
 	ListNightRecaps(ctx context.Context, sessionID string) ([]DatedRecap, error)
 	UpsertNightRecap(ctx context.Context, sessionID, date string, recap, recapHTML *string) error
 	HandOnNightRecaps(ctx context.Context, fromID, toID, nextDate string) error
-	SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string) error
+	SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string, base *int64) (RecapSaved, error)
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before
@@ -477,6 +477,13 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(s
 			return fmt.Errorf("updating session: %w", err)
 		}
 		if rekey != nil {
+			// A single night that moves takes who was there with it; a
+			// series' dates keep their own.
+			if !rekey.KeepOnDate {
+				if err := moveNightPresence(ctx, tx, s.ID, rekey.Was, s.ID, rekey.Now); err != nil {
+					return err
+				}
+			}
 			return applyRekey(ctx, tx, s.ID, *rekey)
 		}
 		return nil

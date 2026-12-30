@@ -3285,6 +3285,7 @@
           var night = p.night || {};
           self._gnPages[key] = {
             recap: p.recap || '', recapHtml: p.recapHtml || '', links: Array.isArray(p.links) ? p.links : [],
+            recapRev: p.recapRev,
             items: Array.isArray(night.items) ? gnByTime(night.items) : [],
             offers: Array.isArray(night.offers) ? night.offers : [],
             entryId: night.entryId || '',
@@ -3694,7 +3695,13 @@
       };
       var act = t.dataset.gnRecap;
       if (act === 'edit') { this._gnRecapFor = sid + '|' + date; this._gnRedrawExtra(sid, '[data-gn-recap-input]'); }
-      else if (act === 'cancel') { this._gnRecapFor = null; this._gnRedrawExtra(sid, '[data-gn-recap="edit"]'); }
+      else if (act === 'cancel') {
+        this._gnRecapFor = null;
+        var kept = this._gnPages[sid + '|' + date];
+        // After a clash the page is read again, to show the other writer's text.
+        if (kept && kept.clash) this._gnLoadPage(sid, date);
+        else this._gnRedrawExtra(sid, '[data-gn-recap="edit"]');
+      }
       else if (act === 'save') {
         var text = box.querySelector('[data-gn-recap-input]').value;
         // The same shape a night's own page saves: the text, and each line
@@ -3702,11 +3709,18 @@
         var html = text.split('\n').filter(function (l) { return l.trim(); }).map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('');
         $$('button, textarea', box).forEach(function (c) { c.disabled = true; });
         // Each date of a repeating night has its own recap.
-        Chronicle.apiFetch(base + '/recap?date=' + encodeURIComponent(date), { method: 'PUT', body: { recap: text, recap_html: html } })
+        var page = this._gnPages[sid + '|' + date], body = { recap: text, recap_html: html };
+        // The version that was loaded, so a newer recap is not overwritten.
+        if (page && typeof page.recapRev === 'number') body.base_rev = page.recapRev;
+        Chronicle.apiFetch(base + '/recap?date=' + encodeURIComponent(date), { method: 'PUT', body: body })
           .then(function (resp) {
             if (!resp.ok) {
               // A refused date says where the night went.
               return resp.json().catch(function () { return {}; }).then(function (b) {
+                if (b && b.error === 'edit_conflict') {
+                  if (page) page.clash = true;
+                  return Promise.reject('Someone else saved this recap while you were writing, so yours was not saved. Copy your text, then press Cancel to see theirs.');
+                }
                 return Promise.reject(b && b.error === 'not_saved' ? b.message : '');
               });
             }

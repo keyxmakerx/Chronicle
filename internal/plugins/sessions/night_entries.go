@@ -149,6 +149,9 @@ type NightEntryService interface {
 	// one of its occurrences), making it when it is missing. Asking again
 	// returns the same entry. A cancelled night has no entries.
 	StartEntry(ctx context.Context, sess *Session, date string, v permissions.Viewer) (string, error)
+	// Margins is ForNight's Items for many nights at once, in a fixed number
+	// of reads. A night with nothing for v is absent.
+	Margins(ctx context.Context, campaignID string, v permissions.Viewer, nights []NightKey) (map[NightKey][]NightItem, error)
 	// SetLines wires the night's lines and added notes; see night_lines.go.
 	// Without it a night has entries only.
 	SetLines(lines NightLineRepository, pages NightPageResolver, offers NightOfferSource)

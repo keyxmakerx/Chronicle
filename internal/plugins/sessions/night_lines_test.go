@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -772,4 +773,24 @@ func TestLineHTMLMentionAfterCurlyQuote(t *testing.T) {
 	if !strings.Contains(got, `data-mention-id="`+veyID+`"`) {
 		t.Errorf("no mention after a curly quote: %s", got)
 	}
+}
+
+func (f *fakeLineRepo) ListLinesOfSessions(_ context.Context, ids []string) ([]NightLineRow, error) {
+	var out []NightLineRow
+	for _, l := range f.lines {
+		if slices.Contains(ids, l.SessionID) {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeLineRepo) ListNotesOfSessions(_ context.Context, ids []string) ([]NightNoteRow, error) {
+	var out []NightNoteRow
+	for _, n := range f.notes {
+		if slices.Contains(ids, n.SessionID) {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }

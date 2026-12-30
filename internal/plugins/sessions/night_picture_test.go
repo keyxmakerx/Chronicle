@@ -72,7 +72,9 @@ func TestLogbook_Picture(t *testing.T) {
 		want    bool
 	}{{"open", true}, {"pic-hidden", false}, {"pic-broken", false}, {"", false}} {
 		for _, role := range []campaigns.Role{campaigns.RolePlayer, campaigns.RoleOwner} {
-			h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, &stubEntityVisibility{}))
+			h := NewHandler(NewSessionService(&mockSessionRepo{findByIDFn: func(_ context.Context, id string) (*Session, error) {
+				return &Session{ID: id, CampaignID: "camp-1", Status: StatusPlanned}, nil
+			}}, nil, &stubEntityVisibility{}))
 			h.SetMentionHider(recapSeesOnly{})
 			h.SetLogbook(stubLogbook{{ID: "s1", Name: "Low tide", Date: "2000-11-21", RecapHTML: "<p>a</p>", PictureID: tt.picture}}, &stubLogbookPages{})
 			h.SetNightPictures(stubNightPictures{}, stubAudience{})

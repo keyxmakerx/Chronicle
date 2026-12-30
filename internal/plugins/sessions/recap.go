@@ -31,8 +31,29 @@ func (h *Handler) serveRecap(c *echo.Context, cc *campaigns.CampaignContext, s *
 	if cc.CanAuthorDmOnly() {
 		return false
 	}
+	texts, hidden := stripRecap(s)
+	n := h.hideMentions(c, cc, texts)
+	return hidden || n > 0
+}
+
+// serveRecaps is serveRecap for many nights, asking once about every page they
+// mention.
+func (h *Handler) serveRecaps(c *echo.Context, cc *campaigns.CampaignContext, list []*Session) {
+	if cc.CanAuthorDmOnly() {
+		return
+	}
+	var all []*string
+	for _, s := range list {
+		texts, _ := stripRecap(s)
+		all = append(all, texts...)
+	}
+	h.hideMentions(c, cc, all)
+}
+
+// stripRecap removes GM-only parts in place and returns the texts left to check
+// for mentions; hidden reports whether anything was removed.
+func stripRecap(s *Session) (texts []*string, hidden bool) {
 	doc := s.Recap != nil && isEditorDoc(*s.Recap)
-	var texts []*string
 	if doc {
 		if sanitize.HasSecrets(*s.Recap, "") {
 			hidden = true
@@ -49,12 +70,17 @@ func (h *Handler) serveRecap(c *echo.Context, cc *campaigns.CampaignContext, s *
 		s.RecapHTML = &clean
 		texts = append(texts, s.RecapHTML)
 	}
+	return texts, hidden
+}
+
+// hideMentions unwraps the mentions this viewer can't open, returning how many.
+func (h *Handler) hideMentions(c *echo.Context, cc *campaigns.CampaignContext, texts []*string) int {
 	n, err := sanitize.HideMentionsFor(c.Request().Context(), h.mentions, cc.Campaign.ID, int(cc.VisibilityRole()), auth.GetUserID(c), texts...)
 	if err != nil {
 		slog.Warn("sessions: checking which mentioned pages a reader can open failed; all are hidden",
 			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 	}
-	return hidden || n > 0
+	return n
 }
 
 // isEditorDoc reports whether a stored recap is the page editor's

@@ -1,0 +1,525 @@
+package sessions
+
+// Putting the logbook together for one reader. Every recap passes serveRecap
+// and recapReadable before anything looks at it, so a night whose recap is
+// hidden from them shows as neither text nor "not written up".
+
+import (
+	"log/slog"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/sanitize"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
+)
+
+// logbookAsk is the night an address names, and whether to start writing.
+type logbookAsk struct {
+	SessionID, Date string
+	Write           bool
+}
+
+// logbookRead is one request's view of the logbook as it is built.
+type logbookRead struct {
+	h      *Handler
+	c      *echo.Context
+	cc     *campaigns.CampaignContext
+	userID string
+	now    time.Time
+	today  string
+}
+
+// Logbook draws the page.
+// GET /campaigns/:id/logbook[?night=<session>&date=YYYY-MM-DD&write=1]
+func (h *Handler) Logbook(c *echo.Context) error {
+	view, err := h.logbookData(c, logbookAsk{
+		SessionID: c.QueryParam("night"), Date: c.QueryParam("date"), Write: c.QueryParam("write") == "1",
+	}, false)
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, logbookPage(view))
+}
+
+// LogbookNightFragment draws one night's section of the logbook.
+// GET /campaigns/:id/logbook/night?session=<session>&date=YYYY-MM-DD&write=1
+func (h *Handler) LogbookNightFragment(c *echo.Context) error {
+	ask := logbookAsk{
+		SessionID: c.QueryParam("session"), Date: c.QueryParam("date"), Write: c.QueryParam("write") == "1",
+	}
+	if ask.SessionID == "" {
+		return apperror.NewNotFound("session not found")
+	}
+	view, err := h.logbookData(c, ask, true)
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, logbookNight(view, view.Nights[0]))
+}
+
+// logbookData reads the logbook for this request. only leaves out every night
+// but the one asked for, and the coming night's place in the rail.
+func (h *Handler) logbookData(c *echo.Context, ask logbookAsk, only bool) (logbookView, error) {
+	var view logbookView
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return view, apperror.NewMissingContext()
+	}
+	if h.logbook == nil {
+		return view, apperror.NewNotFound("page not found")
+	}
+	ctx := c.Request().Context()
+	r := &logbookRead{h: h, c: c, cc: asReader(c, cc), userID: auth.GetUserID(c)}
+	r.now = time.Now().In(timeutil.LoadLocation(h.resolveViewerTZ(c, r.userID)))
+	r.today = r.now.Format("2006-01-02")
+	view = logbookView{
+		CampaignID: cc.Campaign.ID, CampaignName: cc.Campaign.Name,
+		CC: r.cc, ViewerID: r.userID, CSRFToken: middleware.GetCSRFToken(c),
+	}
+
+	// The asked night is checked first, so a wrong address is a 404 whatever
+	// else the page would have held.
+	var asked *Session
+	var askedNight NightRecap
+	if ask.SessionID != "" {
+		var err error
+		if asked, err = h.requireSessionInCampaign(c, ask.SessionID, cc.Campaign.ID); err != nil {
+			return view, err
+		}
+		if askedNight, err = r.night(asked, ask.Date); err != nil {
+			return view, err
+		}
+	}
+
+	// written holds every night with anything stored, whether or not this
+	// reader may see it: a hidden recap must never show as not written.
+	written := map[string]bool{}
+	first := "" // the earliest dated recap this reader can read
+	if !only {
+		var err error
+		if first, err = r.writtenNights(&view, written); err != nil {
+			return view, err
+		}
+		r.addUnwritten(&view, written, first)
+	}
+
+	open := -1
+	if asked != nil {
+		open = slices.IndexFunc(view.Nights, func(e logbookEntry) bool {
+			return e.ID == asked.ID && e.Date == askedNight.Date
+		})
+		if open < 0 {
+			e := r.entryFor(asked, askedNight)
+			view.Nights, open = insertByDate(view.Nights, e)
+		}
+	} else {
+		open = latestPlayed(view.Nights, r.today)
+	}
+	if open >= 0 {
+		view.WriteUp = ""
+		if err := r.openNight(&view.Nights[open], asked, askedNight, ask.Write); err != nil {
+			return view, err
+		}
+	}
+
+	members := r.members()
+	r.decorate(&view, members)
+
+	if !only {
+		next, err := h.svc.NextGameNight(ctx, cc.Campaign.ID, r.now)
+		if err != nil {
+			slog.Warn("sessions: finding the logbook's next night failed",
+				slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+		}
+		if next != nil {
+			roster := r.coming(next.SessionID, next.Date, members)
+			// Tonight's recap may already be written, or the next night asked
+			// for; the night is then in the list.
+			at := slices.IndexFunc(view.Nights, func(e logbookEntry) bool {
+				return e.ID == next.SessionID && e.Date == next.Date
+			})
+			if at >= 0 {
+				view.Nights[at].Coming = roster
+			} else {
+				view.Next = &logbookNext{
+					Href:      sessionHref(cc.Campaign.ID, next.SessionID),
+					ByDate:    headedByDate(next.Name, next.Date, r.now) != "",
+					Name:      next.Name,
+					Date:      next.Date,
+					Form:      nightForm(next.Date, r.now),
+					Wait:      waitWords(next.Date, r.today),
+					SessionID: next.SessionID,
+					Night:     roster,
+				}
+			}
+		}
+	}
+	if open >= 0 {
+		if e := &view.Nights[open]; e.Coming == nil && e.Date >= r.today {
+			e.Coming = r.coming(e.ID, e.Date, members)
+		}
+	}
+	return view, nil
+}
+
+// night settles which night of a session an address means. No date, a
+// malformed one, or one the series has given away opens its default night,
+// since no row records which night continues it.
+func (r *logbookRead) night(s *Session, date string) (NightRecap, error) {
+	ctx := r.c.Request().Context()
+	if date != "" {
+		n, err := r.h.svc.ResolveNight(ctx, s, date)
+		if err == nil || apperror.SafeCode(err) != http.StatusBadRequest {
+			return n, err
+		}
+	}
+	n, err := r.h.svc.ResolveNight(ctx, s, pageNight(s, r.today))
+	if apperror.SafeCode(err) == http.StatusBadRequest {
+		return r.h.svc.ResolveNight(ctx, s, "")
+	}
+	return n, err
+}
+
+// writtenNights adds every night whose recap this reader can read, fills
+// written, and returns the earliest date among those shown.
+func (r *logbookRead) writtenNights(view *logbookView, written map[string]bool) (string, error) {
+	h, cid := r.h, r.cc.Campaign.ID
+	ctx := r.c.Request().Context()
+	stored, err := h.logbook.Nights(ctx, cid, r.userID)
+	if err != nil {
+		return "", apperror.NewInternal(err)
+	}
+	served := make([]*Session, len(stored))
+	for i := range stored {
+		n := &stored[i]
+		if recapReadable(n.RecapHTML, SinceViewer{DMTeam: true}) {
+			written[nightKey(n.ID, n.Date)] = true
+		}
+		html := n.RecapHTML
+		served[i] = &Session{ID: n.ID, CampaignID: cid, RecapHTML: &html}
+	}
+	h.serveRecaps(r.c, r.cc, served)
+
+	first := ""
+	for i, n := range stored {
+		text := strPtrVal(served[i].RecapHTML)
+		if !recapReadable(text, SinceViewer{DMTeam: r.cc.CanAuthorDmOnly()}) {
+			continue
+		}
+		e := logbookEntry{
+			ID: n.ID, Slot: n.Slot, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, r.now), Away: n.Declined, HTML: text,
+			Anchor:  logbookAnchor(n.ID, n.Slot),
+			Href:    sessionHref(cid, n.ID),
+			ByDate:  headedByDate(n.Name, n.Date, r.now),
+			pageIDs: append(sanitize.MentionIDs(text), n.PageIDs...),
+		}
+		if n.Date != "" && (first == "" || n.Date < first) {
+			first = n.Date
+		}
+		if (n.Repeats || n.Slot != "") && n.Date != "" {
+			e.Href += "?date=" + n.Date
+		}
+		if h.pictureShows(ctx, cid, n.PictureID) {
+			e.Picture = n.PictureID
+		}
+		view.Nights = append(view.Nights, e)
+	}
+	return first, nil
+}
+
+// addUnwritten holds a place for each played night nobody wrote up. They start
+// where the reader's story does; with no story yet, only a writer is pointed
+// at the latest one.
+func (r *logbookRead) addUnwritten(view *logbookView, written map[string]bool, first string) {
+	cid := r.cc.Campaign.ID
+	canWrite := r.cc.MemberRole >= campaigns.RoleScribe
+	if first == "" && (len(view.Nights) > 0 || !canWrite) {
+		return
+	}
+	bare, err := r.h.svc.UnwrittenNights(r.c.Request().Context(), cid, written, first, r.today)
+	if err != nil {
+		// The written story reads without the empty places.
+		slog.Warn("sessions: finding the logbook's unwritten nights failed",
+			slog.String("campaign_id", cid), slog.Any("error", err))
+	}
+	switch {
+	case len(view.Nights) > 0:
+		entries := make([]logbookEntry, 0, len(bare))
+		for _, n := range bare {
+			e := logbookEntry{
+				ID: n.SessionID, Slot: n.Slot, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, r.now), Unwritten: true,
+				Anchor: logbookAnchor(n.SessionID, n.Slot),
+				Href:   sessionHref(cid, n.SessionID) + "?date=" + n.Date,
+				ByDate: headedByDate(n.Name, n.Date, r.now),
+			}
+			if canWrite {
+				e.WriteHref = writeUpHref(cid, n.SessionID, n.Date)
+			}
+			entries = append(entries, e)
+		}
+		view.Nights = placeUnwritten(view.Nights, entries)
+	case len(bare) > 0:
+		last := bare[len(bare)-1]
+		view.WriteUp = writeUpHref(cid, last.SessionID, last.Date)
+	}
+}
+
+// entryFor is the entry of a night the list does not hold: one with nothing
+// readable yet, cancelled, undated, before the reader's story or still ahead.
+func (r *logbookRead) entryFor(s *Session, night NightRecap) logbookEntry {
+	h, cid := r.h, r.cc.Campaign.ID
+	ctx := r.c.Request().Context()
+	view := night.On(s)
+	written := recapReadable(strPtrVal(view.RecapHTML), SinceViewer{DMTeam: true})
+	h.serveRecap(r.c, r.cc, view)
+	e := logbookEntry{
+		ID: s.ID, Slot: night.Slot, Name: s.Name, Date: night.Date, Form: nightForm(night.Date, r.now),
+		Anchor:    logbookAnchor(s.ID, night.Slot),
+		Href:      sessionHref(cid, s.ID),
+		ByDate:    headedByDate(s.Name, night.Date, r.now),
+		Cancelled: s.Status == StatusCancelled,
+	}
+	if (s.IsRecurring || night.Slot != "") && night.Date != "" {
+		e.Href += "?date=" + night.Date
+	}
+	if text := strPtrVal(view.RecapHTML); recapReadable(text, SinceViewer{DMTeam: r.cc.CanAuthorDmOnly()}) {
+		e.HTML = text
+		e.pageIDs = sanitize.MentionIDs(text)
+	}
+	for _, se := range s.Entities {
+		e.pageIDs = append(e.pageIDs, se.EntityID)
+	}
+	// A night still to come is never "not written up".
+	e.Unwritten = !written && !e.Cancelled && night.Date != "" && night.Date < r.today &&
+		(night.Slot != "" || !movedAway(s))
+	if e.Unwritten && r.cc.MemberRole >= campaigns.RoleScribe {
+		e.WriteHref = writeUpHref(cid, s.ID, night.Date)
+	}
+	if h.pictures != nil {
+		if id := h.nightPicture(ctx, cid, s.ID, night.Slot); id.ID != "" && !id.Hidden {
+			e.Picture = id.ID
+		}
+	}
+	return e
+}
+
+// insertByDate puts e before the first later night, an undated one last, and
+// returns where it went.
+func insertByDate(list []logbookEntry, e logbookEntry) ([]logbookEntry, int) {
+	at := len(list)
+	if e.Date != "" {
+		if i := slices.IndexFunc(list, func(o logbookEntry) bool { return o.Date > e.Date }); i >= 0 {
+			at = i
+		}
+	}
+	return slices.Insert(list, at, e), at
+}
+
+// latestPlayed is the night open when none is asked for: the latest dated by
+// today, else the last there is, else -1.
+func latestPlayed(list []logbookEntry, today string) int {
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].Date != "" && list[i].Date <= today {
+			return i
+		}
+	}
+	return len(list) - 1
+}
+
+// openNight marks e open and gives it its heading and the reader's tools.
+// asked and askedNight are nil and empty when e was opened by default.
+func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight NightRecap, write bool) error {
+	h, cid := r.h, r.cc.Campaign.ID
+	ctx := r.c.Request().Context()
+	e.Open = true
+	s, night := asked, askedNight
+	if s == nil {
+		var err error
+		if s, err = h.requireSessionInCampaign(r.c, e.ID, cid); err != nil {
+			return err
+		}
+		if night, err = r.night(s, e.Date); err != nil {
+			return err
+		}
+	}
+	view := night.On(s)
+	d := &logbookDetail{
+		DateNote:    h.nightDateNote(ctx, r.cc, view),
+		Summary:     strPtrVal(s.Summary),
+		CreatorName: s.CreatorName,
+		Status:      s.Status,
+		Played:      isPlayed(*s, r.today),
+		LevelUp:     s.Status == StatusCompleted && r.cc.CanAuthorDmOnly(),
+	}
+	if view.hasRealDate() {
+		d.When = view.FormatScheduledFor(h.storedTZ(ctx, r.userID))
+	}
+	if s.IsRecurring {
+		d.Repeats = s.RecurrenceLabel()
+	}
+	e.Detail = d
+
+	scribe := r.cc.MemberRole >= campaigns.RoleScribe
+	runs := scribe || r.cc.CanAuthorDmOnly()
+	if !runs {
+		return nil
+	}
+	base := "/campaigns/" + cid + "/sessions/" + s.ID
+	t := &logbookTools{
+		SessionURL: base, PresenceURL: base + "/presence",
+		CanEdit: true, CanTrash: r.cc.CanAuthorDmOnly(),
+		CanComplete:    s.Status == StatusPlanned && !notYetPlayed(s, r.now),
+		CompletesDate:  strPtrVal(s.ScheduledDate),
+		CanSetRealDate: d.DateNote.NoRealDate,
+		CanSetPresence: h.presence != nil && night.Date != "" && night.Date <= r.today && s.Status != StatusCancelled,
+	}
+	if (s.IsRecurring || len(s.NightRecaps) > 0) && night.Date != "" {
+		t.Query = "?date=" + night.Date
+	}
+	t.RecapURL, t.PictureURL = base+"/recap"+t.Query, base+"/picture"+t.Query
+	if own, err := time.Parse("2006-01-02", t.CompletesDate); err == nil && night.Date != t.CompletesDate {
+		t.Completes = own.Format("Jan 2")
+	}
+	t.CanWrite = scribe && r.cc.IsMember && recapOpen(view, r.today) && (night.Slot != "" || !movedAway(s))
+	if t.CanWrite {
+		t.Locked = h.serveRecap(r.c, r.cc, night.On(s))
+		t.StartWriting = write && !t.Locked
+		t.Picture = h.nightPicture(ctx, cid, s.ID, night.Slot)
+		t.Picture.Query = t.Query
+	}
+	row := *s
+	row.Recap, row.RecapHTML, row.NightRecaps = nil, nil, nil
+	// The dialog edits neither GM notes nor recap, so neither travels.
+	row.Notes, row.NotesHTML = nil, nil
+	visible, err := h.svc.FilterEntitiesForViewer(ctx, cid, s.Entities, int(r.cc.VisibilityRole()), r.userID)
+	if err != nil {
+		return err
+	}
+	row.Entities = visible
+	t.Session = &row
+	d.Tools = t
+	return nil
+}
+
+// members is the campaign's roster, nil when it can't be read, which leaves
+// names and attendance off the page.
+func (r *logbookRead) members() []campaigns.CampaignMember {
+	if r.h.memberLister == nil {
+		return nil
+	}
+	list, err := r.h.memberLister.ListMembers(r.c.Request().Context(), r.cc.Campaign.ID)
+	if err != nil {
+		slog.Warn("sessions: listing members for the logbook failed", slog.Any("error", err))
+		return nil
+	}
+	return list
+}
+
+// decorate adds what stands beside each night, in reads that don't grow with
+// the number of nights. Each part is a help: the story reads without it.
+func (r *logbookRead) decorate(view *logbookView, members []campaigns.CampaignMember) {
+	h, cid := r.h, r.cc.Campaign.ID
+	ctx := r.c.Request().Context()
+	warn := func(what string, err error) {
+		slog.Warn("sessions: the logbook's "+what+" failed", slog.String("campaign_id", cid), slog.Any("error", err))
+	}
+
+	var ids, sessionIDs []string
+	var keys []NightKey
+	asked, listed := map[string]bool{}, map[string]bool{}
+	for _, e := range view.Nights {
+		for _, id := range e.pageIDs {
+			if !asked[id] {
+				asked[id] = true
+				ids = append(ids, id)
+			}
+		}
+		keys = append(keys, NightKey{e.ID, e.Date})
+		if !listed[e.ID] {
+			listed[e.ID] = true
+			sessionIDs = append(sessionIDs, e.ID)
+		}
+	}
+
+	if h.logbookPages != nil && len(ids) > 0 {
+		pages, err := h.logbookPages.LogbookPages(ctx, cid, ids, int(r.cc.VisibilityRole()), r.userID)
+		if err != nil {
+			warn("page names", err)
+		}
+		for i := range view.Nights {
+			view.Nights[i].Pages = pickPages(view.Nights[i].pageIDs, pages)
+		}
+	}
+
+	if h.nightEntries != nil && len(keys) > 0 {
+		margins, err := h.nightEntries.Margins(ctx, cid,
+			permissions.RequestViewer(r.cc.VisibilityRole(), r.userID), keys)
+		if err != nil {
+			warn("margin", err)
+		}
+		names := make(map[string]string, len(members))
+		for _, m := range members {
+			names[m.UserID] = m.DisplayName
+		}
+		for i := range view.Nights {
+			e := &view.Nights[i]
+			e.Margin = margins[NightKey{e.ID, e.Date}]
+			for j := range e.Margin {
+				e.Margin[j].AuthorName = names[e.Margin[j].AuthorID]
+			}
+		}
+	}
+
+	if h.presence != nil && len(sessionIDs) > 0 {
+		rec, err := h.presence.Records(ctx, cid, sessionIDs)
+		if err != nil {
+			warn("attendance", err)
+			return
+		}
+		for i := range view.Nights {
+			e := &view.Nights[i]
+			if e.Date == "" || e.Date > r.today || e.Cancelled {
+				continue
+			}
+			if !e.Unwritten {
+				e.Away = rec.Away(e.ID, e.Date, r.userID)
+			}
+			for _, m := range members {
+				e.There = append(e.There, logbookPerson{UserID: m.UserID, Name: m.DisplayName, There: rec.There(e.ID, e.Date, m.UserID)})
+			}
+		}
+	}
+}
+
+// coming is the roster of a night still ahead, with the reader's own answer;
+// nil when it is not a planned night or there is no member list.
+func (r *logbookRead) coming(sessionID, date string, members []campaigns.CampaignMember) *GameNight {
+	if date == "" || len(members) == 0 {
+		return nil
+	}
+	list := make([]NightMember, 0, len(members))
+	for _, m := range members {
+		list = append(list, NightMember{UserID: m.UserID, Name: m.DisplayName})
+	}
+	nights, err := r.h.svc.ListGameNights(r.c.Request().Context(), r.cc.Campaign.ID, date, date, gameNightsToday(), list)
+	if err != nil {
+		slog.Warn("sessions: reading the coming night's answers failed",
+			slog.String("session_id", sessionID), slog.Any("error", err))
+		return nil
+	}
+	for i := range nights {
+		if nights[i].SessionID == sessionID {
+			nights[i].ForViewer(r.userID, r.cc.MemberRole >= campaigns.RoleOwner)
+			return &nights[i]
+		}
+	}
+	return nil
+}

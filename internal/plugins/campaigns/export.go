@@ -806,6 +806,8 @@ type ExportSession struct {
 	SortOrder            int                   `json:"sort_order"`
 	Entities             []ExportSessionEntity `json:"entities,omitempty"`
 	Attendees            []ExportAttendee      `json:"attendees,omitempty"`
+	// Presence corrects who was at a night where the answers were wrong.
+	Presence []ExportNightPresence `json:"presence,omitempty"`
 }
 
 // ExportNightRecap is the recap and picture of one later night of a series.
@@ -820,6 +822,13 @@ type ExportNightRecap struct {
 type ExportSessionEntity struct {
 	EntitySlug string `json:"entity_slug"`
 	Role       string `json:"role"`
+}
+
+// ExportNightPresence is one correction to who was at a night.
+type ExportNightPresence struct {
+	Date     string `json:"date"`
+	UserID   string `json:"user_id"`
+	WasThere bool   `json:"was_there"`
 }
 
 // ExportAttendee captures a session attendee's RSVP status.

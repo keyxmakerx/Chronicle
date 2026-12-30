@@ -84,6 +84,15 @@ func (r *sessionRepository) SkipOccurrence(ctx context.Context, sessionID, date 
 		if movedTo == nil {
 			return nil
 		}
+		var newDate string
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(DATE_FORMAT(scheduled_date, '%Y-%m-%d'), '') FROM sessions WHERE id = ?`,
+			*movedTo).Scan(&newDate); err != nil {
+			return err
+		}
+		if err := moveNightPresence(ctx, tx, sessionID, date, *movedTo, newDate); err != nil {
+			return err
+		}
 		return moveNightRecord(ctx, tx, sessionID, recapSlot, *movedTo)
 	})
 	if err != nil {
