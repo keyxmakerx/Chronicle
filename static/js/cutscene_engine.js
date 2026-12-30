@@ -101,6 +101,10 @@
 
   // Looks are params of a kind, so a scene that names none plays the default
   // and an unknown one falls back to it rather than drawing nothing.
+  // Where the letter's writing goes, once it lies open `open` seconds in: the
+  // corners of a WIDE by TALL sheet, from the top left round to the bottom
+  // left, as shares of the film's picture.
+  var PAPER = { open: 4.2, wide: 860, tall: 967, corners: [[0.3442, 0.1512], [0.7056, 0.1735], [0.7239, 0.9315], [0.2927, 0.8983]] };
   var LOOKS = {
     'fall-asleep': [
       { id: 'ink', name: 'Ink in water', about: 'Darkness bleeds in from the edges like ink spreading through water, in curling soft tendrils that meet in the middle.' },
@@ -128,7 +132,10 @@
     // A film is a clip played full screen in its own colours. `secs` is how
     // long its story takes, which is how long the layer builds; then it goes
     // back to `loop` whenever it ends, or holds its last picture where it has
-    // none. A `light` one is bright, so what is written on it is dark. `x` is where an upright phone, which shows only the middle, looks.
+    // none. `fit` is the share of its width an upright phone must show. On a
+    // `paper` one the words are written on the paper. A `light` one is bright,
+    // so what is written on it is dark. `x` is where an upright phone, which
+    // shows only the middle, looks.
     film: [
       { id: 'tear', name: 'A tear in the air', about: 'The air splits open on a violet sky over ruins, and something horned walks up to the other side.', secs: 8.6, loop: 6.75, x: 0.5 },
       { id: 'sun', name: 'The black sun', about: 'The sun goes black over a bare ridge and red fire crawls out around its edge.', secs: 7, loop: 3.1818, x: 0.5 },
@@ -138,7 +145,15 @@
       { id: 'horror', name: 'The wrong face', about: 'Black, then one ordinary eye opens, and a second beside it, a little too low and tilted. The first blinks sideways, and all at once many more kinds of eyes open round them. Body horror.', secs: 12, loop: 13.4167, x: 0.51 },
       { id: 'glass', name: 'The broken world', about: 'A lone cottage on a hill; the world round it cracks like glass, each piece shows a different adventure, and the edges burn out to white.', secs: 8.4, loop: 8.4167, x: 0.5, light: true },
       { id: 'time', name: 'Time turns back', about: 'A great clock slows and stops, its sand hangs in the air and the colour drains away, and then the same moment runs backwards.', secs: 8, x: 0.5 },
-      { id: 'step', name: 'The teleport', about: 'Through the traveller\u2019s own eyes: light climbs out of the floor, the hall comes apart, and they are pulled through a tunnel into the dark. Fast movement.', secs: 9, x: 0.5 }
+      { id: 'step', name: 'The teleport', about: 'Through the traveller\u2019s own eyes: light climbs out of the floor, the hall comes apart, and they are pulled through a tunnel into the dark. Fast movement.', secs: 9, x: 0.5 },
+      { id: 'book', name: 'The land stands up', about: 'A book opens on a table and a painted land folds up out of its pages: mountains, a castle, a village and a paper sea. Then night falls and the windows light.', secs: 7.2, loop: 9.2, x: 0.5, fit: 0.6 },
+      { id: 'letter', name: 'The sealed letter', about: 'By candlelight a wax seal cracks and a letter unfolds, and the words of the scene write themselves on its paper by hand.', secs: 4.4, loop: 4.6, x: 0.5, fit: 0.52, paper: PAPER },
+      { id: 'secret', name: 'The letter and the flame', about: 'The same letter, but after nine seconds the candle leans in close, for a hidden line that burns in.', secs: 11, loop: 12, x: 0.5, fit: 0.52, paper: PAPER },
+      { id: 'doors', name: 'The great doors', about: 'Two blows on tall bronze doors, light in the crack, the torches blow out, and a horned dragon with burning eyes is already standing there.', secs: 7.8, loop: 9.8, x: 0.5, fit: 0.5 },
+      { id: 'window', name: 'A great deed', about: 'Broken panes rise in a dark chapel and lock together into a stained glass window of a hero, and the sun comes through.', secs: 6.8, loop: 8, x: 0.5, fit: 0.42 },
+      { id: 'fallen', name: 'A hero falls', about: 'The same stained glass window breaks, the candles go out one by one, and one piece stays lit.', secs: 6.4, loop: 7.5, x: 0.5, fit: 0.42 },
+      { id: 'treasure', name: 'The treasure chest', about: 'A chest opens, gold leaps out and a shining sword rises, turning.', secs: 6.8, loop: 9.6, x: 0.5, fit: 0.5 },
+      { id: 'mimic', name: 'The mimic', about: 'The same chest and the same gold, until the gold sinks and it opens its eyes, licks its teeth and snaps shut.', secs: 7.6, loop: 9.2, x: 0.5, fit: 0.5 }
     ]
   };
   var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift', firelight: 'campfire', film: 'tear' };
@@ -206,6 +221,14 @@
     var e = eyePick('eye', set.eye);
     if (set.size !== 'full') return set.size === 'large' ? e.big : set.size === 'small' ? 0.55 : 1;
     return Math.max(e.big, Math.min(w * 0.94 / e.box[0], (cy - 8) / e.box[1], (h - cy - 8) / e.box[2]) / W);
+  }
+  // paperOf is the paper a scene's words are written on: that of its only
+  // film, unless an eye has the middle of the screen.
+  function paperOf(s) {
+    var f = s.overlays.filter(function (o) { return o.kind === 'film'; });
+    if (f.length !== 1 || s.overlays.some(function (o) { return o.kind === 'eye'; })) return null;
+    var paper = filmOf(f[0].params.look).paper;
+    return paper ? { at: f[0].at, paper: paper } : null;
   }
   function filmOf(id) { return LOOKS.film.filter(function (f) { return f.id === id; })[0] || LOOKS.film[0]; }
   var DEFAULT_EYE = '#3dff7a';
@@ -321,6 +344,14 @@
       if (inList(t.out, TEXT.leavings)) line.out = t.out;
       out.text.push(line);
     });
+    // Words written on a film's paper wait until it lies open, all of them
+    // moved on together so the gaps between them stay.
+    var sheet = paperOf(out);
+    if (sheet) {
+      var written = out.text.filter(function (t) { return !t.layout; });
+      var late = sheet.at + sheet.paper.open - Math.min.apply(null, written.map(function (t) { return t.at; }));
+      if (late > 0) written.forEach(function (t) { t.at = Math.min(120, Math.round((t.at + late) * 1000) / 1000); });
+    }
     // Moments only when there are some, so an older scene normalises to the
     // object it always did. The Director's note is never kept: it is not
     // the player's to see.
@@ -535,6 +566,25 @@
     '.cs-cut-light:not(.cs-cut-held) .cs-cut-x,.cs-cut-light:not(.cs-cut-held) .cs-cut-end{color:rgba(28,24,34,.78)}',
     // Over film bars they sit on black, so they carry their own dark instead.
     '.cs-cut-light.cs-cut-bars:not(.cs-cut-held) .cs-cut-x,.cs-cut-light.cs-cut-bars:not(.cs-cut-held) .cs-cut-end{color:#fff;background-color:rgba(20,18,26,.72)}',
+    // On paper the words are a hand's: one box of fixed size, bent to the
+    // paper's corners (Film.sheet), its letters shrunk until they all fit.
+    '.cs-cut-film.cs-cut-sheet:after{display:none}',
+    '.cs-cut-film .cs-cut-wide{-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}',
+    '.cs-cut-words.cs-cut-paper{top:0;right:auto;left:0;padding:0;gap:.75em;align-items:stretch;text-align:left;transform-origin:0 0;--cs-cut-ink:#2a170c;--cs-cut-haze:transparent}',
+    '.cs-cut-paper .cs-cut-line{max-width:none;font-family:"cs-cut-hand","Caveat","Segoe Print","Bradley Hand",cursive;font-size:1em;font-style:normal;font-weight:400;line-height:1.65;letter-spacing:0;text-indent:0;text-transform:none;text-align:left;text-wrap:pretty;text-shadow:none}',
+    '.cs-cut-paper .cs-cut-line.cs-cut-title{font-size:1.45em}',
+    '.cs-cut-paper .cs-cut-line.cs-cut-caption{font-size:.9em;text-align:right}',
+    '.cs-cut-paper .cs-cut-line.cs-cut-gap{visibility:hidden;animation:none}',
+    '.cs-cut-paper .cs-cut-line.cs-cut-pen{animation:none}',
+    '.cs-cut-paper .cs-cut-line.cs-cut-pen.cs-cut-gone{animation:cs-cut-gone 1.1s ease-in forwards}',
+    '.cs-cut-paper .cs-cut-w{padding:0 .3em;margin:0 -.3em;-webkit-mask-image:linear-gradient(90deg,#000 47%,transparent 53%);mask-image:linear-gradient(90deg,#000 47%,transparent 53%);-webkit-mask-size:250% 100%;mask-size:250% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;animation:cs-cut-pen .4s linear both}',
+    '@keyframes cs-cut-pen{0%{opacity:1;-webkit-mask-position:100% 0;mask-position:100% 0;color:#12162f}70%{color:#12162f}100%{opacity:1;-webkit-mask-position:0 0;mask-position:0 0}}',
+    // A line that burns in on paper is one the flame brings up: it glows,
+    // then stays as a scorch.
+    '.cs-cut-paper .cs-cut-in-burn{color:#6d2c08}',
+    '.cs-cut-paper .cs-cut-in-burn .cs-cut-w{-webkit-mask-image:none;mask-image:none;animation:cs-cut-scorch 3.4s ease-out both}',
+    '@keyframes cs-cut-scorch{0%{opacity:0;color:#ff9a3c;text-shadow:0 0 .5em #ff7a1e}25%{opacity:1;color:#f0681a;text-shadow:0 0 .5em #ff7a1e,0 0 .15em #ffb347}100%{opacity:1;color:#6d2c08;text-shadow:0 0 .35em rgba(120,50,8,.5)}}',
+    '.cs-cut-onpaper:not(.cs-cut-held) .cs-cut-end{color:#fff;background-color:rgba(20,18,26,.72)}',
     '.cs-cut-words.cs-cut-foot{top:auto;bottom:max(68px,11%)}',
     '.cs-cut-bars .cs-cut-words.cs-cut-foot{bottom:max(68px,15%)}',
     '.cs-cut-grain{position:absolute;inset:-64px;pointer-events:none;opacity:0;transition:opacity 3s ease-out;animation:cs-cut-grain .5s steps(4) infinite}',
@@ -1601,13 +1651,24 @@
     } catch (e) { return false; }
   }
 
+  // The hand the letter is written in, fetched only for a scene that needs it.
+  var hand = null;
+  function handFont() {
+    if (hand) return hand;
+    try {
+      var f = new root.FontFace('cs-cut-hand', 'url("' + FILM_BASE + 'hand.woff2' + FILM_VER + '")');
+      hand = f.load().then(function () { root.document.fonts.add(f); }, function () { hand = null; });
+    } catch (e) { hand = Promise.resolve(); }
+    return hand;
+  }
+
   // onShown is called once its picture is up.
   function Film(o, calm, onShown) {
     var self = this, doc = root.document;
     this.onShown = onShown;
     this.set = filmOf(o.params.look);
     this.el = doc.createElement('div');
-    this.el.className = 'cs-cut-film' + (this.set.light ? ' cs-cut-pale' : '');
+    this.el.className = 'cs-cut-film' + (this.set.light ? ' cs-cut-pale' : '') + (this.set.paper ? ' cs-cut-sheet' : '');
     this.el.setAttribute('aria-hidden', 'true');
     this.pic = doc.createElement('img');
     this.pic.alt = '';
@@ -1633,16 +1694,38 @@
     this.el.appendChild(v);
   }
   Film.prototype.layout = function (w, h) {
-    var tall = w < h, H = tall ? Math.max(h * 0.71, w * 9 / 16) : h, x = this.set.x, over = H * 16 / 9 - w;
+    var set = this.set, tall = w < h, H = tall ? Math.max(h * 0.71, w * 9 / 16) : h, x = set.x;
+    if (tall && set.fit) H = Math.min(H, w / set.fit * 9 / 16);
+    // A screen much wider than the film would cut the paper's top and foot.
+    var wide = !!set.paper && w > h * 1.9, W = wide ? h * 1.9 : w, left = (w - W) / 2;
+    var top = tall ? (set.fit ? Math.max(h * 0.1, (h * 0.86 - H) / 2) : h * 0.1) : 0, over = H * 16 / 9 - W;
     // object-position is a share of what is cut off, not of the picture.
-    var at = over > 1 ? clamp01((x * H * 16 / 9 - w / 2) / over) : 0.5;
+    var at = over > 1 ? clamp01((x * H * 16 / 9 - W / 2) / over) : 0.5;
     [this.pic, this.video].forEach(function (m) {
       if (!m) return;
       m.style.height = H + 'px';
-      m.style.top = (tall ? h * 0.1 : 0) + 'px';
+      m.style.top = top + 'px';
+      m.style.left = left + 'px';
+      m.style.width = W + 'px';
       m.style.objectPosition = at * 100 + '% 50%';
       m.classList.toggle('cs-cut-tall', tall);
+      m.classList.toggle('cs-cut-wide', wide);
     });
+    var dw = Math.max(W, H * 16 / 9), dh = dw * 9 / 16;
+    this.at0 = { x: left + (W - dw) * at, y: top + (H - dh) / 2, w: dw, h: dh };
+  };
+  // sheet is the transform that lays a box of the paper's own size on the
+  // paper, as the film shows it on this screen.
+  Film.prototype.sheet = function () {
+    var a = this.at0, p = this.set.paper, W = p.wide, T = p.tall;
+    var q = p.corners.map(function (c) { return [a.x + c[0] * a.w, a.y + c[1] * a.h]; });
+    var dx1 = q[1][0] - q[2][0], dx2 = q[3][0] - q[2][0], sx = q[0][0] - q[1][0] + q[2][0] - q[3][0];
+    var dy1 = q[1][1] - q[2][1], dy2 = q[3][1] - q[2][1], sy = q[0][1] - q[1][1] + q[2][1] - q[3][1];
+    var d = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / d, k = (dx1 * sy - sx * dy1) / d;
+    return 'matrix3d(' + [
+      (q[1][0] - q[0][0] + g * q[1][0]) / W, (q[1][1] - q[0][1] + g * q[1][1]) / W, 0, g / W,
+      (q[3][0] - q[0][0] + k * q[3][0]) / T, (q[3][1] - q[0][1] + k * q[3][1]) / T, 0, k / T,
+      0, 0, 1, 0, q[0][0], q[0][1], 0, 1].map(function (n) { return +n.toFixed(8); }).join(',') + ')';
   };
   Film.prototype.toStill = function () {
     this.drop();
@@ -2773,7 +2856,8 @@
   // Lines are plain text nodes: a scene's words are never read as markup.
   // boxes holds one container per layout; a line goes to its layout's box,
   // in scene order among the lines already there.
-  function Words(boxes, scene, still, host, quiet) {
+  function Words(boxes, scene, still, host, quiet, paper) {
+    this.paper = !!paper;
     this.boxes = boxes;
     this.still = !!still;
     this.host = host;
@@ -2781,6 +2865,16 @@
     this.live = [];
     this.seed = seedOf(scene.id + '|words');
     this.lines = scene.text.map(function (t) { return { spec: t, box: boxes[t.layout || 'middle'] || boxes.middle, node: null, gone: false }; });
+    // A written word never moves, so every line has its place on the paper
+    // from the start, unseen until it is written and again once it has gone.
+    if (this.paper) this.lines.forEach(function (l) {
+      if (l.spec.layout) return;
+      l.gap = document.createElement('p');
+      l.gap.className = 'cs-cut-line cs-cut-gap cs-cut-' + l.spec.style;
+      l.gap.setAttribute('aria-hidden', 'true');
+      l.gap.textContent = l.spec.say;
+      l.box.appendChild(l.gap);
+    });
   }
   // Where each shown line sits, by layout: its box's place on screen plus
   // its offset in the box, so the line's own arrival transform is left out.
@@ -2823,17 +2917,19 @@
         l.node = this.make(l.spec);
         var next = null;
         for (var j = i + 1; j < this.lines.length; j++) if (this.lines[j].node && this.lines[j].box === l.box) { next = this.lines[j].node; break; }
-        l.box.insertBefore(l.node, next);
+        if (l.gap) l.box.replaceChild(l.node, l.gap);
+        else l.box.insertBefore(l.node, next);
         // Traced on the next frame, once the line has its place.
-        if (!this.quiet && WORD_FX[l.spec['in']]) l.trace = true;
+        if (!this.quiet && !l.gap && WORD_FX[l.spec['in']]) l.trace = true;
       }
       if (a && l.node && a.leaving > 0 && !l.gone) {
         l.gone = true;
-        if (!this.quiet && WORD_FX[l.spec.out]) this.start(l.spec.out, l, i, true);
+        if (!this.quiet && !l.gap && WORD_FX[l.spec.out]) this.start(l.spec.out, l, i, true);
         l.node.className += ' cs-cut-gone' + (l.spec.out ? ' cs-cut-out-' + l.spec.out : '');
       }
       if (!a && l.node && l.gone) {
-        l.box.removeChild(l.node);
+        if (l.gap) l.box.replaceChild(l.gap, l.node);
+        else l.box.removeChild(l.node);
         l.node = null;
       }
     }
@@ -2864,8 +2960,39 @@
       if (!more) this.live.splice(i, 1);
     }
   };
+  // written says whether a line is put on the paper a word at a time, by the
+  // pen or by the flame.
+  Words.prototype.written = function (spec) {
+    return this.paper && !spec.layout && (!spec['in'] || spec['in'] === 'ink' || spec['in'] === 'burn');
+  };
+  // fit makes the paper's letters as large as lets every line be on it at once.
+  Words.prototype.fit = function (sheet) {
+    var box = this.boxes.middle, size = 46;
+    box.style.width = sheet.wide + 'px';
+    box.style.height = 'auto';
+    for (; size > 10; size--) {
+      box.style.fontSize = size + 'px';
+      if (box.offsetHeight <= sheet.tall && box.scrollWidth <= sheet.wide) break;
+    }
+    box.style.height = sheet.tall + 'px';
+  };
   Words.prototype.make = function (spec) {
     var p = document.createElement('p');
+    if (this.written(spec) && !this.quiet) {
+      var burns = spec['in'] === 'burn', took = 0, each = Math.min(0.045, 4 / spec.say.length);
+      p.className = 'cs-cut-line cs-cut-pen cs-cut-' + spec.style + (burns ? ' cs-cut-in-burn' : '');
+      spec.say.split(' ').forEach(function (w, k) {
+        if (k) p.appendChild(document.createTextNode(' '));
+        var s = document.createElement('span'), d = Math.max(0.12, w.length * each);
+        s.className = 'cs-cut-w';
+        s.style.animationDelay = took.toFixed(2) + 's';
+        if (!burns) s.style.animationDuration = (d * 1.15).toFixed(2) + 's';
+        s.textContent = w;
+        took += burns ? d * 0.6 : d + each;
+        p.appendChild(s);
+      });
+      return p;
+    }
     p.className = 'cs-cut-line cs-cut-' + spec.style + (spec['in'] ? ' cs-cut-in-' + spec['in'] : '');
     if (spec.style === 'whisper' && !spec['in']) {
       // A whisper's own arrival is a word at a time.
@@ -3024,7 +3151,12 @@
       films.forEach(function (f) { el.insertBefore(f.el, gpu ? gpu.canvas : canvas); });
       uctx = under.getContext('2d');
     }
-    var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm, el, rm || still);
+    var sheet = paperOf(scene) && films[0];
+    if (sheet) {
+      el.classList.add('cs-cut-onpaper');
+      handFont().then(function () { if (sized && !done) words.fit(sheet.set.paper); });
+    }
+    var words = new Words({ middle: wordsEl, corner: cornerEl }, scene, rm, el, rm || still, sheet);
     var hasEye = scene.overlays.some(function (o) { return o.kind === 'eye'; });
     var campfire = scene.overlays.some(function (o) { return o.kind === 'firelight' && o.params.look !== 'glow'; });
     var sigil = null;
@@ -3044,8 +3176,12 @@
       var cy = hasEye && scene.text.some(function (x) { return !x.layout; }) ? h * 0.4 : h * 0.47, eye = layers.filter(function (l) { return l instanceof Eye; })[0];
       if (eye && eye.set.size === 'full') cy = h * (cy < h * 0.45 ? 0.45 : 0.49);
       layers.forEach(function (l) { if (l instanceof Eye) l.layout(w / 2, cy, W, dpr, w, h); else l.layout(w, h); });
-      wordsEl.classList.toggle('cs-cut-foot', !hasEye && films.length > 0);
-      if (hasEye) {
+      wordsEl.classList.toggle('cs-cut-foot', !hasEye && !sheet && films.length > 0);
+      if (sheet) {
+        wordsEl.classList.add('cs-cut-paper');
+        wordsEl.style.transform = sheet.sheet();
+        words.fit(sheet.set.paper);
+      } else if (hasEye) {
         wordsEl.classList.remove('cs-cut-mid');
         // Under the lids; an eye that fills the screen has them across its foot.
         var foot = cy + Math.max(0.306 * W, eyePick('eye', eye.set.eye).box[2] * eye.size) + Math.max(26, h * 0.05);

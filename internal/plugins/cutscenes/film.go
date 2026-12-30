@@ -14,15 +14,23 @@ type Film struct {
 // (TestEngineFilmsMatchTheServer): a film's layer always builds for exactly
 // that long, so Close and the ending wait for the story to finish.
 var Films = map[string]Film{
-	"flesh":  {7.5, "“Look closer” is body horror: raw flesh, and an eye full of smaller eyes. Check that everyone you show it to is fine with that."},
-	"horror": {12, "“The wrong face” is body horror: eyes in black slime where no eyes should be. Check that everyone you show it to is fine with that."},
-	"glass":  {8.4, ""},
-	"time":   {8, ""},
-	"step":   {9, "“The teleport” moves fast, which can make some people queasy. Anyone whose device asks for less motion gets a still picture."},
-	"slime":  {7.6, ""},
-	"deep":   {9.2, ""},
-	"tear":   {8.6, ""},
-	"sun":    {7, ""},
+	"flesh":    {7.5, "“Look closer” is body horror: raw flesh, and an eye full of smaller eyes. Check that everyone you show it to is fine with that."},
+	"horror":   {12, "“The wrong face” is body horror: eyes in black slime where no eyes should be. Check that everyone you show it to is fine with that."},
+	"glass":    {8.4, ""},
+	"time":     {8, ""},
+	"step":     {9, "“The teleport” moves fast, which can make some people queasy. Anyone whose device asks for less motion gets a still picture."},
+	"slime":    {7.6, ""},
+	"deep":     {9.2, ""},
+	"tear":     {8.6, ""},
+	"sun":      {7, ""},
+	"book":     {7.2, ""},
+	"letter":   {4.4, ""},
+	"secret":   {11, ""},
+	"doors":    {7.8, ""},
+	"window":   {6.8, ""},
+	"fallen":   {6.4, ""},
+	"treasure": {6.8, ""},
+	"mimic":    {7.6, ""},
 }
 
 // filmOf is the film a layer's look plays.
