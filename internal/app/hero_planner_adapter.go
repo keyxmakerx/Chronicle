@@ -30,7 +30,7 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 	if err != nil {
 		return nil, err
 	}
-	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers)}
+	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers), Hides: p.Hides}
 	for _, s := range p.Steps {
 		step := entities.HeroStep{
 			FieldKey: s.FieldKey, Label: s.Label, CanMake: s.CanMake,
@@ -68,7 +68,7 @@ func (a heroPlannerAdapter) VisitorPlan(ctx context.Context, campaignID string) 
 	if err != nil {
 		return nil, err
 	}
-	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers)}
+	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers), Hides: p.Hides}
 	for _, s := range p.Steps {
 		out.Steps = append(out.Steps, entities.HeroStep{
 			FieldKey: s.FieldKey, Label: s.Label, Choices: heroChoices(ctx, s.Choices),

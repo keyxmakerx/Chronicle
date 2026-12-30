@@ -378,6 +378,12 @@ html[data-tt-sheet] .tt-pn { display: inline; }
   .tt-pw { display: none; }
   .tt-pn { display: inline; }
 }
+/* Narrower than one line of the short words: five equal steps, and "2× bane"
+   takes two lines, so the last step is never cut off. */
+@container (max-width: 270px) {
+  .tt-pedge { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-self: stretch; }
+  .tt-pedge button { white-space: normal; padding-inline: 2px; line-height: 1.2; }
+}
 
 /* A section drawn into a players' screen card (data-tt-mount): the card is its
    frame, so the leaf's own border goes, and the log keeps a height the card

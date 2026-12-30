@@ -96,6 +96,8 @@ type CreatorPlan struct {
 	// Numbers is how the hero's starting numbers come from the picks, with
 	// only fields the character preset has; nil when the system declares none.
 	Numbers *CreatorNumbers `json:"numbers,omitempty"`
+	// Hides names entry properties the creator never prints.
+	Hides []string `json:"hides,omitempty"`
 }
 
 // CreatorNumbers is CreatorNumbersDef checked against the preset's fields.
@@ -143,6 +145,7 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 		return plan, nil
 	}
 	plan.Numbers = creatorNumbers(preset)
+	plan.Hides = preset.CreatorHides
 	for _, f := range creatorOrdered(preset) {
 		// A key ending in the creator's options suffix would collide with the
 		// field that keeps another step's bought options.

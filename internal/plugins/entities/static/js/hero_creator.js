@@ -189,11 +189,11 @@
   function hidden(k) { return HIDE[k] === 1 || /_display$/.test(k) || /quick_build$/.test(k); }
 
   // The scalar facts of an entry, as [label, value]; the buy list's budget is
-  // "Points to spend".
-  function factsOf(c) {
+  // "Points to spend". hides holds the properties the system keeps off the page.
+  function factsOf(c, hides) {
     var props = c.properties || {}, bl = buyList(props), out = [];
     Object.keys(props).forEach(function (k) {
-      if (hidden(k)) return;
+      if (hidden(k) || (hides && hides.indexOf(k) >= 0)) return;
       var v = props[k];
       // A fact is a short line, so a rules marker in it shows as its words.
       if (isScalar(v)) out.push([bl && k === bl.budgetKey ? 'Points to spend' : words(k), plain(v)]);
@@ -230,11 +230,11 @@
   }
 
   // The rules sections an entry carries beyond its facts and buy list.
-  function sectionsOf(c, terms) {
+  function sectionsOf(c, terms, hides) {
     var props = c.properties || {}, bl = buyList(props), out = [];
     Object.keys(props).sort().forEach(function (k) {
       var v = props[k];
-      if (hidden(k) || (bl && bl.key === k) || isScalar(v)) return;
+      if (hidden(k) || (hides && hides.indexOf(k) >= 0) || (bl && bl.key === k) || isScalar(v)) return;
       var html = '';
       if (namedList(v)) {
         html = v.map(function (it) {
@@ -1028,10 +1028,10 @@
   Creator.prototype.entries = function (si) {
     var st = this.plan.steps[si], q = lower((this.find[st.fieldKey] || '').trim());
     if (this.unused(st)) return [];
-    var pool = this.pool(st);
+    var pool = this.pool(st), hides = this.plan.hides;
     if (!q) return pool;
     return pool.filter(function (c) {
-      var f = factsOf(c).map(function (x) { return x[1]; }).join(' ');
+      var f = factsOf(c, hides).map(function (x) { return x[1]; }).join(' ');
       return lower(c.name + ' ' + plain(c.summary) + ' ' + f).indexOf(q) >= 0;
     });
   };
@@ -1289,7 +1289,7 @@
   };
 
   Creator.prototype.factsHTML = function (c, max) {
-    var f = factsOf(c).slice(0, max || 12);
+    var f = factsOf(c, this.plan.hides).slice(0, max || 12);
     if (!f.length) return '';
     return '<dl class="hc-facts">' + f.map(function (x) { return '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>';
   };
@@ -1470,7 +1470,7 @@
     if (!l.length && !this.showNh(st) && !this.canOwn(st)) return '<div class="hc-grid">' + this.emptyHTML() + '</div>';
     var h = '<div class="hc-grid" data-grid role="listbox" aria-label="' + esc(st.label) + '">', br = pinBreak(l);
     l.forEach(function (c, i) {
-      var pk = self.isPicked(st, c), held = self.heldFrom(st, c), ft = factsOf(c).slice(0, 2).map(function (x) { return '<b>' + esc(x[0]) + '</b> ' + esc(x[1]); }).join(' · ');
+      var pk = self.isPicked(st, c), held = self.heldFrom(st, c), ft = factsOf(c, self.plan.hides).slice(0, 2).map(function (x) { return '<b>' + esc(x[0]) + '</b> ' + esc(x[1]); }).join(' · ');
       h += '<div class="hc-gcard' + (i === ci ? ' is-focus' : '') + (pk ? ' is-picked' : '') + (held ? ' is-held' : '') + (self.canPin(c) ? ' has-pin' : '') + '" role="option" tabindex="' + (i === ci ? 0 : -1) + '" aria-selected="' + (i === ci) + '" data-i="' + i + '" data-k="' + esc(pinKey(c)) + '"' + self.cardAttrs(c) + '>' +
         '<span class="hc-top"><span' + (pk ? ' class="hc-pk"' : '') + '>' + (pk ? 'Your choice' : esc(self.cardKind(st, c))) + '</span>' + self.marksHTML(st, c, false) + '</span>' +
         '<h3 class="hc-disp">' + esc(c.name) + '</h3><p class="hc-sum">' + esc(held ? 'Yours already, from ' + held + '.' : plain(c.summary)) + '</p>' + (ft ? '<span class="hc-ft">' + ft + '</span>' : '') + self.rowPinHTML(c) + '</div>';
@@ -1658,7 +1658,7 @@
     var bl = buyList(c.properties);
     if (bl) h += this.buyHTML(st, c, bl);
     if (tx.body) h += '<section><h4>About</h4>' + (c.source === 'campaign' ? '<div class="hc-text">' + tx.body + '</div>' : prose(tx.body, T)) + '</section>';
-    sectionsOf(c, T).forEach(function (s) { h += '<section><h4>' + esc(s.title) + '</h4>' + s.html + '</section>'; });
+    sectionsOf(c, T, this.plan.hides).forEach(function (s) { h += '<section><h4>' + esc(s.title) + '</h4>' + s.html + '</section>'; });
     return h + '</div>';
   };
 

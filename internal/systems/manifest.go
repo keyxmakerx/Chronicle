@@ -773,6 +773,11 @@ type EntityPresetDef struct {
 	// ignored, so a system can name a step a campaign has no list for.
 	CreatorOrder []string `json:"creator_order,omitempty"`
 
+	// CreatorHides names entry properties the hero creator never prints:
+	// numbers and keys only its sums read. They still reach the browser, so
+	// nothing secret belongs here.
+	CreatorHides []string `json:"creator_hides,omitempty"`
+
 	// CreatorNumbers lets the hero creator fill in a new hero's starting
 	// numbers from the entries picked at its steps. Absent: the creator
 	// leaves every number for the sheet.
