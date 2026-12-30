@@ -474,18 +474,18 @@ templ logbookMargin(v logbookView, n logbookEntry) {
 							if n.Writing && it.Kind == "line" && it.Audience == AudienceParty {
 								<button type="button" class="quiet-word lb-use" data-lb-use>Use</button>
 							}
+							if n.Open && it.Mine && it.Kind == "line" && n.Detail != nil && n.Detail.LineDate != "" {
+								<div class="lb-own">
+									<button type="button" class="quiet-word" data-lb-edit>Edit</button>
+									if it.Audience == AudienceParty {
+										<button type="button" class="quiet-word" data-lb-aud={ AudienceMe }>Make it only you</button>
+									} else if it.Audience == AudienceMe {
+										<button type="button" class="quiet-word" data-lb-aud={ AudienceParty }>Share with the party</button>
+									}
+									<button type="button" class="quiet-word" data-lb-remove>Remove</button>
+								</div>
+							}
 						</div>
-						if n.Open && it.Mine && it.Kind == "line" && n.Detail != nil && n.Detail.LineDate != "" {
-							<div class="lb-own">
-								<button type="button" class="quiet-word" data-lb-edit>Edit</button>
-								if it.Audience == AudienceParty {
-									<button type="button" class="quiet-word" data-lb-aud={ AudienceMe }>Make it only you</button>
-								} else if it.Audience == AudienceMe {
-									<button type="button" class="quiet-word" data-lb-aud={ AudienceParty }>Share with the party</button>
-								}
-								<button type="button" class="quiet-word" data-lb-remove>Remove</button>
-							</div>
-						}
 					</li>
 				}
 			</ul>

@@ -181,6 +181,11 @@
 }
 .lb-editor .chronicle-editor__status { position: absolute; top: 0; right: 0; padding: 0; border: 0; line-height: 44px; font-size: 13px; color: var(--lb-muted); }
 .lb-editor .chronicle-editor__status--error { color: var(--color-danger, #dc2626); }
+/* Under a mouse the marks sit close enough to keep one row; touch keeps its
+   room. */
+@media (hover: hover) and (pointer: fine) {
+  .lb-editor .chronicle-editor__toolbar { column-gap: 0; }
+}
 /* The few marks a recap needs; the rest keep their keys, and saving is its own. */
 .lb-editor .chronicle-editor__btn:is([data-cmd="strike"], [data-cmd="code"], [data-cmd="horizontalRule"], [data-cmd="heading1"], [data-cmd="heading3"], [data-cmd="taskList"], [data-cmd="redo"], [data-cmd="save"]),
 .lb-editor .chronicle-editor__separator { display: none; }
@@ -203,14 +208,22 @@
 .lb-words p { margin: 0; }
 .lb-words a { color: var(--color-accent-link, var(--color-accent)); text-decoration: none; }
 .lb-words a:hover { text-decoration: underline; }
-.lb-by { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 13px; color: var(--lb-muted); }
-.lb-by > span { min-width: 0; overflow-wrap: anywhere; }
+.lb-by { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 4px; font-size: 13px; color: var(--lb-muted); }
+.lb-by > span { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
 .lb-by .quiet-word { flex: none; min-height: 0; }
 .lb-use[aria-disabled="true"] { color: var(--lb-muted); cursor: default; text-decoration: none; }
-.lb-own { display: flex; flex-wrap: wrap; gap: 0 16px; opacity: 0; transition: opacity var(--dur-micro) var(--ease-out); }
+.lb-own { display: flex; flex-wrap: wrap; gap: 0 12px; opacity: 0; transition: opacity var(--dur-micro) var(--ease-out); }
 .lb-say:hover .lb-own, .lb-say:focus-within .lb-own { opacity: 1; }
+/* Controls hidden until wanted take no row of their own: they stand where the
+   writer's name is, which on the reader's own line says nothing they need
+   while acting on it. */
+@media (hover: hover) and (pointer: fine) {
+  .lb-own { position: absolute; left: 0; top: 50%; translate: 0 -50%; flex-wrap: nowrap; white-space: nowrap; }
+  .lb-by > span { transition: opacity var(--dur-micro) var(--ease-out); }
+  .lb-say:is(:hover, :focus-within) .lb-by:has(.lb-own) > span { opacity: 0; }
+}
 .lb-own .quiet-word, .lb-editline .quiet-word, .lb-sure .quiet-word { min-height: 24px; font-size: 13px; }
-.lb-say:has(.lb-editline) > :is(.lb-words, .lb-own), .lb-say:has(.lb-sure) > .lb-own { display: none; }
+.lb-say:has(.lb-editline) > .lb-words, .lb-say:has(.lb-editline, .lb-sure) .lb-own { display: none; }
 .lb-editline, .lb-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 13px; }
 .lb-edit-in {
   flex-basis: 100%; min-width: 0; padding: 6px 8px; font: inherit; font-size: 15px; resize: vertical;

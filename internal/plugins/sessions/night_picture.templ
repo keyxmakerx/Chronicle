@@ -18,10 +18,11 @@ templ nightPictureBox(cc *campaigns.CampaignContext, sessionID string, pic night
 		}
 		<div class="relative" data-widget="image-upload" data-endpoint={ endpoint } data-upload-url="/media/upload" data-csrf-token={ csrfToken }>
 			<button type="button" class="quiet-word" data-pick>
+				// The fold's own button already says add or change.
 				if pic.ID != "" {
-					Change the picture
+					Upload another
 				} else {
-					Add a picture
+					Upload a picture
 				}
 			</button>
 		</div>

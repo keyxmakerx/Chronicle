@@ -321,16 +321,43 @@
       [].forEach.call(el.querySelectorAll('[data-widget]'), function (w) { Chronicle.destroyWidget(w); });
     }
 
+    // carry moves what the reader has typed and not sent from a drawing of a
+    // night into the one replacing it: the adding row with its audience, and an
+    // open line edit. The elements themselves move, so they stay as they were.
+    function carry(old, neu) {
+      var held = document.activeElement;
+      var had = held && old.contains(held) ? held : null;
+      var row = old.querySelector('[data-lb-add]'), slot = neu.querySelector('[data-lb-add]');
+      if (row && slot) slot.replaceWith(row);
+      [].forEach.call(old.querySelectorAll('.lb-editline'), function (form) {
+        var id = form.closest('[data-lb-say]').getAttribute('data-lb-say');
+        var say = neu.querySelector('[data-lb-say="' + id + '"]');
+        if (!say) return;
+        say.querySelector('[data-lb-words]').after(form);
+        say.classList.add('is-asking');
+      });
+      return function () {
+        if (had && had.isConnected) had.focus({ preventScroll: true });
+      };
+    }
+
     // swap puts the fetched night in the old one's place, holding the page where
     // the reader has it.
     function swap(section, next) {
       if (gone || !section.isConnected) return null;
       var top = section.getBoundingClientRect().top;
-      var asked = section.hasAttribute('data-lb-asked');
+      // A night fetched alone is drawn as the one asked for; only the night the
+      // address named stays so, or ids meant for it would repeat.
+      if (!section.hasAttribute('data-lb-asked')) {
+        next.removeAttribute('data-lb-asked');
+        var recap = next.querySelector('#session-recap');
+        if (recap) recap.removeAttribute('id');
+      }
+      var refocus = carry(section, next);
       rest(section);
       section.replaceWith(next);
-      if (asked) next.setAttribute('data-lb-asked', '');
       wake(next);
+      refocus();
       area.scrollTop += next.getBoundingClientRect().top - top;
       current = -1;
       gather();
@@ -388,9 +415,11 @@
       if (busy) return;
       busy = true;
       button.disabled = true;
-      finish(section).catch(function (err) { notify(err.message); return false; }).then(function () {
+      finish(section).catch(function (err) { notify(err.message); return false; }).then(function (ok) {
         busy = false;
         button.disabled = false;
+        // Disabling it dropped focus; a failed press keeps the reader on it.
+        if (!ok && button.isConnected) button.focus({ preventScroll: true });
       });
     }
 
@@ -414,13 +443,9 @@
     function margin(section, next) {
       var old = section.querySelector('[data-lb-margin]'), neu = next.querySelector('[data-lb-margin]');
       if (!old || !neu) return;
-      var typed = old.querySelector('.lb-add-in');
-      var add = neu.querySelector('[data-lb-add]');
-      var had = typed && document.activeElement === typed;
-      // The adding row stays the same element, so what is typed stays typed.
-      if (typed && add) add.replaceWith(typed.closest('[data-lb-add]'));
+      var refocus = carry(old, neu);
       old.replaceWith(neu);
-      if (had) typed.focus({ preventScroll: true });
+      refocus();
       section.classList.toggle('has-margin', next.classList.contains('has-margin'));
       wake(neu);
     }
@@ -474,12 +499,27 @@
       return sessionURL(say.closest('section[data-lb-night]'), '/lines/' + encodeURIComponent(say.getAttribute('data-lb-say')));
     }
 
+    // back puts focus where a finished change to a line was made: that line's
+    // own control, or the adding box when the line has gone.
+    function back(section, id, control) {
+      var say = section.querySelector('[data-lb-say="' + id + '"]');
+      var to = (say && (say.querySelector(control) || say.querySelector('[data-lb-edit]'))) ||
+        section.querySelector('.lb-add-in');
+      if (to) to.focus({ preventScroll: true });
+    }
+
     function changeLine(say, options, failed) {
       var section = say.closest('section[data-lb-night]');
+      var id = say.getAttribute('data-lb-say');
+      var body = options.body || {};
+      var control = body.audience ? '[data-lb-aud]' : '[data-lb-edit]';
       if (say.hasAttribute('data-sending')) return;
       say.setAttribute('data-sending', '');
       ask(lineURL(say), options, failed).then(function () {
-        return refresh(section, margin);
+        // The saved edit is done with, so it is not carried into the redraw.
+        var form = body.text && say.querySelector('.lb-editline');
+        if (form) form.remove();
+        return refresh(section, margin).then(function () { back(section, id, control); });
       }).catch(function (err) {
         notify(err.message);
       }).then(function () { say.removeAttribute('data-sending'); });

@@ -1578,8 +1578,21 @@
       fetchOpts.credentials = 'omit';
     }
 
-    return fetch(url, fetchOpts);
+    return fetch(url, fetchOpts).then(function (res) { return signedOutAsFailure(url, res); });
   };
+
+  // A session that has ended answers a site route with a redirect to the login
+  // page, which fetch follows to a 200. Left so, every caller would read it as
+  // success, so it is handed on as the 401 it stands for. Signing in and out
+  // lead there on purpose.
+  function signedOutAsFailure(url, res) {
+    if (!res.redirected || /^\/(login|logout)(\?|$)/.test(url)) return res;
+    if (new URL(res.url, window.location.href).pathname !== '/login') return res;
+    return new Response(JSON.stringify({
+      error: 'unauthorized',
+      message: 'Your session has ended. Please reload the page and sign in again.'
+    }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+  }
 
   /**
    * apiAction sends a write through apiFetch and settles on its outcome, for

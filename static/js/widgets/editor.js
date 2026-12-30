@@ -544,7 +544,9 @@
       // word to it, so unsaved text goes out as the page is hidden.
       if (canEdit) {
         state.onHidden = function () {
-          if (document.visibilityState === 'hidden' && state.dirty && !state.saving) saveContent(state);
+          if (document.visibilityState !== 'hidden') return;
+          if (state.conflict) stashDraft(state, textBody(state));
+          else if (state.dirty && !state.saving) saveContent(state);
         };
         document.addEventListener('visibilitychange', state.onHidden);
       }
@@ -580,6 +582,9 @@
       // Save unsaved changes before destroying. With a save already on its
       // way, the words typed since are kept aside and follow it.
       if (findBarState && findBarState.editorState === state) closeFindBar(true);
+      // With a clash open nothing can save, and the choice goes with the
+      // editor, so the words are put by.
+      if (state.conflict) stashDraft(state, textBody(state));
       if (state.dirty && !state.saving) {
         saveContent(state);
       } else if (state.dirty && state.editSeq !== state.savingSeq) {
@@ -1202,6 +1207,7 @@
       enterEditMode(state);
       forgetWriteNow();
     }
+    offerDraft(state);
   }
 
   /** The text as the entry endpoints take it. */
@@ -1303,7 +1309,8 @@
             state.saving = false;
             if (state.editor.isDestroyed) {
               // The editor is gone, so there is nowhere to show the choice.
-              Chronicle.notify('Your last changes were not saved: someone else saved this text first.', 'error');
+              stashDraft(state, state.lastWords || body);
+              Chronicle.notify('Your last changes were not saved: someone else saved this text first. Open it again to put them back.', 'error');
               return null;
             }
             showConflict(state, data);
@@ -1315,7 +1322,7 @@
           // copy of the text.
           return res.json().catch(function () { return {}; }).then(function (data) {
             var err = new Error('Save failed: ' + res.status);
-            if (data && data.error === 'not_saved') err.say = data.message;
+            if (data && (data.error === 'not_saved' || res.status === 401)) err.say = data.message;
             throw err;
           });
         }
@@ -1332,6 +1339,7 @@
           return;
         }
         state.dirty = false;
+        if (state.stashed) dropDraft(state);
         setStatus(state.statusEl, 'saved');
         updateSaveButton(state.toolbar, false);
         Chronicle.markClean('editor');
@@ -1339,6 +1347,7 @@
       .catch(function (err) {
         state.failed = true;
         console.error('[Editor] Save error:', err);
+        if (state.editor.isDestroyed) stashDraft(state, state.lastWords || body);
         Chronicle.notify(err.say || 'Failed to save content', 'error');
         state.saving = false;
         setStatus(state.statusEl, 'error', err.say || 'Failed to save');
@@ -1439,6 +1448,73 @@
       state.conflictBar.parentNode.removeChild(state.conflictBar);
     }
     state.conflictBar = null;
+  }
+
+  // --- Words put by ---
+  // Text that could not be saved by an editor the reader has left is kept in
+  // this tab, under the endpoint and the reader, and offered back when the
+  // same text is next opened.
+
+  function draftKey(state) {
+    var reader = document.documentElement.getAttribute('data-signed-in') || '';
+    return 'chronicle-draft:' + reader + ':' + state.endpoint;
+  }
+
+  function stashDraft(state, body) {
+    if (!state.endpoint) return;
+    try {
+      sessionStorage.setItem(draftKey(state), JSON.stringify({
+        entry: body.entry, rev: body.base_rev !== undefined ? body.base_rev : state.rev
+      }));
+      state.stashed = true;
+    } catch (e) { /* storage refused: the warning already said it is unsaved */ }
+  }
+
+  function dropDraft(state) {
+    state.stashed = false;
+    try { sessionStorage.removeItem(draftKey(state)); } catch (e) { /* nothing to drop */ }
+  }
+
+  function offerDraft(state) {
+    if (!state.endpoint || state.locked || !state.canEdit) return;
+    if (Chronicle.sameReader && !Chronicle.sameReader()) return;
+    var draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem(draftKey(state))); } catch (e) { return; }
+    var mine = draft && parseEntry(draft.entry);
+    if (!mine) return;
+    if (draft.entry === textBody(state).entry) { dropDraft(state); return; }
+
+    var bar = document.createElement('div');
+    bar.className = 'chronicle-editor__conflict chronicle-editor__draft';
+    bar.setAttribute('role', 'alert');
+    var msg = document.createElement('p');
+    msg.className = 'chronicle-editor__conflict-msg';
+    msg.textContent = 'You have words here that were not saved.';
+    var actions = document.createElement('div');
+    actions.className = 'chronicle-editor__conflict-actions';
+    var back = conflictButton('Put it back', true);
+    back.addEventListener('click', function () {
+      var doc = mine;
+      // Someone saved since these words were written: keep theirs below, as
+      // "Keep both" does, rather than write over it.
+      if (draft.rev !== state.rev && !isBlank(state.editor.state.doc)) {
+        doc = { type: 'doc', content: (mine.content || []).concat({ type: 'horizontalRule' }, state.editor.getJSON().content || []) };
+      }
+      bar.remove();
+      dropDraft(state);
+      if (!state.isEditing) enterEditMode(state);
+      state.editor.commands.setContent(doc, { emitUpdate: true });
+    });
+    var away = conflictButton('Throw it away', false);
+    away.addEventListener('click', function () {
+      bar.remove();
+      dropDraft(state);
+    });
+    actions.appendChild(back);
+    actions.appendChild(away);
+    bar.appendChild(msg);
+    bar.appendChild(actions);
+    state.el.insertBefore(bar, state.contentEl);
   }
 
   // --- Status ---

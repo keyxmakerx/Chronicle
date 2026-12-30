@@ -207,3 +207,75 @@ test('answering the coming night saves and redraws its sentence', { skip }, asyn
   assert.deepEqual(sent.body, { status: 'accepted' });
   assert.equal(await p.getAttribute(`${night} [data-cu-status="accepted"]`, 'aria-pressed'), 'true');
 });
+
+const mine = `${bell} [data-lb-say="l2"]`;
+
+test('starting to write carries over an unsent line, its audience and an open line edit', { skip }, async (t) => {
+  const p = await open(t);
+  await p.fill(`${bell} .lb-add-in`, 'Half a thought');
+  await p.selectOption(`${bell} .lb-add-aud`, 'me');
+  await p.click(`${mine} [data-lb-edit]`);
+  await p.fill(`${mine} .lb-edit-in`, 'We owe the ferryman twice.');
+  await write(p);
+  assert.equal(await p.inputValue(`${bell} .lb-add-in`), 'Half a thought');
+  assert.equal(await p.inputValue(`${bell} .lb-add-aud`), 'me');
+  assert.equal(await p.inputValue(`${mine} .lb-edit-in`), 'We owe the ferryman twice.');
+});
+
+test('after a line is saved, removed or added, focus is on its control or the adding box', { skip }, async (t) => {
+  const p = await open(t);
+  const focused = () => p.evaluate(() => {
+    const e = document.activeElement;
+    return e.closest('[data-lb-say]')?.getAttribute('data-lb-say') + ' ' + (e.getAttributeNames().find((n) => n.startsWith('data-lb-')) || e.className);
+  });
+  await p.click(`${mine} [data-lb-edit]`);
+  await p.click(`${mine} [data-lb-save]`);
+  await p.waitForFunction((s) => !document.querySelector(s + ' .lb-edit-in') && document.activeElement.matches('[data-lb-edit]'), mine);
+  assert.equal(await focused(), 'l2 data-lb-edit');
+});
+
+test('a failed Done writing returns focus to its button', { skip }, async (t) => {
+  const p = await open(t);
+  await write(p);
+  await p.evaluate(() => { window.save = 500; });
+  await p.click(recap);
+  await p.keyboard.type(' Kept.');
+  await p.click(`${bell} [data-lb-done]`);
+  await p.waitForFunction(() => window.notices.some((n) => n.includes('still here')));
+  await p.waitForFunction((s) => document.activeElement === document.querySelector(s), `${bell} [data-lb-done]`);
+});
+
+test('words caught in a save clash are offered back after the editor is taken away', { skip }, async (t) => {
+  const p = await open(t);
+  await write(p);
+  await p.evaluate(() => { window.save = 409; });
+  await p.click(recap);
+  await p.keyboard.type(' Mine.');
+  await p.click(`${bell} [data-lb-done]`);
+  await p.waitForSelector(`${bell} .chronicle-editor__conflict`);
+  // What Back does to the page: the widget goes, and a fresh one mounts.
+  await p.evaluate((s) => {
+    const host = document.querySelector(s + ' [data-widget="editor"]');
+    const fresh = host.cloneNode(false);
+    window.Chronicle.destroyWidget(host);
+    host.replaceWith(fresh);
+    window.Chronicle.mountWidgets(fresh.parentNode);
+  }, bell);
+  await p.waitForSelector(`${bell} .chronicle-editor__draft`);
+  assert.doesNotMatch(await p.innerText(recap), /Mine\./);
+  await p.click(`${bell} .chronicle-editor__draft button:has-text("Put it back")`);
+  await p.waitForFunction((s) => document.querySelector(s).textContent.includes('Mine.'), recap);
+  assert.equal(await p.$(`${bell} .chronicle-editor__draft`), null);
+});
+
+test('under a mouse the own-line controls take no row of their own, even in a narrow margin', { skip }, async (t) => {
+  const p = await open(t);
+  await p.addStyleTag({ content: source('static/css/logbook.css') });
+  await p.evaluate((s) => { document.querySelector(s).style.width = '240px'; }, mine);
+  const row = () => p.evaluate((s) => document.querySelector(s + ' .lb-by').offsetHeight, mine);
+  assert.ok(await row() < 30, `writer row is ${await row()}px`);
+  await p.hover(mine);
+  await p.waitForFunction((s) => getComputedStyle(document.querySelector(s + ' .lb-own')).opacity === '1'
+    && getComputedStyle(document.querySelector(s + ' .lb-by > span')).opacity === '0', mine);
+  assert.ok(await row() < 30);
+});
