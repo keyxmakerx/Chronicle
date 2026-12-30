@@ -165,6 +165,20 @@ func TestDB_LogbookNights(t *testing.T) {
 	if got[0].Date != "2026-01-02" || got[1].Date != "" {
 		t.Errorf("dates = %q, %q", got[0].Date, got[1].Date)
 	}
+	const pic = "0b0e7a5e-0000-4000-8000-000000000001"
+	exec(`INSERT INTO media_files (id, campaign_id, uploaded_by, filename, original_name, mime_type, file_size) VALUES (?,?,?,'a.jpg','a.jpg','image/jpeg',1)`, pic, camp, owner)
+	store := NewNightPictures(db)
+	if err := store.SetPicture(ctx, first, pic); err != nil {
+		t.Fatal(err)
+	}
+	withPic, err := NewLogbookReader(db).Nights(ctx, camp, tam)
+	if err != nil || withPic[0].PictureID != pic || withPic[1].PictureID != "" {
+		t.Errorf("only the first night has a picture: %+v, %v", withPic, err)
+	}
+	exec(`DELETE FROM media_files WHERE id = ?`, pic)
+	if left, err := store.Picture(ctx, first); err != nil || left != "" {
+		t.Errorf("a purged picture leaves its night: %q, %v", left, err)
+	}
 	if !got[0].Declined || got[2].Declined {
 		t.Errorf("Tam said no to the first night, and yes to that date of the series: %+v", got)
 	}

@@ -878,6 +878,8 @@ func (a *timelineExportAdapter) ExportTimelines(ctx context.Context, campaignID 
 // sessionExportAdapter implements campaigns.SessionExporter.
 type sessionExportAdapter struct {
 	svc sessions.SessionService
+	// pictures carries each night's picture. Nil-safe.
+	pictures sessions.NightPictureStore
 }
 
 // ExportSessions gathers session data for a campaign export.
@@ -915,6 +917,11 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 			RecurrenceEndDate:    sess.RecurrenceEndDate,
 			RecurrenceDayOfMonth: sess.RecurrenceDayOfMonth,
 			SortOrder:            sess.SortOrder,
+		}
+		if a.pictures != nil {
+			if es.PictureID, err = a.pictures.Picture(ctx, sess.ID); err != nil {
+				return nil, fmt.Errorf("export game night %q: %w", listed.Name, err)
+			}
 		}
 
 		// Session entities.
@@ -3069,6 +3076,8 @@ func importMoonHidden(hidden *bool) bool {
 // sessionImportAdapter implements campaigns.SessionImporter.
 type sessionImportAdapter struct {
 	svc sessions.SessionService
+	// pictures restores each night's picture. Nil-safe.
+	pictures sessions.NightPictureStore
 }
 
 // ImportSessions creates sessions from import data.
@@ -3124,6 +3133,15 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 			if err := a.svc.UpdateSessionRecap(ctx, newSession.ID, sess.Recap, sess.RecapHTML); err != nil {
 				slog.Warn("import: restore recap failed", slog.String("session", sess.Name), slog.Any("error", err))
 				report.Fail("sessions", "recap", sess.Name, apperror.SafeMessage(err))
+			}
+		}
+
+		if a.pictures != nil && sess.PictureID != "" {
+			if id, ok := restoredMediaID(idMap, sess.PictureID); !ok {
+				report.Fail("sessions", "picture", sess.Name, "its picture was not restored")
+			} else if err := a.pictures.SetPicture(ctx, newSession.ID, id); err != nil {
+				slog.Warn("import: restore night picture failed", slog.String("session", sess.Name), slog.Any("error", err))
+				report.Fail("sessions", "picture", sess.Name, apperror.SafeMessage(err))
 			}
 		}
 

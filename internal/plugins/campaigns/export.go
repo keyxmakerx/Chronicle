@@ -783,6 +783,8 @@ type ExportSession struct {
 	NotesHTML          *string `json:"notes_html,omitempty"`
 	Recap              *string `json:"recap,omitempty"`
 	RecapHTML          *string `json:"recap_html,omitempty"`
+	// PictureID is the media id of the picture that opens the night in the logbook.
+	PictureID          string  `json:"picture_id,omitempty"`
 	ScheduledDate      *string `json:"scheduled_date,omitempty"`
 	ScheduledTime      *string `json:"scheduled_time,omitempty"`
 	CalendarYear       *int    `json:"calendar_year,omitempty"`

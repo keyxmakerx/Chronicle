@@ -60,6 +60,9 @@ type Handler struct {
 	// logbook and logbookPages feed the logbook page. Nil-safe.
 	logbook      LogbookSource
 	logbookPages LogbookPageSource
+	// pictures and pictureAudience feed a night's picture. Nil-safe.
+	pictures        NightPictureStore
+	pictureAudience PictureAudience
 }
 
 // SetPlacementChecker wires the check a guest-facing block asks for a page placement.
@@ -133,6 +136,9 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 		// opens ready to type.
 		StartWriting: isScribe && c.QueryParam("write") == "1",
 		Played:       isPlayed(*session, today),
+	}
+	if isScribe && recap.Open {
+		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID)
 	}
 
 	return middleware.Render(c, http.StatusOK,

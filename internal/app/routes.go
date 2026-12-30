@@ -4798,6 +4798,9 @@ func (a *App) RegisterRoutes() {
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetLogbook(sessions.NewLogbookReader(a.DB), &logbookPagesAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
+	nightPictures := sessions.NewNightPictures(a.DB)
+	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler}
+	sessionsHandler.SetNightPictures(nightPictures, nightPicturesFor)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
 	sessionsHandler.SetMailSender(smtpService, a.Config.BaseURL)
 	// People's notification choices (Account settings) filter the bell and
@@ -4821,6 +4824,7 @@ func (a *App) RegisterRoutes() {
 			{Name: "logbook", Scripts: []string{"js/logbook.js"}},
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},
 			{Name: "night-date", Scripts: []string{"js/night_date.js"}},
+			{Name: "night-picture", Scripts: []string{"js/night_picture.js"}},
 		},
 	})
 	// Game-night links open the real-world calendar; with the calendar plugin
@@ -6349,7 +6353,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetEntityExporter(&entityExportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
 	exportSvc.SetCalendarExporter(&calendarExportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineExporter(&timelineExportAdapter{svc: timelineSvc})
-	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService})
+	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService, pictures: nightPictures})
 	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService})
 	exportSvc.SetNoteExporter(&noteExportAdapter{svc: noteSvc})
 	exportSvc.SetAddonExporter(&addonExportAdapter{svc: addonService})
@@ -6358,7 +6362,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetEntityImporter(&entityImportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
 	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService, users: authService})
 	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc, users: authService})
-	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService})
+	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService, pictures: nightPictures})
 	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService, users: authService})
 	exportSvc.SetNoteImporter(&noteImportAdapter{svc: noteSvc})
 	exportSvc.SetAddonImporter(&addonImportAdapter{svc: addonService})

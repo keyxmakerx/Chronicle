@@ -461,4 +461,6 @@ type RecapView struct {
 	StartWriting bool
 	// Played marks a planned night already behind the viewer (isPlayed).
 	Played bool
+	// Picture is the night's picture, read only for whoever may change it.
+	Picture nightPictureView
 }

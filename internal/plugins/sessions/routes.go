@@ -81,6 +81,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 	// Every recap on one page. Members only, like the recaps themselves.
 	cg.GET("/logbook", h.Logbook, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.PUT("/sessions/:sid/recap", h.UpdateRecapAPI, campaigns.RequireRole(campaigns.RoleScribe))
+	// The picture that opens the night in the logbook: whoever writes the recap.
+	cg.PUT("/sessions/:sid/picture", h.SetNightPictureAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.POST("/sessions/:sid/rsvp", h.RSVPSession, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/sessions/:sid/entities", h.LinkEntityAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.DELETE("/sessions/:sid/entities/:eid", h.UnlinkEntityAPI, campaigns.RequireRole(campaigns.RoleScribe))

@@ -86,6 +86,26 @@
 .lb-prose > :first-child { margin-top: 0; }
 .lb-prose > :last-child { margin-bottom: 0; }
 
+/* A night with a picture opens with it: the foot of the picture fades into the
+   page itself, and the name follows in the page's own ink. It wears no frame,
+   since a kit's edge would stop partway down the fade. */
+.lb-open { grid-column: 1 / -1; position: relative; margin: 0; }
+.lb-pic {
+  overflow: hidden; border-radius: var(--shape-r-panel, 12px);
+  -webkit-mask-image: var(--lb-melt); mask-image: var(--lb-melt);
+  --lb-melt: linear-gradient(to top, transparent 74px, rgb(0 0 0 / .05) 86px, rgb(0 0 0 / .24) 108px, rgb(0 0 0 / .7) 142px, #000 176px);
+}
+/* The picture's own shape, held to 1.86 until it loads so the page doesn't jump.
+   A tall one is cropped, not left to push the story off the screen; faces sit
+   high in most pictures, so the crop keeps the upper part. */
+.lb-pic img {
+  display: block; width: 100%; height: auto; min-height: 220px; max-height: min(60dvh, 560px);
+  aspect-ratio: auto 1.86; object-fit: cover; object-position: 50% 24%;
+}
+.lb-open figcaption { position: absolute; inset: auto 0 0; }
+.lb-open .lb-date { margin-bottom: 0; }
+.lb-night:has(> .lb-open) { row-gap: 12px; }
+
 /* ---------- In this night ---------- */
 .lb-who { position: sticky; top: 8px; align-self: start; padding-top: 8px; }
 .lb-cap { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--lb-muted); }
@@ -112,6 +132,10 @@
   .lb-night { padding-bottom: 48px; scroll-margin-top: 60px; }
   .lb-prose { font-size: 16.5px; }
   .lb-page { min-height: 44px; }
+  /* Too narrow to fade: the whole picture, then the name under it. */
+  .lb-pic { --lb-melt: none; }
+  .lb-pic img { min-height: 0; max-height: 70dvh; }
+  .lb-open figcaption { position: static; padding-top: 12px; }
 
   .lb.is-on .lb-now {
     position: sticky; top: -12px; z-index: 6;

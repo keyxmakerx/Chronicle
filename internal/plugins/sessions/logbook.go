@@ -36,6 +36,8 @@ type LogbookNight struct {
 	Declined bool
 	// PageIDs are the pages linked to the night by hand.
 	PageIDs []string
+	// PictureID is the media id of the picture that opens the night, "" for none.
+	PictureID string
 }
 
 // LogbookSource reads a campaign's written-up nights, oldest first. userID is
@@ -78,7 +80,7 @@ func NewLogbookReader(db *sql.DB) *LogbookReader { return &LogbookReader{db: db}
 // date's.
 func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) ([]LogbookNight, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT s.id, s.name, s.scheduled_date, s.recap_html,
+		`SELECT s.id, s.name, s.scheduled_date, s.recap_html, COALESCE(s.picture_id, ''),
 		        COALESCE(CASE WHEN s.is_recurring THEN o.status ELSE a.status END, '')
 		 FROM sessions s
 		 LEFT JOIN session_attendees a ON a.session_id = s.id AND a.user_id = ?
@@ -98,7 +100,7 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 		var n LogbookNight
 		var date sql.NullString
 		var answer string
-		if err := rows.Scan(&n.ID, &n.Name, &date, &n.RecapHTML, &answer); err != nil {
+		if err := rows.Scan(&n.ID, &n.Name, &date, &n.RecapHTML, &n.PictureID, &answer); err != nil {
 			return nil, fmt.Errorf("scanning a logbook night: %w", err)
 		}
 		// A DATE arrives as RFC 3339 when parseTime is on.
@@ -165,6 +167,8 @@ type logbookEntry struct {
 	Away  bool
 	HTML  string
 	Pages []LogbookPage
+	// Picture is a media id the whole table may open, "" for none.
+	Picture string
 }
 
 // logbookNext is the coming night at the foot of the rail.
@@ -264,9 +268,13 @@ func (h *Handler) Logbook(c *echo.Context) error {
 		if n.Date != "" {
 			date = &n.Date
 		}
-		view.Nights = append(view.Nights, logbookEntry{
+		entry := logbookEntry{
 			ID: n.ID, Name: n.Name, Day: glanceDay(date, now), Away: n.Declined, HTML: *s.RecapHTML,
-		})
+		}
+		if h.pictureShows(ctx, cc.Campaign.ID, n.PictureID) {
+			entry.Picture = n.PictureID
+		}
+		view.Nights = append(view.Nights, entry)
 		mine := append(sanitize.MentionIDs(*s.RecapHTML), n.PageIDs...)
 		ids = append(ids, mine)
 		for _, id := range mine {

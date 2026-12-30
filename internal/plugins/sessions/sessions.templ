@@ -212,6 +212,9 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 							<p class="text-sm text-fg-muted italic">No recap written yet.</p>
 						}
 					}
+					if isScribe {
+						@nightPictureBox(cc, session.ID, recap.Picture, csrfToken)
+					}
 					if hasRecap(session) {
 						<p class="mt-3">
 							<a href={ templ.SafeURL(logbookHref(cc.Campaign.ID, session.ID)) } class="quiet-word text-sm">Read it in the logbook, with every other night</a>
