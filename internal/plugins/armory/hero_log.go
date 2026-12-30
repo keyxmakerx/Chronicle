@@ -1,18 +1,23 @@
 // hero_log.go is the hero's log under the pack: one list, newest first and
 // grouped by game night, of what happened to the hero and what their player
 // wrote. The facts (an item gained or given, something crafted) are read from
-// the move history, never copied; only the written lines are stored.
+// the move history, never copied. A written line is stored once: on a game
+// night (the night's own row, carrying the hero) when there is a night to
+// write on, else in the armory's table.
 package armory
 
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 const (
@@ -33,6 +38,53 @@ type Night struct {
 // importing the sessions plugin.
 type NightLister interface {
 	Nights(ctx context.Context, campaignID string) ([]Night, error)
+}
+
+// HeroNight is the game night a line written now would go on.
+type HeroNight struct {
+	Name, Date string
+	// On is whether the night is going on now.
+	On bool
+}
+
+// NightLine is a game night's line shown in a hero's log, already filtered to
+// what the viewer may read.
+type NightLine struct {
+	ID, AuthorID           string
+	NightID, Night, Date   string
+	HTML, Audience, ItemID string
+	// Own marks a line written about this hero, not one that only names them.
+	Own bool
+	At  time.Time
+}
+
+// NightDraft is a line to put on the night.
+type NightDraft struct {
+	CharacterID, ItemID, Body, Audience string
+}
+
+// HeroNightLog is the game nights' log as a hero's log reads and writes it. It
+// keeps the armory from importing the sessions plugin, which owns the lines
+// and decides who reads each one.
+type HeroNightLog interface {
+	// WriteNight is nil when no night has begun or game nights are off.
+	WriteNight(ctx context.Context, campaignID string, a Actor) (*HeroNight, error)
+	AddLine(ctx context.Context, campaignID string, a Actor, d NightDraft) error
+	// Lines returns lines written about the hero and lines that link them or
+	// say one of names, newest first.
+	Lines(ctx context.Context, campaignID string, a Actor, characterID string, names []string, limit int) ([]NightLine, error)
+	// RemoveLine deletes the viewer's own line about the hero, from the night too.
+	RemoveLine(ctx context.Context, campaignID string, a Actor, characterID, lineID string) error
+}
+
+// HeroWrite is what the log's box says about where a line will go.
+type HeroWrite struct {
+	// First is the hero's first name, as the box and its helper say it.
+	First string
+	// Named is the name the helper says other lines are picked up by.
+	Named string
+	// Night is nil when a line stays in this log.
+	Night *HeroNight
 }
 
 // LogNote is one written line.
@@ -60,14 +112,27 @@ type LogNoteInput struct {
 	Body         string
 	ItemID       string
 	DirectorOnly bool
+	// Audience is "party", "gm" or "me" when the line goes on a game night,
+	// and empty when it stays in this log.
+	Audience string
 }
 
 // LogEntry is one line of the log as drawn. A fact is a sentence with the
 // item's name set apart (Before, Bold, After); a note carries its words in
 // Before alone.
 type LogEntry struct {
-	Note         bool
-	NoteID       int64
+	Note   bool
+	NoteID string
+	// HTML is a night line's sanitised text, drawn in place of Before.
+	HTML   string
+	Writer string
+	// Audience is "gm" or "me" for a night line not everyone reads, and Mine
+	// says the viewer wrote it.
+	Audience string
+	Mine     bool
+	// Night pins the entry to the night its line is on; without it the entry
+	// goes by the day it happened.
+	Night        *Night
 	Before       string
 	Bold         string
 	After        string
@@ -103,6 +168,11 @@ func splitBold(sentence, name string) (before, bold, after string) {
 // has no night. Groups run newest night first.
 func groupLog(entries []LogEntry, nights []Night, today string) []LogNight {
 	sorted := append([]Night(nil), nights...)
+	for _, e := range entries {
+		if e.Night != nil && !slices.Contains(sorted, *e.Night) {
+			sorted = append(sorted, *e.Night)
+		}
+	}
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Date < sorted[j].Date })
 	idx := func(day string) int {
 		at := -1
@@ -116,7 +186,12 @@ func groupLog(entries []LogEntry, nights []Night, today string) []LogNight {
 	groups := map[int]*LogNight{}
 	var order []int
 	for _, e := range entries {
-		k := idx(e.At.UTC().Format("2006-01-02"))
+		var k int
+		if e.Night != nil {
+			k = slices.Index(sorted, *e.Night)
+		} else {
+			k = idx(e.At.UTC().Format("2006-01-02"))
+		}
 		g, ok := groups[k]
 		if !ok {
 			g = &LogNight{}
@@ -151,6 +226,60 @@ func (s *stashService) SetHeroLog(store HeroLogStore, nights NightLister) {
 	s.notes, s.nights = store, nights
 }
 
+// SetHeroNights puts the hero's written lines on game nights.
+func (s *stashService) SetHeroNights(log HeroNightLog) { s.nightLog = log }
+
+// heroNames is the hero's first name and the names that point at this hero in
+// a line's plain text: the full name, and the first name when no other
+// character in the campaign has it too.
+func (s *stashService) heroNames(ctx context.Context, campaignID string, a Actor, ref *EntityRef) (first string, names []string, err error) {
+	full := strings.Join(strings.Fields(ref.Name), " ")
+	if full == "" {
+		return "", nil, nil
+	}
+	names = []string{full}
+	first = strings.Trim(strings.Fields(full)[0], `"'“”‘’,.()`)
+	if first == "" || first == full {
+		return full, names, nil
+	}
+	switch strings.ToLower(first) {
+	case "a", "an", "the":
+		return full, names, nil
+	}
+	if utf8.RuneCountInString(first) < 2 {
+		return first, names, nil
+	}
+	// Read as the Owner, so a page the viewer can't see still makes the first
+	// name ambiguous. A list cut short proves nothing either way.
+	all, truncated, err := s.Directory.ListCharactersChecked(ctx, campaignID, permissions.RoleOwner, a.UserID)
+	if err != nil || truncated {
+		return first, names, err
+	}
+	for _, c := range all {
+		if f := strings.Fields(c.Name); c.ID != ref.ID && len(f) > 0 && strings.EqualFold(strings.Trim(f[0], `"'“”‘’,.()`), first) {
+			return first, names, nil
+		}
+	}
+	return first, append(names, first), nil
+}
+
+// heroWrite says where a line written now would go.
+func (s *stashService) heroWrite(ctx context.Context, campaignID string, a Actor, ref *EntityRef) (HeroWrite, error) {
+	var w HeroWrite
+	first, names, err := s.heroNames(ctx, campaignID, a, ref)
+	if err != nil {
+		return w, err
+	}
+	w.First, w.Named = first, first
+	if len(names) == 1 {
+		w.Named = names[0]
+	}
+	if s.nightLog != nil {
+		w.Night, err = s.nightLog.WriteNight(ctx, campaignID, a)
+	}
+	return w, err
+}
+
 // heroLog builds the log for a hero the viewer may act for.
 func (s *stashService) heroLog(ctx context.Context, campaignID string, a Actor, ref *EntityRef) ([]LogNight, error) {
 	if s.notes == nil {
@@ -181,20 +310,65 @@ func (s *stashService) heroLog(ctx context.Context, campaignID string, a Actor, 
 	if err != nil {
 		return nil, err
 	}
+	var night []NightLine
+	if s.nightLog != nil {
+		_, names, err := s.heroNames(ctx, campaignID, a, ref)
+		if err != nil {
+			return nil, err
+		}
+		if night, err = s.nightLog.Lines(ctx, campaignID, a, ref.ID, names, logNoteLimit); err != nil {
+			return nil, err
+		}
+	}
+	writers := map[string]string{}
+	if s.UserNames != nil && len(night)+len(notes) > 0 {
+		var ids []string
+		for _, l := range night {
+			ids = append(ids, l.AuthorID)
+		}
+		for _, n := range notes {
+			ids = append(ids, n.AuthorID)
+		}
+		slices.Sort(ids)
+		// A line still reads without its writer's name.
+		writers, _ = s.UserNames.DisplayNames(ctx, campaignID, slices.Compact(ids))
+	}
+	// about names a line's item by the same viewer rule as the other log
+	// lines: a hidden item is not named.
+	about := func(itemID string) string {
+		if itemID == "" {
+			return ""
+		}
+		if ok, err := s.viewable(ctx, campaignID, a, itemID); err == nil && ok {
+			if it, err := s.Directory.GetEntity(ctx, campaignID, itemID); err == nil && it != nil {
+				return it.Name
+			}
+		}
+		return ""
+	}
+	seen := map[string]bool{}
+	for _, l := range night {
+		if seen[l.ID] {
+			continue
+		}
+		seen[l.ID] = true
+		e := LogEntry{Note: true, NoteID: l.ID, HTML: l.HTML, Writer: writers[l.AuthorID], At: l.At,
+			Mine:  l.AuthorID == a.UserID,
+			Night: &Night{ID: l.NightID, Name: l.Night, Date: l.Date}, About: about(l.ItemID)}
+		if l.Audience != "party" {
+			e.Audience = l.Audience
+		}
+		// A night's line is changed by its writer alone, from either place.
+		e.CanDelete = l.Own && e.Mine
+		entries = append(entries, e)
+	}
 	for _, n := range notes {
 		if n.DirectorOnly && !a.SeesDmOnly() {
 			continue
 		}
-		e := LogEntry{Note: true, NoteID: n.ID, Before: n.Body, DirectorOnly: n.DirectorOnly, At: n.CreatedAt,
-			CanDelete: a.IsOwner() || n.AuthorID == a.UserID}
-		if n.ItemID != "" {
-			// Same viewer rule as the other log lines: a hidden item is not named.
-			if ok, err := s.viewable(ctx, campaignID, a, n.ItemID); err == nil && ok {
-				if it, err := s.Directory.GetEntity(ctx, campaignID, n.ItemID); err == nil && it != nil {
-					e.About = it.Name
-				}
-			}
-		}
+		e := LogEntry{Note: true, NoteID: strconv.FormatInt(n.ID, 10), Before: n.Body, Writer: writers[n.AuthorID],
+			DirectorOnly: n.DirectorOnly, Mine: n.AuthorID == a.UserID, At: n.CreatedAt,
+			CanDelete: a.IsOwner() || n.AuthorID == a.UserID, About: about(n.ItemID)}
 		entries = append(entries, e)
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].At.After(entries[j].At) })
@@ -234,6 +408,16 @@ func (s *stashService) AddLogNote(ctx context.Context, campaignID string, a Acto
 	if in.DirectorOnly && !a.SeesDmOnly() {
 		return forbidden()
 	}
+	if in.Audience != "" {
+		// The box offered a night. Nothing else may take the line: this log's
+		// readers are not the ones that were picked.
+		switch {
+		case s.nightLog == nil:
+			return apperror.NewBadRequest("Game nights are not available. Reload the page and try again.")
+		case in.DirectorOnly || (in.Audience != "party" && in.Audience != "gm" && in.Audience != "me"):
+			return apperror.NewBadRequest("Choose who can read this line.")
+		}
+	}
 	if in.ItemID != "" {
 		rel, err := s.hasItem(ctx, campaignID, ref.ID, in.ItemID, a.SeesDmOnly())
 		if err != nil {
@@ -243,12 +427,16 @@ func (s *stashService) AddLogNote(ctx context.Context, campaignID string, a Acto
 			return apperror.NewBadRequest("The hero doesn't carry that item.")
 		}
 	}
+	if in.Audience != "" {
+		return s.nightLog.AddLine(ctx, campaignID, a, NightDraft{CharacterID: ref.ID, ItemID: in.ItemID, Body: body, Audience: in.Audience})
+	}
 	return s.notes.Add(ctx, LogNote{CharacterID: ref.ID, AuthorID: a.UserID, Body: body, ItemID: in.ItemID, DirectorOnly: in.DirectorOnly}, campaignID)
 }
 
-// DeleteLogNote removes a line: its author, or the Owner. A line the viewer
-// may not see is reported as missing.
-func (s *stashService) DeleteLogNote(ctx context.Context, campaignID string, a Actor, characterID string, id int64) error {
+// DeleteLogNote removes a line. One kept in this log goes by its author or
+// the Owner; one on a game night by its author, and leaves the night too. A
+// line the viewer may not see is reported as missing.
+func (s *stashService) DeleteLogNote(ctx context.Context, campaignID string, a Actor, characterID, lineID string) error {
 	if s.notes == nil {
 		return notFound("note")
 	}
@@ -262,6 +450,13 @@ func (s *stashService) DeleteLogNote(ctx context.Context, campaignID string, a A
 	}
 	if !ok {
 		return notFound("note")
+	}
+	id, err := strconv.ParseInt(lineID, 10, 64)
+	if err != nil {
+		if s.nightLog == nil {
+			return notFound("note")
+		}
+		return s.nightLog.RemoveLine(ctx, campaignID, a, ref.ID, lineID)
 	}
 	notes, err := s.notes.List(ctx, campaignID, ref.ID, 500)
 	if err != nil {

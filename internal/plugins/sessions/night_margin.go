@@ -97,6 +97,10 @@ func (s *nightEntryService) Margins(ctx context.Context, campaignID string, v pe
 	if err != nil {
 		return nil, err
 	}
+	heroes, err := s.heroNames(ctx, campaignID, v, listed, maxMarginMentionChecks)
+	if err != nil {
+		return nil, err
+	}
 	// A note is on a night only while the member it was recorded for owns it.
 	pick := func(recorded []noteOwner) []NightNote {
 		var list []NightNote
@@ -108,7 +112,7 @@ func (s *nightEntryService) Margins(ctx context.Context, campaignID string, v pe
 		return list
 	}
 	for k := range want {
-		items := s.assembleItems(campaignID, v, pick(entries[k]), pick(added[k]), lines[k], visible)
+		items := s.assembleItems(campaignID, v, pick(entries[k]), pick(added[k]), lines[k], visible, heroes)
 		if len(items) > 0 {
 			out[k] = items
 		}
