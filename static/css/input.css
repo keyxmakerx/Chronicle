@@ -5750,14 +5750,14 @@ html[data-motion="off"] .manage-find { transition: none; }
 .cu-ans { display: flex; flex-wrap: wrap; gap: 8px; }
 .cu-ans button {
   position: relative;
-  min-height: 34px; padding: 6px 26px;
+  min-height: 34px; padding: 6px 20px;
   font-size: 0.8125rem; font-weight: 500; color: var(--color-text-primary);
   background: transparent;
   border: 1px solid var(--color-border); border-radius: var(--shape-r-ctl);
   transition: background-color var(--dur-micro) var(--ease-standard), border-color var(--dur-micro) var(--ease-standard);
 }
 .cu-ans button:hover { background: var(--color-bg-tertiary); }
-.cu-ans button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.cu-ans button:focus-visible { outline: 2px solid var(--color-accent-link, var(--color-accent)); outline-offset: 2px; }
 /* The answer given is filled, and ticked so it doesn't rest on colour alone.
    The tick stands in the button's own padding, so pressing moves nothing. */
 .cu-ans button[aria-pressed="true"] {
@@ -5765,7 +5765,9 @@ html[data-motion="off"] .manage-find { transition: none; }
   border-color: var(--color-accent-fill, var(--color-accent));
   color: var(--color-accent-on-fill, #fff);
 }
-.cu-ans button[aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 9px; }
+.cu-ans button[aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 6px; }
+/* A narrow card gives up indent so the three answers keep one row. */
+@container cucard (max-width: 21rem) { .cu-more { padding-inline-start: 1rem; } }
 .cu-later:not([hidden]) { animation: cu-unfold var(--dur-everyday) var(--ease-out); }
 @keyframes cu-unfold { from { opacity: 0; transform: translateY(-4px); } }
 .cu-date {
