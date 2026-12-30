@@ -1,7 +1,7 @@
 // Medusa's gaze: two serpent eyes open in the dark beside the die and flare twice; stone creeps up the
 // die from the table, cracks glowing green, and then breaks away to show the 1.
 import { registerCrit, share } from '../engine.js';
-import { stage, echoStage, rnd, UP, T, smooth, hump, glowNumeral, shade, addMat } from './stage3d.js';
+import { stage, echoStage, rnd, UP, T, smooth, hump, glowNumeral, shade, addMat, roomBeside } from './stage3d.js';
 
 var NOISE = [
   'float mdH( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }',
@@ -91,9 +91,9 @@ function eye(x) {
 
 var GAZE_BEAT = 0.55 + 1.3, CRUMBLE = 3.7;
 var gaze = stage({ sub: 'MEDUSA\u2019S GAZE', color: '#b8ffa0', ink: '#a8ff7a', fumble: true, key: '#7aff6a', dark: 1, life: 8.6, build: function (x) {
-  var c = x.c, s = x.s, d = new T.Vector3(-c.x, 0, -c.z); if (d.length() < s) d.set(0, 0, -1); d.normalize();
-  var side = new T.Vector3(1, 0, 0), base = new T.Vector3(c.x + d.x * 2.9 * s, 0.25 * s, c.z + d.z * 2.9 * s);
-  var eyes = [-1, 1].map(function (k) { var e = eye(x); e.m.position.copy(base).addScaledVector(side, k * 0.72 * s); e.m.scale.multiplyScalar(0.6 * s); e.h = e.m.scale.y; e.m.visible = false; return e; });
+  // The eyes sit side by side across the screen, on whichever side of the die has room for both.
+  var c = x.c, s = x.s, side = new T.Vector3(1, 0, 0), base = roomBeside(x, 2.9 * s, 0.25 * s, 1.35 * s), ek = base.k;
+  var eyes = [-1, 1].map(function (k) { var e = eye(x); e.m.position.copy(base).addScaledVector(side, k * 0.72 * s * ek); e.m.scale.multiplyScalar(0.6 * s * ek); e.h = e.m.scale.y; e.m.visible = false; return e; });
   var pool = x.add(shade(6 * s, '#000000')); pool.position.set(base.x, 0.004, base.z);
   // The gaze: a faint green beam from the eyes to the die.
   var beam = x.add(new T.Mesh(new T.CylinderGeometry(0.25 * s, 0.6 * s, 1, 20, 1, true), addMat({ color: '#7aff6a', opacity: 0 })));

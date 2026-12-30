@@ -373,3 +373,28 @@ test('a portrait is a still picture of the set\'s own die, drawn on one kept tab
   assert.ok(out.cover > 0.3 && out.cover < 0.95, `the die fills the picture without spilling off it (${out.cover})`);
   assert.equal(out.tables, 1, 'one hidden table draws every portrait');
 });
+
+test('a loose hole or a pair of eyes goes on the side of the die with room, never over the die beside it', { skip, timeout: 120000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const { roomBeside, T } = await import('/static/js/dice/crits/stage3d.js');
+    const die = (x, z) => ({ size: 1, group: { position: new T.Vector3(x, 0.8, z) } });
+    const near = (P, d) => Math.hypot(P.x - d.group.position.x, P.z - d.group.position.z) - d.size;
+    const place = (me, others, hw, hh) => {
+      const st = { dice: [me].concat(others), hw, hh, padTop: 0 };
+      const P = roomBeside({ st, die: me, c: me.group.position, s: 1 }, 2.3, 1.1, 1.75);
+      return { P, room: Math.min(...others.map((d) => near(P, d))), inside: Math.abs(P.x) <= hw - 1.75 * P.k + 1e-6 && Math.abs(P.z) <= hh - 1.75 * P.k + 1e-6, k: P.k };
+    };
+    // Two d10s side by side, the second lying toward the table's middle, where the hole used to go.
+    const a = die(-3, 0), pair = place(a, [die(-0.9, 0.2)], 8, 5);
+    // Hemmed in by a die on every side: no side is clear, so it shrinks into the widest gap.
+    const b = die(-1, 0), wedged = place(b, [die(1.8, 0), die(-3.8, 0), die(-1, 2.8), die(-1, -2.8)], 8, 5);
+    return { pair, wedged };
+  });
+  assert.ok(out.pair.room >= 1.75, `the hole keeps clear of the die beside it (room ${out.pair.room.toFixed(2)})`);
+  assert.equal(out.pair.k, 1, 'with room to spare it keeps its full size');
+  assert.ok(out.pair.inside, 'and stays on the board');
+  assert.ok(out.wedged.inside, 'wedged, it still stays on the board');
+  assert.ok(out.wedged.k < 1, `wedged, it shrinks (k ${out.wedged.k})`);
+  assert.ok(out.wedged.room >= 1.75 * out.wedged.k - 1e-6, `to fit the room it has (room ${out.wedged.room.toFixed(2)}, k ${out.wedged.k.toFixed(2)})`);
+});

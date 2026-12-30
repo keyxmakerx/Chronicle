@@ -2,7 +2,7 @@
 // play on any dice; on a Singularity die they also drive the hole sealed inside it (its heart), so the
 // moment starts from the die's own black hole.
 import { registerCrit } from '../engine.js';
-import { stage, echoStage, rnd, UP, T, smooth, spriteTex, tintDie, shadeDie, hump, ADD, glowNumeral, clamp01, backOut, addMat, glowSprite, shade } from './stage3d.js';
+import { stage, echoStage, rnd, UP, T, smooth, spriteTex, tintDie, shadeDie, hump, ADD, glowNumeral, clamp01, backOut, addMat, glowSprite, shade, roomBeside } from './stage3d.js';
 import { PIC, cloud } from './fx3d.js';
 
 var N0 = new T.Vector3(-0.43, 0.42, -0.8).normalize(), E1 = new T.Vector3(1, 0, 0).projectOnPlane(N0).normalize(), E2 = new T.Vector3().crossVectors(N0, E1);
@@ -92,18 +92,12 @@ function dots(x, n, color, size) {
   var m = new T.PointsMaterial({ map: spriteTex(T), color: color, size: x.st.ptSize(size), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }); Object.assign(m, ADD);
   var pts = x.add(new T.Points(g, m)); pts.frustumCulled = false; return { p: p, g: g, m: m };
 }
-// Where the loose hole hovers: beside the die toward the middle of the table, never over its number.
-function besideOf(x, dist, h) {
-  var d = new T.Vector3(-x.c.x, 0, -x.c.z); if (d.length() < x.s) d.set(0, 0, -1); d.normalize();
-  return new T.Vector3(x.c.x + d.x * dist, h, x.c.z + d.z * dist);
-}
-
 // ---- Fumble: the hole gets out. It swells till it fills the glass, tears loose beside the die, feeds
 // on the table and on every other 1, then shuts, and the die is left dull with an angry number.
 var OUT_BEAT = 0.55 + 1.2;
 var breakout = stage({ sub: 'THE HOLE GETS OUT', color: '#d8b8ff', ink: '#ff6ad8', fumble: true, key: '#a070ff', dark: 1, life: 8.6, build: function (x) {
   var c = x.c, s = x.s, h = heart(x), dc = h ? [h.keep.d[0].getStyle(), h.keep.d[1].getStyle(), h.keep.d[2].getStyle()] : ['#f2f0ff', '#9a6bff', '#3a10a0'];
-  var P = besideOf(x, 2.3 * s, 1.1 * s), H = hole(x, { d: dc }), R = 1.75 * s, Pv = new T.Vector3();
+  var P = roomBeside(x, 2.3 * s, 1.1 * s, 1.75 * s), H = hole(x, { d: dc }), R = 1.75 * s * P.k, Pv = new T.Vector3();
   x.st._singHole = { p: P, on: 0 };
   var under = x.add(shade(7 * s, '#000000')); under.position.set(P.x, 0.004, P.z);
   var feed = dots(x, 160, dc[1], 0.075 * s), fp = [];
@@ -228,7 +222,7 @@ var hawkingEcho = echoStage(function (x) {
 // throws out hot rock and light instead of eating it, then cools to a gold star that sinks back into the glass.
 var WHITE_BEAT = 0.55 + 1.3;
 var whitehole = stage({ sub: 'WHITE HOLE', color: '#fff2c8', ink: '#fffaf0', key: '#fff0c8', dark: 0.8, life: 8.8, build: function (x) {
-  var c = x.c, s = x.s, h = heart(x), P = besideOf(x, 2.4 * s, 1.3 * s), H = hole(x, { d: ['#fff8e8', '#ffc04a', '#40b0ff'], core: '#fff2d8', white: true, inner: 1.6, lum: 0.26 }), Pv = new T.Vector3();
+  var c = x.c, s = x.s, h = heart(x), P = roomBeside(x, 2.4 * s, 1.3 * s, 1.7 * s), H = hole(x, { d: ['#fff8e8', '#ffc04a', '#40b0ff'], core: '#fff2d8', white: true, inner: 1.6, lum: 0.26 }), Pv = new T.Vector3();
   x.st._singWhite = { p: P, on: 0 }; x.drop(function () { x.st._singWhite = null; });
   // Hot rock thrown out on arcs; it lands round the dice, rolls a little and cools.
   var RN = 46, rg = new T.IcosahedronGeometry(0.11 * s, 0), rm = new T.MeshStandardMaterial({ color: '#4a3a34', roughness: 0.7, metalness: 0.1, emissive: '#ffb060', emissiveIntensity: 2.4, flatShading: true });
@@ -250,7 +244,7 @@ var whitehole = stage({ sub: 'WHITE HOLE', color: '#fff2c8', ink: '#fffaf0', key
     tintDie(x.die, '#fff0c8', 0.35 * flip * (1 - born) + 0.1 * smooth(4.4, 5, e));
     // The white hole: out of the die to its place beside it, then back as a star.
     Pv.copy(c).lerp(P, smooth(0.65, 1.35, e)).lerp(c, back); Pv.y += 0.06 * s * Math.sin(x.t * 1.5) * born;
-    var R = 1.7 * s * (0.15 + 0.85 * born) * (1 - 0.9 * smooth(3.4, 4.0, e)) * (1 - back);
+    var R = 1.7 * s * P.k * (0.15 + 0.85 * born) * (1 - 0.9 * smooth(3.4, 4.0, e)) * (1 - back);
     H.place(Pv, R); H.u.uK.value = born * k * (home ? 0 : 1); H.u.uT.value -= x.dt * (1.5 + 2 * hump(e, 1.2, 1.8, 3.2, 3.8));
     H.u.uCore.value.set('#fff6e0').lerp(new T.Color('#ffc04a'), smooth(3.2, 4.0, e));
     x.st._singWhite.on = born * (1 - back); x.st._singWhite.p = Pv;
