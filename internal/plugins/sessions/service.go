@@ -115,6 +115,9 @@ type SessionService interface {
 	// LastNightToWriteUp is the latest one-off night of the past week that
 	// has no recap, for home's "Last night: write it up"; nil when none.
 	LastNightToWriteUp(ctx context.Context, campaignID, today string) (*Session, error)
+	// UnwrittenNights lists past nights with no recap, oldest first; see
+	// unwritten_nights.go.
+	UnwrittenNights(ctx context.Context, campaignID string, written map[string]bool, from, today string) ([]UnwrittenNight, error)
 	// LastGameNight is the latest planned night dated before today, recap or
 	// not, for the campaign home's "At a glance"; nil when there is none.
 	LastGameNight(ctx context.Context, campaignID, today string) (*Session, error)

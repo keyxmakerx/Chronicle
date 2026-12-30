@@ -1,8 +1,8 @@
 package sessions
 
 // The logbook: every game night's recap on one reading page, oldest first,
-// beside a rail of dates. It only shows recaps already written on the nights
-// themselves. The Journal is a different thing (each person's own notes) and
+// beside a rail of dates. Recaps are written on the nights themselves; a
+// played night without one holds a quiet place in the story. The Journal is a different thing (each person's own notes) and
 // is not read here.
 
 import (
@@ -45,10 +45,14 @@ type LogbookNight struct {
 	Repeats bool
 }
 
-// LogbookSource reads a campaign's written-up nights, oldest first. userID is
-// the reader, for their own answers.
+// LogbookSource reads a campaign's written-up nights.
 type LogbookSource interface {
+	// Nights is all of them, oldest first. userID is the reader, for their
+	// own answers.
 	Nights(ctx context.Context, campaignID, userID string) ([]LogbookNight, error)
+	// Recent is the newest limit of those dated before `before`, newest first,
+	// with only the fields that say which night it is and what was written.
+	Recent(ctx context.Context, campaignID, before string, limit int) ([]LogbookNight, error)
 }
 
 // LogbookPage is one page named beside a night.
@@ -156,6 +160,45 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 	return out, links.Err()
 }
 
+// Recent reads the same nights as Nights, the dated ones only, without
+// answers, pictures or linked pages.
+func (r *LogbookReader) Recent(ctx context.Context, campaignID, before string, limit int) ([]LogbookNight, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT s.id, s.name, s.scheduled_date AS night, '' AS slot, s.recap_html, s.created_at
+		 FROM sessions s
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		   AND s.recap_html IS NOT NULL AND s.recap_html <> '' AND s.scheduled_date < ?
+		 UNION ALL
+		 SELECT s.id, s.name, n.night_date, DATE_FORMAT(n.night_date, '%Y-%m-%d'), n.recap_html, s.created_at
+		 FROM session_night_recaps n
+		 INNER JOIN sessions s ON s.id = n.session_id
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		   AND n.recap_html IS NOT NULL AND n.recap_html <> '' AND n.night_date < ?
+		 ORDER BY night DESC, created_at DESC, id, slot LIMIT ?`,
+		campaignID, StatusCancelled, before, campaignID, StatusCancelled, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("reading the latest written nights: %w", err)
+	}
+	defer rows.Close()
+	var out []LogbookNight
+	for rows.Next() {
+		var n LogbookNight
+		var date sql.NullString
+		var made time.Time
+		if err := rows.Scan(&n.ID, &n.Name, &date, &n.Slot, &n.RecapHTML, &made); err != nil {
+			return nil, fmt.Errorf("scanning a written night: %w", err)
+		}
+		if len(date.String) >= 10 {
+			n.Date = date.String[:10]
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the latest written nights: %w", err)
+	}
+	return out, nil
+}
+
 // DeclinedOn is whether the member said they weren't coming on one night: their
 // answer for that date of a series, or for a single night its own answer.
 func (r *LogbookReader) DeclinedOn(ctx context.Context, sessionID, date, userID string) (bool, error) {
@@ -190,6 +233,21 @@ type logbookEntry struct {
 	Pages        []LogbookPage
 	// Picture is a media id the whole table may open, "" for none.
 	Picture string
+	// ByDate is how the date is written when it heads the night, "" when the
+	// name does.
+	ByDate timeutil.DateForm
+	// Unwritten is a played night with no recap; WriteHref is where this
+	// reader may write it, "" if they may not.
+	Unwritten bool
+	WriteHref string
+}
+
+// label is the night's heading as plain words, for accessible names.
+func (e logbookEntry) label() string {
+	if d, err := time.Parse("2006-01-02", e.Date); e.ByDate != "" && err == nil {
+		return timeutil.FixedDate(d, e.ByDate)
+	}
+	return e.Name
 }
 
 // logbookNext is the coming night at the foot of the rail.
@@ -199,6 +257,8 @@ type logbookNext struct {
 	Date string
 	Form timeutil.DateForm
 	Wait string
+	// ByDate is set when the name says nothing the date does not.
+	ByDate bool
 }
 
 // logbookView is what the page draws.
@@ -207,6 +267,8 @@ type logbookView struct {
 	CampaignName string
 	Nights       []logbookEntry
 	Next         *logbookNext
+	// WriteUp is where an empty book's writer starts: the latest played night.
+	WriteUp string
 }
 
 // logbookPagesShown caps the names beside one night; the text links the rest.
@@ -247,6 +309,48 @@ func nightForm(date string, now time.Time) timeutil.DateForm {
 		return timeutil.DateDay
 	}
 	return timeutil.DateShort
+}
+
+// defaultNightName is the name the planning form starts with.
+const defaultNightName = "Game night"
+
+// headedByDate says how a night's date is written when it heads the night in
+// place of its name, or "" when the name does: a name left as the form's
+// default tells one night from another by nothing.
+func headedByDate(name, date string, now time.Time) timeutil.DateForm {
+	if !strings.EqualFold(strings.TrimSpace(name), defaultNightName) {
+		return ""
+	}
+	if _, err := time.Parse("2006-01-02", date); err != nil {
+		return ""
+	}
+	if strings.HasPrefix(date, now.Format("2006-")) {
+		return timeutil.DateDayLong
+	}
+	return timeutil.DateLong
+}
+
+// sessionHref is a night's own page.
+func sessionHref(campaignID, sessionID string) string {
+	return "/campaigns/" + campaignID + "/sessions/" + sessionID
+}
+
+// writeUpHref opens a night's page on one date, ready to type.
+func writeUpHref(campaignID, sessionID, date string) string {
+	return sessionHref(campaignID, sessionID) + "?date=" + date + "&write=1"
+}
+
+// placeUnwritten puts the unwritten nights among the written ones by date,
+// keeping the written order, so an undated night stays where it was.
+func placeUnwritten(written, unwritten []logbookEntry) []logbookEntry {
+	out := make([]logbookEntry, 0, len(written)+len(unwritten))
+	for _, w := range written {
+		for w.Date != "" && len(unwritten) > 0 && unwritten[0].Date < w.Date {
+			out, unwritten = append(out, unwritten[0]), unwritten[1:]
+		}
+		out = append(out, w)
+	}
+	return append(out, unwritten...)
 }
 
 // waitWords says how far off a night is, counting calendar days: "tonight",
@@ -296,8 +400,15 @@ func (h *Handler) Logbook(c *echo.Context) error {
 	var all []string
 	asked := map[string]bool{}
 	shown := map[string]bool{} // game night id and date
+	// Every night with anything written, whether or not this reader may see
+	// it: a hidden recap must never show as not written.
+	written := map[string]bool{}
+	first := "" // the earliest dated recap this reader can read
 	for i := range stored {
 		n := &stored[i]
+		if recapReadable(n.RecapHTML, SinceViewer{DMTeam: true}) {
+			written[nightKey(n.ID, n.Date)] = true
+		}
 		s := Session{ID: n.ID, CampaignID: cc.Campaign.ID, RecapHTML: &n.RecapHTML}
 		h.serveRecap(c, reader, &s)
 		if !recapReadable(*s.RecapHTML, SinceViewer{DMTeam: reader.CanAuthorDmOnly()}) {
@@ -306,7 +417,11 @@ func (h *Handler) Logbook(c *echo.Context) error {
 		entry := logbookEntry{
 			ID: n.ID, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, now), Away: n.Declined, HTML: *s.RecapHTML,
 			Anchor: logbookAnchor(n.ID, n.Slot),
-			Href:   "/campaigns/" + cc.Campaign.ID + "/sessions/" + n.ID,
+			Href:   sessionHref(cc.Campaign.ID, n.ID),
+			ByDate: headedByDate(n.Name, n.Date, now),
+		}
+		if n.Date != "" && (first == "" || n.Date < first) {
+			first = n.Date
 		}
 		if (n.Repeats || n.Slot != "") && n.Date != "" {
 			entry.Href += "?date=" + n.Date
@@ -323,7 +438,7 @@ func (h *Handler) Logbook(c *echo.Context) error {
 				all = append(all, id)
 			}
 		}
-		shown[n.ID+"|"+n.Date] = true
+		shown[nightKey(n.ID, n.Date)] = true
 	}
 	if h.logbookPages != nil && len(all) > 0 {
 		pages, err := h.logbookPages.LogbookPages(ctx, cc.Campaign.ID, all, int(reader.VisibilityRole()), userID)
@@ -337,19 +452,52 @@ func (h *Handler) Logbook(c *echo.Context) error {
 		}
 	}
 
+	// Unwritten nights start where the reader's story does. With no story
+	// yet, only a writer is pointed at the latest played night.
+	canWrite := reader.MemberRole >= campaigns.RoleScribe
+	if first != "" || (len(view.Nights) == 0 && canWrite) {
+		bare, err := h.svc.UnwrittenNights(ctx, cc.Campaign.ID, written, first, now.Format("2006-01-02"))
+		if err != nil {
+			// The written story reads without the empty places.
+			slog.Warn("sessions: finding the logbook's unwritten nights failed",
+				slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+		}
+		switch {
+		case len(view.Nights) > 0:
+			entries := make([]logbookEntry, 0, len(bare))
+			for _, n := range bare {
+				e := logbookEntry{
+					ID: n.SessionID, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, now), Unwritten: true,
+					Anchor: logbookAnchor(n.SessionID, n.Slot),
+					Href:   sessionHref(cc.Campaign.ID, n.SessionID) + "?date=" + n.Date,
+					ByDate: headedByDate(n.Name, n.Date, now),
+				}
+				if canWrite {
+					e.WriteHref = writeUpHref(cc.Campaign.ID, n.SessionID, n.Date)
+				}
+				entries = append(entries, e)
+			}
+			view.Nights = placeUnwritten(view.Nights, entries)
+		case len(bare) > 0:
+			last := bare[len(bare)-1]
+			view.WriteUp = writeUpHref(cc.Campaign.ID, last.SessionID, last.Date)
+		}
+	}
+
 	next, err := h.svc.NextGameNight(ctx, cc.Campaign.ID, now)
 	if err != nil {
 		slog.Warn("sessions: finding the logbook's next night failed",
 			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 	}
 	// Tonight's recap may already be written; the night is then in the list.
-	if next != nil && !shown[next.SessionID+"|"+next.Date] {
+	if next != nil && !shown[nightKey(next.SessionID, next.Date)] {
 		view.Next = &logbookNext{
-			Href: "/campaigns/" + cc.Campaign.ID + "/sessions/" + next.SessionID,
-			Name: next.Name,
-			Date: next.Date,
-			Form: nightForm(next.Date, now),
-			Wait: waitWords(next.Date, now.Format("2006-01-02")),
+			Href:   sessionHref(cc.Campaign.ID, next.SessionID),
+			ByDate: headedByDate(next.Name, next.Date, now) != "",
+			Name:   next.Name,
+			Date:   next.Date,
+			Form:   nightForm(next.Date, now),
+			Wait:   waitWords(next.Date, now.Format("2006-01-02")),
 		}
 	}
 	return middleware.Render(c, http.StatusOK, logbookPage(view))

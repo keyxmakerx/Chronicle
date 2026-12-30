@@ -57,6 +57,9 @@
 .lb-away, .lb-wait { margin-top: 3px; font-size: 12.5px; }
 .lb-away { font-style: italic; }
 .lb-next::before { border-style: dashed; }
+/* A night nobody wrote up: a smaller dot and less room, in the story's place. */
+.lb-stop.is-bare { min-height: 64px; }
+.lb-stop.is-bare::before { left: 5px; top: 6px; width: 6px; height: 6px; }
 /* The marker rests on the night being read and slides along the line. */
 .lb-mark {
   position: absolute; left: -1px; top: 0; width: var(--lb-mark); height: var(--lb-mark); border-radius: 50%;
@@ -93,6 +96,13 @@
 .lb-prose { max-width: none; font-size: 17.5px; line-height: 1.75; color: var(--color-text-body); }
 .lb-prose > :first-child { margin-top: 0; }
 .lb-prose > :last-child { margin-bottom: 0; }
+
+.lb-h.is-date { margin-bottom: 16px; }
+.lb-open .lb-h.is-date { margin-bottom: 0; }
+.lb-night.is-bare { padding-bottom: 40px; }
+.lb-night.is-bare .lb-h { font-size: 1.25rem; color: var(--lb-muted); }
+.lb-night.is-bare .lb-h.is-date, .lb-night.is-bare .lb-date { margin-bottom: 4px; }
+.lb-bare { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; font-size: 14px; color: var(--lb-muted); }
 
 /* A night with a picture opens with it: the foot of the picture fades into the
    page itself, and the name follows in the page's own ink. It wears no frame,
@@ -138,7 +148,7 @@
 @container logbook (max-width: 640px) {
   .lb { display: block; }
   .lb-rail { position: static; max-height: none; margin-bottom: 24px; }
-  .lb-stop { min-height: 52px; }
+  .lb-stop, .lb-stop.is-bare { min-height: 52px; }
   .lb-night { padding-bottom: 48px; scroll-margin-top: 60px; }
   .lb-prose { font-size: 16.5px; }
   /* Too narrow to fade: the whole picture, then the name under it. */
@@ -179,5 +189,5 @@
     transition: clip-path var(--dur-standard) var(--ease-out), visibility 0s;
   }
 }
-@media (pointer: coarse) { .lb-page { min-height: 44px; } }
+@media (pointer: coarse) { .lb-page, .lb-write { min-height: 44px; } }
 :root:is([data-motion="calm"], [data-motion="off"]) .lb.is-on .lb-panel { transition: none; }

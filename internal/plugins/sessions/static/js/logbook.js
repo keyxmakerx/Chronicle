@@ -121,9 +121,12 @@
         else s.removeAttribute('aria-current');
       });
       var stop = stops[current];
-      nowName.textContent = counting ? 'Night ' + (current + 1) + ' of ' + nights.length : stop.querySelector('.lb-name').textContent;
-      // A copy of the date itself, which dates.js may still be about to rewrite.
-      nowDay.innerHTML = stop.querySelector('[data-lb-day]').innerHTML;
+      // Copies of the elements themselves, since dates.js may still be about to
+      // rewrite a date. A night named by its date has no separate day.
+      if (counting) nowName.textContent = 'Night ' + (current + 1) + ' of ' + nights.length;
+      else nowName.innerHTML = stop.querySelector('.lb-name').innerHTML;
+      var day = stop.querySelector('[data-lb-day]');
+      nowDay.innerHTML = day ? day.innerHTML : '';
       var box = scroller();
       box.scrollTop = keepInView(box.scrollTop, box.clientHeight, stop.offsetTop, stop.offsetTop + stop.offsetHeight, 24);
     }

@@ -21,6 +21,10 @@ templ logbookPage(v logbookView) {
 				{Label: "The logbook"},
 			})
 			if len(v.Nights) == 0 {
+				{{ action := &layouts.AppAction{Label: "See the game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"} }}
+				if v.WriteUp != "" {
+					{{ action = &layouts.AppAction{Label: "Write it up", Href: v.WriteUp} }}
+				}
 				@layouts.AppOpening(layouts.AppOpeningData{
 					Name:  "The logbook",
 					Empty: true,
@@ -29,7 +33,7 @@ templ logbookPage(v logbookView) {
 						CoDM:   "Every game night's recap, in order, will be here to read. The owner or a Scribe writes one on the night's own page.",
 						Owner:  "Every game night's recap, in order, will be here to read. Open a night you have played and write what happened; it appears here by itself.",
 					},
-					Action: &layouts.AppAction{Label: "See the game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"},
+					Action: action,
 				})
 			} else {
 				// The path above says the name. The marked title is what has a style
@@ -37,9 +41,17 @@ templ logbookPage(v logbookView) {
 				<h1 class="sr-only"><span class="cb-title">The logbook</span></h1>
 				<div class="lb" data-widget="logbook">
 					<button type="button" class="lb-now" data-lb-now aria-expanded="false" aria-controls="lb-rail">
-						<span class="lb-now-n" data-lb-now-name>{ v.Nights[0].Name }</span>
+						<span class="lb-now-n" data-lb-now-name>
+							if v.Nights[0].ByDate != "" {
+								@components.Day(v.Nights[0].Date, v.Nights[0].Form)
+							} else {
+								{ v.Nights[0].Name }
+							}
+						</span>
 						<span class="lb-now-d" data-lb-now-day>
-							@components.Day(v.Nights[0].Date, v.Nights[0].Form)
+							if v.Nights[0].ByDate == "" {
+								@components.Day(v.Nights[0].Date, v.Nights[0].Form)
+							}
 						</span>
 						<i class="fa-solid fa-chevron-down lb-now-i" aria-hidden="true"></i>
 						<i class="fa-solid fa-xmark lb-now-i" aria-hidden="true"></i>
@@ -50,11 +62,17 @@ templ logbookPage(v logbookView) {
 							<div class="lb-line">
 								<span class="lb-fill" data-lb-fill aria-hidden="true"></span>
 								for _, n := range v.Nights {
-									<a class="lb-stop" href={ templ.SafeURL("#" + n.Anchor) } data-lb-stop>
-										<span class="lb-day" data-lb-day>
-											@components.Day(n.Date, n.Form)
-										</span>
-										<span class="lb-name">{ n.Name }</span>
+									<a class={ "lb-stop", templ.KV("is-bare", n.Unwritten) } href={ templ.SafeURL("#" + n.Anchor) } data-lb-stop>
+										if n.ByDate != "" {
+											<span class="lb-name">
+												@components.Day(n.Date, n.Form)
+											</span>
+										} else {
+											<span class="lb-day" data-lb-day>
+												@components.Day(n.Date, n.Form)
+											</span>
+											<span class="lb-name">{ n.Name }</span>
+										}
 										if n.Away {
 											<span class="lb-away">you were away</span>
 										}
@@ -62,10 +80,16 @@ templ logbookPage(v logbookView) {
 								}
 								if v.Next != nil {
 									<a class="lb-stop lb-next" href={ templ.SafeURL(v.Next.Href) }>
-										<span class="lb-day">
-											@components.Day(v.Next.Date, v.Next.Form)
-										</span>
-										<span class="lb-name">{ v.Next.Name }</span>
+										if v.Next.ByDate {
+											<span class="lb-name">
+												@components.Day(v.Next.Date, v.Next.Form)
+											</span>
+										} else {
+											<span class="lb-day">
+												@components.Day(v.Next.Date, v.Next.Form)
+											</span>
+											<span class="lb-name">{ v.Next.Name }</span>
+										}
 										if v.Next.Wait != "" {
 											<span class="lb-wait">{ v.Next.Wait }</span>
 										}
@@ -77,7 +101,7 @@ templ logbookPage(v logbookView) {
 					</nav>
 					<div class="lb-nights">
 						for _, n := range v.Nights {
-							<section class="lb-night" id={ n.Anchor } data-lb-night aria-labelledby={ logbookHeadingID(n.Anchor) }>
+							<section class={ "lb-night", templ.KV("is-bare", n.Unwritten) } id={ n.Anchor } data-lb-night aria-labelledby={ logbookHeadingID(n.Anchor) }>
 								if n.Picture != "" {
 									<figure class="lb-open">
 										<div class="lb-pic">
@@ -92,12 +116,21 @@ templ logbookPage(v logbookView) {
 									if n.Picture == "" {
 										@logbookNightName(n)
 									}
-									<div class="prose lb-prose">
-										@templ.Raw(n.HTML)
-									</div>
+									if n.Unwritten {
+										<p class="lb-bare">
+											<span>Not written up yet</span>
+											if n.WriteHref != "" {
+												<a class="quiet-word lb-write" href={ templ.SafeURL(n.WriteHref) } aria-describedby={ logbookHeadingID(n.Anchor) }>Write it up</a>
+											}
+										</p>
+									} else {
+										<div class="prose lb-prose">
+											@templ.Raw(n.HTML)
+										</div>
+									}
 								</div>
 								if len(n.Pages) > 0 {
-									<aside class="lb-who" aria-label={ "In " + n.Name }>
+									<aside class="lb-who" aria-label={ "In " + n.label() }>
 										<p class="lb-cap cb-group">In this night</p>
 										<ul>
 											for _, p := range n.Pages {
@@ -125,12 +158,19 @@ templ logbookPage(v logbookView) {
 	}
 }
 
-// logbookNightName is a night's name and day, over its text or under its picture.
+// logbookNightName is a night's name and day, over its text or under its
+// picture; a night headed by its date does not say it twice.
 templ logbookNightName(n logbookEntry) {
-	<h2 class="lb-h" id={ logbookHeadingID(n.Anchor) }>
-		<a href={ templ.SafeURL(n.Href) }>{ n.Name }</a>
+	<h2 class={ "lb-h", templ.KV("is-date", n.ByDate != "") } id={ logbookHeadingID(n.Anchor) }>
+		<a href={ templ.SafeURL(n.Href) }>
+			if n.ByDate != "" {
+				@components.Day(n.Date, n.ByDate)
+			} else {
+				{ n.Name }
+			}
+		</a>
 	</h2>
-	if n.Date != "" {
+	if n.Date != "" && n.ByDate == "" {
 		<p class="lb-date">
 			@components.Day(n.Date, n.Form)
 		</p>
