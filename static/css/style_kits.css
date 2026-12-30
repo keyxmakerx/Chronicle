@@ -117,14 +117,14 @@
   --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
   --color-accent-on-fill: var(--k-page);
 }
-/* Under a kit with no band of its own the box is a shade of the kit's page. */
-[data-cz-page="annals"]:is([data-cz-kit="sharp"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"]) #topbar-search {
+/* Under a kit with no band of its own the box is a shade of the kit's page.
+   A header with light words keeps the see-through box those words read on. */
+[data-cz-page="annals"]:is([data-cz-kit="sharp"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"]) #app-topbar:not(.cz-hdr-light) #topbar-search {
   --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 8%, var(--k-page));
-  --surface-alt: var(--color-bg-tertiary);
 }
 /* On a dark band the step you are on is a lighter shade of the band's words. */
 [data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="lumen"]) #app-topbar:not(:has(#topbar-bg > *)) .ts-trail button[aria-current] {
-  background: color-mix(in srgb, var(--k-band-fg) 24%, transparent); color: var(--k-band-fg);
+  background: color-mix(in srgb, var(--k-band-fg) 16%, transparent); color: var(--k-band-fg);
 }
 [data-cz-page="annals"][data-cz-kit] #topbar-search-input:focus {
   border-color: var(--kit-acc);
@@ -143,8 +143,6 @@
   --color-bg-secondary: var(--k-paper);
   --color-card-bg: var(--k-paper);
   --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 6%, var(--k-paper));
-  /* Worked out once at the root, so it is named again for the lit row. */
-  --surface-alt: var(--color-bg-tertiary);
   background: var(--k-paper);
   font-family: var(--kit-bf, inherit);
 }

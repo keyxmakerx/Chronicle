@@ -9429,9 +9429,10 @@ dialog.np-sheet {
 .ts-trail { position: absolute; left: 2.125rem; right: 3rem; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 0.375rem; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
 .ts-trail[hidden] { display: none; }
 .ts-trail i { flex: none; font-size: 0.5625rem; color: var(--color-text-muted); }
-.ts-trail button { flex: none; max-width: min(14rem, 100%); overflow: hidden; text-overflow: ellipsis; padding: 0.125rem 0.5rem; border-radius: var(--shape-r-ctl); font-size: 0.8125rem; font-weight: 600; background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+.ts-trail button { flex: none; max-width: min(14rem, 100%); overflow: hidden; text-overflow: ellipsis; padding: 0.125rem 0.5rem; border-radius: var(--shape-r-ctl); font-size: 0.8125rem; font-weight: 600; color: var(--color-text-body); }
 .ts-trail button:hover { color: var(--color-text-primary); }
-.ts-trail button[aria-current] { background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: var(--color-accent-link); }
+/* Two tints deep, the accent alone falls short of 4.5:1 in some style kits. */
+.ts-trail button[aria-current] { background: color-mix(in srgb, var(--color-accent) 12%, transparent); color: color-mix(in srgb, var(--color-accent-link) 78%, var(--color-text-primary)); }
 /* The accent is made to read on the page, not on a dark header. */
 .cz-hdr-light .ts-trail button[aria-current] { background: rgb(255 255 255 / 0.24); color: var(--color-text-primary); }
 input[data-stepping] { caret-color: transparent; }
