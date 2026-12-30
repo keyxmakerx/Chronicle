@@ -9472,3 +9472,6 @@ html[data-motion="off"] .ts-step { animation: none; }
   .ts-trail button[aria-current] { display: none; }
   .ts-head[data-name]::before { content: attr(data-name); display: block; font-weight: 600; color: var(--color-text-primary); }
 }
+
+/* A night's picture row (sessions/night_picture.templ): words a finger can hit. */
+@media (pointer: coarse) { [data-widget="night-picture"] .quiet-word { min-height: 44px; } }
