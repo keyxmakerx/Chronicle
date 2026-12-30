@@ -42,11 +42,11 @@ func TestNightPictureAudience(t *testing.T) {
 
 type stubNightPictureStore map[string]string
 
-func (s stubNightPictureStore) Picture(_ context.Context, id string) (string, error) {
-	return s[id], nil
+func (s stubNightPictureStore) Picture(_ context.Context, id, slot string) (string, error) {
+	return s[id+slot], nil
 }
-func (s stubNightPictureStore) SetPicture(_ context.Context, id, mediaID string) error {
-	s[id] = mediaID
+func (s stubNightPictureStore) SetPicture(_ context.Context, id, slot, mediaID string) error {
+	s[id+slot] = mediaID
 	return nil
 }
 

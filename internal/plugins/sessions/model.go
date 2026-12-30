@@ -127,9 +127,11 @@ type Session struct {
 	DeletedAt *time.Time `json:"-"`
 
 	// Joined data (not always populated).
-	Attendees   []Attendee      `json:"attendees,omitempty"`
-	Entities    []SessionEntity `json:"entities,omitempty"`
-	CreatorName string          `json:"creator_name,omitempty"`
+	Attendees []Attendee      `json:"attendees,omitempty"`
+	Entities  []SessionEntity `json:"entities,omitempty"`
+	// NightRecaps are a series' dated records, filled by GetSession.
+	NightRecaps []DatedRecap `json:"-"`
+	CreatorName string       `json:"creator_name,omitempty"`
 }
 
 // GetCampaignID returns the campaign this session belongs to. Implements
@@ -453,6 +455,9 @@ type RSVPToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+// recapNightLink leads to another night's recap.
+type recapNightLink struct{ Href, Label string }
+
 // RecapView says how a night's page shows its recap.
 type RecapView struct {
 	// Open shows the recap card (members only; see recapOpen).
@@ -463,4 +468,13 @@ type RecapView struct {
 	Played bool
 	// Picture is the night's picture, read only for whoever may change it.
 	Picture nightPictureView
+	// Query is "?date=..." for the recap and picture endpoints, "" when the
+	// night is the row's only one.
+	Query string
+	// Slot is the night's dated record, "" for the row's own.
+	Slot string
+	// Label names the night shown, "" when there is only one.
+	Label string
+	// Others are the series' other nights a reader can turn to.
+	Others []recapNightLink
 }

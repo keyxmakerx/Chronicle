@@ -919,9 +919,15 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 			SortOrder:            sess.SortOrder,
 		}
 		if a.pictures != nil {
-			if es.PictureID, err = a.pictures.Picture(ctx, sess.ID); err != nil {
+			if es.PictureID, err = a.pictures.Picture(ctx, sess.ID, ""); err != nil {
 				return nil, fmt.Errorf("export game night %q: %w", listed.Name, err)
 			}
+		}
+
+		for _, n := range sess.NightRecaps {
+			es.NightRecaps = append(es.NightRecaps, campaigns.ExportNightRecap{
+				Date: n.Date, Recap: n.Recap, RecapHTML: n.RecapHTML, PictureID: n.PictureID,
+			})
 		}
 
 		// Session entities.
@@ -3136,13 +3142,17 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 			}
 		}
 
-		if a.pictures != nil && sess.PictureID != "" {
-			if id, ok := restoredMediaID(idMap, sess.PictureID); !ok {
-				report.Fail("sessions", "picture", sess.Name, "its picture was not restored")
-			} else if err := a.pictures.SetPicture(ctx, newSession.ID, id); err != nil {
-				slog.Warn("import: restore night picture failed", slog.String("session", sess.Name), slog.Any("error", err))
-				report.Fail("sessions", "picture", sess.Name, apperror.SafeMessage(err))
+		a.restoreNightPicture(ctx, newSession.ID, "", sess.Name, sess.PictureID, idMap, report)
+
+		for _, n := range sess.NightRecaps {
+			if n.Recap != nil || n.RecapHTML != nil {
+				if err := a.svc.RestoreNightRecap(ctx, newSession.ID, n.Date, n.Recap, n.RecapHTML); err != nil {
+					slog.Warn("import: restore night recap failed", slog.String("session", sess.Name), slog.Any("error", err))
+					report.Fail("sessions", "recap", sess.Name+", "+n.Date, apperror.SafeMessage(err))
+					continue
+				}
 			}
+			a.restoreNightPicture(ctx, newSession.ID, n.Date, sess.Name+", "+n.Date, n.PictureID, idMap, report)
 		}
 
 		// Link entities (LinkEntity requires campaignID for IDOR checks).
@@ -3172,6 +3182,20 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 		}
 	}
 	return nil
+}
+
+// restoreNightPicture puts one night's picture back, only when the import
+// restored its file. slot is "" for the game night's own, else a date.
+func (a *sessionImportAdapter) restoreNightPicture(ctx context.Context, sessionID, slot, name, pictureID string, idMap *campaigns.IDMap, report *campaigns.ImportReport) {
+	if a.pictures == nil || pictureID == "" {
+		return
+	}
+	if id, ok := restoredMediaID(idMap, pictureID); !ok {
+		report.Fail("sessions", "picture", name, "its picture was not restored")
+	} else if err := a.pictures.SetPicture(ctx, sessionID, slot, id); err != nil {
+		slog.Warn("import: restore night picture failed", slog.String("session", name), slog.Any("error", err))
+		report.Fail("sessions", "picture", name, apperror.SafeMessage(err))
+	}
 }
 
 // timelineImportAdapter implements campaigns.TimelineImporter.

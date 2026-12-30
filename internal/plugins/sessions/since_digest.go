@@ -38,6 +38,8 @@ type SinceItem struct {
 	Name string
 	Date string
 	At   time.Time
+	// Night is the date a series' link must name, "" for a one-off.
+	Night string
 }
 
 // SinceReader reads game-night news.
@@ -68,11 +70,19 @@ func recapReadable(recapHTML string, v SinceViewer) bool {
 // out.
 func (r *SinceReader) RecapsSince(ctx context.Context, campaignID string, since time.Time, v SinceViewer) ([]SinceItem, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, name, recap_html, recap_posted_at FROM sessions
+		`SELECT id, name, recap_html, recap_posted_at,
+		        COALESCE(IF(is_recurring, DATE_FORMAT(scheduled_date, '%Y-%m-%d'), ''), '')
+		 FROM sessions
 		 WHERE campaign_id = ? AND deleted_at IS NULL AND status <> ?
 		   AND recap_posted_at > ?
-		 ORDER BY recap_posted_at DESC LIMIT ?`,
-		campaignID, StatusCancelled, since, sinceLimit)
+		 UNION ALL
+		 SELECT s.id, s.name, n.recap_html, n.recap_posted_at, DATE_FORMAT(n.night_date, '%Y-%m-%d')
+		 FROM session_night_recaps n
+		 INNER JOIN sessions s ON s.id = n.session_id
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		   AND n.recap_posted_at > ?
+		 ORDER BY 4 DESC LIMIT ?`,
+		campaignID, StatusCancelled, since, campaignID, StatusCancelled, since, sinceLimit)
 	if err != nil {
 		return nil, fmt.Errorf("reading recaps posted since: %w", err)
 	}
@@ -81,7 +91,7 @@ func (r *SinceReader) RecapsSince(ctx context.Context, campaignID string, since 
 	for rows.Next() {
 		var it SinceItem
 		var html sql.NullString
-		if err := rows.Scan(&it.ID, &it.Name, &html, &it.At); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &html, &it.At, &it.Night); err != nil {
 			return nil, fmt.Errorf("scanning recap posted since: %w", err)
 		}
 		if html.Valid && recapReadable(html.String, v) {

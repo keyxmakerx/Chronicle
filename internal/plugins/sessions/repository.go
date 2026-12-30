@@ -18,13 +18,18 @@ type SessionRepository interface {
 	Create(ctx context.Context, campaignID string, s *Session) error
 	// SkipOccurrence takes one night out of a repeating series (see
 	// occurrence_skips.go).
-	SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error
+	SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, recapSlot string) error
 	// CarrySkips copies a series row's skipped nights from fromDate on to
 	// the row that continues it.
 	CarrySkips(ctx context.Context, fromID, toID, fromDate string) error
 	// CarryOccurrenceRSVPs copies the answers already given for a series
 	// row's nights from fromDate on to the row that continues the series.
 	CarryOccurrenceRSVPs(ctx context.Context, fromID, toID, fromDate string) error
+	// The dated recaps of a series' later nights; see night_recaps.go.
+	GetNightRecap(ctx context.Context, sessionID, date string) (*DatedRecap, error)
+	ListNightRecaps(ctx context.Context, sessionID string) ([]DatedRecap, error)
+	UpsertNightRecap(ctx context.Context, sessionID, date string, recap, recapHTML *string) error
+	HandOnNightRecaps(ctx context.Context, fromID, toID, nextDate string) error
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before
@@ -65,7 +70,9 @@ type SessionRepository interface {
 	// reads every old value before any is replaced. Returns rows changed.
 	RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) (int64, error)
 	SearchByCampaign(ctx context.Context, campaignID, query string) ([]Session, error)
-	Update(ctx context.Context, s *Session) error
+	// Update saves the row. rekey, when the own date changes, keeps recaps on
+	// their dates in the same transaction.
+	Update(ctx context.Context, s *Session, rekey *RecapRekey) error
 	UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error
 	Delete(ctx context.Context, id string) error
 
@@ -425,7 +432,7 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 }
 
 // Update updates a session's editable fields.
-func (r *sessionRepository) Update(ctx context.Context, s *Session) error {
+func (r *sessionRepository) Update(ctx context.Context, s *Session, rekey *RecapRekey) error {
 	query := `UPDATE sessions SET
 		name = ?, summary = ?, notes = ?, notes_html = ?,
 		` + recapPostedSet + `
@@ -436,22 +443,27 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session) error {
 		WHERE id = ? AND deleted_at IS NULL`
 
 	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx, query,
-		s.Name, s.Summary, s.Notes, s.NotesHTML,
-		s.RecapHTML, now,
-		s.Recap, s.RecapHTML,
-		s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ, s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
-		s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
-		s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, now, s.ID,
-	)
-	if err != nil {
-		return fmt.Errorf("updating session: %w", err)
-	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return apperror.NewNotFound("session not found")
-	}
-	return nil
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, query,
+			s.Name, s.Summary, s.Notes, s.NotesHTML,
+			s.RecapHTML, now,
+			s.Recap, s.RecapHTML,
+			s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ, s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
+			s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
+			s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, now, s.ID,
+		)
+		if err != nil {
+			return fmt.Errorf("updating session: %w", err)
+		}
+		n, _ := result.RowsAffected()
+		if n == 0 {
+			return apperror.NewNotFound("session not found")
+		}
+		if rekey != nil {
+			return applyRekey(ctx, tx, s.ID, *rekey)
+		}
+		return nil
+	})
 }
 
 // recapPostedSet stamps recap_posted_at when a write turns an empty recap into

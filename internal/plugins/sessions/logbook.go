@@ -39,6 +39,10 @@ type LogbookNight struct {
 	PageIDs []string
 	// PictureID is the media id of the picture that opens the night, "" for none.
 	PictureID string
+	// Slot is the night's dated record, "" for the row's own.
+	Slot string
+	// Repeats marks a series, whose links name the date.
+	Repeats bool
 }
 
 // LogbookSource reads a campaign's written-up nights, oldest first. userID is
@@ -75,33 +79,45 @@ type LogbookReader struct {
 // NewLogbookReader creates the reader.
 func NewLogbookReader(db *sql.DB) *LogbookReader { return &LogbookReader{db: db} }
 
-// Nights lists every kept, not cancelled night with a recap. A night with no
-// real date sorts by the day it was made, so an undated one keeps its place in
-// the story. A series' own row stands for its own date, so its answer is that
-// date's.
+// Nights lists every kept, not cancelled night with a recap, a series' own
+// date and each of its other written dates being separate nights. A night with
+// no real date sorts by the day it was made, so an undated one keeps its place
+// in the story. Each night's answer is the reader's for that date.
 func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) ([]LogbookNight, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT s.id, s.name, s.scheduled_date, s.recap_html, COALESCE(s.picture_id, ''),
-		        COALESCE(CASE WHEN s.is_recurring THEN o.status ELSE a.status END, '')
+		`SELECT s.id, s.name, s.scheduled_date AS night, '' AS slot, s.is_recurring, s.recap_html,
+		        COALESCE(s.picture_id, ''),
+		        COALESCE(CASE WHEN s.is_recurring THEN o.status ELSE a.status END, ''), s.created_at
 		 FROM sessions s
 		 LEFT JOIN session_attendees a ON a.session_id = s.id AND a.user_id = ?
 		 LEFT JOIN session_occurrence_rsvps o
 		        ON o.session_id = s.id AND o.user_id = ? AND o.occurrence_date = s.scheduled_date
 		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
 		   AND s.recap_html IS NOT NULL AND s.recap_html <> ''
-		 ORDER BY COALESCE(s.scheduled_date, DATE(s.created_at)), s.created_at, s.id`,
-		userID, userID, campaignID, StatusCancelled)
+		 UNION ALL
+		 SELECT s.id, s.name, n.night_date, DATE_FORMAT(n.night_date, '%Y-%m-%d'), s.is_recurring, n.recap_html,
+		        COALESCE(n.picture_id, ''), COALESCE(o.status, ''), s.created_at
+		 FROM session_night_recaps n
+		 INNER JOIN sessions s ON s.id = n.session_id
+		 LEFT JOIN session_occurrence_rsvps o
+		        ON o.session_id = s.id AND o.user_id = ? AND o.occurrence_date = n.night_date
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		   AND n.recap_html IS NOT NULL AND n.recap_html <> ''`+
+			// A union orders by its output columns only.
+			` ORDER BY COALESCE(night, DATE(created_at)), created_at, id, slot`,
+		userID, userID, campaignID, StatusCancelled, userID, campaignID, StatusCancelled)
 	if err != nil {
 		return nil, fmt.Errorf("reading the logbook's nights: %w", err)
 	}
 	defer rows.Close()
 	var out []LogbookNight
-	at := map[string]int{}
+	at := map[string][]int{}
 	for rows.Next() {
 		var n LogbookNight
 		var date sql.NullString
 		var answer string
-		if err := rows.Scan(&n.ID, &n.Name, &date, &n.RecapHTML, &n.PictureID, &answer); err != nil {
+		var made time.Time
+		if err := rows.Scan(&n.ID, &n.Name, &date, &n.Slot, &n.Repeats, &n.RecapHTML, &n.PictureID, &answer, &made); err != nil {
 			return nil, fmt.Errorf("scanning a logbook night: %w", err)
 		}
 		// A DATE arrives as RFC 3339 when parseTime is on.
@@ -109,7 +125,7 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 			n.Date = date.String[:10]
 		}
 		n.Declined = answer == RSVPDeclined
-		at[n.ID] = len(out)
+		at[n.ID] = append(at[n.ID], len(out))
 		out = append(out, n)
 	}
 	if err := rows.Err(); err != nil {
@@ -132,7 +148,8 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 		if err := links.Scan(&sid, &eid); err != nil {
 			return nil, fmt.Errorf("scanning a logbook link: %w", err)
 		}
-		if i, ok := at[sid]; ok {
+		// Pages are linked to the game night, so each of its dates names them.
+		for _, i := range at[sid] {
 			out[i].PageIDs = append(out[i].PageIDs, eid)
 		}
 	}
@@ -162,13 +179,15 @@ func (r *LogbookReader) DeclinedOn(ctx context.Context, sessionID, date, userID 
 
 // logbookEntry is one night as the page draws it.
 type logbookEntry struct {
-	ID    string
-	Name  string
-	Date  string // YYYY-MM-DD, empty when the night has none
-	Form  timeutil.DateForm
-	Away  bool
-	HTML  string
-	Pages []LogbookPage
+	ID string
+	// Anchor is the night's place on the page; Href its own page.
+	Anchor, Href string
+	Name         string
+	Date         string // YYYY-MM-DD, empty when the night has none
+	Form         timeutil.DateForm
+	Away         bool
+	HTML         string
+	Pages        []LogbookPage
 	// Picture is a media id the whole table may open, "" for none.
 	Picture string
 }
@@ -193,12 +212,21 @@ type logbookView struct {
 // logbookPagesShown caps the names beside one night; the text links the rest.
 const logbookPagesShown = 8
 
-// logbookAnchor is a night's place on the page, for links from elsewhere.
-func logbookAnchor(sessionID string) string { return "night-" + sessionID }
+// logbookAnchor is a night's place on the page, for links from elsewhere. The
+// row's own night keeps the plain id; a series' other dates add theirs.
+func logbookAnchor(sessionID, slot string) string {
+	if slot != "" {
+		return "night-" + sessionID + "-" + slot
+	}
+	return "night-" + sessionID
+}
+
+// logbookHeadingID is the id of the name heading a night.
+func logbookHeadingID(anchor string) string { return "lb-h-" + strings.TrimPrefix(anchor, "night-") }
 
 // logbookHref opens the logbook at one night.
-func logbookHref(campaignID, sessionID string) string {
-	return "/campaigns/" + campaignID + "/logbook#" + logbookAnchor(sessionID)
+func logbookHref(campaignID, sessionID, slot string) string {
+	return "/campaigns/" + campaignID + "/logbook#" + logbookAnchor(sessionID, slot)
 }
 
 // asReader is the context a recap is served for: the viewer's own, or a
@@ -267,7 +295,7 @@ func (h *Handler) Logbook(c *echo.Context) error {
 	ids := make([][]string, 0, len(stored))
 	var all []string
 	asked := map[string]bool{}
-	shown := map[string]string{} // night id to its date
+	shown := map[string]bool{} // game night id and date
 	for i := range stored {
 		n := &stored[i]
 		s := Session{ID: n.ID, CampaignID: cc.Campaign.ID, RecapHTML: &n.RecapHTML}
@@ -277,6 +305,11 @@ func (h *Handler) Logbook(c *echo.Context) error {
 		}
 		entry := logbookEntry{
 			ID: n.ID, Name: n.Name, Date: n.Date, Form: nightForm(n.Date, now), Away: n.Declined, HTML: *s.RecapHTML,
+			Anchor: logbookAnchor(n.ID, n.Slot),
+			Href:   "/campaigns/" + cc.Campaign.ID + "/sessions/" + n.ID,
+		}
+		if (n.Repeats || n.Slot != "") && n.Date != "" {
+			entry.Href += "?date=" + n.Date
 		}
 		if h.pictureShows(ctx, cc.Campaign.ID, n.PictureID) {
 			entry.Picture = n.PictureID
@@ -290,7 +323,7 @@ func (h *Handler) Logbook(c *echo.Context) error {
 				all = append(all, id)
 			}
 		}
-		shown[n.ID] = n.Date
+		shown[n.ID+"|"+n.Date] = true
 	}
 	if h.logbookPages != nil && len(all) > 0 {
 		pages, err := h.logbookPages.LogbookPages(ctx, cc.Campaign.ID, all, int(reader.VisibilityRole()), userID)
@@ -310,7 +343,7 @@ func (h *Handler) Logbook(c *echo.Context) error {
 			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 	}
 	// Tonight's recap may already be written; the night is then in the list.
-	if next != nil && shown[next.SessionID] != next.Date {
+	if next != nil && !shown[next.SessionID+"|"+next.Date] {
 		view.Next = &logbookNext{
 			Href: "/campaigns/" + cc.Campaign.ID + "/sessions/" + next.SessionID,
 			Name: next.Name,

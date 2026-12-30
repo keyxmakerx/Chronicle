@@ -98,3 +98,13 @@ func TestLastNightHandler_OnlyRecapWriters(t *testing.T) {
 		})
 	}
 }
+
+// A repeating night's card names its date, so the page writes that night.
+func TestBuildLastNight_Series(t *testing.T) {
+	date := "2026-10-23"
+	f := &fakeLastNight{night: &sessions.Session{ID: "s2", Name: "Friday", ScheduledDate: &date, IsRecurring: true}}
+	v, ok, err := buildLastNight(context.Background(), f, "c1", time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC), time.UTC)
+	if err != nil || !ok || v.Href != "/campaigns/c1/sessions/s2?write=1&date=2026-10-23#session-recap" {
+		t.Errorf("view = %+v, %v, %v", v, ok, err)
+	}
+}

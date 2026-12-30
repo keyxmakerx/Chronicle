@@ -1,9 +1,11 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"time"
 
@@ -16,8 +18,9 @@ import (
 
 // AIGameNights is the game nights' part of the AI engine (aiplug): the
 // `game-night` block an AI can ask to write and the `game-nights` lookup.
-// Matched by name, with `date` telling apart two nights of the same name;
-// the block's body is the night's recap, which every member can read.
+// Matched by name, with `date` telling apart two nights of the same name, or
+// picking one date of a series; the block's body is that night's recap, which
+// every member can read.
 type AIGameNights struct {
 	store aiNightStore
 	// recapText writes a stored recap as the text a block's body holds; nil
@@ -51,9 +54,16 @@ type aiNightStore interface {
 	// who had answered and asks them to check again, as the owner's own
 	// move does; it sends no email.
 	Update(ctx context.Context, campaignID, id string, in aiNightInput) error
-	SetRecap(ctx context.Context, id string, recapJSON, recapHTML *string) error
+	// SetRecap and Recap take the date of a series' night, "" for the row's
+	// own recap.
+	SetRecap(ctx context.Context, id, date string, recapJSON, recapHTML *string) error
 	// Recap is the night's stored recap, nil while it has none.
-	Recap(ctx context.Context, id string) (*string, error)
+	Recap(ctx context.Context, id, date string) (*string, error)
+	// LaterNight reports whether date is a night of the series other than its
+	// own date, so it has a recap of its own.
+	LaterNight(ctx context.Context, id, date string) (bool, error)
+	// WrittenNights are the series' other dates that hold a recap.
+	WrittenNights(ctx context.Context, id string) ([]string, error)
 	// Delete moves the night to the restorable trash and rings the bell of
 	// everyone who had answered; it sends no email.
 	Delete(ctx context.Context, campaignID, id string) error
@@ -77,7 +87,7 @@ func (*AIGameNights) Brief() string {
 	return "game nights (play sessions): the real-world date and time, a one-line summary, played or cancelled, and the recap every member reads"
 }
 func (*AIGameNights) Doc() string {
-	return "A game night (a play session), matched by `name`; when two share a name, `date` picks one. Keys: `date` (the real-world day, YYYY-MM-DD), `time` (24-hour HH:MM), `summary` (one line), `status` (planned, played or cancelled), `rename_to`. The body is the night's recap, which every member of the campaign can read; on update a body replaces the recap and no body keeps it, so read the night with the game-nights lookup first and send its recap back with your changes. A new night invites every member, as the Game nights page does. Moving or removing a night tells everyone who had answered in Chronicle and asks them to check their answer again. No change you ask for sends an email. Removing a night moves it to the trash, where the owner can restore it.\n\n```\n---\nkind: game-night\nname: Session 13\ndate: 2026-10-24\ntime: \"19:30\"\nsummary: The siege of Harrowmere\n---\n```\n\n```\n---\nkind: game-night\naction: update\nname: Session 12\nstatus: played\n---\nThe party broke the siege at dawn and Corvin lost his shield.\n```"
+	return "A game night (a play session), matched by `name`; when two share a name, `date` picks one. Keys: `date` (the real-world day, YYYY-MM-DD), `time` (24-hour HH:MM), `summary` (one line), `status` (planned, played or cancelled), `rename_to`. The body is the night's recap, which every member of the campaign can read; on update a body replaces the recap and no body keeps it, so read the night with the game-nights lookup first and send its recap back with your changes. A repeating game night has a recap for each of its dates: add `date` with the night's own day to read or write that one, giving no other key; without `date` the body is the recap of the series' first date as listed. A new night invites every member, as the Game nights page does. Moving or removing a night tells everyone who had answered in Chronicle and asks them to check their answer again. No change you ask for sends an email. Removing a night moves it to the trash, where the owner can restore it.\n\n```\n---\nkind: game-night\nname: Session 13\ndate: 2026-10-24\ntime: \"19:30\"\nsummary: The siege of Harrowmere\n---\n```\n\n```\n---\nkind: game-night\naction: update\nname: Session 12\nstatus: played\n---\nThe party broke the siege at dawn and Corvin lost his shield.\n```"
 }
 
 // nightStatus maps the words an AI may write onto the stored statuses.
@@ -125,11 +135,12 @@ func (k *AIGameNights) input(r aiplug.Record) (aiNightInput, error) {
 }
 
 // find is the stored night the record names, or nil. Two nights of the same
-// name need `date` to choose.
-func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Record) (*aiNight, error) {
+// name need `date` to choose. When `date` is instead a later night of a
+// series, that series is returned with the date.
+func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Record) (*aiNight, string, error) {
 	list, err := k.store.List(ctx, campaignID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var hits []aiNight
 	for _, n := range list {
@@ -137,26 +148,69 @@ func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Rec
 			hits = append(hits, n)
 		}
 	}
-	if len(hits) > 1 && r.Has("date") {
+	if r.Has("date") {
 		d := r.Date("date")
-		var same []aiNight
+		var same, series []aiNight
 		for _, n := range hits {
 			if n.Date == d {
 				same = append(same, n)
 			}
 		}
-		hits = same
+		if len(same) == 0 {
+			for _, n := range hits {
+				if n.Repeats == "" || n.Status == StatusCompleted {
+					continue
+				}
+				ok, err := k.store.LaterNight(ctx, n.ID, d)
+				if err != nil {
+					return nil, "", err
+				}
+				if ok {
+					series = append(series, n)
+				}
+			}
+			if len(series) == 1 {
+				return &series[0], d, nil
+			}
+		}
+		if len(hits) > 1 {
+			hits = same
+		}
 	}
 	switch len(hits) {
 	case 0:
-		return nil, nil
+		return nil, "", nil
 	case 1:
-		return &hits[0], nil
+		return &hits[0], "", nil
 	}
 	if r.Has("date") {
-		return nil, aiplug.BadRequestf("more than one game night is called %s on %s", aiplug.Quote(r.Name), r.Date("date"))
+		return nil, "", aiplug.BadRequestf("more than one game night is called %s on %s", aiplug.Quote(r.Name), r.Date("date"))
 	}
-	return nil, aiplug.BadRequestf("more than one game night is called %s; add `date:` to pick one", aiplug.Quote(r.Name))
+	return nil, "", aiplug.BadRequestf("more than one game night is called %s; add `date:` to pick one", aiplug.Quote(r.Name))
+}
+
+// match is the night a change applies to. night is set when only that date of
+// a series is meant, which only its recap can be; `date` is then taken out of
+// in, so the series does not move. A lone `date` with no body still moves it.
+func (k *AIGameNights) match(ctx context.Context, campaignID string, r aiplug.Record, in *aiNightInput) (hit *aiNight, night string, err error) {
+	hit, night, err = k.find(ctx, campaignID, r)
+	if err != nil || night == "" || r.Action == aiplug.ActionCreate {
+		return hit, "", err
+	}
+	if r.Action == aiplug.ActionDelete {
+		return nil, "", aiplug.BadRequestf("removing %s removes every night of the series; leave `date` out if that is meant", aiplug.Quote(r.Name))
+	}
+	rest := *in
+	rest.Date = nil
+	if strings.TrimSpace(r.Body) == "" {
+		if rest == (aiNightInput{}) {
+			return hit, "", nil
+		}
+	} else if rest == (aiNightInput{}) {
+		*in = rest
+		return hit, night, nil
+	}
+	return nil, "", aiplug.BadRequestf("%s is one night of that repeating game night, and only its recap can be written by date; leave the other keys out, or leave `date` out to change the series", night)
 }
 
 func nightLine(in aiNightInput, existing *aiNight) string {
@@ -195,7 +249,7 @@ func (k *AIGameNights) Plan(ctx context.Context, campaignID string, a aiplug.Act
 	if err != nil {
 		return aiplug.Plan{Error: aiplug.PlanError(err)}
 	}
-	hit, err := k.find(ctx, campaignID, r)
+	hit, night, err := k.match(ctx, campaignID, r, &in)
 	if err != nil {
 		return aiplug.Plan{Error: aiplug.PlanError(err)}
 	}
@@ -224,6 +278,11 @@ func (k *AIGameNights) Plan(ctx context.Context, campaignID string, a aiplug.Act
 				s += "; "
 			}
 			s += "replaces the recap, which every member can read"
+			if hit.Repeats != "" {
+				if on := cmp.Or(night, hit.Date); on != "" {
+					s += " (the night of " + on + ")"
+				}
+			}
 		}
 		if s == "" {
 			return aiplug.Plan{Error: "nothing to change: name a key to change, or write the recap below the front matter"}
@@ -257,9 +316,9 @@ func (k *AIGameNights) Apply(ctx context.Context, campaignID string, a aiplug.Ac
 		if err != nil || h == nil {
 			return err
 		}
-		return k.store.SetRecap(ctx, id, j, h)
+		return k.store.SetRecap(ctx, id, "", j, h)
 	}
-	hit, err := k.find(ctx, campaignID, r)
+	hit, night, err := k.match(ctx, campaignID, r, &in)
 	if err != nil {
 		return err
 	}
@@ -275,7 +334,7 @@ func (k *AIGameNights) Apply(ctx context.Context, campaignID string, a aiplug.Ac
 		}
 	}
 	if h != nil {
-		return k.store.SetRecap(ctx, hit.ID, j, h)
+		return k.store.SetRecap(ctx, hit.ID, night, j, h)
 	}
 	return nil
 }
@@ -349,7 +408,7 @@ func (n aiNight) line() string {
 
 // oneNight is one night with its recap.
 func (k *AIGameNights) oneNight(ctx context.Context, campaignID string, r aiplug.Record) (string, string, error) {
-	hit, err := k.find(ctx, campaignID, r)
+	hit, night, err := k.find(ctx, campaignID, r)
 	if err != nil {
 		return "Game nights", "", err
 	}
@@ -357,10 +416,24 @@ func (k *AIGameNights) oneNight(ctx context.Context, campaignID string, r aiplug
 		return "Game nights", "", aiplug.BadRequestf("no game night called %s", aiplug.Quote(r.Name))
 	}
 	var b strings.Builder
-	b.WriteString("## Game night\n\n" + hit.line() + "\n\n### Recap\n\n")
+	b.WriteString("## Game night\n\n" + hit.line() + "\n\n")
+	heading := "### Recap"
+	if hit.Repeats != "" {
+		others, err := k.store.WrittenNights(ctx, hit.ID)
+		if err != nil {
+			return "Game nights", "", err
+		}
+		if len(others) > 0 {
+			b.WriteString("Other dates of this series with a recap: " + strings.Join(others, ", ") + ". Add `date` to read one.\n\n")
+		}
+		if on := cmp.Or(night, hit.Date); on != "" {
+			heading += ", " + on
+		}
+	}
+	b.WriteString(heading + "\n\n")
 	text := ""
 	if k.recapText != nil {
-		html, err := k.store.Recap(ctx, hit.ID)
+		html, err := k.store.Recap(ctx, hit.ID, night)
 		if err != nil {
 			return "Game nights", "", err
 		}
@@ -457,12 +530,42 @@ func (g serviceNights) List(ctx context.Context, campaignID string) ([]aiNight, 
 	return out, nil
 }
 
-func (g serviceNights) Recap(ctx context.Context, id string) (*string, error) {
+func (g serviceNights) Recap(ctx context.Context, id, date string) (*string, error) {
 	s, err := g.svc.GetSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return s.RecapHTML, nil
+	night, err := g.svc.ResolveNight(ctx, s, date)
+	if err != nil {
+		return nil, err
+	}
+	return night.RecapHTML, nil
+}
+
+func (g serviceNights) LaterNight(ctx context.Context, id, date string) (bool, error) {
+	s, err := g.svc.GetSession(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	night, err := g.svc.ResolveNight(ctx, s, date)
+	if apperror.SafeCode(err) == http.StatusBadRequest {
+		return false, nil
+	}
+	return err == nil && night.Slot != "", err
+}
+
+func (g serviceNights) WrittenNights(ctx context.Context, id string) ([]string, error) {
+	s, err := g.svc.GetSession(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range s.NightRecaps {
+		if n.RecapHTML != nil && strings.TrimSpace(*n.RecapHTML) != "" {
+			out = append(out, n.Date)
+		}
+	}
+	return out, nil
 }
 
 // repeatWords says how a series repeats and when it ends.
@@ -553,8 +656,8 @@ func setIfGiven(p *string) patch.Field[string] {
 	return patch.Of(*p)
 }
 
-func (g serviceNights) SetRecap(ctx context.Context, id string, recapJSON, recapHTML *string) error {
-	return g.svc.UpdateSessionRecap(ctx, id, recapJSON, recapHTML)
+func (g serviceNights) SetRecap(ctx context.Context, id, date string, recapJSON, recapHTML *string) error {
+	return g.svc.UpdateNightRecap(ctx, id, date, recapJSON, recapHTML)
 }
 
 func (g serviceNights) Delete(ctx context.Context, campaignID, id string) error {

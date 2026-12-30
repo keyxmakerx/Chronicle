@@ -316,6 +316,9 @@ func sinceBuild(ctx context.Context, src sinceSources, req sinceRequest) (rows [
 			href := base + "/sessions"
 			if len(list) == 1 {
 				href = base + "/sessions/" + url.PathEscape(list[0].ID)
+				if list[0].Night != "" {
+					href += "?date=" + url.QueryEscape(list[0].Night)
+				}
 			}
 			add(sinceRow{Bold: sinceCount(len(list), "Recap posted", "%d recaps posted"), Sub: sinceNames(sinceItemNames(list), len(list)), Href: href, at: list[0].At})
 		}

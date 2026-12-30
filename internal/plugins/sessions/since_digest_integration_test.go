@@ -49,7 +49,7 @@ func TestSinceReader_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Name = "Renamed"
-	if err := repo.Update(ctx, s); err != nil {
+	if err := repo.Update(ctx, s, nil); err != nil {
 		t.Fatal(err)
 	}
 	if again := posted(night); again == nil || !again.Equal(*first) {
@@ -60,7 +60,7 @@ func TestSinceReader_Integration(t *testing.T) {
 	viaUpdate := seedSession(t, db, camp, user, "Via Update")
 	s2, _ := repo.FindByID(ctx, viaUpdate)
 	s2.RecapHTML = str("<p>Hello</p>")
-	if err := repo.Update(ctx, s2); err != nil {
+	if err := repo.Update(ctx, s2, nil); err != nil {
 		t.Fatal(err)
 	}
 	if posted(viaUpdate) == nil {

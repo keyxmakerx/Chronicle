@@ -855,20 +855,28 @@ func renderSession(
 		b.WriteString("\n\n")
 	}
 
-	if s.RecapHTML != nil {
+	writeRecap := func(heading string, recapHTML *string) {
+		if recapHTML == nil {
+			return
+		}
 		// As for a page's text: the director's modes keep GM-only passages
 		// marked, so a recap the AI sends back does not show them to players.
 		toMarkdown := RecapMarkdown
 		if opts.Privacy == PrivacyModeSafe {
 			toMarkdown = htmlToMarkdown
 		}
-		recap, err := toMarkdown(opts.served(s.RecapHTML))
+		recap, err := toMarkdown(opts.served(recapHTML))
 		recap = bodyOrSkip("session recap", s.Name, recap, err)
 		if recap != "" {
-			b.WriteString("### Recap\n\n")
+			b.WriteString(heading + "\n\n")
 			b.WriteString(recap)
 			b.WriteString("\n\n")
 		}
+	}
+	writeRecap("### Recap", s.RecapHTML)
+	// A series' later nights each have their own.
+	for _, n := range s.NightRecaps {
+		writeRecap("### Recap, "+n.Date, n.RecapHTML)
 	}
 
 	// GM-only notes — opt-in + privacy gate. SEC-6-AMENDED still applies

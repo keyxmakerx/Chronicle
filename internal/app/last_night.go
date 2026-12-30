@@ -47,10 +47,14 @@ func buildLastNight(ctx context.Context, svc lastNightNights, campaignID string,
 	if *n.ScheduledDate != local.AddDate(0, 0, -1).Format("2006-01-02") {
 		lead = "Game night, " + n.FormatScheduledDate()
 	}
+	query := "?write=1"
+	if n.IsRecurring {
+		query += "&date=" + url.QueryEscape(*n.ScheduledDate)
+	}
 	return lastNightView{
 		Lead: lead,
 		Name: n.Name,
-		Href: "/campaigns/" + url.PathEscape(campaignID) + "/sessions/" + url.PathEscape(n.ID) + "?write=1#session-recap",
+		Href: "/campaigns/" + url.PathEscape(campaignID) + "/sessions/" + url.PathEscape(n.ID) + query + "#session-recap",
 	}, true, nil
 }
 

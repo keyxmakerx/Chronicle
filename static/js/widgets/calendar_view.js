@@ -3327,20 +3327,20 @@
       return h + '</section>';
     },
 
-    _gnRecapHTML: function (sid, p, scribe, cid) {
+    _gnRecapHTML: function (sid, date, p, scribe, cid) {
       var h = '<section class="eps gnrecap"><h4>Recap</h4>';
       // Editing here is plain text, so a recap with formatting, or any recap
       // written in the page editor (stored as its JSON), is shown but never
       // edited here: saving it would drop the formatting.
       var rich = !!p.recapHtml && (/<(?!\/?p\b|br\b)[a-z]/i.test(p.recapHtml) || /^\s*\{/.test(p.recap || ''));
-      if (this._gnRecapFor === sid && !rich) {
+      if (this._gnRecapFor === sid + '|' + date && !rich) {
         h += '<label class="fld"><span class="sr">Recap</span><textarea data-gn-recap-input rows="6" placeholder="What happened this game night?">' + esc(p.recap) + '</textarea></label>' +
           '<p class="gperr" role="alert" hidden></p>' +
           '<div class="gpa"><button type="button" class="btn sm primary" data-gn-recap="save">Save the recap</button><button type="button" class="btn sm quiet" data-gn-recap="cancel">Cancel</button></div>';
       } else {
         // The server sanitizes recap HTML when it is saved.
         h += p.recapHtml ? '<div class="notes gnrtext">' + p.recapHtml + '</div>' : '<div class="none">No recap yet.</div>';
-        if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/sessions/' + encodeURIComponent(sid) + '"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
+        if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/sessions/' + encodeURIComponent(sid) + '?date=' + encodeURIComponent(date) + '"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
         else if (scribe) h += '<button type="button" class="lnk" data-gn-recap="edit"><i class="fa-solid fa-pen"></i> ' + (p.recapHtml ? 'Edit the recap' : 'Write the recap') + '</button>';
       }
       return h + '</section>';
@@ -3382,7 +3382,7 @@
           d[1] + (d[2] === '' ? '' : '<small>' + esc(d[2]) + '</small>') + '</button>';
       }).join('') + '</div>';
       h += '<div class="gnl-panel" role="tabpanel" id="gnl-p-' + esc(sid) + '" aria-labelledby="gnl-t-' + tab + '-' + esc(sid) + '">';
-      if (tab === 'recap') h += this._gnRecapHTML(sid, p, scribe, cid);
+      if (tab === 'recap') h += this._gnRecapHTML(sid, date, p, scribe, cid);
       else if (tab === 'party') h += this._gnPartyHTML(sid, date, p);
       else h += this._gnMineHTML(sid, date, p);
       return h + '</div>';
@@ -3693,7 +3693,7 @@
         $$('button, textarea, input', box).forEach(function (c) { c.disabled = false; });
       };
       var act = t.dataset.gnRecap;
-      if (act === 'edit') { this._gnRecapFor = sid; this._gnRedrawExtra(sid, '[data-gn-recap-input]'); }
+      if (act === 'edit') { this._gnRecapFor = sid + '|' + date; this._gnRedrawExtra(sid, '[data-gn-recap-input]'); }
       else if (act === 'cancel') { this._gnRecapFor = null; this._gnRedrawExtra(sid, '[data-gn-recap="edit"]'); }
       else if (act === 'save') {
         var text = box.querySelector('[data-gn-recap-input]').value;
@@ -3701,7 +3701,8 @@
         // as a paragraph.
         var html = text.split('\n').filter(function (l) { return l.trim(); }).map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('');
         $$('button, textarea', box).forEach(function (c) { c.disabled = true; });
-        Chronicle.apiFetch(base + '/recap', { method: 'PUT', body: { recap: text, recap_html: html } })
+        // Each date of a repeating night has its own recap.
+        Chronicle.apiFetch(base + '/recap?date=' + encodeURIComponent(date), { method: 'PUT', body: { recap: text, recap_html: html } })
           .then(function (resp) {
             if (!resp.ok) return Promise.reject();
             self._gnRecapFor = null;

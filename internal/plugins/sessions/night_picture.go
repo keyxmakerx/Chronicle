@@ -26,10 +26,11 @@ const nightPictureRefused = "Players can't open that picture, so it can't go on 
 
 // NightPictureStore keeps which picture belongs to which night.
 type NightPictureStore interface {
-	// Picture is the night's media id, "" for none.
-	Picture(ctx context.Context, sessionID string) (string, error)
+	// Picture is the night's media id, "" for none. slot is the night's
+	// record: "" for the row's own, else a date (see recapSlot).
+	Picture(ctx context.Context, sessionID, slot string) (string, error)
 	// SetPicture sets it; "" clears it.
-	SetPicture(ctx context.Context, sessionID, mediaID string) error
+	SetPicture(ctx context.Context, sessionID, slot, mediaID string) error
 }
 
 // PictureAudience tells whether any player of the campaign could open a
@@ -54,9 +55,14 @@ type NightPictures struct {
 func NewNightPictures(db *sql.DB) *NightPictures { return &NightPictures{db: db} }
 
 // Picture implements NightPictureStore.
-func (r *NightPictures) Picture(ctx context.Context, sessionID string) (string, error) {
+func (r *NightPictures) Picture(ctx context.Context, sessionID, slot string) (string, error) {
+	q, args := `SELECT COALESCE(picture_id, '') FROM sessions WHERE id = ?`, []any{sessionID}
+	if slot != "" {
+		q = `SELECT COALESCE(picture_id, '') FROM session_night_recaps WHERE session_id = ? AND night_date = ?`
+		args = append(args, slot)
+	}
 	var id string
-	err := r.db.QueryRowContext(ctx, `SELECT COALESCE(picture_id, '') FROM sessions WHERE id = ?`, sessionID).Scan(&id)
+	err := r.db.QueryRowContext(ctx, q, args...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -67,9 +73,20 @@ func (r *NightPictures) Picture(ctx context.Context, sessionID string) (string, 
 }
 
 // SetPicture implements NightPictureStore.
-func (r *NightPictures) SetPicture(ctx context.Context, sessionID, mediaID string) error {
-	if _, err := r.db.ExecContext(ctx, `UPDATE sessions SET picture_id = NULLIF(?, ''), updated_at = ? WHERE id = ?`,
-		mediaID, time.Now().UTC(), sessionID); err != nil {
+func (r *NightPictures) SetPicture(ctx context.Context, sessionID, slot, mediaID string) error {
+	now := time.Now().UTC()
+	var err error
+	if slot == "" {
+		_, err = r.db.ExecContext(ctx, `UPDATE sessions SET picture_id = NULLIF(?, ''), updated_at = ? WHERE id = ?`,
+			mediaID, now, sessionID)
+	} else {
+		_, err = r.db.ExecContext(ctx,
+			`INSERT INTO session_night_recaps (session_id, night_date, picture_id, created_at, updated_at)
+			 VALUES (?, ?, NULLIF(?, ''), ?, ?)
+			 ON DUPLICATE KEY UPDATE picture_id = VALUES(picture_id), updated_at = VALUES(updated_at)`,
+			sessionID, slot, mediaID, now, now)
+	}
+	if err != nil {
 		return fmt.Errorf("saving a night's picture: %w", err)
 	}
 	return nil
@@ -96,14 +113,16 @@ type nightPictureView struct {
 	ID string
 	// Hidden is a picture players can no longer open, which the logbook leaves out.
 	Hidden bool
+	// Query names the night on the save endpoint (see RecapView.Query).
+	Query string
 }
 
 // nightPicture reads it for the night's page. A failure offers an empty one.
-func (h *Handler) nightPicture(ctx context.Context, campaignID, sessionID string) nightPictureView {
+func (h *Handler) nightPicture(ctx context.Context, campaignID, sessionID, slot string) nightPictureView {
 	if h.pictures == nil {
 		return nightPictureView{}
 	}
-	id, err := h.pictures.Picture(ctx, sessionID)
+	id, err := h.pictures.Picture(ctx, sessionID, slot)
 	if err != nil {
 		slog.Warn("sessions: reading a night's picture failed", slog.String("session_id", sessionID), slog.Any("error", err))
 	}
@@ -112,7 +131,7 @@ func (h *Handler) nightPicture(ctx context.Context, campaignID, sessionID string
 
 // SetNightPictureAPI sets or clears a night's picture. The body is the one the
 // picture uploader sends: {"image_path": "<media id>"}, "" to clear.
-// PUT /campaigns/:id/sessions/:sid/picture
+// PUT /campaigns/:id/sessions/:sid/picture[?date=YYYY-MM-DD]
 func (h *Handler) SetNightPictureAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	night, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
@@ -122,17 +141,21 @@ func (h *Handler) SetNightPictureAPI(c *echo.Context) error {
 	if h.pictures == nil {
 		return apperror.NewNotFound("page not found")
 	}
+	ctx := c.Request().Context()
+	recapNight, err := h.svc.ResolveNight(ctx, night, c.QueryParam("date"))
+	if err != nil {
+		return err
+	}
 	var req struct {
 		ImagePath *string `json:"image_path"`
 	}
 	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil || req.ImagePath == nil {
 		return apperror.NewBadRequest("image_path is required")
 	}
-	ctx := c.Request().Context()
 	if *req.ImagePath != "" && !h.pictureShows(ctx, cc.Campaign.ID, *req.ImagePath) {
 		return apperror.NewBadRequest(nightPictureRefused)
 	}
-	if err := h.pictures.SetPicture(ctx, night.ID, *req.ImagePath); err != nil {
+	if err := h.pictures.SetPicture(ctx, night.ID, recapNight.Slot, *req.ImagePath); err != nil {
 		return apperror.NewInternal(err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})

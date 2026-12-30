@@ -116,9 +116,13 @@ func buildAtAGlance(ctx context.Context, src glanceSources, req glanceRequest) [
 		if s, err := src.Nights.LastGameNight(ctx, req.CampaignID, req.Now.In(loc).Format("2006-01-02")); err != nil {
 			logComingUpErr("at a glance: last session", req.CampaignID, err)
 		} else if s != nil {
+			href := base + "/sessions/" + url.PathEscape(s.ID)
+			if s.IsRecurring && s.ScheduledDate != nil {
+				href += "?date=" + url.QueryEscape(*s.ScheduledDate)
+			}
 			facts = append(facts, glanceFact{
 				Label: "Last session", Value: s.Name, Note: glanceDateLabel(s.ScheduledDate, req.Now),
-				Href: base + "/sessions/" + url.PathEscape(s.ID),
+				Href: href,
 			})
 		}
 	}

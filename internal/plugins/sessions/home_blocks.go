@@ -277,7 +277,14 @@ func (h *Handler) LastTimeBlock(c *echo.Context) error {
 	}
 	// The list read may be thinner than the page's; read the night itself.
 	s, err := h.svc.GetSession(ctx, night.ID)
-	if err != nil || s == nil || s.CampaignID != cc.Campaign.ID || !hasRecap(s) {
+	if err != nil || s == nil || s.CampaignID != cc.Campaign.ID {
+		return c.HTML(http.StatusOK, "")
+	}
+	recap, err := h.svc.ResolveNight(ctx, s, strPtrVal(night.ScheduledDate))
+	if err != nil {
+		return c.HTML(http.StatusOK, "")
+	}
+	if s = recap.On(s); !hasRecap(s) {
 		return c.HTML(http.StatusOK, "")
 	}
 	// The Director previewing as a player reads what a player reads: serve the
@@ -294,7 +301,7 @@ func (h *Handler) LastTimeBlock(c *echo.Context) error {
 		Name:    s.Name,
 		Date:    glanceDay(s.ScheduledDate, time.Now().In(loc)),
 		Excerpt: excerpt,
-		Href:    logbookHref(cc.Campaign.ID, s.ID),
+		Href:    logbookHref(cc.Campaign.ID, s.ID, recap.Slot),
 	}
 	return middleware.Render(c, http.StatusOK, lastTimeBlock(view))
 }

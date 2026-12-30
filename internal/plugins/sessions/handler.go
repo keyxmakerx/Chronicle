@@ -127,18 +127,42 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 		return err
 	}
 	session.Entities = visibleEntities
-	h.serveRecap(c, cc, session)
 
 	today := time.Now().In(timeutil.LoadLocation(h.resolveViewerTZ(c, userID))).Format("2006-01-02")
+	date := c.QueryParam("date")
+	if date == "" {
+		date = pageNight(session, today)
+	}
+	night, err := h.svc.ResolveNight(ctx, session, date)
+	if err != nil {
+		return err
+	}
+	// The row's own recap is served too: it says whether that date is listed.
+	own := *session
+	h.serveRecap(c, cc, &own)
+	view := night.On(session)
+	h.serveRecap(c, cc, view)
+	session.Recap, session.RecapHTML = view.Recap, view.RecapHTML
+
 	recap := RecapView{
-		Open: cc.IsMember && recapOpen(session, today),
+		Open: cc.IsMember && recapOpen(view, today),
 		// Home's "Write it up" lands here with ?write=1 and the editor
 		// opens ready to type.
 		StartWriting: isScribe && c.QueryParam("write") == "1",
-		Played:       isPlayed(*session, today),
+		Played:       isPlayed(own, today),
+		Slot:         night.Slot,
+	}
+	if (session.IsRecurring || len(session.NightRecaps) > 0) && night.Date != "" {
+		recap.Query = "?date=" + night.Date
+		recap.Label = nightLabel(night.Date)
+		base := fmt.Sprintf("/campaigns/%s/sessions/%s?date=", cc.Campaign.ID, session.ID)
+		for _, d := range otherRecapNights(&own, night.Date, today, isScribe) {
+			recap.Others = append(recap.Others, recapNightLink{Href: base + d + "#session-recap", Label: nightLabel(d)})
+		}
 	}
 	if isScribe && recap.Open {
-		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID)
+		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID, night.Slot)
+		recap.Picture.Query = recap.Query
 	}
 
 	return middleware.Render(c, http.StatusOK,
@@ -406,16 +430,31 @@ func (h *Handler) RestoreSessionAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// GetRecapAPI returns the recap in the page editor's load contract.
-// GET /campaigns/:id/sessions/:sid/recap
+// nightLabel words a YYYY-MM-DD date for a recap's heading and links.
+func nightLabel(date string) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	return t.Format("Mon, Jan 2, 2006")
+}
+
+// GetRecapAPI returns the recap in the page editor's load contract. ?date=
+// names a night of a series; without it the row's own date answers.
+// GET /campaigns/:id/sessions/:sid/recap[?date=YYYY-MM-DD]
 func (h *Handler) GetRecapAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
 	if err != nil {
 		return err
 	}
-	hidden := h.serveRecap(c, cc, session)
-	body := recapEditorBody(session)
+	night, err := h.svc.ResolveNight(c.Request().Context(), session, c.QueryParam("date"))
+	if err != nil {
+		return err
+	}
+	view := night.On(session)
+	hidden := h.serveRecap(c, cc, view)
+	body := recapEditorBody(view)
 	if hidden && cc.MemberRole >= campaigns.RoleScribe {
 		body["locked"] = true
 	}
@@ -425,7 +464,7 @@ func (h *Handler) GetRecapAPI(c *echo.Context) error {
 // UpdateRecapAPI saves the session recap (post-session write-up visible to all members).
 // The page editor sends entry/entry_html; the calendar's plain box sends
 // recap/recap_html. A body with both uses the editor's.
-// PUT /campaigns/:id/sessions/:sid/recap
+// PUT /campaigns/:id/sessions/:sid/recap[?date=YYYY-MM-DD]
 func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	sessionID := c.Param("sid")
@@ -434,7 +473,13 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if h.serveRecap(c, cc, stored) {
+	date := c.QueryParam("date")
+	night, err := h.svc.ResolveNight(c.Request().Context(), stored, date)
+	if err != nil {
+		return err
+	}
+	// Judged on the night being written, not on the row's own date.
+	if h.serveRecap(c, cc, night.On(stored)) {
 		return apperror.NewForbidden(recapLockedMessage)
 	}
 
@@ -451,7 +496,7 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 		req.Recap, req.RecapHTML = req.Entry, req.EntryHTML
 	}
 
-	if err := h.svc.UpdateSessionRecap(c.Request().Context(), sessionID, req.Recap, req.RecapHTML); err != nil {
+	if err := h.svc.UpdateNightRecap(c.Request().Context(), sessionID, date, req.Recap, req.RecapHTML); err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})

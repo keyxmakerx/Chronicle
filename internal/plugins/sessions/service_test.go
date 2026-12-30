@@ -18,6 +18,7 @@ import (
 // individual tests can override only the methods they care about. Nil
 // methods return sensible zero values (nil error, empty slices).
 type mockSessionRepo struct {
+	nightRecaps                map[string][]DatedRecap
 	skipOccurrenceFn           func(ctx context.Context, sessionID, date string, movedTo *string) error
 	carrySkipsFn               func(ctx context.Context, fromID, toID, fromDate string) error
 	carryOccurrenceRSVPsFn     func(ctx context.Context, fromID, toID, fromDate string) error
@@ -272,7 +273,32 @@ func (m *mockSessionRepo) CarryOccurrenceRSVPs(ctx context.Context, fromID, toID
 	return nil
 }
 
-func (m *mockSessionRepo) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error {
+func (m *mockSessionRepo) GetNightRecap(_ context.Context, id, date string) (*DatedRecap, error) {
+	for _, r := range m.nightRecaps[id] {
+		if r.Date == date {
+			return &r, nil
+		}
+	}
+	return nil, nil
+}
+
+func (m *mockSessionRepo) ListNightRecaps(_ context.Context, id string) ([]DatedRecap, error) {
+	return m.nightRecaps[id], nil
+}
+
+func (m *mockSessionRepo) UpsertNightRecap(_ context.Context, id, date string, recap, recapHTML *string) error {
+	if m.nightRecaps == nil {
+		m.nightRecaps = map[string][]DatedRecap{}
+	}
+	m.nightRecaps[id] = append(m.nightRecaps[id], DatedRecap{Date: date, Recap: recap, RecapHTML: recapHTML})
+	return nil
+}
+
+func (m *mockSessionRepo) HandOnNightRecaps(context.Context, string, string, string) error {
+	return nil
+}
+
+func (m *mockSessionRepo) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, _ string) error {
 	if m.skipOccurrenceFn != nil {
 		return m.skipOccurrenceFn(ctx, sessionID, date, movedTo)
 	}
@@ -387,7 +413,7 @@ func (m *mockSessionRepo) SearchByCampaign(ctx context.Context, campaignID, quer
 	return nil, nil
 }
 
-func (m *mockSessionRepo) Update(ctx context.Context, s *Session) error {
+func (m *mockSessionRepo) Update(ctx context.Context, s *Session, _ *RecapRekey) error {
 	if m.updateFn != nil {
 		return m.updateFn(ctx, s)
 	}

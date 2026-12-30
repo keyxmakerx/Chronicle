@@ -25,14 +25,14 @@ func TestDB_SkippedNightsRoundTrip(t *testing.T) {
 		t.Fatalf("make series: %v", err)
 	}
 
-	if err := repo.SkipOccurrence(ctx, series, "2026-12-24", &oneOff); err != nil {
+	if err := repo.SkipOccurrence(ctx, series, "2026-12-24", &oneOff, ""); err != nil {
 		t.Fatalf("SkipOccurrence: %v", err)
 	}
-	if err := repo.SkipOccurrence(ctx, series, "2026-12-17", nil); err != nil {
+	if err := repo.SkipOccurrence(ctx, series, "2026-12-17", nil, ""); err != nil {
 		t.Fatalf("SkipOccurrence: %v", err)
 	}
 	// Skipping the same night again only updates where it went.
-	if err := repo.SkipOccurrence(ctx, series, "2026-12-24", &oneOff); err != nil {
+	if err := repo.SkipOccurrence(ctx, series, "2026-12-24", &oneOff, ""); err != nil {
 		t.Fatalf("SkipOccurrence again: %v", err)
 	}
 

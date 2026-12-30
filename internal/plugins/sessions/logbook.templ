@@ -50,7 +50,7 @@ templ logbookPage(v logbookView) {
 							<div class="lb-line">
 								<span class="lb-fill" data-lb-fill aria-hidden="true"></span>
 								for _, n := range v.Nights {
-									<a class="lb-stop" href={ templ.SafeURL("#" + logbookAnchor(n.ID)) } data-lb-stop>
+									<a class="lb-stop" href={ templ.SafeURL("#" + n.Anchor) } data-lb-stop>
 										<span class="lb-day" data-lb-day>
 											@components.Day(n.Date, n.Form)
 										</span>
@@ -77,20 +77,20 @@ templ logbookPage(v logbookView) {
 					</nav>
 					<div class="lb-nights">
 						for _, n := range v.Nights {
-							<section class="lb-night" id={ logbookAnchor(n.ID) } data-lb-night aria-labelledby={ "lb-h-" + n.ID }>
+							<section class="lb-night" id={ n.Anchor } data-lb-night aria-labelledby={ logbookHeadingID(n.Anchor) }>
 								if n.Picture != "" {
 									<figure class="lb-open">
 										<div class="lb-pic">
 											<img src={ layouts.MediaURL(ctx, n.Picture) } alt="" loading="lazy" decoding="async"/>
 										</div>
 										<figcaption>
-											@logbookNightName(v.CampaignID, n)
+											@logbookNightName(n)
 										</figcaption>
 									</figure>
 								}
 								<div class="lb-text">
 									if n.Picture == "" {
-										@logbookNightName(v.CampaignID, n)
+										@logbookNightName(n)
 									}
 									<div class="prose lb-prose">
 										@templ.Raw(n.HTML)
@@ -126,9 +126,9 @@ templ logbookPage(v logbookView) {
 }
 
 // logbookNightName is a night's name and day, over its text or under its picture.
-templ logbookNightName(campaignID string, n logbookEntry) {
-	<h2 class="lb-h" id={ "lb-h-" + n.ID }>
-		<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/sessions/%s", campaignID, n.ID)) }>{ n.Name }</a>
+templ logbookNightName(n logbookEntry) {
+	<h2 class="lb-h" id={ logbookHeadingID(n.Anchor) }>
+		<a href={ templ.SafeURL(n.Href) }>{ n.Name }</a>
 	</h2>
 	if n.Date != "" {
 		<p class="lb-date">

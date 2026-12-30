@@ -777,23 +777,25 @@ type ExportEventConnection struct {
 
 // ExportSession captures a game session.
 type ExportSession struct {
-	Name               string  `json:"name"`
-	Summary            *string `json:"summary,omitempty"`
-	Notes              *string `json:"notes,omitempty"`
-	NotesHTML          *string `json:"notes_html,omitempty"`
-	Recap              *string `json:"recap,omitempty"`
-	RecapHTML          *string `json:"recap_html,omitempty"`
+	Name      string  `json:"name"`
+	Summary   *string `json:"summary,omitempty"`
+	Notes     *string `json:"notes,omitempty"`
+	NotesHTML *string `json:"notes_html,omitempty"`
+	Recap     *string `json:"recap,omitempty"`
+	RecapHTML *string `json:"recap_html,omitempty"`
 	// PictureID is the media id of the picture that opens the night in the logbook.
-	PictureID          string  `json:"picture_id,omitempty"`
-	ScheduledDate      *string `json:"scheduled_date,omitempty"`
-	ScheduledTime      *string `json:"scheduled_time,omitempty"`
-	CalendarYear       *int    `json:"calendar_year,omitempty"`
-	CalendarMonth      *int    `json:"calendar_month,omitempty"`
-	CalendarDay        *int    `json:"calendar_day,omitempty"`
-	Status             string  `json:"status"`
-	IsRecurring        bool    `json:"is_recurring"`
-	RecurrenceType     *string `json:"recurrence_type,omitempty"`
-	RecurrenceInterval int     `json:"recurrence_interval,omitempty"`
+	PictureID string `json:"picture_id,omitempty"`
+	// NightRecaps are a series' recaps for dates other than ScheduledDate.
+	NightRecaps        []ExportNightRecap `json:"night_recaps,omitempty"`
+	ScheduledDate      *string            `json:"scheduled_date,omitempty"`
+	ScheduledTime      *string            `json:"scheduled_time,omitempty"`
+	CalendarYear       *int               `json:"calendar_year,omitempty"`
+	CalendarMonth      *int               `json:"calendar_month,omitempty"`
+	CalendarDay        *int               `json:"calendar_day,omitempty"`
+	Status             string             `json:"status"`
+	IsRecurring        bool               `json:"is_recurring"`
+	RecurrenceType     *string            `json:"recurrence_type,omitempty"`
+	RecurrenceInterval int                `json:"recurrence_interval,omitempty"`
 	// RecurrenceDayOfWeek and RecurrenceEndDate are when a series falls and
 	// when it stops.
 	RecurrenceDayOfWeek *int    `json:"recurrence_day_of_week,omitempty"`
@@ -804,6 +806,14 @@ type ExportSession struct {
 	SortOrder            int                   `json:"sort_order"`
 	Entities             []ExportSessionEntity `json:"entities,omitempty"`
 	Attendees            []ExportAttendee      `json:"attendees,omitempty"`
+}
+
+// ExportNightRecap is the recap and picture of one later night of a series.
+type ExportNightRecap struct {
+	Date      string  `json:"date"` // YYYY-MM-DD
+	Recap     *string `json:"recap,omitempty"`
+	RecapHTML *string `json:"recap_html,omitempty"`
+	PictureID string  `json:"picture_id,omitempty"`
 }
 
 // ExportSessionEntity captures an entity linked to a session.

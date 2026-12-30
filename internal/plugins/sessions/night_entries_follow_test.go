@@ -115,7 +115,7 @@ func TestGenerateNextOccurrence_HandsEntriesOn(t *testing.T) {
 	svc := newTestSessionService(&mockSessionRepo{}).(*sessionService)
 	ConfigureNightEntryFollower(svc, rec)
 	series := weeklySeries("2026-12-10")
-	next := svc.generateNextOccurrence(context.Background(), &series)
+	next, _ := svc.generateNextOccurrence(context.Background(), &series)
 	if next == nil || len(rec.handed) != 1 || rec.handed[0] != [3]string{"s1", next.ID, "2026-12-17"} {
 		t.Errorf("next = %+v, handed = %+v", next, rec.handed)
 	}

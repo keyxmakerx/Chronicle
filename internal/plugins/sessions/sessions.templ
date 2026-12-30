@@ -175,11 +175,14 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 			     autosave); everyone else reads the saved HTML. -->
 			if recap.Open && cc.IsMember {
 				<div class={ "mb-6", templ.KV("card p-4", !isScribe) } id="session-recap">
+					if recap.Label != "" {
+						<p class="text-xs text-fg-secondary mb-2" data-testid="recap-night">Recap for { recap.Label }</p>
+					}
 					if isScribe {
 						<div x-data="{ linkHelp: false }">
 						<div
 							data-widget="editor"
-							data-endpoint={ fmt.Sprintf("/campaigns/%s/sessions/%s/recap", cc.Campaign.ID, session.ID) }
+							data-endpoint={ fmt.Sprintf("/campaigns/%s/sessions/%s/recap", cc.Campaign.ID, session.ID) + recap.Query }
 							data-campaign-id={ cc.Campaign.ID }
 							if sys, ok := layouts.GetEnabledSystem(ctx); ok {
 								data-system-id={ sys.Slug }
@@ -217,7 +220,15 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 					}
 					if hasRecap(session) {
 						<p class="mt-3">
-							<a href={ templ.SafeURL(logbookHref(cc.Campaign.ID, session.ID)) } class="quiet-word text-sm">Read it in the logbook, with every other night</a>
+							<a href={ templ.SafeURL(logbookHref(cc.Campaign.ID, session.ID, recap.Slot)) } class="quiet-word text-sm">Read it in the logbook, with every other night</a>
+						</p>
+					}
+					if len(recap.Others) > 0 {
+						<p class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm" data-testid="recap-other-nights">
+							<span class="text-fg-secondary">Other nights:</span>
+							for _, n := range recap.Others {
+								<a href={ templ.SafeURL(n.Href) } class="quiet-word">{ n.Label }</a>
+							}
 						</p>
 					}
 				</div>

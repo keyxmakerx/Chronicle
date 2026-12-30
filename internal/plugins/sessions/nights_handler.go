@@ -74,7 +74,7 @@ type nightPageLink struct {
 // the calendar. Linked pages go through the same visibility filter as a
 // night's own page (ADR-055 rule 3): a page the viewer can't open is absent,
 // not named.
-// With ?date= (one of the session's nights) it adds the night's Journal
+// With ?date= (one of the session's nights) the recap is that date's, and it adds the night's Journal
 // log (its lines and notes the viewer can read) and, for the DM, the check-in.
 // GET /campaigns/:id/sessions/:sid/page[?date=YYYY-MM-DD]
 func (h *Handler) NightPageAPI(c *echo.Context) error {
@@ -87,8 +87,13 @@ func (h *Handler) NightPageAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	h.serveRecap(c, cc, session)
-	out := nightPage{Recap: strPtrVal(session.Recap), RecapHTML: strPtrVal(session.RecapHTML), Links: []nightPageLink{}}
+	recap, err := h.svc.ResolveNight(c.Request().Context(), session, c.QueryParam("date"))
+	if err != nil {
+		return err
+	}
+	view := recap.On(session)
+	h.serveRecap(c, cc, view)
+	out := nightPage{Recap: strPtrVal(view.Recap), RecapHTML: strPtrVal(view.RecapHTML), Links: []nightPageLink{}}
 	for _, e := range visible {
 		out.Links = append(out.Links, nightPageLink{EntityID: e.EntityID, Name: e.EntityName, Slug: e.EntitySlug, Role: e.Role})
 	}
