@@ -63,10 +63,11 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 		addons.RequireAddon(addonSvc, SessionsAddonSlug),
 	)
 	cg.POST("/sessions", h.CreateSession, campaigns.RequireRole(campaigns.RoleScribe))
-	// A night's page and the planned-nights list show real dates, the
+	// A night's chapter and the planned-nights list show real dates, the
 	// summary and every invited member's name and answer, so they are for
 	// members only; a visitor sees game nights only through the home blocks,
 	// which the owner places and which show a guest the date alone.
+	// The first is the night's old address, which only leads to its chapter.
 	cg.GET("/sessions/:sid", h.ShowSession, campaigns.RequireRole(campaigns.RolePlayer))
 	// Move (schedule-changing edits) and delete run a game night, so a
 	// co-Director (the IsDmGranted capability — not necessarily Scribe role,

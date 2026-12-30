@@ -118,22 +118,19 @@ templ comingUpNightView(campaignID string, r comingUpRow) {
 	</div>
 }
 
-// comingUpAnswers is Going, Maybe and Can't for one date; static/js/widgets/
-// coming_up.js saves a press.
+// comingUpAnswers is Going, Maybe and Can't for one date; a series answers
+// about that date.
 templ comingUpAnswers(campaignID string, r comingUpRow, date, pressed string) {
-	<div
-		class="cu-ans"
-		role="group"
-		aria-label={ fmt.Sprintf("Your answer for %s on %s", r.Title, dayWords(date)) }
-		data-cu-url={ fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", url.PathEscape(campaignID), url.PathEscape(r.SessionID)) }
-		if r.Recurring {
-			data-cu-date={ date }
-		}
-	>
-		<button type="button" data-cu-status={ sessions.RSVPAccepted } aria-pressed={ fmt.Sprint(pressed == sessions.NightYes) }>Going</button>
-		<button type="button" data-cu-status={ sessions.RSVPTentative } aria-pressed={ fmt.Sprint(pressed == sessions.NightMaybe) }>Maybe</button>
-		<button type="button" data-cu-status={ sessions.RSVPDeclined } aria-pressed={ fmt.Sprint(pressed == sessions.NightNo) }>{ "Can’t" }</button>
-	</div>
+	{{ series := "" }}
+	if r.Recurring {
+		{{ series = date }}
+	}
+	@sessions.AnswerButtons(
+		fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", url.PathEscape(campaignID), url.PathEscape(r.SessionID)),
+		series,
+		fmt.Sprintf("Your answer for %s on %s", r.Title, dayWords(date)),
+		pressed,
+	)
 }
 
 // A long name wraps; it is never cut short. In a narrow card the button or

@@ -108,7 +108,7 @@ func recapEditorBody(s *Session) map[string]any {
 	return out
 }
 
-// recapOpen reports whether a night's page shows its recap. A recap needs
+// recapOpen reports whether a night offers its recap. A recap needs
 // no Mark Complete: it opens on the night's own day, so the table can write
 // it up that evening, and stays once written. A cancelled night has none.
 func recapOpen(s *Session, today string) bool {

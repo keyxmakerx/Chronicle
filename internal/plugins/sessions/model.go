@@ -454,30 +454,3 @@ type RSVPToken struct {
 	ExpiresAt time.Time  `json:"expires_at"`
 	CreatedAt time.Time  `json:"created_at"`
 }
-
-// recapNightLink leads to another night's recap.
-type recapNightLink struct{ Href, Label string }
-
-// RecapView says how a night's page shows its recap.
-type RecapView struct {
-	// Open shows the recap card (members only; see recapOpen).
-	Open bool
-	// StartWriting opens the recap editor ready to type.
-	StartWriting bool
-	// Played marks a planned night already behind the viewer (isPlayed).
-	Played bool
-	// Completes names the night Mark Complete completes, when the page shows
-	// another one; "" otherwise.
-	Completes string
-	// Picture is the night's picture, read only for whoever may change it.
-	Picture nightPictureView
-	// Query is "?date=..." for the recap and picture endpoints, "" when the
-	// night is the row's only one.
-	Query string
-	// Slot is the night's dated record, "" for the row's own.
-	Slot string
-	// Label names the night shown, "" when there is only one.
-	Label string
-	// Others are the series' other nights a reader can turn to.
-	Others []recapNightLink
-}

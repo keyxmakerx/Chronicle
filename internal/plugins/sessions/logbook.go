@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -233,7 +234,7 @@ func (r *LogbookReader) DeclinedOn(ctx context.Context, sessionID, date, userID 
 // logbookEntry is one night as the page draws it.
 type logbookEntry struct {
 	ID string
-	// Anchor is the night's place on the page; Href its own page.
+	// Anchor is the night's place on the page; Href the address that opens it.
 	Anchor, Href string
 	Name         string
 	Date         string // YYYY-MM-DD, empty when the night has none
@@ -253,22 +254,33 @@ type logbookEntry struct {
 
 	// Slot is the night's dated record, "" for the row's own.
 	Slot string
-	// Open marks the one night the reader is at.
-	Open      bool
+	// Open marks a night drawn with what its reader may do there; Asked the one
+	// the address names.
+	Open, Asked bool
+	// Writing swaps the recap for the editor.
+	Writing   bool
 	Cancelled bool
+	// Ahead is a night with no story yet to tell: still to come, undated or
+	// cancelled. Next marks the campaign's coming night, and Wait says how far
+	// off a night still to come is.
+	Ahead, Next bool
+	Wait        string
 	// Margin is what the party wrote on the night that this reader may see,
 	// and their own private lines, oldest first.
 	Margin []NightItem
 	// There is every member with whether they were at the night, nil for one
 	// that has not happened.
 	There []logbookPerson
-	// Coming is the roster and the reader's own answer for a night still ahead.
+	// Coming is the roster and the reader's own answer for a night that still
+	// takes answers or is still ahead.
 	Coming *GameNight
-	// Detail is set for the open night only.
+	// Detail is set for an open night only.
 	Detail *logbookDetail
 
-	// pageIDs are the pages the served text names, then those linked by hand.
+	// pageIDs are the pages the served text names, then those linked by hand;
+	// roles words how a page was linked, where that says something.
 	pageIDs []string
+	roles   map[string]string
 }
 
 // logbookPerson is one member and whether they were at a night.
@@ -277,7 +289,7 @@ type logbookPerson struct {
 	There        bool
 }
 
-// logbookDetail is what heads the open night besides its name.
+// logbookDetail is what heads an open night besides its name.
 type logbookDetail struct {
 	// When is the date and time in the reader's zone, "" for a night with no
 	// real date, which DateNote words instead.
@@ -288,15 +300,20 @@ type logbookDetail struct {
 	Repeats     string
 	CreatorName string
 	Status      string
-	// Played marks a planned night already behind the reader (isPlayed).
-	Played bool
 	// LevelUp asks whoever runs the game whether to level the party.
 	LevelUp bool
-	// Tools is nil for a reader with nothing to do here.
+	// LineDate is the date this reader may write lines and start an entry on,
+	// "" when they may not.
+	LineDate string
+	// AnswersOpen offers the reader Going, Maybe and Can't; AnswerDate names
+	// the night of a series they answer about.
+	AnswersOpen bool
+	AnswerDate  string
+	// Tools is nil for a reader with nothing to run here.
 	Tools *logbookTools
 }
 
-// logbookTools is what a Scribe or co-Director may do on the open night. Each
+// logbookTools is what a Scribe or co-Director may do on an open night. Each
 // flag follows the role its route asks for.
 type logbookTools struct {
 	// SessionURL takes PUT (edit, Mark complete, set the date) and DELETE.
@@ -306,14 +323,14 @@ type logbookTools struct {
 	// Query is that "?date=..." alone, "" when the night is the row's only one.
 	Query string
 	// CanWrite opens the recap editor; Locked means parts are hidden from this
-	// writer, so it is read only. StartWriting opens it ready to type.
-	CanWrite, Locked, StartWriting bool
+	// writer, so it is read only.
+	CanWrite, Locked bool
 	// Picture is the night's picture box, set when CanWrite.
 	Picture                        nightPictureView
 	CanEdit, CanTrash, CanComplete bool
-	// CompletesDate is the date Mark complete completes (the row's own), and
-	// Completes its label when that is not the night shown.
-	CompletesDate, Completes       string
+	// Completes labels the date Mark complete completes (the row's own) when
+	// that is not the night shown.
+	Completes                      string
 	CanSetRealDate, CanSetPresence bool
 	// Session is the row, for the edit dialog, without recap or GM notes.
 	Session *Session
@@ -327,26 +344,11 @@ func (e logbookEntry) label() string {
 	return e.Name
 }
 
-// logbookNext is the coming night at the foot of the rail.
-type logbookNext struct {
-	Href string
-	Name string
-	Date string
-	Form timeutil.DateForm
-	Wait string
-	// ByDate is set when the name says nothing the date does not.
-	ByDate    bool
-	SessionID string
-	// Night is its roster and the reader's own answer.
-	Night *GameNight
-}
-
 // logbookView is what the page draws.
 type logbookView struct {
 	CampaignID   string
 	CampaignName string
 	Nights       []logbookEntry
-	Next         *logbookNext
 	// WriteUp is where an empty book's writer starts: the latest played night.
 	WriteUp string
 	// CC is the reader's context, which is a player's while viewing as one.
@@ -413,16 +415,6 @@ func headedByDate(name, date string, now time.Time) timeutil.DateForm {
 	return timeutil.DateLong
 }
 
-// sessionHref is a night's own page.
-func sessionHref(campaignID, sessionID string) string {
-	return "/campaigns/" + campaignID + "/sessions/" + sessionID
-}
-
-// writeUpHref opens a night's page on one date, ready to type.
-func writeUpHref(campaignID, sessionID, date string) string {
-	return sessionHref(campaignID, sessionID) + "?date=" + date + "&write=1"
-}
-
 // placeUnwritten puts the unwritten nights among the written ones by date,
 // keeping the written order, so an undated night stays where it was.
 func placeUnwritten(written, unwritten []logbookEntry) []logbookEntry {
@@ -472,4 +464,32 @@ func pickPages(ids []string, pages map[string]LogbookPage) []LogbookPage {
 		}
 	}
 	return out
+}
+
+// hasStory reports whether any night has something to read or a place for it;
+// without one the page is the introduction and the coming night.
+func hasStory(nights []logbookEntry) bool {
+	return slices.ContainsFunc(nights, func(e logbookEntry) bool { return !e.Ahead })
+}
+
+// showsMargin reports whether a night's side column holds the party's margin,
+// which widens it.
+func showsMargin(e logbookEntry) bool {
+	return len(e.Margin) > 0 || (e.Detail != nil && e.Detail.LineDate != "")
+}
+
+// myAnswer is the reader's own answer for a night, "" for none.
+func myAnswer(n *GameNight) string {
+	if n == nil || n.Mine == nil {
+		return ""
+	}
+	return n.Mine.Answer
+}
+
+// capitalFirst starts a sentence with words written for the middle of one.
+func capitalFirst(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

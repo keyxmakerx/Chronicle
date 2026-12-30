@@ -16,6 +16,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/email"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -101,84 +102,22 @@ func (h *Handler) SetMailSender(ms MailSender, baseURL string) {
 	h.baseURL = baseURL
 }
 
-// ShowSession renders a session detail page.
-// GET /campaigns/:id/sessions/:sid
+// ShowSession sends a night's address to its place in the logbook. The same
+// checks the logbook makes are made first, so a night that isn't there answers
+// 404 here rather than after the redirect. Stored and mailed links keep this
+// address.
+// GET /campaigns/:id/sessions/:sid[?date=YYYY-MM-DD&write=1]
 func (h *Handler) ShowSession(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
-	sessionID := c.Param("sid")
-
-	session, err := h.requireSessionInCampaign(c, sessionID, cc.Campaign.ID)
+	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
 	if err != nil {
 		return err
 	}
-
-	csrfToken := middleware.GetCSRFToken(c)
-	isOwner := cc.MemberRole >= campaigns.RoleOwner
-	isScribe := cc.MemberRole >= campaigns.RoleScribe
-	userID := auth.GetUserID(c)
-
-	// ADR-055 rule 3: a linked entity's name must be ABSENT for a viewer who
-	// could not see that entity directly — never rendered, not merely hidden
-	// by CSS or replaced with a placeholder. The repository join that built
-	// session.Entities has no privacy predicate of its own (it can't, without
-	// importing the entities plugin's repository — rule 8), so this is the
-	// gate.
-	ctx := c.Request().Context()
-	visibleEntities, err := h.svc.FilterEntitiesForViewer(ctx, cc.Campaign.ID, session.Entities, int(cc.VisibilityRole()), userID)
-	if err != nil {
-		return err
-	}
-	session.Entities = visibleEntities
-
-	today := time.Now().In(timeutil.LoadLocation(h.resolveViewerTZ(c, userID))).Format("2006-01-02")
 	date := c.QueryParam("date")
-	if date == "" {
-		date = pageNight(session, today)
+	if !isPlainDate(date) {
+		date = ""
 	}
-	night, err := h.svc.ResolveNight(ctx, session, date)
-	if apperror.SafeCode(err) == http.StatusBadRequest {
-		// An old link or an open page can name a night the row has since
-		// given away. No row records which one continues it, so the page
-		// opens on its own default night rather than a guess.
-		return c.Redirect(http.StatusSeeOther, fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID))
-	}
-	if err != nil {
-		return err
-	}
-	// The row's own recap is served too: it says whether that date is listed.
-	own := *session
-	h.serveRecap(c, cc, &own)
-	view := night.On(session)
-	h.serveRecap(c, cc, view)
-	session.Recap, session.RecapHTML = view.Recap, view.RecapHTML
-
-	recap := RecapView{
-		Open: cc.IsMember && recapOpen(view, today) && (night.Slot != "" || !movedAway(&own)),
-		// Home's "Write it up" lands here with ?write=1 and the editor
-		// opens ready to type.
-		StartWriting: isScribe && c.QueryParam("write") == "1",
-		Played:       isPlayed(own, today),
-		Slot:         night.Slot,
-	}
-	if (session.IsRecurring || len(session.NightRecaps) > 0) && night.Date != "" {
-		recap.Query = "?date=" + night.Date
-		recap.Label = nightLabel(night.Date)
-		base := fmt.Sprintf("/campaigns/%s/sessions/%s?date=", cc.Campaign.ID, session.ID)
-		for _, d := range otherRecapNights(&own, night.Date, today, isScribe) {
-			recap.Others = append(recap.Others, recapNightLink{Href: base + d + "#session-recap", Label: nightLabel(d)})
-		}
-	}
-	// Mark Complete completes the row's own date, whichever night is shown.
-	if t, err := time.Parse("2006-01-02", strPtrVal(own.ScheduledDate)); err == nil && night.Date != strPtrVal(own.ScheduledDate) {
-		recap.Completes = t.Format("Jan 2")
-	}
-	if isScribe && recap.Open {
-		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID, night.Slot)
-		recap.Picture.Query = recap.Query
-	}
-
-	return middleware.Render(c, http.StatusOK,
-		SessionDetailPage(cc, session, csrfToken, isOwner, isScribe, userID, recap, h.storedTZ(c.Request().Context(), userID), h.nightDateNote(ctx, cc, session)))
+	return c.Redirect(http.StatusSeeOther, nightlink.Href(cc.Campaign.ID, session.ID, date, c.QueryParam("write") == "1"))
 }
 
 // CreateSession creates a new session.
@@ -283,7 +222,7 @@ func (h *Handler) CreateSession(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	}
 
-	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/sessions/"+session.ID)
+	return middleware.HTMXRedirect(c, nightlink.Href(cc.Campaign.ID, session.ID, "", false))
 }
 
 // updateSessionRequest is the wire form of PUT /campaigns/:id/sessions/:sid.
@@ -435,8 +374,7 @@ func (h *Handler) RestoreSessionAPI(c *echo.Context) error {
 	}
 	go h.emailNightChange(context.Background(), mailCampaignOf(cc.Campaign), nightBackOn, nil, sess, auth.GetUserID(c))
 	if middleware.IsHTMX(c) {
-		c.Response().Header().Set("HX-Redirect",
-			"/campaigns/"+cc.Campaign.ID+"/sessions/"+sess.ID)
+		c.Response().Header().Set("HX-Redirect", nightlink.Href(cc.Campaign.ID, sess.ID, "", false))
 		return c.NoContent(http.StatusNoContent)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
@@ -598,16 +536,6 @@ func (h *Handler) RSVPSession(c *echo.Context) error {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
 
-	// A per-occurrence answer has no session_attendees row to re-render from
-	// (see UpdateRSVPDetailed's doc comment), so it answers with JSON; the
-	// calendar's day card reads that night's roster itself.
-	if occurrenceDate == nil && middleware.IsHTMX(c) {
-		// Re-render the attendee list.
-		attendees, _ := h.svc.ListAttendees(c.Request().Context(), sessionID)
-		csrfToken := middleware.GetCSRFToken(c)
-		return middleware.Render(c, http.StatusOK,
-			AttendeeList(cc, sessionID, attendees, csrfToken, userID, session.AcceptsRSVP()))
-	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 

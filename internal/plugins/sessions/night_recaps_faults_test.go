@@ -3,7 +3,6 @@ package sessions
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
@@ -28,18 +27,29 @@ func playedRow() *Session {
 	return s
 }
 
-// A page asked for a night the row no longer holds opens its default night.
-func TestShowSession_RefusedDateRedirects(t *testing.T) {
+// A chapter asked for a night the row no longer holds opens its default night.
+func TestLogbook_RefusedDateOpensDefaultNight(t *testing.T) {
 	h := handlerFor(playedRow, nil)
 	for _, date := range []string{"2026-10-17", "nonsense"} {
-		c, rec := dateCtx(date)
-		if err := h.ShowSession(c); err != nil {
-			t.Fatalf("%s: %v", date, err)
-		}
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/campaigns/camp-1/sessions/s1" {
-			t.Errorf("%s: %d %q", date, rec.Code, rec.Header().Get("Location"))
+		if body := chapterHTML(t, h, date, false); !strings.Contains(body, `data-date="2026-10-03"`) {
+			t.Errorf("%s: not the default night", date)
 		}
 	}
+}
+
+// chapterHTML draws the series' night on date for a scribe.
+func chapterHTML(t *testing.T, h *Handler, date string, write bool) string {
+	t.Helper()
+	h.SetLogbook(stubLogbook{}, &stubLogbookPages{})
+	c, rec := dateCtx(date)
+	c.Request().URL.RawQuery += "&session=s1"
+	if write {
+		c.Request().URL.RawQuery += "&write=1"
+	}
+	if err := h.LogbookNightFragment(c); err != nil {
+		t.Fatalf("%s: %v", date, err)
+	}
+	return rec.Body.String()
 }
 
 // A refused save says the text was not saved and why.
@@ -73,19 +83,15 @@ func TestRecapSaveRefusal(t *testing.T) {
 	}
 }
 
-// The button completes the series' own date, so a page showing another night
+// The button completes the series' own date, so a chapter showing another night
 // names the one it completes.
-func TestShowSession_MarkCompleteNamesItsNight(t *testing.T) {
+func TestLogbook_MarkCompleteNamesItsNight(t *testing.T) {
 	h := handlerFor(weekly, nil)
 	for _, tt := range []struct{ date, want string }{
 		{"2026-10-10", "Mark Oct 3 complete"},
-		{"2026-10-03", "Mark Complete"},
+		{"2026-10-03", "Mark complete"},
 	} {
-		c, rec := dateCtx(tt.date)
-		if err := h.ShowSession(c); err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(rec.Body.String(), tt.want) {
+		if body := chapterHTML(t, h, tt.date, false); !strings.Contains(body, tt.want) {
 			t.Errorf("%s: no %q button", tt.date, tt.want)
 		}
 	}
@@ -101,19 +107,10 @@ func TestOwnDateMovedAwayIsNotOffered(t *testing.T) {
 	}
 	h := handlerFor(moved, nil)
 	for _, date := range []string{"", "2026-10-03"} {
-		c, rec := dateCtx(date)
-		if err := h.ShowSession(c); err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(rec.Body.String(), `id="session-recap"`) {
+		body := chapterHTML(t, h, date, true)
+		if strings.Contains(body, `data-widget="editor"`) || strings.Contains(body, "data-lb-write") {
 			t.Errorf("date %q: the moved night is offered for writing", date)
 		}
-	}
-
-	s := weekly()
-	s.Skipped = map[string]bool{"2026-10-03": true}
-	if got := otherRecapNights(s, "2026-10-17", "2026-10-17", true); !slices.Equal(got, []string{"2026-10-10"}) {
-		t.Errorf("other nights = %v", got)
 	}
 }
 

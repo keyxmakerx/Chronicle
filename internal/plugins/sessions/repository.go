@@ -832,7 +832,7 @@ func (r *sessionRepository) FindRSVPToken(ctx context.Context, tokenStr string) 
 		&t.UsedAt, &t.ExpiresAt, &t.CreatedAt,
 	)
 	if err == sql.ErrNoRows {
-		return nil, apperror.NewNotFound("this link doesn't work any more. You can still answer on the game night's page.")
+		return nil, apperror.NewNotFound("this link doesn't work any more. You can still answer in the logbook.")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("finding rsvp token: %w", err)

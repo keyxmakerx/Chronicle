@@ -34,6 +34,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/plugins/armory"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
@@ -315,10 +316,7 @@ func sinceBuild(ctx context.Context, src sinceSources, req sinceRequest) (rows [
 		} else if len(list) > 0 {
 			href := base + "/sessions"
 			if len(list) == 1 {
-				href = base + "/sessions/" + url.PathEscape(list[0].ID)
-				if list[0].Night != "" {
-					href += "?date=" + url.QueryEscape(list[0].Night)
-				}
+				href = nightlink.Href(req.CampaignID, list[0].ID, list[0].Night, false)
 			}
 			add(sinceRow{Bold: sinceCount(len(list), "Recap posted", "%d recaps posted"), Sub: sinceNames(sinceItemNames(list), len(list)), Href: href, at: list[0].At})
 		}
@@ -329,7 +327,7 @@ func sinceBuild(ctx context.Context, src sinceSources, req sinceRequest) (rows [
 			href := base + "/sessions"
 			sub := sinceNames(sinceItemNames(list), len(list))
 			if len(list) == 1 {
-				href = base + "/sessions/" + url.PathEscape(list[0].ID)
+				href = nightlink.Href(req.CampaignID, list[0].ID, "", false)
 				if d := glanceDateLabel(&list[0].Date, req.Now); d != "" {
 					sub = strings.TrimSpace(list[0].Name) + ", " + d
 				}

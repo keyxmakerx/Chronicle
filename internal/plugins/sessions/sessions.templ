@@ -1,313 +1,40 @@
-// sessions.templ renders the sessions plugin UI: a night's own page, its edit
-// form, RSVP controls, and attendee displays. Game nights have no list page;
-// the calendar lists them.
+// sessions.templ holds the game night's edit dialog. A night is read and run
+// in the logbook (logbook.templ); game nights have no list page, the calendar
+// lists them.
 
 package sessions
 
-import (
-	"fmt"
-	"time"
+import "fmt"
 
-	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
-	"github.com/keyxmakerx/chronicle/internal/templates/components"
-	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
-)
-
-// playedBadge marks a planned night whose date has passed: it happened,
-// but nobody has marked it complete.
-templ playedBadge() {
-	<span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-surface-alt text-fg-secondary">
-		<i class="fa-solid fa-flag-checkered text-[10px] mr-0.5"></i> Played
-	</span>
-}
-
-// sessionStatusBadge renders a colored status badge.
-templ sessionStatusBadge(status string) {
-	if status == StatusPlanned {
-		<span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-accent/10 text-accent">
-			<i class="fa-solid fa-clock text-[10px] mr-0.5"></i> Planned
-		</span>
-	} else if status == StatusCompleted {
-		<span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-ok/10 text-ok">
-			<i class="fa-solid fa-check text-[10px] mr-0.5"></i> Completed
-		</span>
-	} else {
-		<span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-surface-alt text-fg-secondary">
-			<i class="fa-solid fa-ban text-[10px] mr-0.5"></i> Cancelled
-		</span>
-	}
-}
-
-// SessionDetailPage renders the full session detail view.
-templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfToken string, isOwner, isScribe bool, userID string, recap RecapView, viewerTZ string, dateNote NightDateNote) {
-	@layouts.App(session.Name + " - " + cc.Campaign.Name) {
-		<div class="max-w-4xl mx-auto">
-			@components.Breadcrumbs([]components.BreadcrumbItem{
-				{Label: cc.Campaign.Name, Href: fmt.Sprintf("/campaigns/%s", cc.Campaign.ID), Icon: "fa-dice-d20"},
-				{Label: "Game nights", Href: fmt.Sprintf("/campaigns/%s/game-nights", cc.Campaign.ID)},
-				{Label: session.Name},
-			})
-			<!-- Header -->
-			<!-- The header and its meta line wrap: at phone width the date wording
-			     and the calendar link would otherwise squeeze into narrow columns
-			     and break over many lines. -->
-			<div class="flex flex-wrap items-start justify-between gap-3 mb-6">
-				<div class="min-w-0">
-					<div class="flex flex-wrap items-center gap-2 mb-1">
-						if recap.Played {
-							@playedBadge()
-						} else {
-							@sessionStatusBadge(session.Status)
-						}
-						<h1 class="text-2xl font-bold text-fg">{ session.Name }</h1>
-					</div>
-					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="night-meta">
-						if session.hasRealDate() {
-							<span>
-								<i class="fa-regular fa-calendar mr-0.5"></i>
-								{ session.FormatScheduledFor(viewerTZ) }
-							</span>
-						} else if dateNote.NoRealDate {
-							<span data-testid="no-real-date">
-								<i class="fa-regular fa-calendar mr-0.5"></i>
-								{ dateNote.Words }
-							</span>
-						}
-						if dateNote.EventName != "" {
-							<a href={ templ.SafeURL(dateNote.EventHref) } class="text-accent hover:underline">
-								<i class="fa-solid fa-link mr-0.5"></i>
-								On the calendar: { dateNote.EventName }
-							</a>
-						}
-						if session.IsRecurring {
-							<span class="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-surface-alt text-fg-secondary border border-edge">
-								<i class="fa-solid fa-repeat text-[10px] mr-0.5"></i>
-								{ session.RecurrenceLabel() }
-							</span>
-						}
-						if session.CreatorName != "" {
-							<span>
-								<i class="fa-solid fa-user mr-0.5"></i>
-								Created by { session.CreatorName }
-							</span>
-						}
-					</div>
-				</div>
-				if isScribe {
-					<div class="flex items-center gap-2">
-						<button
-							type="button"
-							class="btn-secondary text-sm"
-							onclick="document.getElementById('edit-session-modal').showModal()"
-						>
-							<i class="fa-solid fa-pen word-ic"></i> Edit
-						</button>
-						if session.Status == StatusPlanned && !notYetPlayed(session, time.Now()) {
-							// Mark Complete sends ONLY {status} — the one thing the
-							// button means. Under the partial-write contract, every
-							// other absent key preserves the stored value instead of
-							// erasing the schedule, summary, in-world date and
-							// recurrence config.
-							<button
-								type="button"
-								class="btn-primary text-sm"
-								data-url={ fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID) }
-								onclick="Chronicle.apiFetch(this.dataset.url,{method:'PUT',body:{status:'completed'}}).then(function(r){if(r.ok)location.reload();else Chronicle.notify('Failed to complete session','error');});"
-							>
-								<i class="fa-solid fa-check word-ic"></i>
-								if recap.Completes != "" {
-									Mark { recap.Completes } complete
-								} else {
-									Mark Complete
-								}
-							</button>
-						}
-						if isOwner {
-							<button
-								type="button"
-								class="text-sm text-bad hover:text-bad/80"
-								hx-delete={ fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID) }
-								hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, csrfToken) }
-								aria-label="Move this game night to the Trash"
-								title="Move to Trash"
-							>
-								<i class="fa-solid fa-trash text-xs"></i>
-							</button>
-						}
-					</div>
-				}
-			</div>
-			if session.Status == StatusCompleted && cc.CanAuthorDmOnly() {
-				<!-- Only the people running the game are asked. The control is an
-				     inline handler because a boosted visit swaps this page in; it
-				     opens the DM Screen's party card with the level-up fold. -->
-				<p class="text-sm text-fg-secondary mb-6" data-testid="level-up-notice">
-					Played. Level up the party?
-					<button
-						type="button"
-						class="text-accent hover:underline ml-1"
-						data-dms-levelup
-						onclick="(function(){if(window.Chronicle&&Chronicle.dmsLevelUp&&Chronicle.dmsLevelUp.fromNight())return;if(window.Chronicle&&Chronicle.notify)Chronicle.notify('The screen is not ready on this page. Open it from the top bar.','error');})()"
-					>Level up</button>
-				</p>
-			}
-			if isScribe && dateNote.NoRealDate {
-				<div
-					class="card p-4 mb-6 flex flex-wrap items-end gap-3"
-					data-testid="set-real-date"
-					data-widget="night-date"
-					data-url={ fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID) }
-				>
-					<div>
-						<label for="night-real-date" class="block text-sm font-medium text-fg-body mb-1">Real date</label>
-						<input type="date" id="night-real-date" class="input min-h-11 sm:min-h-0"/>
-					</div>
-					<button type="button" id="night-real-date-btn" class="btn-secondary text-sm min-h-11 sm:min-h-0">
-						Set the date
-					</button>
-				</div>
-			}
-			<!-- Summary -->
-			if session.Summary != nil && *session.Summary != "" {
-				<div class="card p-4 mb-6">
-					<h2 class="text-sm font-semibold text-fg mb-2">Summary</h2>
-					<p class="text-sm text-fg-body whitespace-pre-wrap">{ *session.Summary }</p>
-				</div>
-			}
-			<!-- Session Recap (members only, written by Scribes+): a recap has no
-			     visibility of its own, so a public campaign's visitors never see it.
-			     Writers get the page editor (formatting, @links, pictures,
-			     autosave); everyone else reads the saved HTML. -->
-			if recap.Open && cc.IsMember {
-				<div class={ "mb-6", templ.KV("card p-4", !isScribe) } id="session-recap">
-					if recap.Label != "" {
-						<p class="text-xs text-fg-secondary mb-2" data-testid="recap-night">Recap for { recap.Label }</p>
-					}
-					if isScribe {
-						<div x-data="{ linkHelp: false }">
-						<div
-							data-widget="editor"
-							data-endpoint={ fmt.Sprintf("/campaigns/%s/sessions/%s/recap", cc.Campaign.ID, session.ID) + recap.Query }
-							data-campaign-id={ cc.Campaign.ID }
-							if sys, ok := layouts.GetEnabledSystem(ctx); ok {
-								data-system-id={ sys.Slug }
-							}
-							data-editable="true"
-							data-autosave="5"
-							data-label="Recap"
-							data-placeholder="What happened?"
-							data-secrets="false"
-							data-open-to-players="true"
-							if recap.StartWriting {
-								data-start-editing="true"
-							}
-							data-csrf-token={ csrfToken }
-						></div>
-						<div class="mt-2">
-							<button type="button" class="quiet-word text-xs" aria-expanded="false" aria-controls="recap-link-help" x-bind:aria-expanded="linkHelp" x-on:click="linkHelp = !linkHelp">How linking works</button>
-							<p id="recap-link-help" x-show="linkHelp" x-cloak class="mt-1 text-xs text-fg-secondary">{ "Type @ and the start of a page's name, then pick the page to link it." }</p>
-						</div>
-						</div>
-					} else {
-						<h2 class="text-sm font-semibold text-fg mb-2">
-							<i class="fa-solid fa-scroll mr-1"></i> Recap
-						</h2>
-						if session.RecapHTML != nil && *session.RecapHTML != "" {
-							<div class="prose prose-sm text-fg-body">
-								@templ.Raw(*session.RecapHTML)
-							</div>
-						} else {
-							<p class="text-sm text-fg-muted italic">No recap written yet.</p>
-						}
-					}
-					if isScribe {
-						@nightPictureBox(cc, session.ID, recap.Picture, csrfToken)
-					}
-					if hasRecap(session) {
-						<p class="mt-3">
-							<a href={ templ.SafeURL(logbookHref(cc.Campaign.ID, session.ID, recap.Slot)) } class="quiet-word text-sm">Read it in the logbook, with every other night</a>
-						</p>
-					}
-					if len(recap.Others) > 0 {
-						<p class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm" data-testid="recap-other-nights">
-							<span class="text-fg-secondary">Other nights:</span>
-							for _, n := range recap.Others {
-								<a href={ templ.SafeURL(n.Href) } class="quiet-word">{ n.Label }</a>
-							}
-						</p>
-					}
-				</div>
-			}
-			<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-				<!-- Attendees / RSVP -->
-				<div class="card p-4">
-					<h2 class="text-sm font-semibold text-fg mb-3">
-						<i class="fa-solid fa-users mr-1"></i> Attendees
-					</h2>
-					<div id="attendee-list">
-						@AttendeeList(cc, session.ID, session.Attendees, csrfToken, userID, session.AcceptsRSVP() && !recap.Played)
-					</div>
-				</div>
-				<!-- Linked Entities -->
-				<div class="card p-4">
-					<h2 class="text-sm font-semibold text-fg mb-3">
-						<i class="fa-solid fa-link mr-1"></i> Linked Pages
-					</h2>
-					if len(session.Entities) == 0 {
-						<p class="text-sm text-fg-muted">No pages linked to this session yet.</p>
-					} else {
-						<div class="space-y-1.5">
-							for _, se := range session.Entities {
-								<div class="flex items-center justify-between text-sm">
-									<a
-										href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, se.EntitySlug)) }
-										class="text-accent hover:underline truncate"
-									>
-										{ se.EntityName }
-									</a>
-									<span class="text-xs text-fg-muted capitalize">{ se.Role }</span>
-								</div>
-							}
-						</div>
-					}
-				</div>
-			</div>
-			if isScribe {
-				@editSessionModal(cc, session, csrfToken)
-			}
-		</div>
-	}
-}
-
-// editSessionModal renders the edit session dialog.
-templ editSessionModal(cc *campaigns.CampaignContext, session *Session, csrfToken string) {
+// editSessionModal is a night's edit dialog; saveURL takes the partial PUT.
+templ editSessionModal(session *Session, saveURL, id string) {
 	// session_edit.js (loaded on sight) wires Save: a script tag here would be
 	// stripped when the page arrives by a boosted swap.
-	<dialog id="edit-session-modal" data-widget="session-edit" class="rounded-lg shadow-elev-dragged bg-surface border border-edge p-0 w-full max-w-md backdrop:bg-black/50">
+	<dialog id={ id } data-widget="session-edit" data-url={ saveURL } class="rounded-lg shadow-elev-dragged bg-surface border border-edge p-0 w-full max-w-md backdrop:bg-black/50">
 		<div class="p-6">
 			<h2 class="text-lg font-semibold text-fg mb-4">Edit Session</h2>
 			<div class="space-y-4" x-data={ fmt.Sprintf("{ recurring: %t, recType: '%s' }", session.IsRecurring, jsEsc(derefStr(session.RecurrenceType))) }>
 				<div>
 					<label class="block text-sm font-medium text-fg-body mb-1">Session Name</label>
-					<input type="text" id="edit-session-name" class="input w-full" required value={ session.Name }/>
+					<input type="text" data-se="name" class="input w-full" required value={ session.Name }/>
 				</div>
 				<div class="grid grid-cols-2 gap-3">
 					<div>
 						<label class="block text-sm font-medium text-fg-body mb-1">Scheduled Date</label>
-						<input type="date" id="edit-session-date" class="input w-full" value={ derefStr(session.ScheduledDate) }/>
+						<input type="date" data-se="date" class="input w-full" value={ derefStr(session.ScheduledDate) }/>
 					</div>
 					<div>
 						<label class="block text-sm font-medium text-fg-body mb-1">Time <span class="text-fg-muted font-normal">(optional)</span></label>
-						<input type="time" id="edit-session-time" class="input w-full" value={ derefStr(session.ScheduledTime) }/>
+						<input type="time" data-se="time" class="input w-full" value={ derefStr(session.ScheduledTime) }/>
 					</div>
 				</div>
 				<div>
 					<label class="block text-sm font-medium text-fg-body mb-1">Summary</label>
-					<textarea id="edit-session-summary" class="input w-full" rows="3">{ derefStr(session.Summary) }</textarea>
+					<textarea data-se="summary" class="input w-full" rows="3">{ derefStr(session.Summary) }</textarea>
 				</div>
 				<div>
 					<label class="block text-sm font-medium text-fg-body mb-1">Status</label>
-					<select id="edit-session-status" class="input w-full text-sm">
+					<select data-se="status" class="input w-full text-sm">
 						<option value="planned" selected?={ session.Status == "planned" }>Planned</option>
 						<option value="completed" selected?={ session.Status == "completed" }>Completed</option>
 						<option value="cancelled" selected?={ session.Status == "cancelled" }>Cancelled</option>
@@ -318,7 +45,7 @@ templ editSessionModal(cc *campaigns.CampaignContext, session *Session, csrfToke
 					<label class="flex items-center gap-2 text-sm font-medium text-fg-body cursor-pointer">
 						<input
 							type="checkbox"
-							id="edit-session-recurring"
+							data-se="recurring"
 							x-model="recurring"
 							class="accent-accent"
 							if session.IsRecurring {
@@ -331,7 +58,7 @@ templ editSessionModal(cc *campaigns.CampaignContext, session *Session, csrfToke
 				<div x-show="recurring" x-transition x-cloak class="space-y-3 pl-4 border-l-2 border-accent/30">
 					<div>
 						<label class="block text-xs font-medium text-fg-body mb-1">Frequency</label>
-						<select id="edit-session-recurrence-type" x-model="recType" class="input w-full text-sm">
+						<select data-se="recurrence-type" x-model="recType" class="input w-full text-sm">
 							<option value="">Select...</option>
 							<option value="weekly">Every week</option>
 							<option value="biweekly">Every 2 weeks</option>
@@ -341,11 +68,11 @@ templ editSessionModal(cc *campaigns.CampaignContext, session *Session, csrfToke
 					</div>
 					<div x-show="recType === 'custom'" x-transition>
 						<label class="block text-xs font-medium text-fg-body mb-1">Every N weeks</label>
-						<input type="number" id="edit-session-recurrence-interval" min="1" max="52" class="input w-24 text-sm" value={ fmt.Sprintf("%d", session.RecurrenceInterval) }/>
+						<input type="number" data-se="recurrence-interval" min="1" max="52" class="input w-24 text-sm" value={ fmt.Sprintf("%d", session.RecurrenceInterval) }/>
 					</div>
 					<div>
 						<label class="block text-xs font-medium text-fg-body mb-1">End date (optional)</label>
-						<input type="date" id="edit-session-recurrence-end" class="input w-full text-sm" value={ derefStr(session.RecurrenceEndDate) }/>
+						<input type="date" data-se="recurrence-end" class="input w-full text-sm" value={ derefStr(session.RecurrenceEndDate) }/>
 					</div>
 				</div>
 			</div>
@@ -353,144 +80,12 @@ templ editSessionModal(cc *campaigns.CampaignContext, session *Session, csrfToke
 				<button type="button" class="btn-secondary text-sm" onclick="this.closest('dialog').close()">
 					Cancel
 				</button>
-				<button type="button" class="btn-primary text-sm" id="edit-session-save-btn">
+				<button type="button" class="btn-primary text-sm" data-se="save">
 					<i class="fa-solid fa-check word-ic"></i> Save changes
 				</button>
 			</div>
 		</div>
 	</dialog>
-}
-
-// AttendeeList renders the RSVP attendee list with action buttons. open is
-// false once the night is completed, cancelled or marked Played for this
-// viewer: a night that is over lists who came and asks nothing.
-templ AttendeeList(cc *campaigns.CampaignContext, sessionID string, attendees []Attendee, csrfToken string, currentUserID string, open bool) {
-	if len(attendees) == 0 {
-		<p class="text-sm text-fg-muted">No attendees invited yet.</p>
-	} else {
-		if cc.IsMember || cc.IsSiteAdmin {
-			<div class="space-y-2">
-				for _, a := range attendees {
-					<div class="flex items-center justify-between">
-						<div class="flex items-center gap-2">
-							<div class="w-6 h-6 rounded-full bg-accent/20 flex items-center justify-center shrink-0">
-								<span class="text-[10px] font-medium text-accent">
-									{ string([]rune(a.DisplayName)[0:1]) }
-								</span>
-							</div>
-							<span class="text-sm text-fg">{ a.DisplayName }</span>
-						</div>
-						@rsvpBadge(a.Status)
-					</div>
-				}
-			</div>
-		} else {
-			<!-- Public (anon / non-member) visitors see aggregate counts, not
-			     attendee names. -->
-			<p class="text-sm text-fg-muted">
-				{ fmt.Sprintf("%d going · %d invited", countAccepted(attendees), len(attendees)) }
-			</p>
-		}
-	}
-	<!-- Current user RSVP controls.
-	     These render for every member, not only for members who already hold a
-	     session_attendees row: InviteAll runs only when the night is made, so
-	     someone who joined the campaign later has no row. The RSVP endpoint
-	     upserts, so they can still answer. Keep this outside the attendee
-	     list's else-branch, or a night with no attendees shows nobody any
-	     controls. -->
-	if cc.IsMember && currentUserID != "" && open {
-		@rsvpControls(cc, sessionID, csrfToken, myRSVPStatus(attendees, currentUserID))
-	}
-}
-
-// rsvpControls renders the Going / Maybe / Can't buttons for the current member.
-// myStatus is "" when they have no attendee row yet, which highlights nothing —
-// the honest rendering of "you have not answered".
-templ rsvpControls(cc *campaigns.CampaignContext, sessionID, csrfToken, myStatus string) {
-	<div class="mt-4 pt-4 border-t border-edge">
-		<p class="text-sm font-semibold text-fg mb-2">
-			<i class="fa-solid fa-envelope-open-text mr-1 text-accent"></i> RSVP
-		</p>
-		<div class="flex flex-wrap gap-2">
-			<button
-				class={ "rsvp-answer text-sm px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1",
-					templ.KV("bg-ok/10 text-ok font-medium ring-1 ring-ok/40", myStatus == RSVPAccepted),
-					templ.KV("bg-surface-secondary text-fg-secondary hover:bg-ok/10", myStatus != RSVPAccepted) }
-				hx-post={ fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", cc.Campaign.ID, sessionID) }
-				hx-headers={ fmt.Sprintf(`{"Content-Type":"application/json","X-CSRF-Token":"%s"}`, csrfToken) }
-				hx-vals='{"status":"accepted"}'
-				hx-target="#attendee-list"
-				hx-swap="innerHTML"
-			>
-				<i class="fa-solid fa-check"></i> Going
-			</button>
-			<button
-				class={ "rsvp-answer text-sm px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1",
-					templ.KV("bg-warn/10 text-warn font-medium ring-1 ring-warn/40", myStatus == RSVPTentative),
-					templ.KV("bg-surface-secondary text-fg-secondary hover:bg-warn/10", myStatus != RSVPTentative) }
-				hx-post={ fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", cc.Campaign.ID, sessionID) }
-				hx-headers={ fmt.Sprintf(`{"Content-Type":"application/json","X-CSRF-Token":"%s"}`, csrfToken) }
-				hx-vals='{"status":"tentative"}'
-				hx-target="#attendee-list"
-				hx-swap="innerHTML"
-			>
-				<i class="fa-solid fa-question"></i> Maybe
-			</button>
-			<button
-				class={ "rsvp-answer text-sm px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1",
-					templ.KV("bg-bad/10 text-bad font-medium ring-1 ring-bad/40", myStatus == RSVPDeclined),
-					templ.KV("bg-surface-secondary text-fg-secondary hover:bg-bad/10", myStatus != RSVPDeclined) }
-				hx-post={ fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", cc.Campaign.ID, sessionID) }
-				hx-headers={ fmt.Sprintf(`{"Content-Type":"application/json","X-CSRF-Token":"%s"}`, csrfToken) }
-				hx-vals='{"status":"declined"}'
-				hx-target="#attendee-list"
-				hx-swap="innerHTML"
-			>
-				<i class="fa-solid fa-xmark"></i> Can't
-			</button>
-		</div>
-	</div>
-}
-
-// rsvpBadge renders a small RSVP status indicator.
-templ rsvpBadge(status string) {
-	if status == RSVPAccepted {
-		<span class="text-[10px] px-1.5 py-0.5 rounded bg-ok/10 text-ok">Going</span>
-	} else if status == RSVPTentative {
-		<span class="text-[10px] px-1.5 py-0.5 rounded bg-warn/10 text-warn">Maybe</span>
-	} else if status == RSVPDeclined {
-		<span class="text-[10px] px-1.5 py-0.5 rounded bg-bad/10 text-bad">Can't</span>
-	} else {
-		<span class="text-[10px] px-1.5 py-0.5 rounded bg-surface-alt text-fg-muted">Invited</span>
-	}
-}
-
-// myRSVPStatus returns the current user's stored RSVP status, or "" when they
-// hold no attendee row for this session yet. "" is a real state — "you have not
-// answered" — and is deliberately not collapsed into "invited": a member who
-// joined the campaign after the session was created was never invited to it.
-func myRSVPStatus(attendees []Attendee, userID string) string {
-	if userID == "" {
-		return ""
-	}
-	for _, a := range attendees {
-		if a.UserID == userID {
-			return a.Status
-		}
-	}
-	return ""
-}
-
-// countAccepted returns the number of attendees with "accepted" status.
-func countAccepted(attendees []Attendee) int {
-	count := 0
-	for _, a := range attendees {
-		if a.Status == RSVPAccepted {
-			count++
-		}
-	}
-	return count
 }
 
 // derefStr safely dereferences a *string, returning "" if nil.

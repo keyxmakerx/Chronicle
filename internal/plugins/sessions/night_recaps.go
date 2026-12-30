@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -181,43 +180,6 @@ func pageNight(s *Session, today string) string {
 		return ""
 	}
 	return latestNightIn(*s, *s.ScheduledDate, today)
-}
-
-// recapNightsShown caps the other nights named beside a recap; the logbook
-// holds every one.
-const recapNightsShown = 8
-
-// otherRecapNights lists, newest first, the nights of s a reader can turn to
-// from the one shown: those written up, and for a writer those already begun.
-// s must hold the row's own recap, not another night's.
-func otherRecapNights(s *Session, shown, today string, canWrite bool) []string {
-	own := strPtrVal(s.ScheduledDate)
-	set := map[string]bool{}
-	if own != "" && !movedAway(s) && (hasRecap(s) || (canWrite && own <= today)) {
-		set[own] = true
-	}
-	for _, n := range s.NightRecaps {
-		if recapWritten(n.Recap, n.RecapHTML) {
-			set[n.Date] = true
-		}
-	}
-	if canWrite && repeatsOn(s) && own != "" {
-		if t, err := time.Parse("2006-01-02", today); err == nil {
-			from := max(own, t.AddDate(0, 0, -400).Format("2006-01-02"))
-			dates := occurrenceDates(*s, from, today)
-			for _, d := range dates[max(0, len(dates)-recapNightsShown-1):] {
-				set[d] = true
-			}
-		}
-	}
-	delete(set, shown)
-	out := make([]string, 0, len(set))
-	for d := range set {
-		out = append(out, d)
-	}
-	slices.Sort(out)
-	slices.Reverse(out)
-	return out[:min(len(out), recapNightsShown)]
 }
 
 // RecapRekey says a row's own date is changing from Was to Now.

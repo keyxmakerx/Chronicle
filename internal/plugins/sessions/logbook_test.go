@@ -341,12 +341,12 @@ func TestLogbook_UnwrittenNights(t *testing.T) {
 					t.Errorf("missing %q", want)
 				}
 			}
-			for _, not := range []string{"night-gm", "Night gm", "/sessions/gm", "keeper lied", "night-before", "night-cancelled", "night-future\""} {
+			for _, not := range []string{"night-gm", "Night gm", "night=gm", "keeper lied", "night-before", "night-cancelled", "night-future\""} {
 				if strings.Contains(body, not) {
 					t.Errorf("holds %q", not)
 				}
 			}
-			link := "/campaigns/camp-1/sessions/bare?date=2000-01-15&amp;write=1"
+			link := "/campaigns/camp-1/logbook?night=bare&amp;date=2000-01-15&amp;write=1"
 			if got := strings.Contains(body, link); got != tc.writes {
 				t.Errorf("write link shown = %v, want %v", got, tc.writes)
 			}
@@ -365,7 +365,7 @@ func TestLogbook_UnwrittenNights(t *testing.T) {
 		t.Errorf("a player with nothing to read gets the empty page:\n%s", player)
 	}
 	scribe := call(only, campaigns.RoleScribe, false)
-	if !strings.Contains(scribe, "/sessions/bare?date=2000-01-15&amp;write=1") || strings.Contains(scribe, "/sessions/gm") {
+	if !strings.Contains(scribe, "/logbook?night=bare&amp;date=2000-01-15&amp;write=1") || strings.Contains(scribe, "night=gm") {
 		t.Errorf("a writer starts at the latest unwritten night:\n%s", scribe)
 	}
 }

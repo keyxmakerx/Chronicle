@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -87,27 +86,6 @@ func TestPageNight(t *testing.T) {
 	} {
 		if got := pageNight(tt.session, tt.today); got != tt.want {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
-		}
-	}
-}
-
-func TestOtherRecapNights(t *testing.T) {
-	text := "<p>x</p>"
-	s := weekly()
-	s.RecapHTML = &text
-	s.NightRecaps = []DatedRecap{{Date: "2026-10-10", RecapHTML: &text}, {Date: "2026-10-17"}}
-	for _, tt := range []struct {
-		name  string
-		shown string
-		write bool
-		want  []string
-	}{
-		{"a reader gets the written nights", "2026-10-24", false, []string{"2026-10-10", "2026-10-03"}},
-		{"a writer gets every night begun", "2026-10-24", true, []string{"2026-10-17", "2026-10-10", "2026-10-03"}},
-		{"never the one shown", "2026-10-10", false, []string{"2026-10-03"}},
-	} {
-		if got := otherRecapNights(s, tt.shown, "2026-10-24", tt.write); !slices.Equal(got, tt.want) {
-			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
 		}
 	}
 }
@@ -228,11 +206,16 @@ func dateCtx(date string) (*echo.Context, *httptest.ResponseRecorder) {
 	return c, rec
 }
 
-// The editor's load, the calendar's panel and the night's page all answer
+// The editor's load, the calendar's panel and the night's chapter all answer
 // with the recap of the date asked for.
 func TestRecapReadersByDate(t *testing.T) {
 	h := seriesHandler()
-	for name, read := range map[string]func(*echo.Context) error{"editor": h.GetRecapAPI, "night panel": h.NightPageAPI, "page": h.ShowSession} {
+	h.SetLogbook(stubLogbook{}, &stubLogbookPages{})
+	chapter := func(c *echo.Context) error {
+		c.Request().URL.RawQuery += "&session=s1&write=1"
+		return h.LogbookNightFragment(c)
+	}
+	for name, read := range map[string]func(*echo.Context) error{"editor": h.GetRecapAPI, "night panel": h.NightPageAPI, "page": chapter} {
 		for _, tt := range []struct{ date, want, not string }{
 			{"2026-10-10", "week two", "week one"},
 			{"2026-10-03", "week one", "week two"},
@@ -259,7 +242,7 @@ func TestRecapReadersByDate(t *testing.T) {
 				t.Errorf("%s %s: wrong night's recap", name, tt.date)
 			}
 		}
-		// The page redirects instead; see TestShowSession_RefusedDateRedirects.
+		// The chapter opens the default night instead.
 		if name == "page" {
 			continue
 		}
@@ -289,7 +272,7 @@ func TestLogbook_Series(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		`id="night-s1"`, `id="night-s1-2000-11-28"`, `id="lb-h-s1"`, `id="lb-h-s1-2000-11-28"`,
-		`href="#night-s1-2000-11-28"`, `sessions/s1?date=2000-11-21`, `sessions/s1?date=2000-11-28`,
+		`href="#night-s1-2000-11-28"`, `href="/campaigns/camp-1/logbook?night=s1&amp;date=2000-11-21"`, `href="/campaigns/camp-1/logbook?night=s1&amp;date=2000-11-28"`,
 	} {
 		if strings.Count(body, want) != 1 {
 			t.Errorf("%s appears %d times", want, strings.Count(body, want))

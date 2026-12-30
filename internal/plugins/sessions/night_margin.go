@@ -1,7 +1,7 @@
 package sessions
 
 // The logbook's margin: the logs of many nights read together. Filtering is
-// assembleItems', the same as one night's page, so the two can't disagree.
+// assembleItems', the same as one night's log, so the two can't disagree.
 
 import (
 	"context"

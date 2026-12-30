@@ -83,7 +83,7 @@ func TestLogbook_Picture(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := rec.Body.String()
-			if got := strings.Contains(body, "lb-open"); got != tt.want {
+			if got := strings.Contains(body, `class="lb-open"`); got != tt.want {
 				t.Errorf("picture %q as role %d: drawn %v, want %v", tt.picture, role, got, tt.want)
 			}
 			if tt.picture != "" && !tt.want && strings.Contains(body, tt.picture) {

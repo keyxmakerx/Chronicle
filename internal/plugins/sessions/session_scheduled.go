@@ -16,7 +16,8 @@ import (
 // read. Without it, a campaign with no email set up told players nothing.
 const NotifSessionScheduled = "session_scheduled"
 
-// sessionLink is the in-app URL of one session's page.
+// sessionLink is the address of one night as notices and mail keep it; it
+// leads to the night's chapter in the logbook.
 func sessionLink(campaignID, sessionID string) string {
 	return fmt.Sprintf("/campaigns/%s/sessions/%s", campaignID, sessionID)
 }
@@ -77,7 +78,7 @@ func takesAnswers(s *Session, today string) bool {
 // date and link. The stored row is not changed.
 //
 // today gives the reader's own date for a campaign's nights, which is the
-// day the night's page marks it Played by; nil means the day where the date
+// day the night's chapter marks it Played by; nil means the day where the date
 // ends last, so no night is closed early.
 //
 // A date poll's ask ("new scheduling proposal") is judged the same way: it

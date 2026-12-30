@@ -1819,7 +1819,7 @@ func TestSearchSessions_Success(t *testing.T) {
 	if results[0]["type_color"] != "#8b5cf6" {
 		t.Errorf("expected type_color '#8b5cf6', got %q", results[0]["type_color"])
 	}
-	expectedURL := "/campaigns/camp-1/sessions/sess-1"
+	expectedURL := "/campaigns/camp-1/logbook?night=sess-1"
 	if results[0]["url"] != expectedURL {
 		t.Errorf("expected url %q, got %q", expectedURL, results[0]["url"])
 	}

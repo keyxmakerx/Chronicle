@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -386,7 +387,7 @@ func (s *sessionService) bellRecipients(ctx context.Context, ids []string, ntype
 // preventing cross-campaign IDOR attacks. The EntityVisibilityFilter is used
 // to keep a session's linked-entity list from naming an entity a Player
 // could not otherwise see (ADR-055 rule 3); both may be nil in tests that
-// never touch entity linking or the session detail page.
+// never touch entity linking or the logbook.
 func NewSessionService(repo SessionRepository, ec EntityCampaignChecker, ev EntityVisibilityFilter) SessionService {
 	return &sessionService{repo: repo, entityChecker: ec, entityVisibility: ev}
 }
@@ -989,7 +990,7 @@ func (s *sessionService) SearchSessions(ctx context.Context, campaignID, query s
 			"type_name":  "Session",
 			"type_icon":  "fa-dice-d20",
 			"type_color": "#8b5cf6",
-			"url":        fmt.Sprintf("/campaigns/%s/sessions/%s", campaignID, sess.ID),
+			"url":        nightlink.Href(campaignID, sess.ID, "", false),
 		})
 	}
 	return results, nil

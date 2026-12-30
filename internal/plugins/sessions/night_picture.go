@@ -128,11 +128,11 @@ type nightPictureView struct {
 	ID string
 	// Hidden is a picture players can no longer open, which the logbook leaves out.
 	Hidden bool
-	// Query names the night on the save endpoint (see RecapView.Query).
+	// Query names the night on the save endpoint (see logbookTools.Query).
 	Query string
 }
 
-// nightPicture reads it for the night's page. A failure offers an empty one.
+// nightPicture reads it for the night's chapter. A failure offers an empty one.
 func (h *Handler) nightPicture(ctx context.Context, campaignID, sessionID, slot string) nightPictureView {
 	if h.pictures == nil {
 		return nightPictureView{}

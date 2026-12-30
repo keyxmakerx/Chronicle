@@ -9,6 +9,7 @@ package entities
 
 import (
 	"context"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -200,7 +201,7 @@ func (h *Handler) TiesAPI(c *echo.Context) error {
 			return
 		}
 		words, form := nightDay(n.Date, timeutil.DateWeekday, time.Now())
-		rows = append(rows, tieRow{Label: label, Name: n.Name, Line: words, Date: n.Date, DateForm: form, Href: base + "/sessions/" + n.ID})
+		rows = append(rows, tieRow{Label: label, Name: n.Name, Line: words, Date: n.Date, DateForm: form, Href: nightlink.Href(cc.Campaign.ID, n.ID, n.Date, false)})
 	}
 	night("Last seen", t.Last)
 	night("Next game", t.Next)

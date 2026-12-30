@@ -104,12 +104,18 @@ func (f *bookFixture) book(w who, query string, only bool) logbookView {
 
 func openEntry(t *testing.T, v logbookView) logbookEntry {
 	t.Helper()
-	for _, e := range v.Nights {
-		if e.Open {
-			return e
+	// The coming night is open too, so the asked-for one comes first, then
+	// the one the page opened by itself.
+	for _, want := range []func(logbookEntry) bool{
+		func(e logbookEntry) bool { return e.Asked },
+		func(e logbookEntry) bool { return e.Open && !e.Next },
+		func(e logbookEntry) bool { return e.Open },
+	} {
+		if i := slices.IndexFunc(v.Nights, want); i >= 0 {
+			return v.Nights[i]
 		}
 	}
-	t.Fatalf("no night is open among %d", len(v.Nights))
+	t.Fatalf("no night is open: %+v", v.Nights)
 	return logbookEntry{}
 }
 
@@ -341,6 +347,34 @@ func TestDB_NightMargins(t *testing.T) {
 				t.Errorf("a hidden page is linked: %s", all)
 			}
 
+			// What is drawn: the page and one night's own fragment.
+			for name, draw := range map[string]struct {
+				query string
+				call  func(*echo.Context) error
+			}{
+				"page":     {"/x?night=" + f.id + "&date=2026-10-10&write=1", f.h.Logbook},
+				"fragment": {"/x?session=" + f.id + "&date=2026-10-10&write=1", f.h.LogbookNightFragment},
+			} {
+				c, rec := f.as(tt.reader, http.MethodGet, draw.query, "", "")
+				if err := draw.call(c); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				body := rec.Body.String()
+				for _, secret := range []string{"scribe secret", "player secret", "owner secret"} {
+					if secret != tt.secret && strings.Contains(body, secret) {
+						t.Errorf("%s holds %q", name, secret)
+					}
+				}
+				if tt.name != "player" {
+					continue
+				}
+				for _, tool := range []string{"data-lb-write", "data-lb-came", "Edit night", "Move to the Trash", `data-widget="editor"`, "/recap"} {
+					if strings.Contains(body, tool) {
+						t.Errorf("a player's %s holds %q", name, tool)
+					}
+				}
+			}
+
 			// The same as each night's own page.
 			cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: f.camp}, MemberRole: tt.reader.role, IsDmGranted: tt.reader.codm}
 			if tt.reader.preview {
@@ -423,7 +457,7 @@ func TestDB_LogbookAskedNight(t *testing.T) {
 		t.Errorf("the owner reads it: %+v", e)
 	}
 	e = openEntry(t, f.book(f.asScribe(), "?night="+hidden+"&write=1", false))
-	if e.Detail.Tools == nil || !e.Detail.Tools.Locked || e.Detail.Tools.StartWriting {
+	if e.Detail.Tools == nil || !e.Detail.Tools.Locked || e.Writing {
 		t.Errorf("a scribe can't write over hidden parts: %+v", e.Detail.Tools)
 	}
 
@@ -451,14 +485,16 @@ func TestDB_LogbookAskedNight(t *testing.T) {
 		}
 	}
 	// The coming night carries its roster and the reader's own answer.
-	if v.Next == nil || v.Next.Night == nil || len(v.Next.Night.Roster) != 4 || v.Next.Night.Mine == nil {
-		t.Errorf("next = %+v", v.Next)
+	at := slices.IndexFunc(v.Nights, func(o logbookEntry) bool { return o.Next })
+	if at < 0 || !v.Nights[at].Open || v.Nights[at].Coming == nil || len(v.Nights[at].Coming.Roster) != 4 || v.Nights[at].Coming.Mine == nil {
+		t.Errorf("no coming night with its answers: %+v", v.Nights)
 	}
 
 	// Tools follow the role each route asks for.
 	q := "?night=" + f.id + "&date=2026-10-17&write=1"
-	tools := openEntry(t, f.book(f.asScribe(), q, false)).Detail.Tools
-	if tools == nil || !tools.CanWrite || !tools.StartWriting || tools.CanTrash || !tools.CanEdit || !tools.CanSetPresence ||
+	writing := openEntry(t, f.book(f.asScribe(), q, true))
+	tools := writing.Detail.Tools
+	if tools == nil || !tools.CanWrite || !writing.Writing || tools.CanTrash || !tools.CanEdit || !tools.CanSetPresence ||
 		tools.RecapURL != "/campaigns/"+f.camp+"/sessions/"+f.id+"/recap?date=2026-10-17" || tools.Completes != "Oct 3" || tools.Session.RecapHTML != nil {
 		t.Errorf("scribe tools: %+v", tools)
 	}
