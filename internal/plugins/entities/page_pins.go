@@ -27,6 +27,10 @@ type PinnedPage struct {
 	TypeIcon  string
 	TypeColor string
 	PinnedAt  time.Time
+
+	typeID   int
+	playable bool
+	owner    *string
 }
 
 // PagePinRepository reads and writes the Director's pins, and reads the
@@ -60,7 +64,7 @@ func NewPagePinRepository(db *sql.DB) PagePinRepository {
 
 // pinnedPageCols are the page and category columns a pinned card shows, after
 // the pin's own time.
-const pinnedPageCols = `e.id, e.name, e.image_path, et.name, et.icon, et.color`
+const pinnedPageCols = `e.id, e.name, e.image_path, et.name, et.icon, et.color, e.entity_type_id, e.playable, e.owner_user_id`
 
 func (r *pagePinRepository) Shared(ctx context.Context, campaignID string) ([]PinnedPage, error) {
 	return r.list(ctx, `SELECT `+pinnedPageCols+`, p.created_at
@@ -90,7 +94,7 @@ func (r *pagePinRepository) list(ctx context.Context, query string, args ...any)
 	for rows.Next() {
 		var p PinnedPage
 		var icon, color sql.NullString
-		if err := rows.Scan(&p.ID, &p.Name, &p.ImagePath, &p.TypeName, &icon, &color, &p.PinnedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.ImagePath, &p.TypeName, &icon, &color, &p.typeID, &p.playable, &p.owner, &p.PinnedAt); err != nil {
 			return nil, fmt.Errorf("scanning pinned page: %w", err)
 		}
 		p.TypeIcon, p.TypeColor = icon.String, color.String

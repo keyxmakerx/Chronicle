@@ -333,6 +333,9 @@ func (s *SheetHistoryService) ReaderFor(ctx context.Context, campaignID string, 
 		return r, nil
 	}
 	hidden := restrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID))
+	if svc, ok := pages.(LayoutAudience); ok {
+		hidden = RestrictedFieldKeys(ctx, svc, entity, et, userID)
+	}
 	r.Shown = func(k string) bool {
 		base, isOptions := strings.CutSuffix(k, heroOptionsSuffix)
 		if !isOptions {

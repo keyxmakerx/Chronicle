@@ -51,7 +51,7 @@ func TestBlockKeptFromPlayers(t *testing.T) {
 		{"another block for the Director", entryForAll + `,{"id":"p","type":"posts",` + dmOnly + `}`, false},
 		{"not placed", `{"id":"t","type":"title"}`, false},
 	} {
-		if got := blockKeptFromPlayers(keptLayout(t, tt.blocks), entryBlock); got != tt.want {
+		if got := blockKeptFromPlayers(nil, keptLayout(t, tt.blocks), entryBlock); got != tt.want {
 			t.Errorf("%s: kept = %v, want %v", tt.name, got, tt.want)
 		}
 	}

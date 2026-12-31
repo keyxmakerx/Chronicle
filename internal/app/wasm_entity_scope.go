@@ -106,7 +106,7 @@ func keepFieldsHiddenFromCaller(ctx context.Context, svc wasmPages, ent *entitie
 	if err != nil {
 		return nil, err
 	}
-	return entities.KeepRestrictedFields(ent.FieldsData, incoming, entities.RestrictedFieldKeys(ent, et, false, ent.IsOwnedBy(userID))), nil
+	return entities.KeepRestrictedFields(ent.FieldsData, incoming, entities.RestrictedFieldKeys(ctx, svc, ent, et, userID)), nil
 }
 
 // wasmRelation is what an extension sends to link two pages.

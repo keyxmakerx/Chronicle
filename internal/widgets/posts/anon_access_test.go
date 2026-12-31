@@ -39,6 +39,7 @@ type fakeEntityGate struct {
 	campaignOf map[string]string
 	canView    map[string]bool
 	viewOnly   map[string]bool // shown but not editable
+	kept       map[string]bool // its posts are the Director's
 }
 
 func (g fakeEntityGate) ResolveViewableEntity(_ context.Context, entityID string, _ int, _ string) (string, bool, error) {
@@ -47,6 +48,10 @@ func (g fakeEntityGate) ResolveViewableEntity(_ context.Context, entityID string
 		return "", false, apperror.NewNotFound("entity not found")
 	}
 	return camp, g.canView[entityID], nil
+}
+
+func (g fakeEntityGate) KeptFromPlayers(_ context.Context, entityID, _ string) (bool, error) {
+	return g.kept[entityID], nil
 }
 
 type fakePostService struct {

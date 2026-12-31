@@ -12,6 +12,7 @@
 package syncapi
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/labstack/echo/v5"
@@ -140,36 +141,34 @@ func stripEntitiesSecretsForEgress(es []entities.Entity, role int) {
 // the same markers and are gated with them. No-op for
 // owner, Co-DM and Bearer callers (role >= Owner). FilterRestrictedFields never
 // mutates the input map (nil-safe).
-func stripEntityFieldsForEgress(e *entities.Entity, role int, userID string, resolveFields func(typeID int) []entities.FieldDefinition) {
+func stripEntityFieldsForEgress(e *entities.Entity, role int, userID string, kept entities.KeptParts, resolveFields func(typeID int) []entities.FieldDefinition) {
 	if e == nil || role >= int(campaigns.RoleOwner) {
 		return
 	}
-	e.FieldsData = entities.FilterRestrictedFields(e.FieldsData, entities.RestrictionDefs(resolveFields(e.EntityTypeID), e.FieldOverrides), false, e.IsOwnedBy(userID))
+	e.FieldsData = entities.FilterRestrictedFields(e.FieldsData, kept.FieldRules(e, resolveFields(e.EntityTypeID), userID), false, e.IsOwnedBy(userID))
 }
 
 // stripEntitiesFieldsForEgress applies stripEntityFieldsForEgress across
 // a fresh slice (ListEntities). The caller passes a resolveFields backed by
 // a single batched type load (map[typeID][]FieldDefinition) so this is not
 // an N+1 query.
-func stripEntitiesFieldsForEgress(es []entities.Entity, role int, userID string, resolveFields func(typeID int) []entities.FieldDefinition) {
+func stripEntitiesFieldsForEgress(es []entities.Entity, role int, userID string, kept entities.KeptParts, resolveFields func(typeID int) []entities.FieldDefinition) {
 	if role >= int(campaigns.RoleOwner) {
 		return
 	}
 	for i := range es {
-		stripEntityFieldsForEgress(&es[i], role, userID, resolveFields)
+		stripEntityFieldsForEgress(&es[i], role, userID, kept, resolveFields)
 	}
 }
 
-// withholdTextForEgress takes out text a page's layout keeps for the Director
-// and makes each mention of a page the caller can't
-// open read "a hidden page" in the entities' text, for the same callers the
+// withholdTextForEgress makes each mention of a page the caller can't open
+// read "a hidden page" in the entities' text, for the same callers the
 // secret strip covers: the stored link text is the hidden page's name. One
 // batch check covers every entity; a failed check hides every mention.
 func (h *APIHandler) withholdTextForEgress(c *echo.Context, campaignID string, role int, userID string, es ...*entities.Entity) {
 	if role >= int(campaigns.RoleOwner) || len(es) == 0 {
 		return
 	}
-	entities.WithholdKeptText(c.Request().Context(), h.entitySvc, es...)
 	texts := make([]*string, 0, 4*len(es))
 	for _, e := range es {
 		// Fresh copies, so the scanned model's strings are never rewritten
@@ -182,6 +181,17 @@ func (h *APIHandler) withholdTextForEgress(c *echo.Context, campaignID string, r
 		slog.Warn("api: checking which mentioned pages a caller can open failed; all are hidden",
 			slog.String("campaign_id", campaignID), slog.Any("error", err))
 	}
+}
+
+// withholdKeptParts clears, in place, what each page's layout keeps for the
+// Director from a caller below that, and returns it for the field strip.
+func (h *APIHandler) withholdKeptParts(ctx context.Context, role int, userID string, es ...*entities.Entity) entities.KeptParts {
+	if role >= int(campaigns.RoleOwner) {
+		return entities.KeptParts{}
+	}
+	kept := entities.KeptPartsOf(ctx, h.entitySvc, es...)
+	kept.Withhold(userID, es...)
+	return kept
 }
 
 // entityPtrs points at each element of es, so a helper can rewrite them.

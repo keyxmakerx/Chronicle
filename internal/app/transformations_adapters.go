@@ -103,7 +103,7 @@ func (a *transformationsLayersSyncAdapter) tokenLook(ctx context.Context, entity
 		if err != nil || et == nil {
 			return entities.TokenLook{}, false
 		}
-		fields = entities.FilterRestrictedFields(fields, entities.RestrictionDefs(et.Fields, e.FieldOverrides), false, e.IsOwnedBy(userID))
+		fields = entities.FilterRestrictedFields(fields, entities.KeptPartsOf(ctx, a.pages, e).FieldRules(e, et.Fields, userID), false, e.IsOwnedBy(userID))
 	}
 	return r.ActiveTokenLookFor(ctx, e, fields)
 }

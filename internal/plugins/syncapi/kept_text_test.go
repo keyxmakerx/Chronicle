@@ -21,8 +21,8 @@ func (s *stubEntitySvcForDmGrantEgress) GetEntityTypes(context.Context, string) 
 	return []entities.EntityType{*s.etype}, nil
 }
 
-// Text a page's layout keeps for the Director leaves by neither the page nor
-// the list for anyone below them.
+// Text, player notes, fields and pictures a page's layout keeps for the
+// Director leave by neither the page nor the list for anyone below them.
 func TestKeptText_PageAndList(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -37,10 +37,12 @@ func TestKeptText_PageAndList(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			doc, html := `{"type":"doc","content":[{"type":"text","text":"KEPTWORDS"}]}`, `<p>KEPTWORDS</p>`
+			notes, picture := `<p>KEPTNOTES</p>`, "keptpicture"
 			svc := &stubEntitySvcForDmGrantEgress{
-				kept:   map[string]bool{"e1": true},
-				entity: &entities.Entity{ID: "e1", CampaignID: "camp-1", EntityTypeID: 7, Name: "Vale", Entry: &doc, EntryHTML: &html},
-				etype:  &entities.EntityType{ID: 7, CampaignID: "camp-1"},
+				kept: map[string]bool{"e1": true},
+				entity: &entities.Entity{ID: "e1", CampaignID: "camp-1", EntityTypeID: 7, Name: "Vale", Entry: &doc, EntryHTML: &html,
+					PlayerNotesHTML: &notes, ImagePath: &picture, FieldsData: map[string]any{"race": "KEPTFIELD"}},
+				etype: &entities.EntityType{ID: 7, CampaignID: "camp-1", Fields: []entities.FieldDefinition{{Key: "race"}}},
 			}
 			h := NewAPIHandler(nil, svc, &stubCampaignSvcForDmGrant{role: tt.role, granted: tt.granted}, nil)
 			for route, call := range map[string]func(*echo.Context) error{"page": h.GetEntity, "list": h.ListEntities} {
@@ -54,15 +56,17 @@ func TestKeptText_PageAndList(t *testing.T) {
 				if !strings.Contains(rec.Body.String(), "Vale") {
 					t.Errorf("%s: the page itself is gone: %s", route, rec.Body)
 				}
-				if got := strings.Contains(rec.Body.String(), "KEPTWORDS"); got != tt.want {
-					t.Errorf("%s: says the kept text = %v, want %v", route, got, tt.want)
+				for _, w := range []string{"KEPTWORDS", "KEPTNOTES", "KEPTFIELD", "keptpicture"} {
+					if got := strings.Contains(rec.Body.String(), w); got != tt.want {
+						t.Errorf("%s: says %s = %v, want %v", route, w, got, tt.want)
+					}
 				}
 			}
 		})
 	}
 }
 
-// A writer who isn't shown the text may not replace it.
+// A writer who isn't shown the text or the picture may not replace it.
 func TestKeptText_Save(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -80,6 +84,12 @@ func TestKeptText_Save(t *testing.T) {
 			if got := gateStatus(h.UpdateEntity(c)); got != tt.want {
 				t.Errorf("status %d, want %d", got, tt.want)
 			}
+			c, _ = gateContext(http.MethodPut, `{"image_path":""}`)
+			if got := gateStatus(h.UpdateEntityImage(c)); (got == http.StatusForbidden) != (tt.want == http.StatusForbidden) {
+				t.Errorf("picture: status %d, want %d", got, tt.want)
+			}
 		})
 	}
 }
+
+func (s *hiddenPartsEntitySvc) UpdateImage(context.Context, string, string) error { return nil }

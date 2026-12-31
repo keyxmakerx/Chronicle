@@ -784,6 +784,14 @@ func (run *lookupRun) pagesIndex(typeName, tagName, missingArt string) (LookupAn
 	groups, order := map[string][]string{}, []string{}
 	parents, folders := run.parentNames(), run.folderPlaces()
 	director := run.director()
+	var kept entities.KeptParts
+	if missing != "" {
+		listed := make([]*entities.Entity, len(pages))
+		for i := range pages {
+			listed[i] = &pages[i]
+		}
+		kept = run.kept(listed...)
+	}
 	kindMark, marked := map[string]string{}, false
 	for _, p := range pages {
 		label := firstNonEmpty(p.TypeNamePlural, p.TypeName, "Pages")
@@ -795,7 +803,7 @@ func (run *lookupRun) pagesIndex(typeName, tagName, missingArt string) (LookupAn
 		}
 		var art pageArt
 		if missing != "" {
-			art = artOf(&p, types, director, p.OwnerUserID != nil && *p.OwnerUserID == run.a.UserID)
+			art = artOf(&p, types, kept, director, run.a.UserID, p.OwnerUserID != nil && *p.OwnerUserID == run.a.UserID)
 			if !art.lacks(missing) {
 				continue
 			}
@@ -1056,6 +1064,15 @@ func (l *Lookups) PageByID(ctx context.Context, campaignID string, a Actor, id s
 	return "", false, nil
 }
 
+// kept is what the pages' layouts keep from the Actor; nothing for a
+// director.
+func (run *lookupRun) kept(pages ...*entities.Entity) entities.KeptParts {
+	if run.director() || run.l.Pages == nil {
+		return entities.KeptParts{}
+	}
+	return entities.KeptPartsOf(run.ctx, run.l.Pages, pages...)
+}
+
 // pageOf is the lookup answer for one page the Actor can see.
 func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 	ans := LookupAnswer{Chip: "Page · " + e.Name}
@@ -1072,9 +1089,7 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 		opts.Privacy = aiexport.PrivacyModePermitted
 	} else {
 		opts.VisiblePages = run.visibleIDs()
-		if run.l.Pages != nil {
-			opts.KeptText = run.l.Pages.KeptFromPlayers(run.ctx, "entry", e)
-		}
+		opts.Kept = run.kept(e)
 	}
 	opts.SheetReadOnly = run.a.ReadsOwnNotes
 	opts.ParentNames = run.parentNames()
@@ -1111,8 +1126,8 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 	}
 	// A companion hidden after its tie is not its player's here either.
 	isOwner := entities.PlayerHolds(run.ctx, run.l.Pages, e, run.a.UserID)
-	md += artOf(e, types, run.director(), isOwner).text() + run.pageAliasText(e) + run.pageCompanionText(e)
-	md += sheetFieldsText(e, types, run.director(), isOwner)
+	md += artOf(e, types, opts.Kept, run.director(), run.a.UserID, isOwner).text() + run.pageAliasText(e) + run.pageCompanionText(e)
+	md += sheetFieldsText(e, types, opts.Kept, run.director(), run.a.UserID, isOwner)
 	md += pageMapText(run.ctx, run.l.PageMaps, run.campaignID, e, run.a)
 	md += run.pageQuestText(e)
 	md += run.pageLookText(e)
@@ -1204,14 +1219,14 @@ func (run *lookupRun) pageQuestText(e *entities.Entity) string {
 // and send back, in the category's own field order. GM-only and owner-only
 // values are left out exactly as the page's API leaves them out for this
 // reader.
-func sheetFieldsText(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bool) string {
+func sheetFieldsText(e *entities.Entity, types []entities.EntityType, kept entities.KeptParts, canSeeGM bool, userID string, isOwner bool) string {
 	var defs []entities.FieldDefinition
 	for _, t := range types {
 		if t.ID == e.EntityTypeID {
 			defs = t.Fields
 		}
 	}
-	vals := entities.FilterRestrictedFields(e.FieldsData, entities.RestrictionDefs(defs, e.FieldOverrides), canSeeGM, isOwner)
+	vals := entities.FilterRestrictedFields(e.FieldsData, kept.FieldRules(e, defs, userID), canSeeGM, isOwner)
 	var b strings.Builder
 	for _, d := range defs {
 		v, ok := vals[d.Key]
