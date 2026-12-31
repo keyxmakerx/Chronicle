@@ -202,7 +202,7 @@ test('the harness classes are the ones the templates use', () => {
     'break-words']) {
     assert.ok(cu.includes(c), `coming_up.templ no longer has ${c}`);
   }
-  assert.equal(cu.split('"cu-end shrink-0 ').length - 1, 3, 'every word at the end of a Coming up row should be cu-end');
+  assert.equal(cu.split('"cu-end shrink-0 ').length - 1, 4, 'every word at the end of a Coming up row should be cu-end');
   assert.ok(!cu.includes('truncate'), 'a Coming up name is cut short again');
   assert.ok(read('internal/templates/layouts/base.templ').includes("querySelector('[data-nav-drawer-query]')"),
     'the script that sets the sidebar before first paint no longer asks whether it is a drawer');
