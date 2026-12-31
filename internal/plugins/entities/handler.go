@@ -527,9 +527,20 @@ func (h *Handler) NewForm(c *echo.Context) error {
 // servedText first, so a reader never gets a secret or the name of a page
 // they can't open that a row would not have shown.
 func (h *Handler) addOpenings(c *echo.Context, cc *campaigns.CampaignContext, entities []Entity) {
+	var opening []*Entity
 	for i := range entities {
 		e := &entities[i]
 		if (e.ImagePath != nil && *e.ImagePath != "") || e.EntryHTML == nil || *e.EntryHTML == "" {
+			continue
+		}
+		opening = append(opening, e)
+	}
+	var kept map[string]bool
+	if !cc.CanAuthorDmOnly() {
+		kept = h.service.KeptFromPlayers(c.Request().Context(), entryBlock, opening...)
+	}
+	for _, e := range opening {
+		if kept[e.ID] {
 			continue
 		}
 		if _, served, _ := h.servedText(c, cc, nil, e.EntryHTML); served != nil {
@@ -2242,7 +2253,7 @@ func (h *Handler) entryPayload(c *echo.Context, cc *campaigns.CampaignContext, e
 	// Strip inline secrets for everyone but the owner and Co-DMs, so players
 	// and Scribes never receive GM-only text. The owner and Co-DMs see
 	// secrets with a visual indicator.
-	entry, entryHTML, hidden := h.servedText(c, cc, entity.Entry, entity.EntryHTML)
+	entry, entryHTML, hidden := h.servedEntry(c, cc, entity, entity.Entry, entity.EntryHTML)
 
 	response := map[string]any{
 		"entry":      entry,
@@ -2294,7 +2305,7 @@ func (h *Handler) UpdateEntryAPI(c *echo.Context) error {
 	if !access.CanEdit && !owner {
 		return apperror.NewForbidden("you can't edit this page")
 	}
-	if h.textLocked(c, cc, entity.Entry, entity.EntryHTML) {
+	if h.entryLocked(c, cc, entity, entity.Entry, entity.EntryHTML) {
 		return apperror.NewForbidden(entryLockedMessage)
 	}
 
@@ -2320,7 +2331,7 @@ func (h *Handler) UpdateEntryAPI(c *echo.Context) error {
 	}
 	if conflict != nil {
 		// The newer text goes back to this writer, so it is served like a read.
-		theirs, theirsHTML, _ := h.servedText(c, cc, conflict.Entry, conflict.EntryHTML)
+		theirs, theirsHTML, _ := h.servedEntry(c, cc, entity, conflict.Entry, conflict.EntryHTML)
 		return c.JSON(http.StatusConflict, map[string]any{
 			"error":      "edit_conflict",
 			"rev":        conflict.Rev,
@@ -2912,13 +2923,15 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 
 	var entryExcerpt string
 	if cfg.ShowEntry && entity.EntryHTML != nil {
-		_, served, _ := h.servedText(c, cc, nil, entity.EntryHTML)
-		entryExcerpt = previewExcerpt(*served)
+		if _, served, _ := h.servedEntry(c, cc, entity, nil, entity.EntryHTML); served != nil {
+			entryExcerpt = previewExcerpt(*served)
+		}
 	}
+	showImage := cfg.ShowImage && !h.keptFromReader(c, cc, "image", entity)
 
 	// Resolve image path when popup config allows it.
 	var imagePath string
-	if cfg.ShowImage && entity.ImagePath != nil && *entity.ImagePath != "" {
+	if showImage && entity.ImagePath != nil && *entity.ImagePath != "" {
 		// MediaURL, not "/media/"+path: a stored path like "2026/03/<id>.jpg"
 		// has to be reduced to the file id or the route never matches.
 		imagePath = layouts.MediaURL(c.Request().Context(), *entity.ImagePath)
@@ -2937,7 +2950,7 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	}
 
 	var tokenPath string
-	if cfg.ShowImage {
+	if showImage {
 		tokenPath = previewTokenPath(c.Request().Context(), fieldsData)
 		// A look for a state replaces the token while the state is on. Read
 		// from the viewer-filtered fields: a viewer kept from the token is
@@ -2950,7 +2963,7 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 		}
 	}
 	// A page with no picture shows its tag's picture, as its page does.
-	if cfg.ShowImage && imagePath == "" && tokenPath == "" {
+	if showImage && imagePath == "" && tokenPath == "" {
 		h.fillStandIn(c.Request().Context(), cc, entity, entityType)
 		if entity.StandIn != nil {
 			imagePath = standInSrc(c.Request().Context(), entity.StandIn)
@@ -2960,7 +2973,7 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	// Build attributes list: field label + value pairs for the first few fields.
 	// Initialize to empty slice so JSON serializes as [] instead of null.
 	attributes := make([]map[string]string, 0)
-	if cfg.ShowAttributes && entityType != nil {
+	if cfg.ShowAttributes && entityType != nil && !h.keptFromReader(c, cc, "attributes", entity) {
 		effectiveFields := MergeFields(entityType.Fields, entity.FieldOverrides)
 		for _, fd := range effectiveFields {
 			if tokenFieldKeys[fd.Key] {
@@ -2990,8 +3003,10 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 		typeLabel = *entity.TypeLabel
 	}
 
-	// Set cache headers: short-lived cache for fast repeated hovers.
-	c.Response().Header().Set("Cache-Control", "private, max-age=60")
+	// The answer depends on who asks and on settings that change, so a browser
+	// must not keep one from before a page was hidden or a sign-out. The
+	// hover card remembers what it fetched while the page is open.
+	c.Response().Header().Set("Cache-Control", "private, no-store")
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"name":          entity.Name,
@@ -4228,8 +4243,12 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 	// change makes two viewers share a role/userID pairing.
 	cacheKey := fmt.Sprintf("backlinks:%s:%s:%d:%s:%t", cc.Campaign.ID, entityID, role, userID, canSeeGM)
 	var entries []BacklinkEntry
+	// The rows quote other pages, so a reader below the Director's team gets
+	// them worked out each time: a kept answer would still quote a page that
+	// has been hidden since.
+	keep := h.cache != nil && canSeeGM
 
-	if h.cache != nil {
+	if keep {
 		cached, err := h.cache.Get(ctx, cacheKey).Result()
 		if err == nil {
 			if err := json.Unmarshal([]byte(cached), &entries); err == nil {
@@ -4269,7 +4288,7 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 	}
 
 	// Cache in Redis.
-	if h.cache != nil {
+	if keep {
 		if data, err := json.Marshal(entries); err == nil {
 			if err := h.cache.Set(ctx, cacheKey, string(data), backlinksCacheTTL).Err(); err != nil {
 				slog.Error("failed to cache backlinks", slog.Any("error", err))

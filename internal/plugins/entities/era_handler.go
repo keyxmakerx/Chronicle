@@ -240,7 +240,7 @@ func (h *Handler) GetEraEntryAPI(c *echo.Context) error {
 	if v.Entry != nil {
 		stored, storedHTML = v.Entry, v.EntryHTML
 	}
-	entry, entryHTML, hidden := h.servedText(c, t.cc, stored, storedHTML)
+	entry, entryHTML, hidden := h.servedEntry(c, t.cc, t.entity, stored, storedHTML)
 	resp := map[string]any{"entry": entry, "entry_html": entryHTML}
 	if t.cc.MemberRole >= campaigns.RoleScribe {
 		resp["rev"] = v.EntryRev
@@ -272,7 +272,7 @@ func (h *Handler) UpdateEraEntryAPI(c *echo.Context) error {
 	if v.Entry != nil {
 		stored, storedHTML = v.Entry, v.EntryHTML
 	}
-	if h.textLocked(c, t.cc, stored, storedHTML) {
+	if h.entryLocked(c, t.cc, t.entity, stored, storedHTML) {
 		return apperror.NewForbidden(entryLockedMessage)
 	}
 	var body struct {
@@ -289,7 +289,7 @@ func (h *Handler) UpdateEraEntryAPI(c *echo.Context) error {
 	}
 	if clash != nil {
 		// The newer text goes back to this writer, so it is served like a read.
-		theirs, theirsHTML, _ := h.servedText(c, t.cc, clash.Entry, clash.EntryHTML)
+		theirs, theirsHTML, _ := h.servedEntry(c, t.cc, t.entity, clash.Entry, clash.EntryHTML)
 		return c.JSON(http.StatusConflict, map[string]any{
 			"error":      "edit_conflict",
 			"rev":        clash.Rev,

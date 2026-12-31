@@ -27,6 +27,10 @@ type stubSvcForPeek struct {
 	tied bool
 }
 
+func (*stubSvcForPeek) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubSvcForPeek) CompanionHero(_ context.Context, _ string) (string, bool, error) {
 	return "hero", s.tied, nil
 }

@@ -68,6 +68,28 @@ func (h *Handler) pageViewErr(c *echo.Context, entityID string) error {
 	return nil
 }
 
+// keptFromReader reports whether the page's layout keeps a kind of block from
+// this viewer; see LayoutAudience.
+func (h *Handler) keptFromReader(c *echo.Context, cc *campaigns.CampaignContext, block string, page *Entity) bool {
+	return !cc.CanAuthorDmOnly() && h.service.KeptFromPlayers(c.Request().Context(), block, page)[page.ID]
+}
+
+// servedEntry is servedText for a page's own text, or one of its versions: a
+// reader whose layout keeps the text for the Director gets none of it, and a
+// writer may not save over text they aren't shown.
+func (h *Handler) servedEntry(c *echo.Context, cc *campaigns.CampaignContext, page *Entity, entry, entryHTML *string) (*string, *string, bool) {
+	if h.keptFromReader(c, cc, entryBlock, page) {
+		return nil, nil, true
+	}
+	return h.servedText(c, cc, entry, entryHTML)
+}
+
+// entryLocked is textLocked for a page's own text, or one of its versions.
+func (h *Handler) entryLocked(c *echo.Context, cc *campaigns.CampaignContext, page *Entity, stored, storedHTML *string) bool {
+	_, _, hidden := h.servedEntry(c, cc, page, stored, storedHTML)
+	return hidden
+}
+
 // textLocked reports whether this writer may not save over the stored text:
 // they are served a copy with the hidden parts taken out, so their save
 // would delete those parts.
@@ -94,13 +116,19 @@ type MentionHider interface {
 	HideUnviewableMentions(ctx context.Context, campaignID string, role int, userID string, texts ...*string) (int, error)
 }
 
+// PageServer is what serving a page to a reader asks. EntityService is one.
+type PageServer interface {
+	MentionHider
+	LayoutAudience
+}
+
 // ServePages turns stored pages into the copies one reader may read, in
 // place, for code outside this plugin that hands out whole pages: GM-only
-// text, the names of pages they can't open and restricted field values are
+// text, text the page's layout keeps for the Director, the names of pages they can't open and restricted field values are
 // taken out below the owner and Co-DMs. types is the campaign's categories; a
 // page whose category isn't there loses every field value, since nothing then
 // says which are hidden.
-func ServePages(ctx context.Context, svc MentionHider, campaignID string, role int, userID string, types []EntityType, pages ...*Entity) {
+func ServePages(ctx context.Context, svc PageServer, campaignID string, role int, userID string, types []EntityType, pages ...*Entity) {
 	if role >= int(campaigns.RoleOwner) {
 		return
 	}
@@ -108,6 +136,7 @@ func ServePages(ctx context.Context, svc MentionHider, campaignID string, role i
 	for i := range types {
 		byID[types[i].ID] = &types[i]
 	}
+	WithholdKeptText(ctx, svc, pages...)
 	for _, e := range pages {
 		e.Entry, e.EntryHTML, _ = serveText(ctx, svc, campaignID, role, userID, e.Entry, e.EntryHTML)
 		e.PlayerNotes, e.PlayerNotesHTML, _ = serveText(ctx, svc, campaignID, role, userID, e.PlayerNotes, e.PlayerNotesHTML)
@@ -156,6 +185,26 @@ func serveText(ctx context.Context, svc MentionHider, campaignID string, role in
 func TextLockedFor(ctx context.Context, svc EntityService, campaignID string, role int, userID string, stored, storedHTML *string) bool {
 	_, _, hidden := serveText(ctx, svc, campaignID, role, userID, stored, storedHTML)
 	return hidden
+}
+
+// EntryLockedFor is TextLockedFor for a page's own text, which its layout may
+// keep from the writer altogether.
+func EntryLockedFor(ctx context.Context, svc EntityService, page *Entity, role int, userID string) bool {
+	if role < int(campaigns.RoleOwner) && svc.KeptFromPlayers(ctx, entryBlock, page)[page.ID] {
+		return true
+	}
+	return TextLockedFor(ctx, svc, page.CampaignID, role, userID, page.Entry, page.EntryHTML)
+}
+
+// WithholdKeptText clears, in place, the text of each page whose layout keeps
+// it for the Director. Callers serving the owner or a Co-DM don't call it.
+func WithholdKeptText(ctx context.Context, svc LayoutAudience, pages ...*Entity) {
+	kept := svc.KeptFromPlayers(ctx, entryBlock, pages...)
+	for _, e := range pages {
+		if kept[e.ID] {
+			e.Entry, e.EntryHTML = nil, nil
+		}
+	}
 }
 
 func deref(s *string) string {
@@ -262,7 +311,7 @@ func (h *Handler) servedCopy(c *echo.Context, cc *campaigns.CampaignContext, ent
 		return entity
 	}
 	cp := *entity
-	cp.Entry, cp.EntryHTML, _ = h.servedText(c, cc, cp.Entry, cp.EntryHTML)
+	cp.Entry, cp.EntryHTML, _ = h.servedEntry(c, cc, entity, cp.Entry, cp.EntryHTML)
 	cp.PlayerNotes, cp.PlayerNotesHTML, _ = h.servedText(c, cc, cp.PlayerNotes, cp.PlayerNotesHTML)
 	if et != nil {
 		cp.FieldsData = FilterRestrictedFields(cp.FieldsData, RestrictionDefs(et.Fields, cp.FieldOverrides), false, cp.IsOwnedBy(userID))

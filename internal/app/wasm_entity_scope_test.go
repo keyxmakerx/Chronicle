@@ -123,6 +123,7 @@ func TestEntityForCallerUsesCallersRole(t *testing.T) {
 // scopePages is one page and its category, read as an extension's host calls
 // read them.
 type scopePages struct {
+	kept map[string]bool // pages whose layout keeps their text for the Director
 	scopeAccess
 	typesErr error
 }
@@ -191,6 +192,22 @@ func TestServePagesToCaller(t *testing.T) {
 	}
 }
 
+// Text the page's layout keeps for the Director stays with their team.
+func TestServePagesToCaller_KeptText(t *testing.T) {
+	for role, want := range map[campaigns.Role]bool{campaigns.RoleOwner: true, campaigns.RoleScribe: false, campaigns.RolePlayer: false, campaigns.RoleNone: false} {
+		p := scopePage()
+		html := "<p>KEPTWORDS</p>"
+		p.Entry, p.EntryHTML = &html, &html
+		if err := servePagesToCaller(asCaller(role, "u"), &scopePages{kept: map[string]bool{p.ID: true}}, "c", p); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(p)
+		if got := strings.Contains(string(raw), "KEPTWORDS"); got != want {
+			t.Errorf("role %d is told the text = %v, want %v", role, got, want)
+		}
+	}
+}
+
 // A Scribe's extension can neither change nor clear a field it isn't served.
 func TestKeepFieldsHiddenFromCaller(t *testing.T) {
 	sent := map[string]any{"race": "Orc", "motive": "changed"}
@@ -242,4 +259,8 @@ func TestRelationForCaller(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (s *scopePages) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return s.kept
 }

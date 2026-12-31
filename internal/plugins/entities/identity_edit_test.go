@@ -337,6 +337,10 @@ type ownPageStubSvc struct {
 	canEdit               bool // what an edit-permission check says, as for a Scribe
 }
 
+func (*ownPageStubSvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *ownPageStubSvc) CheckEntityAccess(_ context.Context, _ string, _ int, _ string) (*EffectivePermission, error) {
 	return &EffectivePermission{CanView: true, CanEdit: s.canEdit}, nil
 }

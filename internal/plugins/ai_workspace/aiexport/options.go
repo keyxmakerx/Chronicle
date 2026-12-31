@@ -124,6 +124,11 @@ type Options struct {
 	// Filled by Service.Generate; ignored in the director's modes.
 	VisiblePages map[string]bool
 
+	// KeptText, in Safe mode, holds the pages whose layout keeps their text
+	// for the Director's team; they are written without it. Filled by
+	// Service.Generate; ignored in the director's modes.
+	KeptText map[string]bool
+
 	// SheetReadOnly marks a reader who changes a sheet another way than
 	// `fields:` (a player's AI, whose changes follow its own brief), so the
 	// sheet line doesn't tell it every field is its to change.

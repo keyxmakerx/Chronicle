@@ -135,6 +135,10 @@ type EntityService interface {
 	// campaignID) that a viewer with the given role + userID may view. Batched
 	// building block for widgets that must hide private-entity nodes/targets.
 	FilterViewableEntityIDs(ctx context.Context, campaignID string, entityIDs []string, role int, userID string) (map[string]bool, error)
+
+	// KeptFromPlayers returns the pages whose layout keeps a kind of block
+	// for the Director's team; see LayoutAudience.
+	LayoutAudience
 	// HideUnviewableMentions turns each mention of a page the viewer can't
 	// open into "a hidden page" in the given texts, in place, and reports how
 	// many it replaced. On error every mention is hidden.
@@ -1304,6 +1308,9 @@ func (s *entityService) GetBacklinks(ctx context.Context, campaignID, entityID s
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("finding backlinks: %w", err))
 	}
+	if role < permissions.RoleOwner {
+		backlinks = s.withoutKeptText(ctx, backlinks)
+	}
 	return backlinks, nil
 }
 
@@ -2404,6 +2411,11 @@ func (s *entityService) Search(ctx context.Context, campaignID, query string, ty
 	if opts.Page < 1 {
 		opts.Page = 1
 	}
+	closed, err := s.categoriesKeepingText(ctx, campaignID, role)
+	if err != nil {
+		return nil, 0, err
+	}
+	opts.TextClosedTypes = closed
 	return s.entities.Search(ctx, campaignID, q, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
 }
 
@@ -3733,6 +3745,10 @@ func (s *entityService) GetBacklinksWithSnippets(ctx context.Context, campaignID
 		return nil, apperror.NewInternal(fmt.Errorf("finding backlinks: %w", err))
 	}
 
+	if !canSeeGM {
+		backlinks = s.withoutKeptText(ctx, backlinks)
+	}
+
 	needle := `data-mention-id="` + entityID + `"`
 	entries := make([]BacklinkEntry, 0, len(backlinks))
 	for _, bl := range backlinks {
@@ -3781,6 +3797,7 @@ func (s *entityService) PagesLinkingNote(ctx context.Context, campaignID, noteID
 		return pages, nil
 	}
 	needle := `data-note-id="` + noteID + `"`
+	pages = s.withoutKeptText(ctx, pages)
 	out := pages[:0]
 	for _, p := range pages {
 		if p.EntryHTML != nil && strings.Contains(sanitize.StripSecretsHTML(*p.EntryHTML), needle) {
@@ -3806,6 +3823,7 @@ func (s *entityService) PagesLinkingHref(ctx context.Context, campaignID string,
 	if seesSecrets {
 		return pages, more, nil
 	}
+	pages = s.withoutKeptText(ctx, pages)
 	out := pages[:0]
 	for _, p := range pages {
 		if p.EntryHTML == nil {
@@ -3856,6 +3874,15 @@ func (s *entityService) GetMentionGraph(ctx context.Context, campaignID string, 
 		return nil, apperror.NewInternal(fmt.Errorf("finding mention sources: %w", err))
 	}
 
+	var kept map[string]bool
+	if !seesSecrets {
+		pages := make([]*Entity, len(sources))
+		for i, src := range sources {
+			pages[i] = &Entity{ID: src.ID, EntityTypeID: src.EntityTypeID, OwnerUserID: src.OwnerUserID, Playable: src.Playable}
+		}
+		kept = s.KeptFromPlayers(ctx, entryBlock, pages...)
+	}
+
 	var found []MentionLink
 	var ids []string
 	listed := make(map[string]bool)
@@ -3866,6 +3893,9 @@ func (s *entityService) GetMentionGraph(ctx context.Context, campaignID string, 
 		}
 	}
 	for _, src := range sources {
+		if kept[src.ID] {
+			continue
+		}
 		for _, target := range mentionTargets(src.ID, src.EntryHTML, seesSecrets) {
 			found = append(found, MentionLink{SourceEntityID: src.ID, TargetEntityID: target})
 			list(src.ID)

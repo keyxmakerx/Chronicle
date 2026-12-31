@@ -23,11 +23,16 @@ const hiddenPartsSecretDoc = `<p>Open. <span data-secret="true">The duke is a va
 // hiddenPartsEntitySvc serves one page whose entry and player notes are
 // locked when `locked` is set, and whose type 1 has a GM-only field.
 type hiddenPartsEntitySvc struct {
+	kept map[string]bool // pages whose layout keeps their text for the Director
 	entities.EntityService
 	locked  bool
 	updates []entities.UpdateEntityInput
 	patches []map[string]any
 	created []entities.CreateEntityInput
+}
+
+func (s *hiddenPartsEntitySvc) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return s.kept
 }
 
 func (s *hiddenPartsEntitySvc) GetByID(_ context.Context, id string) (*entities.Entity, error) {

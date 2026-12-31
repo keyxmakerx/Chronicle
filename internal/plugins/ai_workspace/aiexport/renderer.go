@@ -305,6 +305,9 @@ func renderEntity(
 	// Safe mode is a player's view, so GM-only spans and pictures in the
 	// page text go too, as they do for players on the page itself.
 	entry := opts.served(e.EntryHTML)
+	if opts.Privacy == PrivacyModeSafe && opts.KeptText[e.ID] {
+		entry = nil
+	}
 	// The director's modes write GM-only passages as markers so a round-trip
 	// keeps them; safe mode already stripped them above.
 	var body string

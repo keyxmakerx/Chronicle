@@ -139,7 +139,7 @@ func (r *snippetRepo) Search(_ context.Context, _, query string, _ []int, role i
 	return out, len(out), nil
 }
 
-func (r *snippetRepo) SearchTexts(_ context.Context, _ string, ids []string, role int, _ string) (map[string]string, error) {
+func (r *snippetRepo) SearchTexts(_ context.Context, _ string, ids []string, _ []int, role int, _ string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, id := range ids {
 		if r.visible(role, id) {
