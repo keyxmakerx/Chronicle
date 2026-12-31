@@ -8517,6 +8517,7 @@ var editorScripts = []string{
 	"/static/js/widgets/editor_image.js",
 	"/static/js/widgets/editor_rolltable.js",
 	"/static/js/widgets/editor_diagram.js",
+	"/static/js/widgets/editor_phone.js",
 }
 
 // withEditor lists the editor's parts, then a widget's own scripts.

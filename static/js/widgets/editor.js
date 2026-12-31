@@ -496,7 +496,18 @@
         });
         editor.on('transaction', function () {
           updateToolbarState(editor, toolbar);
+          if (state.phoneRow) state.phoneRow.refresh();
         });
+        // An editor in a dialog keeps its own short toolbar.
+        if (!local && Chronicle.phoneRow) {
+          state.phoneRow = Chronicle.phoneRow.attach({
+            el: el, editor: editor, secrets: allowSecrets,
+            run: function (cmd) { executeCommand(editor, cmd); },
+            insert: function (action, anchor) { executeInsert(state, action, anchor); },
+            paint: function (row) { updateToolbarState(editor, row); },
+          });
+          if (state.phoneRow) toolbar.classList.add('chronicle-editor__toolbar--desk');
+        }
       }
 
       // Wire mention extension into editor update events so it can
@@ -597,6 +608,7 @@
       } else if (state.dirty && state.editSeq !== state.savingSeq) {
         state.lastWords = textBody(state);
       }
+      if (state.phoneRow) state.phoneRow.detach();
       if (state.onHidden) document.removeEventListener('visibilitychange', state.onHidden);
       if (state.onOnline) window.removeEventListener('online', state.onOnline);
 
@@ -731,6 +743,7 @@
 
     // Focus the editor. A host that keeps the text says where to start.
     if (!state.local) state.editor.commands.focus('end');
+    if (state.phoneRow) state.phoneRow.sync();
   }
 
   /**
@@ -747,6 +760,7 @@
 
     state.isEditing = false;
     state.editor.setEditable(false, false);
+    if (state.phoneRow) state.phoneRow.sync();
 
     // Hide toolbar and status bar.
     if (state.toolbar) {
@@ -994,7 +1008,10 @@
       case 'mention':
         // Insert @ character at cursor position to trigger the mention popup.
         // The mention extension watches for @ and opens the search dropdown.
-        editor.chain().focus().insertContent('@').run();
+        // Straight after a word an @ is part of an address, so it gets a space.
+        var $at = editor.state.selection.$from;
+        var glued = /\S$/.test($at.parent.textBetween(0, $at.parentOffset, ' ', ' '));
+        editor.chain().focus().insertContent(glued ? ' @' : '@').run();
         // Manually nudge the mention extension to check for the trigger.
         if (state.mentionExt) {
           state.mentionExt.onUpdate(editor);

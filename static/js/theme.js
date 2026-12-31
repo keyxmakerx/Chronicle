@@ -485,6 +485,8 @@
    */
   C.placeAtCaret = function (menuEl, caretRect) {
     if (!menuEl || !caretRect) return;
+    // On a phone the writing row holds it (editor_phone.js).
+    if (C.phoneRow && C.phoneRow.dock(menuEl)) return;
     var GAP = 4, EDGE = 8, MIN = 96;
     if (menuEl._placeCap == null) {
       var cs = window.getComputedStyle ? window.getComputedStyle(menuEl) : null;

@@ -1034,6 +1034,34 @@
     background-color: var(--color-bg-tertiary);
   }
 
+  /* The writing row on a phone (editor_phone.js): the toolbar's most used
+     tools, on top of the keyboard. The dots open the rest above it. */
+  .wrow-row {
+    position: fixed; z-index: calc(var(--z-popup) + 2); left: 0; right: 0; background: var(--color-card-bg); color: var(--color-text-primary);
+    border-top: 1px solid var(--color-border); box-shadow: var(--elev-hover);
+  }
+  .wrow-row[hidden], .wrow-more[hidden] { display: none; }
+  .wrow-line { display: flex; align-items: center; justify-content: space-between; padding: 0 2px; }
+  .wrow-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 44px; font-size: 15px; }
+  .wrow-line .wrow-word { gap: 6px; padding: 0 8px; font-size: 14px; font-weight: 600; }
+  .wrow-btn.chronicle-editor__btn--active, .wrow-btn[aria-expanded="true"] { background: none; color: var(--color-accent-link, var(--color-accent)); box-shadow: inset 0 -2px 0 var(--color-accent); }
+  .wrow-btn:active { background: var(--color-bg-tertiary); }
+  .wrow-sep { flex: none; width: 1px; height: 20px; background: var(--color-border); }
+  .wrow-more {
+    display: grid; grid-template-columns: 1fr 1fr; max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 4px;
+    border-bottom: 1px solid var(--color-border); animation: wrow-rise var(--dur-standard) var(--ease-out);
+  }
+  .wrow-more .wrow-btn { justify-content: flex-start; gap: 12px; padding: 0 12px; font-size: 14px; }
+  .wrow-more .wrow-btn i { width: 18px; text-align: center; color: var(--color-text-secondary); }
+  @keyframes wrow-rise { from { opacity: 0; transform: translateY(8px); } }
+  .wrow-docked { left: 12px !important; right: 12px !important; width: auto !important; max-width: none !important; }
+  @media (pointer: coarse) and (max-width: 767px) {
+    .chronicle-editor__toolbar--desk { display: none !important; }
+    /* The row takes the bottom edge while it is up. */
+    [data-writing-row] :is(.jot-tab, .tt-sheet) { visibility: hidden; }
+    [data-writing-row] #main-content { padding-bottom: 50vh; }
+  }
+
   .chronicle-editor__btn {
     @apply w-8 h-8 flex items-center justify-center rounded text-sm
            text-fg-secondary hover:bg-surface-alt hover:text-fg transition-colors;
