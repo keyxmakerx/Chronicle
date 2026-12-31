@@ -161,7 +161,9 @@
       menu.style.maxHeight = want + 'px';
       var at = clear(Math.min(want, menu.scrollHeight + 2) + GAP * 2), top = lineTop() - GAP;
       menu.style.maxHeight = Math.max(96, Math.min(want, top - (at ? at.bottom + GAP : 0))) + 'px';
-      menu.style.top = Math.round(top - menu.offsetHeight) + 'px';
+      // Held by its foot, so a list that grows as more is found grows upward.
+      menu.style.top = 'auto';
+      menu.style.bottom = Math.round(document.documentElement.clientHeight - top) + 'px';
       return true;
     };
 
@@ -195,7 +197,7 @@
     attach: attach,
     dock: function (menu) {
       if (up) return up.dock(menu);
-      menu.classList.remove('wrow-docked');
+      if (menu.classList.contains('wrow-docked')) { menu.classList.remove('wrow-docked'); menu.style.bottom = ''; }
       return false;
     }
   };

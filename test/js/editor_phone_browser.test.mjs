@@ -98,5 +98,7 @@ test('a list at the caret stands on the row and leaves the line in view', { skip
   const [line, menu, row] = await p.evaluate(() => [document.querySelectorAll('p')[12], document.getElementById('menu'), document.querySelector('.wrow-row')].map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
   assert.ok(line.top >= 0 && line.bottom <= menu.top, `line ${line.bottom}, list ${menu.top}`);
   assert.ok(menu.bottom <= row.top);
+  await p.evaluate(() => { document.getElementById('menu').insertAdjacentHTML('beforeend', '<div>Captain</div>'.repeat(3)); });
+  assert.ok(await p.evaluate(() => document.getElementById('menu').getBoundingClientRect().bottom <= document.querySelector('.wrow-row').getBoundingClientRect().top), 'more results grow it upward');
   await close();
 });

@@ -157,6 +157,8 @@
   background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); box-shadow: var(--elev-hover); color: var(--color-text-body);
   white-space: nowrap; pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; transform: translateX(calc(100% + 12px)); }
 .tt-island:hover { box-shadow: var(--elev-dragged); }
+/* The slip stands in the header on its own card, so it keeps the page's ink where the header's is light. */
+.tt-island { --color-text-primary: var(--cz-page-ink-1); --color-text-body: var(--cz-page-ink-2); --color-text-secondary: var(--cz-page-ink-3); --color-text-muted: var(--cz-page-ink-4); --color-bg-tertiary: var(--cz-page-fill); --color-border: var(--cz-page-line); }
 .tt-island.tt-in { transform: none; transition: transform var(--dur-slide) var(--ease-slide); }
 .tt-island.tt-out { transform: translateX(calc(100% + 12px)); transition: transform var(--dur-standard) var(--ease-in); }
 .tt-island.tt-dm { box-shadow: var(--elev-hover), inset 3px 0 0 var(--tt-dm); }

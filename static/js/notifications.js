@@ -89,7 +89,7 @@
     '#chronicle-toasts .chronicle-toast{opacity:0;transform:translateY(6px);transition:transform var(--dur-standard,200ms) var(--ease-out,ease-out),opacity var(--dur-standard,200ms) var(--ease-out,ease-out)}',
     '#chronicle-toasts .chronicle-toast.nt-in{opacity:1;transform:none}',
     '.chronicle-toast-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 5px;margin-left:6px;border-radius:999px;',
-    'background:var(--color-accent-light,#a5b4fc);color:var(--color-accent-hover,#4f46e5);font-size:11px;font-weight:700;vertical-align:1px;transform:scale(1);transition:transform .15s ease}',
+    'background:var(--color-accent-light,#a5b4fc);color:var(--color-accent-link,var(--color-accent,#4f46e5));font-size:11px;font-weight:700;vertical-align:1px;transform:scale(1);transition:transform .15s ease}',
     '.chronicle-toast-badge-bump{transform:scale(1.35)}',
     '.chronicle-toast.nt-dm{box-shadow:var(--elev-hover),inset 3px 0 0 rgb(var(--color-warn-rgb,217 119 6))}',
     // Calm fades in place and Off appears at once; nothing travels.
@@ -371,7 +371,7 @@
     var config = typeConfig[type] || typeConfig.info;
     var i = document.createElement('i');
     i.className = 'fa-solid ' + (icon || config.icon);
-    i.style.cssText = 'color:' + (icon ? 'var(--color-accent, #6366f1)' : config.color);
+    i.style.cssText = 'color:' + (icon ? 'var(--color-accent-link, var(--color-accent, #6366f1))' : config.color);
     i.setAttribute('aria-hidden', 'true');
     return i;
   }
