@@ -218,54 +218,53 @@ var hawkingEcho = echoStage(function (x) {
   };
 }, HAWK_BEAT);
 
-// ---- Crit B: White hole. The heart turns inside out: a white hole tears loose beside the die and
-// throws out hot rock and light instead of eating it, then cools to a gold star that sinks back into the glass.
+// ---- Crit B: White hole. The heart turns inside out and stays in the die: it blazes white and pours
+// out newborn stars along three arms that wheel out across the table into a small galaxy, which cools to
+// gold and falls back into the glass.
 var WHITE_BEAT = 0.55 + 1.3;
-var whitehole = stage({ sub: 'WHITE HOLE', color: '#fff2c8', ink: '#fffaf0', key: '#fff0c8', dark: 0.8, life: 8.8, build: function (x) {
-  var c = x.c, s = x.s, h = heart(x), P = roomBeside(x, 2.4 * s, 1.3 * s, 1.7 * s), H = hole(x, { d: ['#fff8e8', '#ffc04a', '#40b0ff'], core: '#fff2d8', white: true, inner: 1.6, lum: 0.26 }), Pv = new T.Vector3();
-  x.st._singWhite = { p: P, on: 0 }; x.drop(function () { x.st._singWhite = null; });
-  // Hot rock thrown out on arcs; it lands round the dice, rolls a little and cools.
-  var RN = 46, rg = new T.IcosahedronGeometry(0.11 * s, 0), rm = new T.MeshStandardMaterial({ color: '#4a3a34', roughness: 0.7, metalness: 0.1, emissive: '#ffb060', emissiveIntensity: 2.4, flatShading: true });
-  var rocks = x.add(new T.InstancedMesh(rg, rm, RN));
-  for (var j = 0; j < RN; j++) rocks.setMatrixAt(j, new T.Matrix4().makeScale(0, 0, 0)); rocks.frustumCulled = false;
-  var rl = [], M = new T.Matrix4(), Q = new T.Quaternion(), Sv = new T.Vector3(), E = new T.Euler();
-  for (var i = 0; i < RN; i++) { var a = rnd() * 6.283, sp = (1.6 + rnd() * 2.6) * s; rl.push({ t0: 1.5 + rnd() * 1.9, p: new T.Vector3(), v: new T.Vector3(Math.cos(a) * sp, (1.4 + rnd() * 2.2) * s, Math.sin(a) * sp), sz: 0.5 + rnd() * 1.1, spin: new T.Vector3(rnd(), rnd(), rnd()).multiplyScalar(9), ang: new T.Vector3(), live: false, rest: false }); }
-  var jets = streaks(x, 120, '#fff0c8', 0.022 * s), acc = 0;
-  var flood = x.add(glowSprite('#fff0c8', 3.4 * s));
-  var star = x.add(glowSprite('#ffd27a', 1.2 * s));
+var GAL_N = 640, GAL_BRIGHT = 48;
+var whitehole = stage({ sub: 'WHITE HOLE', color: '#fff2c8', ink: '#fffaf0', key: '#fff0c8', dark: 0.85, life: 8.8, build: function (x) {
+  var c = x.c, s = x.s, h = heart(x), stars = dots(x, GAL_N, '#eaf2ff', 0.07 * s), big = dots(x, GAL_BRIGHT, '#ffffff', 0.16 * s), sl = [];
+  // Each star leaves the die at its own moment and drifts out along its arm; where it sits is a pure
+  // function of time, so a skipped or slowed frame never scatters the galaxy.
+  for (var i = 0; i < GAL_N + GAL_BRIGHT; i++) sl.push({ arm: i % 3, t0: 0.55 + 1.9 * Math.pow(rnd(), 0.8), far: 0.15 + 0.85 * rnd(), j: (rnd() - 0.5) * (0.5 + 0.5 * rnd()), y: rnd() });
+  var dust = [];
+  for (i = 0; i < 12; i++) { var g = x.add(glowSprite(i % 2 ? '#7a5aff' : '#4a8cff', 1.5 * s)); dust.push({ m: g, arm: i % 3, far: 0.3 + 0.6 * Math.floor(i / 3) / 3 }); }
+  var flood = x.add(glowSprite('#fff0c8', 2.6 * s)), cold = new T.Color('#eaf2ff'), gold = new T.Color('#ffc860');
+  function at(arm, far, j, e) {
+    var r = s * (1.1 + 2.5 * far), th = arm * 2.094 + 1.9 * Math.log(r / s) + 0.32 * e + j;
+    return { x: c.x + Math.cos(th) * r, z: c.z + Math.sin(th) * r, r: r };
+  }
   return function (x) {
-    var e = x.e, k = x.k, flip = smooth(0, 0.5, e), born = smooth(0.6, 1.3, e), back = smooth(3.7, 4.5, e), home = e > 4.5;
+    var e = x.e, k = x.k, flip = smooth(0, 0.5, e), pour = hump(e, 0.4, 0.8, 2.4, 3.0), cool = smooth(2.8, 4.0, e), back = smooth(4.2, 5.3, e), home = e > 5.3;
     if (h) {
-      h.U.uS.value = e < 0.6 ? 8 + 40 * flip : home ? 300 : 300;
-      h.sky('#fff2d0', '#ffcf7a', flip * (1 - born * 0.6) + (home ? 0.5 : 0) * smooth(4.5, 5.0, e));
+      h.U.uS.value = 8 + 40 * flip * (1 - back);
+      h.sky('#fff2d0', '#ffcf7a', flip * (1 - 0.5 * cool) + 0.5 * smooth(5.0, 5.6, e));
       h.colours(['#ffffff', '#ffe08a', '#ff9a3a'], flip); h.U.uT.value -= x.dt * 3 * flip;
-      h.take(true); h.fade.value = 1 - flip + smooth(4.6, 5.6, e); h.ringCol('#ffd27a', '#c08020', smooth(4.4, 5.0, e));
+      h.take(true); h.fade.value = 1 - flip + smooth(5.0, 6.0, e); h.ringCol('#ffd27a', '#c08020', smooth(4.8, 5.4, e));
     }
-    tintDie(x.die, '#fff0c8', 0.35 * flip * (1 - born) + 0.1 * smooth(4.4, 5, e));
-    // The white hole: out of the die to its place beside it, then back as a star.
-    Pv.copy(c).lerp(P, smooth(0.65, 1.35, e)).lerp(c, back); Pv.y += 0.06 * s * Math.sin(x.t * 1.5) * born;
-    var R = 1.7 * s * P.k * (0.15 + 0.85 * born) * (1 - 0.9 * smooth(3.4, 4.0, e)) * (1 - back);
-    H.place(Pv, R); H.u.uK.value = born * k * (home ? 0 : 1); H.u.uT.value -= x.dt * (1.5 + 2 * hump(e, 1.2, 1.8, 3.2, 3.8));
-    H.u.uCore.value.set('#fff6e0').lerp(new T.Color('#ffc04a'), smooth(3.2, 4.0, e));
-    x.st._singWhite.on = born * (1 - back); x.st._singWhite.p = Pv;
-    star.position.copy(Pv); star.material.opacity = 0.35 * smooth(3.4, 3.9, e) * (1 - smooth(4.4, 4.7, e)) * k;
-    flood.position.set(Pv.x, 0.02 * s, Pv.z); flood.material.opacity = 0.12 * born * (1 - back) * k;
-    // Rock and light thrown out while it is open.
-    rl.forEach(function (r, i) {
-      if (!r.live && e > r.t0 && born > 0.9 && e < 3.6) { r.live = true; r.p.copy(Pv); }
-      if (!r.live) { M.makeScale(0, 0, 0); rocks.setMatrixAt(i, M); return; }
-      if (!r.rest) { r.v.y -= 9 * s * x.dt; r.p.addScaledVector(r.v, x.dt); r.ang.addScaledVector(r.spin, x.dt);
-        var floor = 0.08 * s * r.sz; if (r.p.y < floor) { r.p.y = floor; if (r.v.y < -1.2 * s) { r.v.y *= -0.3; r.v.x *= 0.5; r.v.z *= 0.5; r.spin.multiplyScalar(0.4); } else r.rest = true; } }
-      Q.setFromEuler(E.set(r.ang.x, r.ang.y, r.ang.z)); Sv.setScalar(r.sz * (1 - smooth(x.LIFE - 1.2, x.LIFE - 0.4, x.t))); M.compose(r.p, Q, Sv); rocks.setMatrixAt(i, M);
+    tintDie(x.die, '#fff0c8', 0.3 * pour + 0.1 * smooth(5, 5.6, e));
+    // The die rises a little and turns slowly at the galaxy's heart.
+    var lift = smooth(0.3, 1.2, e) * (1 - back);
+    x.die.group.position.y = x.rest + 0.25 * s * lift;
+    x.die.group.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromAxisAngle(UP, 0.32 * e * lift));
+    var pull = 1 - 0.92 * back;
+    [stars, big].forEach(function (d, w) {
+      var off = w ? GAL_N : 0, n = w ? GAL_BRIGHT : GAL_N;
+      for (var q = 0; q < n; q++) {
+        var st = sl[off + q], a = Math.max(0, e - st.t0), out = 1 - Math.exp(-a * 1.1), P = at(st.arm, st.far * out * pull, st.j * out, e);
+        d.p[q * 3] = e < st.t0 ? c.x : P.x; d.p[q * 3 + 1] = 0.12 * s + 0.5 * s * Math.exp(-a * 2.5) * st.y; d.p[q * 3 + 2] = e < st.t0 ? c.z : P.z;
+      }
+      d.g.attributes.position.needsUpdate = true;
+      d.m.color.copy(cold).lerp(gold, cool); d.m.opacity = (w ? 0.95 : 0.8) * smooth(0.5, 0.8, e) * (1 - smooth(4.9, 5.4, e)) * k;
     });
-    rocks.instanceMatrix.needsUpdate = true; rm.emissiveIntensity = 1.3 * (1 - smooth(2.5, 6.5, e)) + 0.05;
-    acc += x.dt * 30 * hump(e, 1.2, 1.6, 3.2, 3.6); while (acc > 1) { acc -= 1; jets.fire(Pv, R * 0.25, 4 * s, 0.8); }
-    jets.step(x.dt, k);
-    x.key.position.copy(Pv).add(new T.Vector3(0, 0.8 * s, 0)); x.key.intensity = (8 + 26 * born * (1 - smooth(3.2, 4.2, e)) + 6 * smooth(4.4, 5, e)) * k;
+    dust.forEach(function (d, n) { var P = at(d.arm, d.far * smooth(0.8, 2.6, e) * pull, 0, e); d.m.position.set(P.x, 0.05 * s, P.z); d.m.material.opacity = 0.16 * smooth(1, 2.2, e) * (1 - smooth(3.8, 4.8, e)) * k; });
+    flood.position.set(c.x, 0.02 * s, c.z); flood.material.opacity = (0.16 * pour + 0.09 * smooth(1, 2, e) * (1 - smooth(4.4, 5.2, e))) * k;
+    x.key.position.set(c.x, 2.2 * s, c.z); x.key.intensity = (8 + 22 * pour + 6 * smooth(5, 5.6, e)) * k;
     if (home) x.once('n', function () { glowNumeral(x.die, x.fi, '#fffaf0', 1); });
   };
 } });
-// Another 20: hot rock rains round it and its own heart flares white, then gold.
+// Another 20: its own heart flares white, then gold, as the galaxy turns past it.
 var whiteEcho = echoStage(function (x) {
   var s = x.s, h = heart(x), l = x.add(new T.PointLight('#fff0c8', 0, 5 * s, 1.2));
   return function (x) {
@@ -281,8 +280,8 @@ registerCrit('hawking', { name: 'Hawking radiation', kind: 'succ', fx: hawking, 
   what: 'The black hole in the die burns hotter as it shrinks, shedding thin rays of light, then is gone in one swell and leaves a small star in the glass.',
   echoWhat: 'This die sheds its own thinner rays, and its number burns white.' });
 registerCrit('whitehole', { name: 'White hole', kind: 'succ', fx: whitehole, beat: WHITE_BEAT, peak: WHITE_BEAT + 1.5, echo: whiteEcho,
-  what: 'The hole turns inside out: a white hole tears loose beside the die and throws out hot rock, then cools to a gold star and sinks back in.',
-  echoWhat: 'Hot rock rains round this die and it flares white, then gold.' });
+  what: 'The hole turns inside out: the die blazes white and pours out newborn stars that wheel out across the table into a small galaxy, which cools to gold and falls back into the glass.',
+  echoWhat: 'This die flares white, then gold, as the galaxy turns past it.' });
 registerCrit('holeout', { name: 'The hole gets out', kind: 'fail', fx: breakout, beat: OUT_BEAT, peak: OUT_BEAT + 1.5, echo: breakoutEcho,
   what: 'The hole swells till the die is dark, tears loose beside it and feeds on the table, then snaps shut and leaves the die dull.',
   echoWhat: 'This die is dragged toward the loose hole and its light pulled out of it; with no hole on the table it just goes dark and dull.' });
