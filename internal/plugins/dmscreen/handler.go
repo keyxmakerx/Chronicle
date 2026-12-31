@@ -1,7 +1,9 @@
 package dmscreen
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -15,12 +17,24 @@ import (
 // Handler serves the DM Screen, the players' screen and level-ups.
 type Handler struct {
 	svc Service
+	// teller tells players about a revealed page; nil offers no such tick.
+	teller PageTeller
 }
 
 // NewHandler returns a Handler backed by svc.
 func NewHandler(svc Service) *Handler {
 	return &Handler{svc: svc}
 }
+
+// PageTeller tells the players at the table about a page they may now open.
+type PageTeller interface {
+	TellPlayers(ctx context.Context, campaignID, entityID string, v Viewer) error
+	PlayersHere(ctx context.Context, campaignID string, v Viewer) (int, error)
+}
+
+// SetPageTeller wires "Tell the players now" beside Reveal; unset, the card
+// doesn't offer it.
+func (h *Handler) SetPageTeller(t PageTeller) { h.teller = t }
 
 func viewerOf(c *echo.Context, cc *campaigns.CampaignContext) Viewer {
 	return Viewer{UserID: auth.GetUserID(c), Role: cc.VisibilityRole(), Layouts: cc.MemberRole >= campaigns.RoleOwner}
@@ -36,6 +50,11 @@ func (h *Handler) Show(c *echo.Context) error {
 	view, err := h.svc.Build(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc))
 	if err != nil {
 		return err
+	}
+	if h.teller != nil && len(view.Hidden) > 0 {
+		if n, err := h.teller.PlayersHere(c.Request().Context(), cc.Campaign.ID, viewerOf(c, cc)); err == nil {
+			view.CanTell, view.TellHere = true, n
+		}
 	}
 	return middleware.Render(c, http.StatusOK, Panel(view, middleware.GetCSRFToken(c)))
 }
@@ -92,7 +111,8 @@ func (h *Handler) SaveNote(c *echo.Context) error {
 }
 
 // Reveal handles POST /campaigns/:id/dm-screen/reveal/:eid and returns the
-// row redrawn as revealed.
+// row redrawn as revealed. With tell=1 the players at the table are told too;
+// that failing leaves the page revealed, and the row says so.
 func (h *Handler) Reveal(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
@@ -103,7 +123,15 @@ func (h *Handler) Reveal(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return middleware.Render(c, http.StatusOK, HiddenRow(cc.Campaign.ID, HiddenView{ID: entityID, Name: name, Revealed: true, CanUndo: cc.CanAuthorDmOnly()}, middleware.GetCSRFToken(c)))
+	row := HiddenView{ID: entityID, Name: name, Revealed: true, CanUndo: cc.CanAuthorDmOnly()}
+	if h.teller != nil && c.FormValue("tell") == "1" {
+		row.Told = "Players told"
+		if err := h.teller.TellPlayers(c.Request().Context(), cc.Campaign.ID, entityID, viewerOf(c, cc)); err != nil {
+			slog.Warn("dm screen: a revealed page wasn't shown to the players", slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+			row.Told = "Shown, but the players weren’t told"
+		}
+	}
+	return middleware.Render(c, http.StatusOK, HiddenRow(cc.Campaign.ID, row, middleware.GetCSRFToken(c)))
 }
 
 // UndoReveal handles POST /campaigns/:id/dm-screen/hide/:eid and returns the

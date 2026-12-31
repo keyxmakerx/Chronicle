@@ -48,6 +48,9 @@ func runRoutes(cg *echo.Group, h *RunHandler) {
 	cg.PUT("/encounter-run", h.Save)
 	cg.DELETE("/encounter-run", h.End)
 	cg.POST("/encounter-run/show", h.Show)
+	// Showing a page from its own page, with no scene running.
+	cg.GET("/table/show", h.PlayersHere)
+	cg.POST("/table/show", h.ShowPage)
 	// Any member reads what was shown to them; the service filters rows.
 	cg.GET("/table/shown", h.Shown)
 }

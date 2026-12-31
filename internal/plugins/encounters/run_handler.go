@@ -107,6 +107,38 @@ func (h *RunHandler) Show(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// PlayersHere handles GET /campaigns/:id/table/show: how many players a shown
+// page would reach now, for the DM team.
+func (h *RunHandler) PlayersHere(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	n, err := h.svc.PlayersHere(c.Request().Context(), cid, v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]int{"here": n})
+}
+
+// ShowPage handles POST /campaigns/:id/table/show, "Tell the players now".
+func (h *RunHandler) ShowPage(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		EntityID string `json:"entityId"`
+	}
+	if err := bindJSON(c, 1<<10, &in); err != nil {
+		return err
+	}
+	if err := h.svc.ShowPage(c.Request().Context(), cid, v, in.EntityID); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]bool{"told": true})
+}
+
 // TonightWindow is how far back a player's Table lists what was shown: long
 // enough for one evening's session, short enough that last week's is gone.
 const TonightWindow = 12 * time.Hour

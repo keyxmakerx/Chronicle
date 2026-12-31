@@ -62,14 +62,8 @@ func (l *pageLiner) line(ctx context.Context, e *Entity) string {
 	if t.et == nil {
 		return ""
 	}
-	if !l.cc.CanAuthorDmOnly() {
-		worn := t.et
-		if t.named {
-			worn, _ = l.h.wornLayout(ctx, l.cc, e, t.et)
-		}
-		if entryKeptFromPlayers(worn.Layout) {
-			return ""
-		}
+	if l.keptFromReader(ctx, e, "entry") {
+		return ""
 	}
 	e = l.asNow(ctx, e)
 	if e.EntryHTML == nil || *e.EntryHTML == "" {
@@ -80,6 +74,23 @@ func (l *pageLiner) line(ctx context.Context, e *Entity) string {
 		_, served, _ = serveText(ctx, l.h.service, l.cc.Campaign.ID, l.cc.VisibilityRole(), l.userID, nil, e.EntryHTML)
 	}
 	return startHereFirstLine(deref(served))
+}
+
+// keptFromReader reports whether the layout this page wears keeps a kind of
+// block for the Director's team, and this reader is not on it.
+func (l *pageLiner) keptFromReader(ctx context.Context, e *Entity, block string) bool {
+	if l.cc.CanAuthorDmOnly() {
+		return false
+	}
+	t := l.typeOf(ctx, e.EntityTypeID)
+	if t.et == nil {
+		return true
+	}
+	worn := t.et
+	if t.named {
+		worn, _ = l.h.wornLayout(ctx, l.cc, e, t.et)
+	}
+	return blockKeptFromPlayers(worn.Layout, block)
 }
 
 // asNow is the page as its own address shows it: the version for the calendar's
@@ -114,9 +125,9 @@ func (h *Handler) addOpenings(ctx context.Context, cc *campaigns.CampaignContext
 	}
 }
 
-// entryKeptFromPlayers reports whether a layout places the page's text only
+// blockKeptFromPlayers reports whether a layout places a kind of block only
 // where the Director's team sees it.
-func entryKeptFromPlayers(l EntityTypeLayout) bool {
-	shown, hidden := findBlocks(l, func(b map[string]any) bool { return b["type"] == "entry" })
+func blockKeptFromPlayers(l EntityTypeLayout, block string) bool {
+	shown, hidden := findBlocks(l, func(b map[string]any) bool { return b["type"] == block })
 	return hidden && !shown
 }

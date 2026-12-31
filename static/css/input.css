@@ -6556,6 +6556,8 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-cond { border-top: 1px dashed var(--dms-leaf-edge); padding: .3rem 0; font-size: .88rem; }
   .dms-cond summary { cursor: pointer; font-weight: 600; }
   .dms-cond p { margin-top: .25rem; color: var(--dms-ink-muted); white-space: pre-line; }
+  .dms-tell { display: flex; align-items: center; gap: .45rem; font-size: .85rem; cursor: pointer; min-height: 28px; }
+  .dms-tell .dms-small { margin-left: auto; white-space: nowrap; }
   .dms-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .88rem; border-top: 1px dashed var(--dms-leaf-edge); padding-top: .4rem; }
   .dms-row button { font-size: .78rem; border: 1px solid var(--dms-leaf-edge); border-radius: .35rem; padding: .1rem .45rem; color: var(--dms-ink); }
   .dms-chipsrow { display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -8533,6 +8535,9 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .perm-mode-option.perm-mode-active .perm-mode-icon { background: var(--color-accent, #6366f1); color: white; }
 .perm-mode-label { font-size: 13px; font-weight: 600; color: var(--color-text-primary, #111827); }
 .perm-mode-desc { font-size: 12px; color: var(--color-text-muted, #6b7280); margin-top: 2px; line-height: 1.4; }
+/* "Tell the players now", hanging under Everyone. */
+.perm-tell { display: flex; align-items: center; gap: 8px; margin: -2px 0 2px 14px; padding: 4px 0; font-size: 13px; color: var(--color-text-body, #374151); cursor: pointer; }
+.perm-tell-n { margin-left: auto; font-size: 12px; color: var(--color-text-muted, #6b7280); }
 /* Custom grants block. */
 .perm-section-header { font-size: 11px; font-weight: 600; color: var(--color-text-muted, #6b7280); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; }
 .perm-section-hint { font-size: 11px; color: var(--color-text-muted, #9ca3af); margin-bottom: 8px; }

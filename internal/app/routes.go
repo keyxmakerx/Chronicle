@@ -8228,6 +8228,7 @@ func (a *App) RegisterRoutes() {
 		scenes := &encountersSceneAdapter{
 			members: campaignService, svc: entityService, cards: entities.NewPageCards(a.DB),
 			reveal: &dmHiddenAdapter{entities: entityService, lists: characterListService},
+			hub:    wsHub,
 		}
 		if d, ok := encounterSvc.(interface {
 			SetSceneDirectory(encounters.SceneDirectory)
@@ -8266,6 +8267,7 @@ func (a *App) RegisterRoutes() {
 		// The Fight tab of the Foundry frame's DM Screen.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			encounters.RegisterRunAppRoutes(notesApp, runHandler)
+			dmScreenHandler.SetPageTeller(dmPageTeller{run: runSvc})
 		}
 	} else {
 		slog.Warn("encounters plugin degraded — routes not registered")
