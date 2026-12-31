@@ -160,14 +160,16 @@ func stripEntitiesFieldsForEgress(es []entities.Entity, role int, userID string,
 	}
 }
 
-// hideEntityMentionsForEgress makes each mention of a page the caller can't
+// withholdTextForEgress takes out text a page's layout keeps for the Director
+// and makes each mention of a page the caller can't
 // open read "a hidden page" in the entities' text, for the same callers the
 // secret strip covers: the stored link text is the hidden page's name. One
 // batch check covers every entity; a failed check hides every mention.
-func (h *APIHandler) hideEntityMentionsForEgress(c *echo.Context, campaignID string, role int, userID string, es ...*entities.Entity) {
+func (h *APIHandler) withholdTextForEgress(c *echo.Context, campaignID string, role int, userID string, es ...*entities.Entity) {
 	if role >= int(campaigns.RoleOwner) || len(es) == 0 {
 		return
 	}
+	entities.WithholdKeptText(c.Request().Context(), h.entitySvc, es...)
 	texts := make([]*string, 0, 4*len(es))
 	for _, e := range es {
 		// Fresh copies, so the scanned model's strings are never rewritten

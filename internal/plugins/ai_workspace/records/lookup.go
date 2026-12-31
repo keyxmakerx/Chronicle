@@ -38,6 +38,7 @@ const (
 // PagesAPI lists campaign pages as a viewer of the given role sees them
 // (entities.EntityService).
 type PagesAPI interface {
+	entities.LayoutAudience
 	List(ctx context.Context, campaignID string, typeID int, role int, userID string, opts entities.ListOptions) ([]entities.Entity, int, error)
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
 }
@@ -1071,6 +1072,9 @@ func (run *lookupRun) pageOf(e *entities.Entity) (LookupAnswer, error) {
 		opts.Privacy = aiexport.PrivacyModePermitted
 	} else {
 		opts.VisiblePages = run.visibleIDs()
+		if run.l.Pages != nil {
+			opts.KeptText = run.l.Pages.KeptFromPlayers(run.ctx, "entry", e)
+		}
 	}
 	opts.SheetReadOnly = run.a.ReadsOwnNotes
 	opts.ParentNames = run.parentNames()

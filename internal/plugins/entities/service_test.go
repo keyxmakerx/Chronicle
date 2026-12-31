@@ -57,6 +57,13 @@ func (m *mockEntityTypeRepo) FindByID(ctx context.Context, id int) (*EntityType,
 	return nil, apperror.NewNotFound("entity type not found")
 }
 
+// plainTypes finds every category, each with a layout that hides nothing.
+func plainTypes() *mockEntityTypeRepo {
+	return &mockEntityTypeRepo{findByIDFn: func(_ context.Context, id int) (*EntityType, error) {
+		return &EntityType{ID: id}, nil
+	}}
+}
+
 func (m *mockEntityTypeRepo) FindBySlug(ctx context.Context, campaignID, slug string) (*EntityType, error) {
 	if m.findBySlugFn != nil {
 		return m.findBySlugFn(ctx, campaignID, slug)
@@ -1536,7 +1543,7 @@ func TestGetBacklinks_DelegatesToRepo(t *testing.T) {
 		},
 	}
 
-	svc := newTestService(entityRepo, &mockEntityTypeRepo{})
+	svc := newTestService(entityRepo, plainTypes())
 	backlinks, err := svc.GetBacklinks(context.Background(), "camp-1", "target-entity", 2, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1733,7 +1740,7 @@ func TestGetBacklinksWithSnippets_SecretRedaction(t *testing.T) {
 					}}, nil
 				},
 			}
-			svc := newTestService(entityRepo, &mockEntityTypeRepo{})
+			svc := newTestService(entityRepo, plainTypes())
 			entries, err := svc.GetBacklinksWithSnippets(
 				context.Background(), "camp-1", "target-1", tt.role, "user-1", tt.canSeeGM)
 			if err != nil {

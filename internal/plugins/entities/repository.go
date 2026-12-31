@@ -1614,6 +1614,19 @@ func entityTypeInClause(typeIDs []int) (string, []any) {
 	return " AND e.entity_type_id IN (" + placeholders + ")", args
 }
 
+// notInTypes is " AND e.entity_type_id NOT IN (?, ...)" with its args, or empty
+// for no types.
+func notInTypes(typeIDs []int) (string, []any) {
+	if len(typeIDs) == 0 {
+		return "", nil
+	}
+	args := make([]any, len(typeIDs))
+	for i, id := range typeIDs {
+		args[i] = id
+	}
+	return " AND e.entity_type_id NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(typeIDs)), ",") + ")", args
+}
+
 // ListByCampaign returns entities with pagination and optional type filtering.
 // Visibility filtering considers both legacy is_private and custom permissions.
 // typeIDs is an OR'd set (IN clause); nil or empty disables the type filter.
@@ -1973,6 +1986,12 @@ func (r *entityRepository) Search(ctx context.Context, campaignID, query string,
 		contentCondition = "e.search_text LIKE ?"
 		contentArg = "%" + escaped + "%"
 	}
+	contentArgs := []any{contentArg}
+
+	if closed, closedArgs := notInTypes(opts.TextClosedTypes); closed != "" {
+		contentCondition = "(" + contentCondition + closed + ")"
+		contentArgs = append(contentArgs, closedArgs...)
+	}
 
 	// Match name, alias, entry/field content, or type label.
 	aliasEscaped := strings.NewReplacer("%", "\\%", "_", "\\_").Replace(query)
@@ -1996,12 +2015,12 @@ func (r *entityRepository) Search(ctx context.Context, campaignID, query string,
 		where += ` AND ` + contentCondition + ` AND NOT ` + nameCondition +
 			` AND COALESCE(e.type_label, '') NOT LIKE ?
 		AND e.id NOT IN (SELECT ea.entity_id FROM entity_aliases ea WHERE ea.alias LIKE ?)`
-		args = append(args, contentArg, nameArg, labelEscaped, "%"+aliasEscaped+"%")
+		args = append(append(args, contentArgs...), nameArg, labelEscaped, "%"+aliasEscaped+"%")
 	default:
 		where += fmt.Sprintf(` AND (%s OR e.id IN (
 		SELECT ea.entity_id FROM entity_aliases ea WHERE ea.alias LIKE ?
 	) OR %s OR e.type_label LIKE ?)`, nameCondition, contentCondition)
-		args = append(args, nameArg, "%"+aliasEscaped+"%", contentArg, labelEscaped)
+		args = append(append(append(args, nameArg, "%"+aliasEscaped+"%"), contentArgs...), labelEscaped)
 	}
 
 	if clause, typeArgs := entityTypeInClause(typeIDs); clause != "" {
@@ -2982,7 +3001,7 @@ func (r *entityRepository) FindMentionSources(ctx context.Context, campaignID st
 	where += visFilter
 	args = append(args, visArgs...)
 
-	query := fmt.Sprintf(`SELECT e.id, e.entry_html FROM entities e %s`, where)
+	query := fmt.Sprintf(`SELECT e.id, e.entry_html, e.entity_type_id, e.owner_user_id, e.playable FROM entities e %s`, where)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -2994,7 +3013,7 @@ func (r *entityRepository) FindMentionSources(ctx context.Context, campaignID st
 	for rows.Next() {
 		var src MentionSource
 		var entryHTML *string
-		if err := rows.Scan(&src.ID, &entryHTML); err != nil {
+		if err := rows.Scan(&src.ID, &entryHTML, &src.EntityTypeID, &src.OwnerUserID, &src.Playable); err != nil {
 			return nil, fmt.Errorf("scanning mention source: %w", err)
 		}
 		if entryHTML == nil {

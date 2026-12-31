@@ -169,3 +169,7 @@ func TestPlayerBubble(t *testing.T) {
 		t.Error("a player has no copy-and-paste tool and no Your AI page")
 	}
 }
+
+func (twoPages) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}

@@ -74,7 +74,7 @@ func entityForCaller(ctx context.Context, svc entityAccessByID, campaignID, enti
 
 // wasmPages is what the calls below read pages and their categories through.
 type wasmPages interface {
-	entities.MentionHider
+	entities.PageServer
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
 	GetEntityTypeByID(ctx context.Context, id int) (*entities.EntityType, error)
 }

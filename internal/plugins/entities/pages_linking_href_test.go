@@ -29,7 +29,7 @@ func TestPagesLinkingHref_SecretsAndTruncation(t *testing.T) {
 		}
 		return append([]Entity(nil), pages...), nil
 	}}
-	svc := newTestService(repo, &mockEntityTypeRepo{})
+	svc := newTestService(repo, plainTypes())
 	ids := func(es []Entity) string {
 		var s []string
 		for _, e := range es {

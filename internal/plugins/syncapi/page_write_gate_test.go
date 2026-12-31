@@ -44,6 +44,10 @@ type gateEntitySvc struct {
 	writes  []string
 }
 
+func (*gateEntitySvc) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (s *gateEntitySvc) GetByID(_ context.Context, id string) (*entities.Entity, error) {
 	return &entities.Entity{ID: id, CampaignID: "camp-1", IsPrivate: s.private, EntityTypeID: 1}, nil
 }

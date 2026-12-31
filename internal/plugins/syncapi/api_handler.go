@@ -480,7 +480,7 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 	// bar (anyone but the owner and Co-DMs), mirroring the web path and
 	// GetEntity's same check at list scope.
 	stripEntitiesSecretsForEgress(items, role)
-	h.hideEntityMentionsForEgress(c, campaignID, role, userID, entityPtrs(items)...)
+	h.withholdTextForEgress(c, campaignID, role, userID, entityPtrs(items)...)
 	h.fillStandIns(c.Request().Context(), entityPtrs(items)...)
 
 	// Strip GM-only and owner-only field VALUES at list scope. Load the
@@ -560,7 +560,7 @@ func (h *APIHandler) viewerCopy(c *echo.Context, entity *entities.Entity, role i
 	// whole-entity CanView gate above lets a player read this entity, but the
 	// secret PROSE inside it must not ship.
 	stripEntitySecretsForEgress(entity, role)
-	h.hideEntityMentionsForEgress(c, entity.CampaignID, role, userID, entity)
+	h.withholdTextForEgress(c, entity.CampaignID, role, userID, entity)
 	h.fillStandIns(ctx, entity)
 
 	// Strip GM-only and owner-only field VALUES from fields_data for callers
@@ -893,7 +893,7 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 	// A writer below Director is served the player copy, so their save must
 	// not erase text that copy left out nor change GM-only field values.
 	if visRole := gate.visibilityRole(ctx, entity.CampaignID, userID, role); visRole < int(campaigns.RoleOwner) {
-		if (req.Entry.Present() && h.textLocked(ctx, entity, visRole, userID, entity.Entry, entity.EntryHTML)) ||
+		if (req.Entry.Present() && entities.EntryLockedFor(ctx, h.entitySvc, entity, visRole, userID)) ||
 			(req.PlayerNotes != nil && h.textLocked(ctx, entity, visRole, userID, entity.PlayerNotes, entity.PlayerNotesHTML)) {
 			return apperror.NewForbidden("Parts of this text are hidden from players, so only the owner or a Co-DM can edit it.")
 		}

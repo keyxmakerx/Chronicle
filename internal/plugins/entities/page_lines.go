@@ -129,10 +129,3 @@ func (h *Handler) addOpenings(ctx context.Context, cc *campaigns.CampaignContext
 		}
 	}
 }
-
-// blockKeptFromPlayers reports whether a layout places a kind of block only
-// where the Director's team sees it.
-func blockKeptFromPlayers(l EntityTypeLayout, block string) bool {
-	shown, hidden := findBlocks(l, func(b map[string]any) bool { return b["type"] == block })
-	return hidden && !shown
-}

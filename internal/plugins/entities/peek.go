@@ -109,7 +109,7 @@ func (h *Handler) Peek(c *echo.Context) error {
 	// A campaign that switched the attributes addon off shows no field values
 	// on the page, so the panel shows none either.
 	fieldsData := FilterRestrictedFields(entity.FieldsData, RestrictionDefs(entityType.Fields, entity.FieldOverrides), canSeeGM, entity.IsOwnedBy(userID))
-	if !h.isAddonEnabled(ctx, cc.Campaign.ID, "attributes") {
+	if !h.isAddonEnabled(ctx, cc.Campaign.ID, "attributes") || h.keptFromReader(c, cc, "attributes", entity) {
 		fieldsData = nil
 	}
 	for _, fd := range MergeFields(entityType.Fields, entity.FieldOverrides) {
@@ -141,7 +141,7 @@ func (h *Handler) Peek(c *echo.Context) error {
 	// The rendered text is what the panel shows. The editor saves it together
 	// with the JSON document, and there is no server-side renderer for the
 	// JSON, so the HTML is served here the way GetEntry serves both forms.
-	if _, body, _ := h.servedText(c, cc, nil, entity.EntryHTML); body != nil {
+	if _, body, _ := h.servedEntry(c, cc, entity, nil, entity.EntryHTML); body != nil {
 		// Stored text is sanitized on write; doing it again is cheap and keeps
 		// a historical row from reaching the panel unsanitized.
 		view.BodyHTML = sanitize.HTML(*body)
