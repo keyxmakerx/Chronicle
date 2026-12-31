@@ -175,7 +175,24 @@
   /* Closed, the panel waits beside the list at the list's height, clipped so
      its rows add no length. Open, the list steps out of the flow under it. */
   #sidebar .nav-drill:not(.is-open) { position: absolute; inset: 0; overflow: hidden; }
-  #sidebar .nav-cat-zone:has(.nav-drill.is-open) .nav-scroll { position: absolute; inset: 0; overflow: hidden; }
+  /* Open, its pages have the height to themselves beside the strip of icons
+     (input.css), so strip and pages each scroll in place of the drawer. */
+  body:not(.nav-editing) #sidebar:has(.nav-drill.is-open) {
+    overflow: hidden;
+    & > .nav-top { max-height: none; overflow: hidden auto; }
+    & > .nav-cat-zone { min-height: 0; overflow: hidden; }
+    & .nav-drill { position: absolute; inset: 0; }
+    & #sidebar-cat-content { flex: 1; overflow: hidden auto; }
+  }
+}
+/* On touch the strip's icons and the panel's tools are a thumb tall. */
+@media (pointer: coarse) {
+  body:not(.nav-editing) #sidebar:has(.nav-drill.is-open) {
+    & :is(.nav-top, .nav-manage, .site-admin-row) .nav-row { height: 44px; }
+    & :is(.nav-drill-tool, .tree-order) { width: 30px; height: 44px; }
+    & .nav-drill-home { height: 44px; }
+    & .nav-drill-home i { display: none; }
+  }
 }
 
 /* The drawer's close control keeps its drawn size; an unseen margin around

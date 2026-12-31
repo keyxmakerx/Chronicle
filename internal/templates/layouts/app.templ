@@ -651,59 +651,74 @@ func SidebarEntitySubTypes(ctx context.Context, parentID int) []SidebarEntityTyp
 // The panel inherits the boost's hx-select from #sidebar-drill; its own
 // hx-get requests unset it, since they answer with a bare fragment.
 templ SidebarDrillPanel(campaignID string, et SidebarEntityType, count int) {
-	<button type="button" class="nav-drill-back" data-drill-back>
-		<i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
-		Categories
-	</button>
-	<div class="nav-drill-head">
-		<span class="nav-drill-ic kind-themed" { KindIconAttrs(ctx, et.Color)... }>
-			if et.Icon != "" {
-				<i class={ "fa-solid " + et.Icon } aria-hidden="true"></i>
-			} else {
-				<span class="nav-dot"></span>
-			}
-		</span>
-		<span class="nav-drill-name">{ et.NamePlural }</span>
-		<span class="nav-drill-count">{ strconv.Itoa(count) }</span>
-		// Creating a page needs Scribe; a Player would get a 403.
-		if GetCampaignRole(ctx) >= 2 {
+	<!-- Back, the name and its tools stay put while the pages scroll. -->
+	<div class="nav-drill-top">
+		<button type="button" class="nav-drill-back" data-drill-back>
+			<i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+			Categories
+		</button>
+		<div class="nav-drill-head">
+			<span class="nav-drill-ic kind-themed" { KindIconAttrs(ctx, et.Color)... }>
+				if et.Icon != "" {
+					<i class={ "fa-solid " + et.Icon } aria-hidden="true"></i>
+				} else {
+					<span class="nav-dot"></span>
+				}
+			</span>
+			<!-- The category's own page: its row in the menu only peeks. -->
 			<a
-				href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/new?type=%d", campaignID, et.ID)) }
-				class="nav-drill-new"
-				onclick={ NewPageOpenJS() }
-				title={ fmt.Sprintf("New %s", et.Slug) }
-				aria-label={ fmt.Sprintf("New %s", et.Slug) }
-				hx-boost="false"
+				href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/%s", campaignID, et.Slug)) }
+				class="nav-drill-home"
+				title={ fmt.Sprintf("Open the %s page (%d)", et.NamePlural, count) }
+				if NavIsCurrent(ctx, fmt.Sprintf("cat:%d", et.ID)) {
+					aria-current="page"
+				}
 			>
-				<i class="fa-solid fa-plus" aria-hidden="true"></i>
+				<span class="nav-drill-name">{ et.NamePlural }</span>
+				<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
 			</a>
-		}
-	</div>
-	<a
-		href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/%s", campaignID, et.Slug)) }
-		class="nav-drill-home"
-		if NavIsCurrent(ctx, fmt.Sprintf("cat:%d", et.ID)) {
-			aria-current="page"
-		}
-	>
-		<span class="nav-drill-home-t">{ fmt.Sprintf("%s page", et.NamePlural) }</span>
-		<span class="nav-drill-home-s">Overview, filters and every page</span>
-		<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-	</a>
-	<div class="nav-drill-search">
-		<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-		<input
-			type="search"
-			placeholder={ fmt.Sprintf("Search %s…", et.NamePlural) }
-			hx-get={ drillSearchURL(ctx, campaignID, et.ID) }
-			hx-trigger="keyup changed delay:300ms"
-			hx-target="#sidebar-cat-results"
-			hx-swap="innerHTML"
-			hx-select="unset"
-			name="q"
-			autocomplete="off"
-			aria-label={ fmt.Sprintf("Search %s", et.NamePlural) }
-		/>
+			<button
+				type="button"
+				class="nav-drill-tool"
+				data-drill-search
+				aria-expanded="false"
+				aria-controls="nav-drill-search"
+				title={ fmt.Sprintf("Search %s", et.NamePlural) }
+				aria-label={ fmt.Sprintf("Search %s", et.NamePlural) }
+			>
+				<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+			</button>
+			<!-- sidebar_drill.js moves the tree's order picker here. -->
+			<span class="nav-drill-order" data-drill-order></span>
+			// Creating a page needs Scribe; a Player would get a 403.
+			if GetCampaignRole(ctx) >= 2 {
+				<a
+					href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/new?type=%d", campaignID, et.ID)) }
+					class="nav-drill-tool nav-drill-new"
+					onclick={ NewPageOpenJS() }
+					title={ fmt.Sprintf("New %s", et.Slug) }
+					aria-label={ fmt.Sprintf("New %s", et.Slug) }
+					hx-boost="false"
+				>
+					<i class="fa-solid fa-plus" aria-hidden="true"></i>
+				</a>
+			}
+		</div>
+		<div class="nav-drill-search" id="nav-drill-search" hidden>
+			<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+			<input
+				type="search"
+				placeholder={ fmt.Sprintf("Search %s…", et.NamePlural) }
+				hx-get={ drillSearchURL(ctx, campaignID, et.ID) }
+				hx-trigger="keyup changed delay:300ms, search"
+				hx-target="#sidebar-cat-results"
+				hx-swap="innerHTML"
+				hx-select="unset"
+				name="q"
+				autocomplete="off"
+				aria-label={ fmt.Sprintf("Search %s", et.NamePlural) }
+			/>
+		</div>
 	</div>
 	if subs := SidebarEntitySubTypes(ctx, et.ID); len(subs) > 0 {
 		<div class="nav-drill-subs">

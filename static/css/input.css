@@ -4373,6 +4373,59 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
     border-top: 1px solid var(--nav-line);
   }
 
+  /* --- The strip -------------------------------------------------------------
+     While a category is open its pages take the height: Home, Pinned, Apps,
+     Campaign settings and Site admin become icons down the side. They are the
+     same rows, so order, menus and the current mark carry over; the names stay
+     for screen readers, and sidebar_drill.js shows one on pointing or holding. */
+  body:not(.nav-editing) #sidebar:has(.nav-drill.is-open) {
+    display: grid; grid-template-columns: 46px calc(16rem - 46px); grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    & > .nav-brand { grid-column: 1 / -1; min-width: 0; }
+    & > .nav-top {
+      grid-area: 2 / 1; min-width: 0; max-height: none; padding: 2px 0 6px; overflow: hidden auto; overscroll-behavior: contain;
+      scrollbar-width: none; border-right: 1px solid var(--nav-line);
+    }
+    & > .nav-cat-zone { grid-area: 2 / 2 / 5 / 3; min-width: 0; border-top: 0; }
+    & > .nav-tail { display: contents; }
+    & .nav-manage { grid-area: 3 / 1; }
+    & .site-admin-row { grid-area: 4 / 1; border-top: 0; padding-top: 0; }
+    & :is(.nav-manage, .site-admin-row) { border-right: 1px solid var(--nav-line); }
+    & .nav-foot { grid-area: 5 / 1 / 6 / 3; }
+    & .nav-top .nav-list { display: flex; flex-direction: column; }
+    & .nav-top .nav-sec { order: 2; }
+    & .nav-top .nav-sec[data-nav-section="pinned"] { order: 1; }
+    & .nav-top .nav-sec::before { content: ""; display: block; width: 20px; margin: 6px auto; border-top: 1px solid var(--nav-line); }
+    & .nav-top .nav-gb { display: block; }
+    & :is(.nav-top, .nav-manage, .site-admin-row) {
+      & .nav-row { width: 34px; height: 34px; margin: 0 auto; padding: 0; justify-content: center; border-radius: 8px; }
+      & .nav-row:is(:hover, :focus-visible) { background: var(--nav-hover); }
+      & .nav-row[aria-current="page"] { background: rgb(var(--nav-accent) / 0.18); }
+      & .nav-row[aria-current="page"] .nav-ic { color: var(--nav-accent-soft); }
+      & .nav-row::before, & .nav-row::after { display: none; }
+      & .nav-ic { font-size: 14px; }
+      & .nav-lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      & :is(.nav-tr, .nav-hid, .nav-ext, .nav-gh, .nav-gh-wrap, .nav-tw, .nav-subs, .nav-mypin, .nav-more) { display: none; }
+      & .site-admin-entry { border: 0; background: none; }
+    }
+    & .nav-manage .nav-row[data-needs] .nav-ic { position: relative; }
+    & .nav-manage .nav-row[data-needs] .nav-ic::after {
+      content: ""; position: absolute; top: -2px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: #fbbf24;
+    }
+  }
+  /* Folded, the menu is that strip alone. */
+  #sidebar.sidebar-collapsed:has(.nav-drill.is-open) > .nav-cat-zone { visibility: hidden; }
+  body:not(.nav-editing) #sidebar.sidebar-collapsed:has(.nav-drill.is-open) > .nav-brand { grid-column: 1; }
+  .nav-strip-in :is(.nav-top, .nav-manage, .site-admin-row) { animation: nav-strip-in var(--dur-large) var(--nav-ease-out); }
+  @keyframes nav-strip-in { from { opacity: 0; } }
+  /* Hiding the whole menu slides its parts off by its width, not their own. */
+  #sidebar.sidebar-fully-hidden:has(.nav-drill.is-open) :is(.nav-top, .nav-tail > *) { transform: translateX(-16rem); }
+  .nav-strip-name {
+    position: absolute; z-index: 20; transform: translateY(-50%); max-width: 196px; min-width: 0 !important; padding: 4px 9px; border-radius: 6px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+    background: var(--nav-raised); color: var(--nav-hi); border: 1px solid var(--nav-line); box-shadow: var(--elev-hover); font-size: 12.5px; font-weight: 600;
+  }
+  .nav-strip-name[hidden] { display: none; }
+
   /* --- The category drill panel --------------------------------------------
      Slides over .nav-cat-zone only (transform, never a layout change), so
      campaignNavTop above it is never covered or moved. */
@@ -4396,34 +4449,32 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   }
   .nav-drill-back:hover { color: var(--nav-hi); background: var(--nav-hover); }
   .nav-drill-back i { font-size: 11px; }
-  .nav-drill-head { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px; }
+  .nav-drill-top { position: sticky; top: 0; z-index: 4; flex: none; background: var(--nav-bg); }
+  .nav-drill-head { position: relative; display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 12px; }
   /* The same box and colour as a row's icon, with nothing behind it, so the
      panel's name starts where the rows' labels do. */
-  .nav-drill-ic { width: 18px; height: 18px; display: grid; place-items: center; flex: none; font-size: 13px; color: var(--nav-text-2); }
-  .nav-drill-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-weight: 700; color: var(--nav-hi); }
-  .nav-drill-count {
-    flex: none; padding: 1px 7px; border-radius: 99px; background: rgb(255 255 255 / 0.07); color: var(--nav-text-2);
-    font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums;
+  .nav-drill-ic { width: 18px; height: 18px; margin-right: 6px; display: grid; place-items: center; flex: none; font-size: 13px; color: var(--nav-text-2); }
+  .nav-drill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 700; color: var(--nav-hi); }
+  /* The three tools beside the name: search, order, a new page. */
+  .nav-drill-tool, .nav-drill-order .tree-order {
+    position: relative; flex: none; width: 24px; height: 28px; padding: 0; border-radius: 7px; display: grid; place-content: center;
+    color: var(--nav-text-2); font-size: 12px; transition: transform var(--dur-micro) var(--nav-ease);
   }
-  .nav-drill-new {
-    flex: none; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--nav-text-2);
-    transition: transform var(--dur-micro) var(--nav-ease);
-  }
-  .nav-drill-new:hover { color: var(--nav-hi); background: var(--nav-hover); }
-  .nav-drill-new:active { transform: scale(0.88); }
-  /* The category's own page, first in the panel: a framed row, since the
-     category's click only peeks and this is the way to the full page. */
-  .nav-drill-home {
-    flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px;
-    margin: 0 14px 10px; padding: 7px 10px; border: 1px solid var(--nav-line); border-radius: 8px;
-    color: var(--nav-hi); transition: border-color var(--dur-micro) ease, background-color var(--dur-micro) ease;
-  }
-  .nav-drill-home:hover, .nav-drill-home:focus-visible { border-color: rgb(var(--nav-accent) / 0.6); background: var(--nav-hover); }
-  .nav-drill-home[aria-current="page"] { border-color: rgb(var(--nav-accent) / 0.6); background: rgb(var(--nav-accent) / 0.14); }
-  .nav-drill-home-t { font-size: 12.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nav-drill-home-s { grid-column: 1; font-size: 11px; color: var(--nav-text-2); }
-  .nav-drill-home i { grid-column: 2; grid-row: 1 / span 2; font-size: 10px; color: var(--nav-text-3); }
-  .nav-drill-search { flex: none; padding: 0 14px 8px; position: relative; }
+  .nav-drill-tool:hover, .nav-drill-tool[aria-expanded="true"], .nav-drill-order .tree-order:hover { color: var(--nav-hi); background: var(--nav-hover); }
+  .nav-drill-tool:active { transform: scale(0.88); }
+  /* The picker's own list opens from the icon: the select lies over it, unseen. */
+  .nav-drill-order .tree-order-lb { font-size: inherit; color: inherit; }
+  .nav-drill-order .tree-order-lb span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nav-drill-order .tree-order-sel { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+  .nav-drill-order .tree-order:focus-within { outline: 2px solid rgb(var(--nav-accent) / 0.8); outline-offset: -1px; }
+  /* The category's name is the way to its own page; its row only peeks. */
+  .nav-drill-home { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 28px; border-radius: 6px; }
+  .nav-drill-home i { flex: none; font-size: 9px; color: var(--nav-text-3); transition: transform var(--dur-micro) var(--nav-ease); }
+  .nav-drill-home:hover .nav-drill-name { text-decoration: underline; text-underline-offset: 3px; }
+  .nav-drill-home:hover i { color: var(--nav-hi); transform: translateX(2px); }
+  .nav-drill-home:focus-visible { outline: 2px solid rgb(var(--nav-accent) / 0.8); outline-offset: 1px; }
+  .nav-drill-search { padding: 0 10px 8px 12px; position: relative; }
+  .nav-drill-search[hidden] { display: none; }
   .nav-drill-search input {
     width: 100%; height: 28px; padding: 0 10px 0 28px; border-radius: 7px; border: 1px solid rgb(255 255 255 / 0.1);
     background: rgb(255 255 255 / 0.05); color: var(--nav-hi); font-size: 12px;
@@ -4446,7 +4497,7 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   .nav-drill-tags-toggle[aria-expanded="true"] { color: var(--nav-text); }
   .nav-drill-tags-n { color: var(--nav-accent-soft); font-weight: 650; font-variant-numeric: tabular-nums; }
   .nav-drill-tags-menu {
-    position: absolute; z-index: 30; top: 32px; left: 14px; right: 14px; max-height: min(60vh, 340px);
+    position: absolute; z-index: 30; top: 32px; left: 12px; right: 10px; max-height: min(60vh, 340px);
     display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; border: 1px solid var(--nav-line);
     background: var(--nav-raised); box-shadow: var(--elev-hover);
     opacity: 0; visibility: hidden; clip-path: inset(-24px -24px 100% -24px);
@@ -4484,7 +4535,7 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   /* Pinned to the 28px input, not the box: the tag filter appends its chip
      rows inside this box, so 50% of the box lands among the chips, and a
      plain descendant selector would also pin the chips' own icons. */
-  .nav-drill-search > i { position: absolute; left: 23px; top: 14px; transform: translateY(-50%); font-size: 11px; color: var(--nav-text-3); pointer-events: none; }
+  .nav-drill-search > i { position: absolute; left: 21px; top: 14px; transform: translateY(-50%); font-size: 11px; color: var(--nav-text-3); pointer-events: none; }
   /* Sub-categories are their own rows (same row grammar as the folder tree
      below them: full-width, icon + label + count) rather than a filter chip
      bar — they navigate to that sub-category's own page. */
@@ -4596,8 +4647,8 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   .tree-row.drop-before { box-shadow: inset 0 2px 0 rgb(var(--nav-accent)); }
   .tree-row.drop-after { box-shadow: inset 0 -2px 0 rgb(var(--nav-accent)); }
   .tree-row.drop-into { background: rgb(var(--nav-accent) / 0.18); border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(var(--nav-accent) / 0.6); }
-  /* The category's order picker, above its tree: a value picker, so a
-     bordered control. */
+  /* The category's order picker as it arrives with the tree; sidebar_drill.js
+     moves it beside the category's name, where only its icon shows. */
   .tree-order { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 2px 14px 4px; }
   .tree-order-lb { font-size: 11px; color: var(--nav-text-2); }
   .tree-order-sel {

@@ -162,8 +162,8 @@ templ SidebarEntityList(results []Entity, nodes []SidebarNode, total int, typeID
 // sidebarRootOrder is the category's own order picker, above its tree, for
 // those who may change it. sidebar_tree.js saves a change and redraws.
 templ sidebarRootOrder(mode string) {
-	<div class="tree-order">
-		<label class="tree-order-lb" for="sidebar-tree-order">Order</label>
+	<div class="tree-order" title="Order of the pages">
+		<label class="tree-order-lb" for="sidebar-tree-order"><i class="fa-solid fa-arrow-down-a-z" aria-hidden="true"></i><span>Order</span></label>
 		<select id="sidebar-tree-order" class="tree-order-sel" data-tree-order>
 			<option value="az" selected?={ mode == OrderAZ }>A to Z</option>
 			<option value="hand" selected?={ mode == OrderHand }>By hand</option>

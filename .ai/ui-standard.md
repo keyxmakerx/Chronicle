@@ -195,6 +195,10 @@ rail.
   hairline. "1 needs you" sits at its right in the accent colour; folded to
   icons, it is its icon with a dot.
 - **Site admin is its own place, the control room.**
+  - While a category is open, everything above it is a strip of icons down the
+    side: Home, Pinned, then Apps, all grey, colour only on the current one, each
+    showing its name on pointing, focus or a held finger. The category's search,
+    order and New page are icons beside its name and stay put as its pages scroll.
   - On an admin page the sidebar is the admin menu (`AdminSidebarNav`) under a
     "Site admin" band. "Back to Chronicle" returns to the page they came from,
     and "Leave Site admin" in the top bar does the same.
