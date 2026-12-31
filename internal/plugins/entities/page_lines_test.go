@@ -17,6 +17,7 @@ type lineSvc struct {
 	layout  EntityTypeLayout
 	open    map[string]bool
 	openErr error
+	asked   int
 }
 
 func (s *lineSvc) GetEntityTypeByID(_ context.Context, id int) (*EntityType, error) {
@@ -28,6 +29,11 @@ func (s *lineSvc) CheckEntityAccess(_ context.Context, id string, _ int, _ strin
 		return nil, s.openErr
 	}
 	return &EffectivePermission{CanView: s.open[id]}, nil
+}
+
+func (s *lineSvc) FilterViewableEntityIDs(_ context.Context, _ string, _ []string, _ int, _ string) (map[string]bool, error) {
+	s.asked++
+	return s.open, s.openErr
 }
 
 func (s *lineSvc) HideUnviewableMentions(_ context.Context, _ string, _ int, _ string, texts ...*string) (int, error) {
@@ -85,6 +91,22 @@ func TestAddOpenings_QuotesOnlyWhatTheReaderMayRead(t *testing.T) {
 				t.Errorf("Opening = %q, want %q", pages[0].Opening, tt.want)
 			}
 		})
+	}
+}
+
+// A long list asks who may open it once, not once a page.
+func TestAddOpenings_AsksOncePerList(t *testing.T) {
+	svc := &lineSvc{open: map[string]bool{"a": true, "c": true}}
+	var pages []Entity
+	for _, id := range []string{"a", "b", "c"} {
+		pages = append(pages, Entity{ID: id, CampaignID: "c", EntityTypeID: 1, EntryHTML: strPtr("<p>Buys names.</p>")})
+	}
+	NewHandler(svc).addOpenings(context.Background(), lineCtx(campaigns.RolePlayer), "u", pages)
+	if svc.asked != 1 {
+		t.Errorf("asked %d times, want 1", svc.asked)
+	}
+	if pages[0].Opening == "" || pages[1].Opening != "" || pages[2].Opening == "" {
+		t.Errorf("openings = %q, %q, %q; want only the closed page left out", pages[0].Opening, pages[1].Opening, pages[2].Opening)
 	}
 }
 

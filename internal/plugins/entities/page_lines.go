@@ -102,26 +102,31 @@ func (l *pageLiner) asNow(ctx context.Context, e *Entity) *Entity {
 	return e
 }
 
-// addOpenings gives each listed page its first line. A list and a page's own
-// address judge some shares differently, so below the Director's team each
-// page is asked for as its address would be: a row may name a page that then
-// won't open, but it never quotes one.
+// addOpenings gives each listed page its first line. A page this reader may not
+// open is never quoted, whatever put it in the list; one question covers the
+// whole list, and if it fails no page below the Director's team is quoted.
 func (h *Handler) addOpenings(ctx context.Context, cc *campaigns.CampaignContext, userID string, entities []Entity) {
+	if len(entities) == 0 {
+		return
+	}
+	var open map[string]bool
+	if !cc.CanAuthorDmOnly() {
+		ids := make([]string, len(entities))
+		for i := range entities {
+			ids[i] = entities[i].ID
+		}
+		var err error
+		if open, err = h.service.FilterViewableEntityIDs(ctx, cc.Campaign.ID, ids, cc.VisibilityRole(), userID); err != nil {
+			slog.Warn("checking listed pages for their first lines failed; the list shows none",
+				slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+			return
+		}
+	}
 	l := h.newPageLiner(ctx, cc, userID)
 	for i := range entities {
-		e := &entities[i]
-		if !cc.CanAuthorDmOnly() {
-			access, err := h.service.CheckEntityAccess(ctx, e.ID, cc.VisibilityRole(), userID)
-			if err != nil {
-				slog.Warn("checking a listed page for its first line failed; it is left out",
-					slog.String("entity_id", e.ID), slog.Any("error", err))
-				continue
-			}
-			if access == nil || !access.CanView {
-				continue
-			}
+		if e := &entities[i]; cc.CanAuthorDmOnly() || open[e.ID] {
+			e.Opening = l.line(ctx, e)
 		}
-		e.Opening = l.line(ctx, e)
 	}
 }
 
