@@ -26,7 +26,7 @@ type Repository interface {
 	// key is campaign and user together, so the write is only ever the
 	// caller's own.
 	SaveDicePick(ctx context.Context, campaignID, userID string, p DicePick) error
-	// DicePicks is every member's stored pick in a campaign, by user ID.
+	// DicePicks is every current member's stored pick in a campaign, by user ID.
 	DicePicks(ctx context.Context, campaignID string) (map[string]DicePick, error)
 	// Insert adds a roll. A roll whose origin id is already recorded is not
 	// added again: it returns that roll's id and duplicate=true.
@@ -309,8 +309,12 @@ func (r *repository) DicePick(ctx context.Context, campaignID, userID string) (D
 }
 
 func (r *repository) DicePicks(ctx context.Context, campaignID string) (map[string]DicePick, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT user_id, dice_set, dice_colour, crit_succ, crit_fail
-		FROM campaign_roll_member_dice WHERE campaign_id = ?`, campaignID)
+	// Only current members: leaving a campaign doesn't remove the pick's row,
+	// and a connected app must not learn who used to play.
+	rows, err := r.db.QueryContext(ctx, `SELECT d.user_id, d.dice_set, d.dice_colour, d.crit_succ, d.crit_fail
+		FROM campaign_roll_member_dice d
+		JOIN campaign_members m ON m.campaign_id = d.campaign_id AND m.user_id = d.user_id
+		WHERE d.campaign_id = ?`, campaignID)
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("list dice picks: %w", err))
 	}

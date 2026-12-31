@@ -221,6 +221,27 @@ func TestRepoIntegration(t *testing.T) {
 			t.Fatalf("a cleared pick reads %+v", got)
 		}
 	})
+	t.Run("only current members' dice are listed", func(t *testing.T) {
+		if _, err := db.Exec(`INSERT INTO campaign_members (campaign_id, user_id, role) VALUES (?,?,?)`, campaign, user, "player"); err != nil {
+			t.Fatalf("seed member: %v", err)
+		}
+		pick := DicePick{Set: "vampire", Colour: "night", CritFail: "coffin"}
+		if err := repo.SaveDicePick(ctx, campaign, user, pick); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := repo.DicePicks(ctx, campaign); err != nil || len(got) != 1 || got[user] != pick {
+			t.Fatalf("a member's pick lists as %+v %v", got, err)
+		}
+		if _, err := db.Exec(`DELETE FROM campaign_members WHERE campaign_id = ? AND user_id = ?`, campaign, user); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := repo.DicePicks(ctx, campaign); err != nil || len(got) != 0 {
+			t.Fatalf("after leaving, the pick still lists as %+v %v", got, err)
+		}
+		if err := repo.SaveDicePick(ctx, campaign, user, DicePick{}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("a roll keeps the dice it was thrown in", func(t *testing.T) {
 		look := &DiceLook{Set: "clockwork", Colour: "brass", CritSucc: "godlight", CritFail: "pit", Own: true}
 		r := Roll{ID: uuid.New().String(), CampaignID: campaign, Origin: OriginChronicle, Source: SourceTable, RollerID: user,
