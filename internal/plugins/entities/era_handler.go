@@ -180,6 +180,9 @@ func (h *Handler) UpdateEraIdentityAPI(c *echo.Context) error {
 			image = patch.Null[string]()
 		}
 	}
+	if image.Present() && h.pictureLocked(c, t) {
+		return apperror.NewForbidden(pictureLockedMessage)
+	}
 	if p, ok := image.Get(); ok && strings.TrimSpace(p) != "" {
 		if err := h.service.CheckImagePath(c.Request().Context(), t.entity.ID, p); err != nil {
 			return err
@@ -195,6 +198,11 @@ func (h *Handler) UpdateEraIdentityAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// pictureLocked reports whether this writer isn't shown the page's picture.
+func (h *Handler) pictureLocked(c *echo.Context, t *eraTarget) bool {
+	return PictureLockedFor(c.Request().Context(), h.service, t.entity, int(t.cc.VisibilityRole()), t.userID)
+}
+
 // UpdateEraImageAPI sets the version's picture, for the picture widget.
 // PUT /campaigns/:id/entities/:eid/eras/:eraID/image
 func (h *Handler) UpdateEraImageAPI(c *echo.Context) error {
@@ -204,6 +212,9 @@ func (h *Handler) UpdateEraImageAPI(c *echo.Context) error {
 	}
 	if err := t.requireWrite(); err != nil {
 		return err
+	}
+	if h.pictureLocked(c, t) {
+		return apperror.NewForbidden(pictureLockedMessage)
 	}
 	var body struct {
 		ImagePath string `json:"image_path"`
@@ -328,14 +339,15 @@ func (h *Handler) GetEraFieldsAPI(c *echo.Context) error {
 	isOwner := t.entity.IsOwnedBy(t.userID)
 	merged := mergeEraFields(t.entity.FieldsData, v.FieldsData)
 	effective := MergeFields(et.Fields, t.entity.FieldOverrides)
-	visible := FilterRestrictedFields(merged, RestrictionDefs(et.Fields, t.entity.FieldOverrides), canSeeGM, isOwner)
+	rules := h.fieldRules(c, t.cc, t.entity, et)
+	visible := FilterRestrictedFields(merged, rules, canSeeGM, isOwner)
 	resp := map[string]any{
 		"fields":          effective,
 		"fields_data":     visible,
 		"field_overrides": overrides,
 		"type_fields":     et.Fields,
 		"shown": h.shownFields(c.Request().Context(), t.cc.Campaign.ID, t.entity, effective, visible,
-			restrictedKeys(canSeeGM, isOwner, et.Fields, effective), int(t.cc.VisibilityRole()), t.userID, canSeeGM),
+			restrictedKeys(canSeeGM, isOwner, et.Fields, effective, rules), int(t.cc.VisibilityRole()), t.userID, canSeeGM),
 	}
 	if t.cc.CanAuthorDmOnly() {
 		usual := map[string]any{}
@@ -391,7 +403,7 @@ func (h *Handler) UpdateEraFieldsAPI(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		changes = dropRestrictedFields(changes, restrictedFieldKeys(t.entity, et, false, t.entity.IsOwnedBy(t.userID)))
+		changes = dropRestrictedFields(changes, RestrictedFieldKeys(c.Request().Context(), h.service, t.entity, et, t.userID))
 	}
 	full := mergeEraFields(usual, v.FieldsData)
 	before := mergeEraFields(usual, v.FieldsData)

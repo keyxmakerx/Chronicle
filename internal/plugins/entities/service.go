@@ -498,6 +498,7 @@ type entityService struct {
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 	companions    CompanionStore        // nil: no page is a companion
 	follow        CompanionFollowSource // nil: no companion follows its hero
+	npcTypes      NPCTypeLister         // nil: no category is on an NPC list
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -1117,6 +1118,7 @@ func (s *entityService) GetChildren(ctx context.Context, entityID string, role i
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("finding children: %w", err))
 	}
+	s.withoutKeptPictures(ctx, children, role, userID)
 	return children, nil
 }
 
@@ -1761,6 +1763,7 @@ func (s *entityService) ListClaimed(ctx context.Context, campaignID string, role
 	if err != nil {
 		return nil, err
 	}
+	s.withoutKeptPictures(ctx, list, role, userID)
 	// The party counts heroes; a companion shows under its hero instead.
 	return s.dropCompanions(ctx, campaignID, list), nil
 }
@@ -2253,6 +2256,7 @@ func (s *entityService) ListRoster(ctx context.Context, campaignID string, typeI
 	if err != nil {
 		return nil, err
 	}
+	s.withoutKeptPictures(ctx, list, role, userID)
 	// A companion is owned but is not a hero, and its owner and playable mark
 	// are its hero's to set, so it is no roster entry.
 	return s.dropCompanions(ctx, campaignID, list), nil
@@ -2265,6 +2269,7 @@ func (s *entityService) SearchRoster(ctx context.Context, campaignID string, typ
 	if err != nil {
 		return nil, err
 	}
+	s.withoutKeptPictures(ctx, list, role, userID)
 	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
@@ -2388,7 +2393,9 @@ func (s *entityService) List(ctx context.Context, campaignID string, typeID int,
 	if opts.Page < 1 {
 		opts.Page = 1
 	}
-	return s.entities.ListByCampaign(ctx, campaignID, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	list, total, err := s.entities.ListByCampaign(ctx, campaignID, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	s.withoutKeptPictures(ctx, list, role, userID)
+	return list, total, err
 }
 
 // ListRecent returns the most recently updated entities for a campaign dashboard.
@@ -2396,7 +2403,9 @@ func (s *entityService) ListRecent(ctx context.Context, campaignID string, role 
 	if limit < 1 || limit > 20 {
 		limit = 8
 	}
-	return s.entities.ListRecent(ctx, campaignID, role, userID, limit)
+	list, err := s.entities.ListRecent(ctx, campaignID, role, userID, limit)
+	s.withoutKeptPictures(ctx, list, role, userID)
+	return list, err
 }
 
 // Search performs a text search on entity names with a minimum query length.
@@ -2416,7 +2425,9 @@ func (s *entityService) Search(ctx context.Context, campaignID, query string, ty
 		return nil, 0, err
 	}
 	opts.TextClosedTypes = closed
-	return s.entities.Search(ctx, campaignID, q, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	list, total, err := s.entities.Search(ctx, campaignID, q, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	s.withoutKeptPictures(ctx, list, role, userID)
+	return list, total, err
 }
 
 // --- Entity Types ---

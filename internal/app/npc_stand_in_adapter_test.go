@@ -22,6 +22,10 @@ func (f fakeStandInTags) GetEntityTagsBatch(_ context.Context, _ []string, inclu
 
 type fakeStandInTypes []entities.EntityType
 
+func (f fakeStandInTypes) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (f fakeStandInTypes) GetEntityTypes(context.Context, string) ([]entities.EntityType, error) {
 	return f, nil
 }

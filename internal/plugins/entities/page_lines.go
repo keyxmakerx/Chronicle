@@ -90,7 +90,7 @@ func (l *pageLiner) keptFromReader(ctx context.Context, e *Entity, block string)
 	if t.named {
 		worn, _ = l.h.wornLayout(ctx, l.cc, e, t.et)
 	}
-	return blockKeptFromPlayers(worn.Layout, block)
+	return blockKeptFromPlayers(worn, worn.Layout, block)
 }
 
 // asNow is the page as its own address shows it: the version for the calendar's

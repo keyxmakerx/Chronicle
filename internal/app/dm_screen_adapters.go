@@ -410,6 +410,11 @@ func (a *dmPartyAdapter) Heroes(ctx context.Context, campaignID string, v dmscre
 			names[m.UserID] = m.DisplayName
 		}
 	}
+	pages := make([]*entities.Entity, len(claimed))
+	for i := range claimed {
+		pages[i] = &claimed[i]
+	}
+	kept := entities.KeptPartsOf(ctx, a.entities, pages...)
 	out := make([]dmscreen.Hero, 0, len(claimed))
 	for _, e := range claimed {
 		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData}
@@ -418,6 +423,11 @@ func (a *dmPartyAdapter) Heroes(ctx context.Context, campaignID string, v dmscre
 				if f.GMOnly || f.OwnerOnly {
 					h.PageRestricted = append(h.PageRestricted, f.Key)
 				}
+			}
+		}
+		if kept.Fields(&e) {
+			for key := range e.FieldsData {
+				h.PageRestricted = append(h.PageRestricted, key)
 			}
 		}
 		if e.OwnerUserID != nil {

@@ -26,7 +26,7 @@ func strp(s string) *string { return &s }
 // fakePages hides private pages from anyone below a co-DM, as the real
 // role filter does.
 type fakePages struct {
-	kept map[string]bool // pages whose layout keeps their text for the Director
+	kept  map[string]bool // pages whose layout keeps their text for the Director
 	all   []entities.Entity
 	types []entities.EntityType
 }
@@ -366,14 +366,14 @@ func (s *fakePages) KeptFromPlayers(context.Context, string, ...*entities.Entity
 	return s.kept
 }
 
-// A player's AI reads a page without the text its layout keeps for the
-// Director; the Director's reads it whole.
+// A player's AI reads a page without the text and fields its layout keeps for
+// the Director; the Director's reads it whole.
 func TestLookups_PageWithoutKeptText(t *testing.T) {
 	html := "<p>KEPTWORDS</p>"
 	l := &Lookups{Pages: &fakePages{
 		kept:  map[string]bool{"e1": true},
-		all:   []entities.Entity{{ID: "e1", CampaignID: camp, Name: "Vale", EntityTypeID: 1, EntryHTML: &html}},
-		types: []entities.EntityType{{ID: 1, Name: "Place", NamePlural: "Places"}},
+		all:   []entities.Entity{{ID: "e1", CampaignID: camp, Name: "Vale", EntityTypeID: 1, EntryHTML: &html, FieldsData: map[string]any{"race": "KEPTFIELD"}}},
+		types: []entities.EntityType{{ID: 1, Name: "Place", NamePlural: "Places", Fields: []entities.FieldDefinition{{Key: "race", Label: "Race", Type: "text"}}}},
 	}}
 	for _, tt := range []struct {
 		name string
@@ -384,8 +384,10 @@ func TestLookups_PageWithoutKeptText(t *testing.T) {
 		if err != nil || !ok || !strings.Contains(got, "Vale") {
 			t.Fatalf("%s: %q, %v, %v", tt.name, got, ok, err)
 		}
-		if strings.Contains(got, "KEPTWORDS") != tt.want {
-			t.Errorf("%s reads the kept text = %v, want %v", tt.name, !tt.want, tt.want)
+		for _, w := range []string{"KEPTWORDS", "KEPTFIELD"} {
+			if strings.Contains(got, w) != tt.want {
+				t.Errorf("%s reads %s = %v, want %v", tt.name, w, !tt.want, tt.want)
+			}
 		}
 	}
 }

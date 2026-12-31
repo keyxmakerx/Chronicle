@@ -952,6 +952,19 @@ func (h *Handler) Clone(c *echo.Context) error {
 
 	userID := auth.GetUserID(c)
 	entityID := c.Param("eid")
+	if !cc.CanAuthorDmOnly() {
+		// The copy wears the category's main layout, which may show what the
+		// page's own layout keeps for the Director.
+		page, err := h.service.GetByID(c.Request().Context(), entityID)
+		if err != nil {
+			return err
+		}
+		copied := *page
+		copied.ID = ""
+		if uncoveredBy(c.Request().Context(), h.service, page, &copied) {
+			return apperror.NewForbidden("Parts of this page are hidden from players, so only the owner or a Co-DM can copy it.")
+		}
+	}
 	clone, err := h.service.Clone(c.Request().Context(), cc.Campaign.ID, userID, entityID)
 	if err != nil {
 		return err
@@ -2355,7 +2368,7 @@ func (h *Handler) GetPlayerNotes(c *echo.Context) error {
 
 	// Player notes are meant for players, but the API accepts any editor
 	// content, so they are served the same way as the entry.
-	notes, notesHTML, hidden := h.servedText(c, cc, entity.PlayerNotes, entity.PlayerNotesHTML)
+	notes, notesHTML, hidden := h.servedNotes(c, cc, entity)
 
 	resp := map[string]any{
 		"player_notes":      notes,
@@ -2383,7 +2396,7 @@ func (h *Handler) UpdatePlayerNotesAPI(c *echo.Context) error {
 	if entity.CampaignID != cc.Campaign.ID {
 		return apperror.NewNotFound("entity not found")
 	}
-	if h.textLocked(c, cc, entity.PlayerNotes, entity.PlayerNotesHTML) {
+	if _, _, hidden := h.servedNotes(c, cc, entity); hidden {
 		return apperror.NewForbidden(entryLockedMessage)
 	}
 
@@ -2470,7 +2483,8 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 	// an owner-only value is also kept for the entity's own claimed owner.
 	canSeeGM := cc.CanAuthorDmOnly()
 	isOwner := entity.IsOwnedBy(userID)
-	visible := FilterRestrictedFields(entity.FieldsData, RestrictionDefs(et.Fields, entity.FieldOverrides), canSeeGM, isOwner)
+	rules := h.fieldRules(c, cc, entity, et)
+	visible := FilterRestrictedFields(entity.FieldsData, rules, canSeeGM, isOwner)
 	response := map[string]any{
 		"fields":          effectiveFields,
 		"fields_data":     visible,
@@ -2481,7 +2495,7 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 		// are never given and whose write the server would drop.
 		"sees_gm": canSeeGM,
 		"shown": h.shownFields(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, visible,
-			restrictedKeys(canSeeGM, isOwner, et.Fields, effectiveFields), int(cc.VisibilityRole()), userID, canSeeGM),
+			restrictedKeys(canSeeGM, isOwner, et.Fields, effectiveFields, rules), int(cc.VisibilityRole()), userID, canSeeGM),
 	}
 	// The token's own picture goes out as a link the Hero stage can load to
 	// reframe it; only when the viewer was sent the key at all.
@@ -2668,7 +2682,7 @@ func (h *Handler) UpdateFieldsAPI(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		hidden := restrictedFieldKeys(entity, et, false, entity.IsOwnedBy(auth.GetUserID(c)))
+		hidden := RestrictedFieldKeys(c.Request().Context(), h.service, entity, et, auth.GetUserID(c))
 		fieldsPatch = dropRestrictedFields(fieldsPatch, hidden)
 		fieldsData = KeepRestrictedFields(entity.FieldsData, fieldsData, hidden)
 	}
@@ -2806,6 +2820,9 @@ func (h *Handler) UpdateImageAPI(c *echo.Context) error {
 	if err := authorizeOwnPageWrite(cc.MemberRole, entity, auth.GetUserID(c), cc.Campaign.ID); err != nil {
 		return err
 	}
+	if PictureLockedFor(c.Request().Context(), h.service, entity, int(cc.VisibilityRole()), auth.GetUserID(c)) {
+		return apperror.NewForbidden(pictureLockedMessage)
+	}
 
 	var body struct {
 		ImagePath string `json:"image_path"`
@@ -2838,6 +2855,9 @@ func (h *Handler) UpdateCoverImageAPI(c *echo.Context) error {
 	}
 	if entity.CampaignID != cc.Campaign.ID {
 		return apperror.NewNotFound("entity not found")
+	}
+	if h.keptFromReader(c, cc, coverBlock, entity) && !entity.IsOwnedBy(auth.GetUserID(c)) {
+		return apperror.NewForbidden(pictureLockedMessage)
 	}
 
 	var body struct {

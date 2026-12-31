@@ -184,6 +184,10 @@ func TestCheckPicks_ListChangeWhilePicksShut(t *testing.T) {
 // bellStubSvc is the identity stub with a type that has every owner key.
 type bellStubSvc struct{ identityStubSvc }
 
+func (*bellStubSvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *bellStubSvc) GetEntityTypeByID(_ context.Context, _ int) (*EntityType, error) {
 	return &EntityType{Fields: bellType()}, nil
 }

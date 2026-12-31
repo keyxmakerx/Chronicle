@@ -14,6 +14,8 @@
 // renderer_test.go.
 package aiexport
 
+import "github.com/keyxmakerx/chronicle/internal/plugins/entities"
+
 // Category identifies one of the v1 markdown-rendered content
 // categories. The owner toggles each on/off in the settings UI; the
 // orchestrator skips disabled categories at Generate time.
@@ -124,10 +126,10 @@ type Options struct {
 	// Filled by Service.Generate; ignored in the director's modes.
 	VisiblePages map[string]bool
 
-	// KeptText, in Safe mode, holds the pages whose layout keeps their text
-	// for the Director's team; they are written without it. Filled by
-	// Service.Generate; ignored in the director's modes.
-	KeptText map[string]bool
+	// Kept, in Safe mode, is what the pages' layouts keep for the Director's
+	// team; they are written without it. Filled by Service.Generate; ignored
+	// in the director's modes.
+	Kept entities.KeptParts
 
 	// SheetReadOnly marks a reader who changes a sheet another way than
 	// `fields:` (a player's AI, whose changes follow its own brief), so the

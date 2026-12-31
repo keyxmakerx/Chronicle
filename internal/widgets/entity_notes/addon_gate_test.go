@@ -111,6 +111,8 @@ func TestEntityNotesRoutes_ServedWhenAddonEnabled(t *testing.T) {
 // under test here.
 type allowAllGate struct{}
 
+func (allowAllGate) KeptFromPlayers(context.Context, string, string) (bool, error) { return false, nil }
+
 func (allowAllGate) ResolveViewableEntity(_ context.Context, _ string, _ int, _ string) (string, bool, error) {
 	return "camp-1", true, nil
 }

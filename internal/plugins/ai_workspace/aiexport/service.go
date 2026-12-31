@@ -291,7 +291,7 @@ func (s *Service) renderCategory(
 			for i := range ents {
 				pages[i] = &ents[i]
 			}
-			opts.KeptText = s.Entities.KeptFromPlayers(ctx, "entry", pages...)
+			opts.Kept = entities.KeptPartsOf(ctx, s.Entities, pages...)
 		}
 
 		texts := make([]*string, 0, len(ents))

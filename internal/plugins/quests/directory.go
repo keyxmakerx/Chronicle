@@ -23,6 +23,9 @@ type EntityDirectory interface {
 	// FilterViewable returns the subset of ids the viewer may open, using
 	// the entities plugin's own visibility rules.
 	FilterViewable(ctx context.Context, campaignID string, ids []string, role int, userID string) (map[string]bool, error)
+	// KeptPictures returns the pages among ids whose picture is only for the
+	// Director's team, for a viewer below it.
+	KeptPictures(ctx context.Context, campaignID string, ids []string, userID string) (map[string]bool, error)
 	// Search finds pages by name for the picker, already limited to what
 	// the viewer may see.
 	Search(ctx context.Context, campaignID, query string, role int, userID string, limit int) ([]EntityInfo, error)
