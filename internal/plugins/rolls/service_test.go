@@ -34,6 +34,16 @@ func (f *fakeRepo) DicePick(_ context.Context, campaignID, userID string) (DiceP
 	return f.picks[campaignID+"/"+userID], nil
 }
 
+func (f *fakeRepo) DicePicks(_ context.Context, campaignID string) (map[string]DicePick, error) {
+	out := map[string]DicePick{}
+	for k, p := range f.picks {
+		if id, ok := strings.CutPrefix(k, campaignID+"/"); ok {
+			out[id] = p
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) SaveDicePick(_ context.Context, campaignID, userID string, p DicePick) error {
 	if f.picks == nil {
 		f.picks = map[string]DicePick{}

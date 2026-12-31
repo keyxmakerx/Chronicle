@@ -66,6 +66,10 @@ type Service interface {
 	// SetMyDice replaces the viewer's own pick, checked against what the
 	// campaign offers. The zero pick follows the campaign's dice again.
 	SetMyDice(ctx context.Context, campaignID string, v Viewer, p DicePick) (*MyDice, error)
+	// MembersDice is the dice each member who picked their own is thrown in,
+	// by user ID, for a connected app (Foundry) to throw their rolls in the
+	// same look. Members with no pick of their own throw the campaign's.
+	MembersDice(ctx context.Context, campaignID string) (map[string]DiceLook, error)
 	// Bend plays a fate card on a power roll made for a hero: turns a bane
 	// into an edge, or rolls one die again and keeps the better. The server
 	// decides the result and the roll is bent once.
@@ -531,6 +535,29 @@ func (s *service) rollerDice(ctx context.Context, campaignID, rollerID string) *
 	themeCrits(&look, ownSucc, ownFail, func(n int) int { return cryptoRoll(n) - 1 })
 	return &look
 }
+
+func (s *service) MembersDice(ctx context.Context, campaignID string) (map[string]DiceLook, error) {
+	st, err := s.repo.Settings(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	picks, err := s.repo.DicePicks(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]DiceLook{}
+	for id, p := range picks {
+		if look := effectiveDice(st, p); look.Own {
+			out[id] = look
+		}
+	}
+	return out, nil
+}
+
+// CampaignDice is the campaign's own dice as a roll with no pick of its own
+// carries them, before a themed set's crit is picked: a crit kept to another
+// set's theme is left to the engine's default.
+func CampaignDice(st Settings) DiceLook { return effectiveDice(st, DicePick{}) }
 
 func (s *service) MyDice(ctx context.Context, campaignID string, v Viewer) (*MyDice, error) {
 	if v.UserID == "" {

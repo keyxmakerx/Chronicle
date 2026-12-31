@@ -181,6 +181,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	// callers are refused a report there.
 	cg.POST("/rolls", api.ReportRoll, RequirePermission(PermWrite))
 	cg.GET("/rolls/settings", api.RollSettings, RequirePermission(PermRead))
+	cg.GET("/rolls/dice", api.MembersDice, RequirePermission(PermRead))
 
 	// Addon discovery (read).
 	cg.GET("/addons", api.ListAddons, RequirePermission(PermRead))

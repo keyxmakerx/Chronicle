@@ -26,6 +26,8 @@ type Repository interface {
 	// key is campaign and user together, so the write is only ever the
 	// caller's own.
 	SaveDicePick(ctx context.Context, campaignID, userID string, p DicePick) error
+	// DicePicks is every member's stored pick in a campaign, by user ID.
+	DicePicks(ctx context.Context, campaignID string) (map[string]DicePick, error)
 	// Insert adds a roll. A roll whose origin id is already recorded is not
 	// added again: it returns that roll's id and duplicate=true.
 	Insert(ctx context.Context, r Roll) (id string, duplicate bool, err error)
@@ -304,6 +306,29 @@ func (r *repository) DicePick(ctx context.Context, campaignID, userID string) (D
 	}
 	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
 	return p, nil
+}
+
+func (r *repository) DicePicks(ctx context.Context, campaignID string) (map[string]DicePick, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT user_id, dice_set, dice_colour, crit_succ, crit_fail
+		FROM campaign_roll_member_dice WHERE campaign_id = ?`, campaignID)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("list dice picks: %w", err))
+	}
+	defer rows.Close()
+	out := map[string]DicePick{}
+	for rows.Next() {
+		var id string
+		var p DicePick
+		if err := rows.Scan(&id, &p.Set, &p.Colour, &p.CritSucc, &p.CritFail); err != nil {
+			return nil, apperror.NewInternal(fmt.Errorf("scan dice pick: %w", err))
+		}
+		p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
+		out[id] = p
+	}
+	if err := rows.Err(); err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("list dice picks: %w", err))
+	}
+	return out, nil
 }
 
 func (r *repository) SaveDicePick(ctx context.Context, campaignID, userID string, p DicePick) error {
