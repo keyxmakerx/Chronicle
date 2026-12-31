@@ -187,14 +187,14 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
   const c = await p.evaluate(() => Chronicle.dice.catalogue());
   assert.deepEqual(c.sets.map((s) => s.key), ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
     'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity']);
+    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity', 'vampire']);
   for (const s of c.sets) {
     assert.ok(s.name && s.show && s.showWhat, `${s.key} has a name and a show`);
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
-  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout']);
+  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole', 'bloodcrown']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout', 'coffin', 'nightcloak']);
   for (const x of c.crits.succ.concat(c.crits.fail)) {
     assert.ok(x.name && x.what && x.echoWhat, x.key);
     // The Dice tab's shelf shows every crit as its still.
@@ -312,6 +312,65 @@ test('every set throws and lights its number, on every shape of die', { skip, ti
     assert.equal(r.drawn, true);
     assert.equal(r.values.length, Math.min(12, res.n - i * 12));
   });
+});
+
+test('the Vampire bats leave with their throw: a second throw, a skip, a stop and Calm', { skip, timeout: 600000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:320px';
+    document.body.appendChild(host);
+    const bats = (st) => st.scene.children.filter((o) => o.name === 'bat').length;
+    const throwDice = (values, extra) => E.roll(Object.assign({ host, quality: { mode: 'basic' }, hold: 0,
+      dice: values.map((value) => ({ sides: 20, kind: 'vampire', value })) }, extra));
+    const flying = async () => {
+      for (let n = 0; n < 2000; n++) {
+        const st = host._chronicleDice && host._chronicleDice.st;
+        if (st && bats(st)) return st;
+        await new Promise(requestAnimationFrame);
+      }
+      throw new Error('no bats flew');
+    };
+    const at = (st) => st.dice.map((d) => d.group.position.toArray().concat(d.group.quaternion.toArray()).map((v) => v.toFixed(3)).join());
+    // Every die is down (on the table, or leaning on another in this small box), shows its value and stays put.
+    const rests = async (st, values) => {
+      const before = at(st);
+      await new Promise((r) => setTimeout(r, 300));
+      return { still: at(st).join() === before.join(), down: st.dice.every((d) => d.group.position.y < d.rest + 2 * d.size),
+        shown: st.dice.map((d) => d.faces[E.landedFace(d, d.group.quaternion).face].value).join() === values.join(), bats: bats(st), canvases: host.querySelectorAll('canvas').length };
+    };
+    const twelve = [20, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+    const a = throwDice(twelve);
+    const stA = await flying(), most = bats(stA);
+    const b = throwDice([17], { keep: true });
+    const first = { values: (await a).values, dead: !!stA.dead, bats: bats(stA), dice: stA.dice.length };
+    const stB = await flying(), one = bats(stB);
+    const second = { values: (await b).values, rest: await rests(stB, [17]) };
+
+    const c = throwDice(twelve, { keep: true, skippable: true });
+    const stC = await flying();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const skipped = { values: (await c).values, rest: await rests(stC, twelve) };
+
+    const d = throwDice(twelve);
+    const stD = await flying();
+    E.stop(host);
+    const stopped = { values: (await d).values, bats: bats(stD), canvases: host.querySelectorAll('canvas').length };
+
+    await throwDice([2, 19], { keep: true, still: true });
+    const calm = { bats: bats(host._chronicleDice.st), slots: host._chronicleDice.st.scene.userData.vampCarried || 0 };
+    E.stop(host);
+    return { twelve, most, one, first, second, skipped, stopped, calm };
+  });
+  assert.ok(out.most >= 1 && out.most <= 5, `a few bats for twelve dice (${out.most})`);
+  assert.ok(out.one >= 1 && out.one <= 3, `and for one die (${out.one})`);
+  assert.deepEqual(out.first, { values: out.twelve, dead: true, bats: 0, dice: 0 }, 'the replaced throw takes its bats with it');
+  const still = { still: true, down: true, shown: true, bats: 0, canvases: 1 };
+  assert.deepEqual(out.second, { values: [17], rest: still });
+  assert.deepEqual(out.skipped, { values: out.twelve, rest: still });
+  assert.deepEqual(out.stopped, { values: out.twelve, bats: 0, canvases: 0 });
+  assert.deepEqual(out.calm, { bats: 0, slots: 0 }, 'dice set down call no bats');
 });
 
 for (const motion of ['calm', 'off']) {

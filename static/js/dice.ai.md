@@ -23,12 +23,15 @@ file loads only when a roll needs it. Nothing else counts toward the page weight
 - `dice/engine.js`: the physics, the table, the Jewelled, Confetti glass and Acrylic sets, the six
   shows (how a landed number lights up), the crit rules, quality and the catalogue.
 - `dice/settings.js`: the metal and small stones that can hold a gem.
-- `dice/sets/<key>.js`: one file for every other set. Each calls `registerSet`.
+- `dice/sets/<key>.js`: one file for every other set. Each calls `registerSet`. A set's `build` can
+  add its own pieces to a die or, like the Vampire set's bats, to the scene; its `tick` is told when
+  the throw is skipped, and `dispose` must take everything away.
 - `dice/crits/<key>.js`: one file for each crit, loaded by its key. The painted crits each call
   `registerCrit` and share `kit.js`. The 3D crits share a stage: `fx3d.js` (flipbook clouds, title,
   lights) and `stage3d.js` (the room dims, a shadow-casting key light takes over, cleanup, and
   `clearTo`, which stops a pulled die short of every other die). Their key files only import
-  `twenties.js` (natural 20s), `ones.js` (natural 1s) or `feybloom.js`, which register them.
+  `twenties.js` (natural 20s), `ones.js` (natural 1s), `feybloom.js` or `vampcrits.js`, which register
+  them. `bat.js` is the bat the Vampire set's throw and its crits share.
 - `dice/tex/`: painted pictures, `grim/` for the painted crits, `fx3d/` for the 3D crits,
   `stills/` for a still of each crit (the catalogue gives its URL as `still`) and `stone/` for
   stones.
@@ -53,10 +56,11 @@ can't be thrown in Foundry.
   see-through table shows outside the opening. Keep pits shallow or the floor shifts off the rim.
   A die that is pulled stops short of every other die (`clearTo`). Additive layers never write the
   canvas's alpha (`ADD`). The key light casts shadows except at Basic quality.
-- **Retired crits.** Twenty-one crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
-  hoard, Thunderstruck, Constellation, Geode, Dawn halo, Hawking radiation and White hole for a
-  success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void, Bound in chains,
-  Candles snuffed, Void hunger and The hole gets out for a fail. The three black hole
+- **Retired crits.** Twenty-four crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
+  hoard, Thunderstruck, Constellation, Geode, Dawn halo, Hawking radiation, White hole and The
+  blood crown for a success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void, Bound in chains,
+  Candles snuffed, Void hunger, The hole gets out, The coffin and The night cloak
+  for a fail. The three black hole
   crits (`crits/blackhole.js`) also drive the hole sealed in a Singularity die when they play on one. An old name in a saved pick or roll plays its nearest one
   (`CRIT_MOVED` here, `retiredCrits` in the rolls plugin; keep the two equal).
 - **Shared objects.** Each throw has its own renderer, freed when the dice go. Anything several

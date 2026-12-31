@@ -13,6 +13,12 @@ export function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 export function backOut(x) { var c = 1.7; x = clamp01(x) - 1; return 1 + (c + 1) * x * x * x + c * x * x; }
 export function addMat(o) { var m = new T.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, toneMapped: false }, o)); Object.assign(m, ADD); return m; }
 export function glowSprite(color, size) { var m = new T.SpriteMaterial({ map: spriteTex(T), color: color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }); Object.assign(m, ADD); var sp = new T.Sprite(m); sp.scale.setScalar(size || 1); return sp; }
+// A depth-only sheet just under the table: the table is see-through, so anything rising out of it or
+// stuck into it would show below; drawn first, it hides every part under the surface.
+export function underMask(x, size) {
+  var m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: true }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x.c.x, -0.003, x.c.z); m.renderOrder = -50; x.add(m); return m;
+}
 // A flat dark patch on the table (normal blend that never writes the canvas's alpha).
 export function shade(size, color) {
   var m = new T.MeshBasicMaterial({ map: spriteTex(T), color: color || '#000000', transparent: true, opacity: 0, depthWrite: false });
@@ -61,7 +67,7 @@ export function roomBeside(x, dist, h, r) {
   var P = new T.Vector3(best.x, h, best.z); P.k = Math.max(0.45, Math.min(1, best.room / r)); return P;
 }
 
-// The grand die's moment. o: { sub, color, fumble, key, dark, life, e0, build(x) -> tick(x) }.
+// The grand die's moment. o: { sub, color, fumble, key, dark, life, e0, title, build(x) -> tick(x) }.
 export function stage(o) {
   return function (st, die, fi) {
     var c = at(die), s = die.size, t = 0, E0 = o.e0 == null ? 0.55 : o.e0, LIFE = o.life || 9, objs = [], drops = [], lit = false, flags = {};
@@ -69,7 +75,7 @@ export function stage(o) {
     st.scene.children.forEach(function (m) { if (m.isLight && !m.userData.ten) dimmed.push({ l: m, i: m.intensity }); if (m.material && m.material.isShadowMaterial) floor = { m: m.material, o: m.material.opacity }; });
     var key = new T.PointLight(o.key || '#ffffff', 0, 16 * s, 1.1); key.userData.ten = 1; key.castShadow = st.q.detail !== 'basic'; key.shadow.mapSize.set(512, 512); key.shadow.bias = -0.002; key.shadow.radius = 4;
     key.position.set(c.x + 0.35 * s, 2.4 * s, c.z + 0.5 * s); st.scene.add(key);
-    var card = titleCard(st, o.fumble ? 'NATURAL 1' : 'NATURAL 20', o.sub, o.color, !!o.fumble);
+    var card = titleCard(st, o.fumble ? 'NATURAL 1' : 'NATURAL 20', o.sub, o.color, !!o.fumble, o.title);
     var x = { st: st, die: die, fi: fi, c: c, s: s, E0: E0, LIFE: LIFE, key: key, rest: die.group.position.y, q0: die.group.quaternion.clone(),
       add: function (m) { if (m.isLight) m.userData.ten = 1; st.scene.add(m); objs.push(m); return m; }, drop: function (f) { drops.push(f); },
       once: function (k, f) { if (!flags[k]) { flags[k] = 1; f(); } }, fx: function (f) { st.fx.push(f); } };

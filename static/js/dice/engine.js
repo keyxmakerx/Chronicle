@@ -872,7 +872,7 @@ var SETS = {};
 //   dense                        a glass set dark enough to cast a solid die's shadow, not a tinted glow
 //   physical(c, q, back)         optional extra MeshPhysicalMaterial settings
 //   shader(s, c)                 optional extra onBeforeCompile work on the body (this is the material)
-//   build(T, die, q)             optional: { parts: [meshes in the die's space], tick(dt, spin), dispose() }
+//   build(T, die, q)             optional: { parts: [meshes in the die's space], tick(dt, spin, skipped), dispose() }
 //   cover(c)                     optional: how much a show's light covers the face (light faces need some)
 // What a set's see-through handling is at this quality: crystal is HD only.
 // A stone with something inside stays a stone there, drawn the cheap way ('lite').
@@ -3152,7 +3152,11 @@ function throwOn(T, C, st, host, qp, o) {
     }
     function finish() {
       ended = true; cleanup();
-      if (o.keep) { resolve(result()); return; }
+      if (o.keep) {
+        // No more frames follow, so anything still flying round a die is put away before the last one.
+        dice.forEach(function (d) { if (d.tick) d.tick(0, 0, true); });
+        st.draw(); resolve(result()); return;
+      }
       st.canvas.style.opacity = '0';
       setTimeout(function () {
         if (!st.dead) disposeStage(st);
@@ -3184,7 +3188,7 @@ function throwOn(T, C, st, host, qp, o) {
       }
       // What moves inside a die keeps real time: a skipped roll jumps its effects to the end, and that jump
       // would make a flame or a heart flicker. A still roll holds one moment of it.
-      if (!o.still) dice.forEach(function (d, i) { if (d.tick) d.tick(Math.min(0.05, real), spins[i]); });
+      if (!o.still) dice.forEach(function (d, i) { if (d.tick) d.tick(Math.min(0.05, real), spins[i], skip); });
       else if (!frames) dice.forEach(settleInside);
       updateContact(st);
       st.draw();
@@ -3316,10 +3320,10 @@ function portrait(o) {
 // Every set in the order a picker lists them; the first three are built in above.
 var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity'];
+  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity', 'vampire'];
 var CRIT_KEYS = {
-  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole'],
-  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout']
+  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole', 'bloodcrown'],
+  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout', 'coffin', 'nightcloak']
 };
 // Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
 // name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).
