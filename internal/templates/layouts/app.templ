@@ -1162,7 +1162,7 @@ templ Topbar() {
 				<!-- Notification bell. Server-rendered button + badge;
 				     the badge count refreshes via an HTMX poll, the dropdown is
 				     driven by the notification-bell widget. -->
-				<div class="relative" data-tb-tool="bell" data-widget="notification-bell" data-csrf={ GetCSRFToken(ctx) }>
+				<div class="relative" data-tb-tool="bell" data-widget="notification-bell" data-campaign-id={ GetCampaignID(ctx) } data-csrf={ GetCSRFToken(ctx) }>
 					<button
 						type="button"
 						class="btn-ghost btn-icon relative tb-bell"

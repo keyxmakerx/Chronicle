@@ -818,7 +818,7 @@ never a number of its own. Lowest to highest:
 | Token | Value | What sits in it |
 |---|---|---|
 | `--z-raised` | 10 | in-page lift: sticky heads, a block's own overlays |
-| `--z-chrome` | 20 | the top bar at rest |
+| `--z-chrome` | 20 | the top bar at rest; one above it, notices from the table |
 | `--z-scrim` | 30 | the dim behind the phone sidebar |
 | `--z-drawer` | 40 | the phone sidebar drawer |
 | `--z-tab` | 49 | the jot tab |
@@ -1070,6 +1070,28 @@ A control isn't finished until it has rest, hover, pressed, keyboard focus, work
 - **Errors stay until dismissed**, sit next to the thing that failed, and say how to fix it. Nothing
   shakes.
 - **Deleting asks first** in a dialog naming exactly what goes, unless it can be undone.
+
+### Notices
+
+A notice stands where it tells who did the thing, and every one has the same look.
+
+- **What the reader did** (`Chronicle.notify`) shows small at the bottom of the
+  reading area, clear of the Table bar, the Jot notes button and the line being
+  written. With a phone's keyboard up it goes under the top bar.
+- **What someone else did for them** (`Chronicle.arrive`) slides out at the top,
+  in the empty part of the bar beside Search. With no room there, and on a phone,
+  it drops just under the bar. The bell's new rows come this way at once, and so
+  does what the Table shows. A tap opens what it is about.
+- Passing notices show one at a time. An error, an Undo or a button never waits
+  behind another; an error stays until it is closed. More than three from the
+  table become one line that opens the bell.
+- A notice from the table waits while a menu, a question, a story or the phone's
+  keyboard is open, while it would cover the line being written, and while the
+  screen is fullscreen, which may be the whole table's.
+- F8 moves the keyboard to the newest notice that can be answered. Escape closes
+  it and gives the keyboard back.
+- A widget never draws a toast of its own. A server-rendered page says one with
+  `data-notice="…"`.
 
 ## Older looks
 

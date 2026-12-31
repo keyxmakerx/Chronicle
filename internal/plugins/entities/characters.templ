@@ -129,10 +129,7 @@ templ CharactersContent(cc *campaigns.CampaignContext, view CastView) {
 			</section>
 		}
 		if view.Notice != "" {
-			<div class="ag-toast ag-toast-timed" role="status">
-				<i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-				<span>{ view.Notice }</span>
-			</div>
+			<div hidden data-notice={ view.Notice }></div>
 		}
 		}
 	</div>

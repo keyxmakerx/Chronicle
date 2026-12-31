@@ -88,6 +88,13 @@ func TestClassifyChange_CreatureAdd(t *testing.T) {
 	}
 }
 
+// A ringing bell is one person's own and carries nothing to replay.
+func TestClassifyChange_BellRangIsNotRecorded(t *testing.T) {
+	if rt, op, ok := classifyChange(ws.MsgBellRang); ok {
+		t.Errorf("bell recorded as %s %s", rt, op)
+	}
+}
+
 // A ready level-up is private to its player, so it never enters the change
 // feed a Foundry module reads: its type must stay outside every suffix the
 // feed records.

@@ -53,23 +53,7 @@
 
   var OPEN = '__chronicleChoiceFold';
 
-  // The saved line is text from the system's data or the user's own typing,
-  // so it goes in with textContent, never through an HTML toast.
-  function toast(msg) {
-    var old = document.querySelector('.ag-toast');
-    if (old) old.remove();
-    var t = document.createElement('div');
-    t.className = 'ag-toast';
-    t.setAttribute('role', 'status');
-    var i = document.createElement('i');
-    i.className = 'fa-solid fa-circle-check';
-    var span = document.createElement('span');
-    span.textContent = msg;
-    t.appendChild(i);
-    t.appendChild(span);
-    document.body.appendChild(t);
-    setTimeout(function () { t.remove(); }, 3200);
-  }
+  function toast(msg) { Chronicle.notify(msg, 'success'); }
 
   function esc(s) { return Chronicle.escapeHtml(s); }
 

@@ -8406,6 +8406,7 @@ func (a *App) RegisterRoutes() {
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
 	levelUpLive.bus = wsEventBus
+	sessions.ConfigureBellRinger(sessionsService, &bellRinger{bus: wsEventBus})
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)
@@ -8569,6 +8570,8 @@ var coreWidgets = []PluginWidget{
 	{Name: "relation-graph", Scripts: []string{"/static/js/widgets/relation_graph.js"}},
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
+	// The bell slides out what it rings for through arrivals.js.
+	{Name: "notification-bell", Scripts: []string{"/static/js/arrivals.js", "/static/js/widgets/notification_bell.js"}},
 	{Name: "empty-parts", Scripts: []string{"/static/js/widgets/empty_parts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},

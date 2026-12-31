@@ -2548,17 +2548,6 @@
            text-amber-400 opacity-80;
   }
 
-  /* Lock error toast -- slides in from bottom of panel. */
-  .notes-lock-toast {
-    @apply absolute bottom-3 left-3 right-3 bg-red-600/90 text-white
-           text-xs font-medium px-3 py-2 rounded-lg text-center z-20;
-    animation: notesToastIn 0.2s ease-out;
-  }
-  @keyframes notesToastIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-
   /* Rich text (entryHtml) display inside note cards. */
   .note-entry-html {
     @apply text-fg-secondary leading-relaxed;
@@ -5326,20 +5315,6 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   .jnl-pop .pop-foot { display: flex; gap: 6px; margin-top: 10px; }
   .jnl-pop .pop-foot .jnl-btn { margin: 0; flex: 1; justify-content: center; height: 30px; }
 
-  /* ---- Toasts: a bottom-centre pill, with Undo where it can be undone ---- */
-  .jnl-toasts { position: absolute; left: 50%; bottom: 22px; z-index: 60; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
-  .jnl-toast {
-    display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px;
-    background: var(--color-text-primary); color: var(--color-bg-secondary); font-size: 12.5px; font-weight: 600; white-space: nowrap;
-    box-shadow: 0 10px 26px rgb(0 0 0 / .3); pointer-events: auto;
-    opacity: 0; transform: translateY(10px) scale(.96);
-    transition: opacity var(--dur-standard) var(--ease-out), transform var(--dur-standard) var(--ease-out);
-  }
-  .jnl-toast.open { opacity: 1; transform: none; }
-  .jnl-toast .undo { margin-left: 4px; padding: 2px 8px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .2); color: inherit; font-weight: 700; cursor: pointer; }
-  .dark .jnl-toast .undo { background: rgb(0 0 0 / .18); }
-  .jnl-toast .undo:hover { background: rgb(255 255 255 / .32); }
-
   /* ---- Phone: one pane at a time, switched by the tabs ---- */
   .jnl-panetabs { display: none; }
   @media (max-width: 760px) {
@@ -5424,7 +5399,6 @@ dialog.cb-bro[open] { display: flex; flex-direction: column; }
   .jnl .nl-peek, .jnl .nl-peek.on,
   .jnl .nl-bulkpill, .jnl .nl-bulkpill.on,
   .jnl .jnl-pop, .jnl .jnl-pop.open,
-  .jnl .jnl-toast, .jnl .jnl-toast.open,
   .jnl .jnl-drawer, .jnl .jnl-drawer.open, .jnl .jnl-drawer > *,
   .nl-ac, .nl-ac.is-open,
   .notes-panel, .notes-panel-hidden, .jot-tab, .jot-tab-hidden {
@@ -7667,12 +7641,6 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
 .ms-quiet { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; }
 .ms-quiet:hover { text-decoration: underline; }
 .ms-quiet:disabled, .ms-row input:disabled { opacity: .5; cursor: progress; }
-.ag-toast { position: fixed; z-index: 90; right: 18px; bottom: 18px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 11px; background: var(--color-card-bg); color: var(--color-text-primary); border: 1px solid var(--color-border); box-shadow: 0 14px 34px -14px rgba(0,0,0,.4); font-size: 13px; animation: ag-in .28s ease-out both; }
-.ag-toast i { color: #16a34a; }
-/* A toast the server renders into a swapped fragment fades itself out, since no
-   script is there to remove it. */
-.ag-toast-timed { animation: ag-in .28s ease-out both, ag-out .3s ease-in 3.2s forwards; }
-@keyframes ag-out { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 /* "Also listed under": the extra places a page shows in the page tree, as chips
    under the title with a page picker that grows out of the Add button (Grow).
    static/js/widgets/page_places.js drives it. Calm and Off swap movement for a
@@ -7779,12 +7747,12 @@ html[data-view-motion="calm"] .pl-chip, .nav-rm .pl-chip, html.rm .pl-chip, html
 @keyframes ag-glow { 0% { box-shadow: 0 0 0 0 rgba(217, 119, 6, .55); } 100% { box-shadow: 0 0 0 12px rgba(217, 119, 6, 0); } }
 @keyframes ag-land { 0% { background: rgb(99 102 241 / .16); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .ag-warn.is-on, .ag-landed, .ag-pop, .ag-toast { animation: none !important; }
+  .ag-warn.is-on, .ag-landed, .ag-pop { animation: none !important; }
   .ag-fold { transition: none !important; }
 }
 .ag-qty { display: inline-flex; align-items: center; gap: 8px; }
 /* The in-app reduced-motion setting (.nav-rm) stills them too. */
-.nav-rm .ag-warn.is-on, .nav-rm .ag-landed, .nav-rm .ag-pop, .nav-rm .ag-toast { animation: none !important; }
+.nav-rm .ag-warn.is-on, .nav-rm .ag-landed, .nav-rm .ag-pop { animation: none !important; }
 .nav-rm .ag-fold { transition: none !important; }
 
 /* The "Ask in place" slip (static/js/theme.js): a box with unsaved work
@@ -8510,12 +8478,6 @@ mark.era-w { background: var(--era-hl-strong); color: inherit; border-radius: 3p
 .en-hint { font-size: 12.5px; color: var(--color-text-secondary); }
 .en-hint.is-warn { color: rgb(var(--color-bad-rgb)); }
 
-.en-toast { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px; border-radius: 8px; font-size: 13px; background: var(--color-text-primary); color: var(--color-bg-secondary); box-shadow: var(--elev-dragged); animation: en-toast-in var(--dur-standard) var(--ease-out); }
-.en-toast > i { color: rgb(var(--color-ok-rgb)); }
-.en-toast > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.en-toast button { font: inherit; font-weight: 600; background: none; border: 0; color: var(--color-accent-light); cursor: pointer; padding: 2px 6px; border-radius: 4px; }
-.dark .en-toast button { color: rgb(var(--color-accent-hover-rgb)); }
-@keyframes en-toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translateX(-50%); } }
 @media (max-width: 520px) {
   .en-head { padding: 10px 12px; }
   .en-filters { padding: 8px 12px 0; }

@@ -320,6 +320,9 @@ type sessionService struct {
 	// recipients drops people who switched a kind of message off. Nil
 	// delivers to everyone, as in tests.
 	recipients RecipientFilter
+	// ringer tells a reader's open pages about a new bell row. Nil leaves it
+	// to the bell's minute check.
+	ringer BellRinger
 	// clock tells the time for "is this night over"; nil is the real clock.
 	clock func() time.Time
 	// follower keeps members' game-night entries with a night that moves;

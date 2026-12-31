@@ -440,6 +440,8 @@
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg && msg.type === 'roll.made' && msg.payload) self.receive(msg.payload, true);
       if (msg && msg.type === 'table.shown' && msg.payload) self.receiveShown(msg.payload, true);
+      // The reader's own bell; carries the row's id, the bell reads the row.
+      if (msg && msg.type === 'bell.rang') W.dispatchEvent(new CustomEvent('chronicle:bell-rang', { detail: { id: msg.resourceId } }));
       // Both carry nothing: the fight runner and the Trackers block read
       // their own view.
       if (msg && msg.type === 'fight.changed') W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
@@ -1808,7 +1810,10 @@
       c.className = 'tt-isl-clip';
       this.header.appendChild(c);
     }
-    var right = this.header.getBoundingClientRect().right - this.tab.getBoundingClientRect().left;
+    // The empty part of the bar, left of Search, where every notice from the
+    // table shows; from the tab itself while the bar has too little room.
+    var bar = this.header.getBoundingClientRect(), gap = C.barGap && C.barGap();
+    var right = bar.right - (gap && gap.right - gap.left > 220 ? gap.right : this.tab.getBoundingClientRect().left);
     c.style.right = Math.max(0, right) + 'px';
     return c;
   };
@@ -1970,7 +1975,7 @@
   };
 
   Table.prototype.hang = function (r, who, what, num) {
-    if (this.isl && this.isl.expanded) { this.queue.push(r); return; }
+    if ((this.isl && this.isl.expanded) || (C.arriving && C.arriving())) { this.queue.push(r); return; }
     this.retire(this.isl, true);
     var self = this, c = this.clip(), b = document.createElement('button');
     b.type = 'button';
@@ -1996,7 +2001,7 @@
     var who = 'The ' + this.gm + ' shows' + (it.to ? ' you' : '');
     var what = this.shownWhat(it);
     this.say(who + ': ' + what);
-    if (this.isl && this.isl.expanded) { this.queue.push(it); return; }
+    if ((this.isl && this.isl.expanded) || (C.arriving && C.arriving())) { this.queue.push(it); return; }
     this.retire(this.isl, true);
     var self = this, c = this.clip(), b = document.createElement('button');
     b.type = 'button';
@@ -2623,6 +2628,9 @@
         });
       }
     });
+
+    // A notice held while another stood in the bar takes its turn.
+    this.on(document, 'chronicle:bar-free', function () { self.next(); });
 
     // The drawer and a roll's details are pull-downs: a press anywhere off
     // them closes them, losing nothing. Pointerdown, not click, because a
