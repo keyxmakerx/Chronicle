@@ -31,6 +31,8 @@ var Films = map[string]Film{
 	"fallen":   {6.4, ""},
 	"treasure": {6.8, ""},
 	"mimic":    {7.6, ""},
+	"demon":    {10, "“The alchemist turns” is bloody body horror: a man coughs up blood, his skin splits and horns tear out of his head. Check that everyone you show it to is fine with that."},
+	"wolf":     {12.7, "“The wolf rises” is body horror with an animal: a wolf's body breaks, and bone and new limbs tear out of it. Check that everyone you show it to is fine with that."},
 }
 
 // filmOf is the film a layer's look plays.

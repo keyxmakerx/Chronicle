@@ -153,7 +153,9 @@
       { id: 'window', name: 'A great deed', about: 'Broken panes rise in a dark chapel and lock together into a stained glass window of a hero, and the sun comes through.', secs: 6.8, loop: 8, x: 0.5, fit: 0.42 },
       { id: 'fallen', name: 'A hero falls', about: 'The same stained glass window breaks, the candles go out one by one, and one piece stays lit.', secs: 6.4, loop: 7.5, x: 0.5, fit: 0.42 },
       { id: 'treasure', name: 'The treasure chest', about: 'A chest opens, gold leaps out and a shining sword rises, turning.', secs: 6.8, loop: 9.6, x: 0.5, fit: 0.5 },
-      { id: 'mimic', name: 'The mimic', about: 'The same chest and the same gold, until the gold sinks and it opens its eyes, licks its teeth and snaps shut.', secs: 7.6, loop: 9.2, x: 0.5, fit: 0.5 }
+      { id: 'mimic', name: 'The mimic', about: 'The same chest and the same gold, until the gold sinks and it opens its eyes, licks its teeth and snaps shut.', secs: 7.6, loop: 9.2, x: 0.5, fit: 0.5 },
+      { id: 'demon', name: 'The alchemist turns', about: 'An alchemist drinks a glowing green vial. The magic tears him open, horns rip out of his brow, and it ends on the dark outline of a demon with red eyes. Body horror with a lot of blood.', secs: 10, loop: 10, x: 0.5, fit: 0.56 },
+      { id: 'wolf', name: 'The wolf rises', about: 'A starving wolf drinks from a pool of raw magic. New limbs and bone tear out of it as it grows huge, and it ends on a dark outline with seven glowing eyes. Body horror with some blood.', secs: 12.7, loop: 12.6667, x: 0.5, fit: 0.62 }
     ]
   };
   var DEFAULT_LOOK = { 'fall-asleep': 'ink', 'fade-to-black': 'fade', eye: 'rift', firelight: 'campfire', film: 'tear' };

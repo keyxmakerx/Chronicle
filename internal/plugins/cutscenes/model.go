@@ -268,6 +268,8 @@ var Looks = map[string][]Look{
 		{"fallen", "A hero falls", "the same stained glass window breaks, the candles go out one by one, and one piece stays lit, for a hero's death", ""},
 		{"treasure", "The treasure chest", "a chest opens, gold leaps out and a shining sword rises, turning", ""},
 		{"mimic", "The mimic", "the same chest and the same gold, until the gold sinks and it opens its eyes, licks its teeth and snaps shut", ""},
+		{"demon", "The alchemist turns", "an alchemist drinks a glowing green vial, the magic tears him open and horns rip out of his brow, and it ends on the dark outline of a demon with red eyes, for anyone who becomes a demon or something worse; body horror with a lot of blood", ""},
+		{"wolf", "The wolf rises", "a starving wolf drinks from a pool of raw magic, new limbs and bone tear out of it as it grows huge, and it ends on a dark outline with seven glowing eyes, for a monster made or woken by magic; body horror with some blood", ""},
 	},
 }
 
