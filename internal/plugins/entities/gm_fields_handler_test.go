@@ -21,6 +21,10 @@ type stubSvcForFields struct {
 	etype  *EntityType
 }
 
+func (*stubSvcForFields) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubSvcForFields) GetByID(_ context.Context, _ string) (*Entity, error) {
 	e := *s.entity
 	fd := make(map[string]any, len(s.entity.FieldsData))

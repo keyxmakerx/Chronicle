@@ -66,6 +66,10 @@ type noTypeCreateSvc struct {
 	stubEntitySvcCapturingCreate
 }
 
+func (*noTypeCreateSvc) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (s *noTypeCreateSvc) GetEntityTypeByID(context.Context, int) (*entities.EntityType, error) {
 	return nil, context.DeadlineExceeded
 }

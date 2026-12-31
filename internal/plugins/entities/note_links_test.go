@@ -32,7 +32,7 @@ func TestPagesLinkingNote_SecretsStayWithThoseWhoSeeThem(t *testing.T) {
 		copy(out, pages)
 		return out, nil
 	}}
-	svc := newTestService(repo, &mockEntityTypeRepo{})
+	svc := newTestService(repo, plainTypes())
 
 	ids := func(es []Entity) string {
 		var s []string

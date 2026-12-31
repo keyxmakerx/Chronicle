@@ -47,3 +47,43 @@ func TestDMOnlyCategoryBoardsHiddenFromPlayers(t *testing.T) {
 		})
 	}
 }
+
+// A pinned page keeps its name, and loses a picture its layout shows only to
+// the Director's team.
+func TestBoardPin_KeptPicture(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		v    Viewer
+		want bool
+	}{{"dm", dm, true}, {"scribe", scribe, false}, {"player", player, false}, {"guest", guest, false}} {
+		e := newBoardEnv()
+		ctx := context.Background()
+		e.ents.add(camp, "inn", "The Goat", false)
+		e.ents.keptPictures = map[string]bool{"inn": true}
+		b, err := e.svc.CreateBoard(ctx, camp, pageHome, dm, "All", WhoAll)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.CreateItem(ctx, camp, pageHome, b.ID, dm, ItemInput{Kind: KindPage, RefID: "inn"}); err != nil {
+			t.Fatal(err)
+		}
+		view, err := e.svc.View(ctx, camp, pageHome, tt.v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, bd := range view.Boards {
+			for _, it := range bd.Items {
+				if it.Name == "The Goat" {
+					found = true
+					if got := it.ImagePath != ""; got != tt.want {
+						t.Errorf("%s: picture = %v, want %v", tt.name, got, tt.want)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: the pin is gone", tt.name)
+		}
+	}
+}

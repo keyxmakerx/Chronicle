@@ -18,6 +18,10 @@ type peopleEntities struct {
 	typeReads int
 }
 
+func (*peopleEntities) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (f *peopleEntities) List(_ context.Context, campaignID string, typeID int, _ int, _ string, _ entities.ListOptions) ([]entities.Entity, int, error) {
 	var out []entities.Entity
 	for _, p := range f.pages {

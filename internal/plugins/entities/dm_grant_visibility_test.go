@@ -37,6 +37,10 @@ type dmGrantEntitySvc struct {
 	children []Entity
 }
 
+func (*dmGrantEntitySvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *dmGrantEntitySvc) GetByID(_ context.Context, _ string) (*Entity, error) {
 	e := *s.entity
 	return &e, nil

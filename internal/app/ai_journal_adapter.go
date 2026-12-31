@@ -7,6 +7,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/widgets/entity_notes"
 	"github.com/keyxmakerx/chronicle/internal/widgets/notes"
 )
@@ -22,6 +23,13 @@ type aiJournalAdapter struct {
 	// campaign has them on, since switched off means off for every caller.
 	players entity_notes.Service
 	addons  aiAddonChecker
+	// pages says which pages show their notes only to the Director's team.
+	pages journalPages
+}
+
+type journalPages interface {
+	entities.LayoutAudience
+	GetByID(ctx context.Context, id string) (*entities.Entity, error)
 }
 
 func (j aiJournalAdapter) JournalNotes(ctx context.Context, campaignID string, v permissions.Viewer) ([]records.JournalNote, error) {
@@ -99,9 +107,13 @@ func (j aiJournalAdapter) playerNotes(ctx context.Context, campaignID string, v 
 	if err != nil {
 		return nil, err
 	}
+	kept := j.keptNotePages(ctx, all, v)
 	out := make([]records.JournalNote, 0, len(all))
 	for i := range all {
 		n := &all[i]
+		if kept[n.EntityID] && n.AuthorUserID != v.UserID() {
+			continue
+		}
 		body := n.BodyHTML
 		out = append(out, records.JournalNote{
 			ID: n.ID, Title: n.Title, AuthorID: n.AuthorUserID, Author: names[n.AuthorUserID],
@@ -110,6 +122,30 @@ func (j aiJournalAdapter) playerNotes(ctx context.Context, campaignID string, v 
 		})
 	}
 	return out, nil
+}
+
+// keptNotePages is the pages whose layout keeps their notes from v, who still
+// gets the notes they wrote. A page that can't be read counts as keeping them.
+func (j aiJournalAdapter) keptNotePages(ctx context.Context, all []entity_notes.Note, v permissions.Viewer) map[string]bool {
+	if j.pages == nil || permissions.CanSeeDmOnly(v.Role()) {
+		return nil
+	}
+	kept := map[string]bool{}
+	var pages []*entities.Entity
+	for _, n := range all {
+		if _, asked := kept[n.EntityID]; asked || n.AuthorUserID == v.UserID() {
+			continue
+		}
+		kept[n.EntityID] = true
+		if e, err := j.pages.GetByID(ctx, n.EntityID); err == nil && e != nil {
+			pages = append(pages, e)
+		}
+	}
+	shut := j.pages.KeptFromPlayers(ctx, entities.NotesBlock, pages...)
+	for _, e := range pages {
+		kept[e.ID] = shut[e.ID]
+	}
+	return kept
 }
 
 // folderPath is a note's folders from the top, as far as the viewer can see

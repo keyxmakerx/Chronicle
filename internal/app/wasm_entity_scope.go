@@ -74,7 +74,7 @@ func entityForCaller(ctx context.Context, svc entityAccessByID, campaignID, enti
 
 // wasmPages is what the calls below read pages and their categories through.
 type wasmPages interface {
-	entities.MentionHider
+	entities.PageServer
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
 	GetEntityTypeByID(ctx context.Context, id int) (*entities.EntityType, error)
 }
@@ -106,7 +106,7 @@ func keepFieldsHiddenFromCaller(ctx context.Context, svc wasmPages, ent *entitie
 	if err != nil {
 		return nil, err
 	}
-	return entities.KeepRestrictedFields(ent.FieldsData, incoming, entities.RestrictedFieldKeys(ent, et, false, ent.IsOwnedBy(userID))), nil
+	return entities.KeepRestrictedFields(ent.FieldsData, incoming, entities.RestrictedFieldKeys(ctx, svc, ent, et, userID)), nil
 }
 
 // wasmRelation is what an extension sends to link two pages.

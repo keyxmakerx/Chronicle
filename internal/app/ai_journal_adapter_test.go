@@ -8,6 +8,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/widgets/entity_notes"
 	"github.com/keyxmakerx/chronicle/internal/widgets/notes"
 )
@@ -116,5 +117,39 @@ func TestAIJournalAdapter_PlayerNotes(t *testing.T) {
 				t.Errorf("listed as %+v, want the owner's audience", seen)
 			}
 		})
+	}
+}
+
+type keptNotePagesStub struct{}
+
+func (keptNotePagesStub) GetByID(_ context.Context, id string) (*entities.Entity, error) {
+	return &entities.Entity{ID: id}, nil
+}
+
+func (keptNotePagesStub) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return map[string]bool{"vale": true}
+}
+
+// On a page that shows its notes only to the Director's team, a player's AI
+// reads just the notes the player wrote.
+func TestAIJournalAdapter_KeptNotes(t *testing.T) {
+	list := []entity_notes.Note{
+		{ID: "theirs", EntityID: "vale", AuthorUserID: "mira"}, {ID: "own", EntityID: "vale", AuthorUserID: "me"}, {ID: "open", EntityID: "inn", AuthorUserID: "mira"},
+	}
+	for role, want := range map[int][]string{permissions.RoleOwner: {"theirs", "own", "open"}, permissions.RoleScribe: {"own", "open"}, permissions.RolePlayer: {"own", "open"}} {
+		var seen entity_notes.ViewerContext
+		a := aiJournalAdapter{notes: journalNotesStub{}, members: journalMembersStub{}, players: playerNotesStub{notes: list, viewer: &seen},
+			addons: fakeAddonSwitch{on: map[string]bool{entity_notes.AddonSlug: true}}, pages: keptNotePagesStub{}}
+		got, err := a.JournalNotes(context.Background(), "c", permissions.RequestViewer(role, "me"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, n := range got {
+			ids = append(ids, n.ID)
+		}
+		if !reflect.DeepEqual(ids, want) {
+			t.Errorf("role %d reads %v, want %v", role, ids, want)
+		}
 	}
 }

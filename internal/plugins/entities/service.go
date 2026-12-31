@@ -135,6 +135,10 @@ type EntityService interface {
 	// campaignID) that a viewer with the given role + userID may view. Batched
 	// building block for widgets that must hide private-entity nodes/targets.
 	FilterViewableEntityIDs(ctx context.Context, campaignID string, entityIDs []string, role int, userID string) (map[string]bool, error)
+
+	// KeptFromPlayers returns the pages whose layout keeps a kind of block
+	// for the Director's team; see LayoutAudience.
+	LayoutAudience
 	// HideUnviewableMentions turns each mention of a page the viewer can't
 	// open into "a hidden page" in the given texts, in place, and reports how
 	// many it replaced. On error every mention is hidden.
@@ -494,6 +498,7 @@ type entityService struct {
 	nodes         SidebarNodeRepository // nil: a move into any folder is refused
 	companions    CompanionStore        // nil: no page is a companion
 	follow        CompanionFollowSource // nil: no companion follows its hero
+	npcTypes      NPCTypeLister         // nil: no category is on an NPC list
 }
 
 // NewEntityService creates a new entity service with the given dependencies.
@@ -1113,6 +1118,7 @@ func (s *entityService) GetChildren(ctx context.Context, entityID string, role i
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("finding children: %w", err))
 	}
+	s.withoutKeptPictures(ctx, children, role, userID)
 	return children, nil
 }
 
@@ -1303,6 +1309,9 @@ func (s *entityService) GetBacklinks(ctx context.Context, campaignID, entityID s
 	backlinks, err := s.entities.FindBacklinks(ctx, campaignID, entityID, role, userID)
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("finding backlinks: %w", err))
+	}
+	if role < permissions.RoleOwner {
+		backlinks = s.withoutKeptText(ctx, backlinks)
 	}
 	return backlinks, nil
 }
@@ -1754,6 +1763,7 @@ func (s *entityService) ListClaimed(ctx context.Context, campaignID string, role
 	if err != nil {
 		return nil, err
 	}
+	s.withoutKeptPictures(ctx, list, role, userID)
 	// The party counts heroes; a companion shows under its hero instead.
 	return s.dropCompanions(ctx, campaignID, list), nil
 }
@@ -2246,6 +2256,7 @@ func (s *entityService) ListRoster(ctx context.Context, campaignID string, typeI
 	if err != nil {
 		return nil, err
 	}
+	s.withoutKeptPictures(ctx, list, role, userID)
 	// A companion is owned but is not a hero, and its owner and playable mark
 	// are its hero's to set, so it is no roster entry.
 	return s.dropCompanions(ctx, campaignID, list), nil
@@ -2258,6 +2269,7 @@ func (s *entityService) SearchRoster(ctx context.Context, campaignID string, typ
 	if err != nil {
 		return nil, err
 	}
+	s.withoutKeptPictures(ctx, list, role, userID)
 	return s.dropCompanions(ctx, campaignID, list), nil
 }
 
@@ -2381,7 +2393,9 @@ func (s *entityService) List(ctx context.Context, campaignID string, typeID int,
 	if opts.Page < 1 {
 		opts.Page = 1
 	}
-	return s.entities.ListByCampaign(ctx, campaignID, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	list, total, err := s.entities.ListByCampaign(ctx, campaignID, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	s.withoutKeptPictures(ctx, list, role, userID)
+	return list, total, err
 }
 
 // ListRecent returns the most recently updated entities for a campaign dashboard.
@@ -2389,7 +2403,9 @@ func (s *entityService) ListRecent(ctx context.Context, campaignID string, role 
 	if limit < 1 || limit > 20 {
 		limit = 8
 	}
-	return s.entities.ListRecent(ctx, campaignID, role, userID, limit)
+	list, err := s.entities.ListRecent(ctx, campaignID, role, userID, limit)
+	s.withoutKeptPictures(ctx, list, role, userID)
+	return list, err
 }
 
 // Search performs a text search on entity names with a minimum query length.
@@ -2404,7 +2420,14 @@ func (s *entityService) Search(ctx context.Context, campaignID, query string, ty
 	if opts.Page < 1 {
 		opts.Page = 1
 	}
-	return s.entities.Search(ctx, campaignID, q, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	closed, err := s.categoriesKeepingText(ctx, campaignID, role)
+	if err != nil {
+		return nil, 0, err
+	}
+	opts.TextClosedTypes = closed
+	list, total, err := s.entities.Search(ctx, campaignID, q, s.expandTypeIDsForListing(ctx, typeID), role, userID, opts)
+	s.withoutKeptPictures(ctx, list, role, userID)
+	return list, total, err
 }
 
 // --- Entity Types ---
@@ -3733,6 +3756,10 @@ func (s *entityService) GetBacklinksWithSnippets(ctx context.Context, campaignID
 		return nil, apperror.NewInternal(fmt.Errorf("finding backlinks: %w", err))
 	}
 
+	if !canSeeGM {
+		backlinks = s.withoutKeptText(ctx, backlinks)
+	}
+
 	needle := `data-mention-id="` + entityID + `"`
 	entries := make([]BacklinkEntry, 0, len(backlinks))
 	for _, bl := range backlinks {
@@ -3781,6 +3808,7 @@ func (s *entityService) PagesLinkingNote(ctx context.Context, campaignID, noteID
 		return pages, nil
 	}
 	needle := `data-note-id="` + noteID + `"`
+	pages = s.withoutKeptText(ctx, pages)
 	out := pages[:0]
 	for _, p := range pages {
 		if p.EntryHTML != nil && strings.Contains(sanitize.StripSecretsHTML(*p.EntryHTML), needle) {
@@ -3806,6 +3834,7 @@ func (s *entityService) PagesLinkingHref(ctx context.Context, campaignID string,
 	if seesSecrets {
 		return pages, more, nil
 	}
+	pages = s.withoutKeptText(ctx, pages)
 	out := pages[:0]
 	for _, p := range pages {
 		if p.EntryHTML == nil {
@@ -3856,6 +3885,15 @@ func (s *entityService) GetMentionGraph(ctx context.Context, campaignID string, 
 		return nil, apperror.NewInternal(fmt.Errorf("finding mention sources: %w", err))
 	}
 
+	var kept map[string]bool
+	if !seesSecrets {
+		pages := make([]*Entity, len(sources))
+		for i, src := range sources {
+			pages[i] = &Entity{ID: src.ID, EntityTypeID: src.EntityTypeID, OwnerUserID: src.OwnerUserID, Playable: src.Playable}
+		}
+		kept = s.KeptFromPlayers(ctx, entryBlock, pages...)
+	}
+
 	var found []MentionLink
 	var ids []string
 	listed := make(map[string]bool)
@@ -3866,6 +3904,9 @@ func (s *entityService) GetMentionGraph(ctx context.Context, campaignID string, 
 		}
 	}
 	for _, src := range sources {
+		if kept[src.ID] {
+			continue
+		}
 		for _, target := range mentionTargets(src.ID, src.EntryHTML, seesSecrets) {
 			found = append(found, MentionLink{SourceEntityID: src.ID, TargetEntityID: target})
 			list(src.ID)
