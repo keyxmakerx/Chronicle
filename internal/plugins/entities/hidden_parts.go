@@ -103,17 +103,11 @@ func (h *Handler) servedEntry(c *echo.Context, cc *campaigns.CampaignContext, pa
 	return h.servedText(c, cc, entry, entryHTML)
 }
 
-// entryLocked is textLocked for a page's own text, or one of its versions.
+// entryLocked reports whether this writer may not save over a page's own text,
+// or one of its versions: they are served a copy with the hidden parts taken
+// out, so their save would delete those parts.
 func (h *Handler) entryLocked(c *echo.Context, cc *campaigns.CampaignContext, page *Entity, stored, storedHTML *string) bool {
 	_, _, hidden := h.servedEntry(c, cc, page, stored, storedHTML)
-	return hidden
-}
-
-// textLocked reports whether this writer may not save over the stored text:
-// they are served a copy with the hidden parts taken out, so their save
-// would delete those parts.
-func (h *Handler) textLocked(c *echo.Context, cc *campaigns.CampaignContext, stored, storedHTML *string) bool {
-	_, _, hidden := h.servedText(c, cc, stored, storedHTML)
 	return hidden
 }
 

@@ -65,7 +65,7 @@ func (s *entityService) KeptFromPlayers(ctx context.Context, block string, pages
 				layout, onMain = k, false
 			}
 		}
-		if layout && !(onMain && a.drawsOver() && s.systemDrawsPage(ctx, a, e)) {
+		if layout && (!onMain || !a.drawsOver() || !s.systemDrawsPage(ctx, a, e)) {
 			kept[e.ID] = true
 		}
 	}
@@ -196,7 +196,7 @@ func (s *entityService) categoriesKeepingText(ctx context.Context, campaignID st
 	for i := range types {
 		for _, block := range []string{entryBlock, fieldsBlock} {
 			a := newBlockAudience(ctx, &types[i], named[types[i].ID], block)
-			if (a.main && !(a.heroes && a.npcs && a.drawsOver())) || a.differs {
+			if (a.main && (!a.heroes || !a.npcs || !a.drawsOver())) || a.differs {
 				out = append(out, types[i].ID)
 				break
 			}
