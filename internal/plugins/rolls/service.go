@@ -481,20 +481,33 @@ func isOffered(st Settings, set string) bool {
 // widening the offer again brings the pick back. A set that is skipped takes
 // its colour with it, since a colour belongs to its set.
 func effectiveDice(st Settings, p DicePick) DiceLook {
-	out := DiceLook{Set: st.DiceSet, Colour: st.DiceColour, CritSucc: st.CritSucc, CritFail: st.CritFail}
-	if !st.PlayersPick {
-		return out
-	}
-	if p.Set != "" && oneOf(p.Set, DiceSetKeys) && isOffered(st, p.Set) && (p.Colour == "" || diceColourSlug.MatchString(p.Colour)) {
-		out.Set, out.Colour, out.Own = p.Set, p.Colour, true
-	}
-	if p.CritSucc != "" && oneOf(p.CritSucc, CritSuccKeys) {
-		out.CritSucc, out.Own = p.CritSucc, true
-	}
-	if p.CritFail != "" && oneOf(p.CritFail, CritFailKeys) {
-		out.CritFail, out.Own = p.CritFail, true
-	}
+	out, _, _ := diceFor(st, p)
 	return out
+}
+
+// diceFor is effectiveDice, also saying whether each crit is the member's own
+// pick. A crit kept to another set's theme is skipped, the member's or the
+// campaign's, so the engine's default plays instead.
+func diceFor(st Settings, p DicePick) (out DiceLook, ownSucc, ownFail bool) {
+	out = DiceLook{Set: st.DiceSet, Colour: st.DiceColour, CritSucc: st.CritSucc, CritFail: st.CritFail}
+	if st.PlayersPick {
+		if p.Set != "" && oneOf(p.Set, DiceSetKeys) && isOffered(st, p.Set) && (p.Colour == "" || diceColourSlug.MatchString(p.Colour)) {
+			out.Set, out.Colour, out.Own = p.Set, p.Colour, true
+		}
+		if p.CritSucc != "" && oneOf(p.CritSucc, CritSuccKeys) && critAllowed(p.CritSucc, out.Set) {
+			out.CritSucc, out.Own, ownSucc = p.CritSucc, true, true
+		}
+		if p.CritFail != "" && oneOf(p.CritFail, CritFailKeys) && critAllowed(p.CritFail, out.Set) {
+			out.CritFail, out.Own, ownFail = p.CritFail, true, true
+		}
+	}
+	if !critAllowed(out.CritSucc, out.Set) {
+		out.CritSucc = ""
+	}
+	if !critAllowed(out.CritFail, out.Set) {
+		out.CritFail = ""
+	}
+	return out, ownSucc, ownFail
 }
 
 // rollerDice settles the dice a new roll is thrown in. A roll with no roller
@@ -514,7 +527,8 @@ func (s *service) rollerDice(ctx context.Context, campaignID, rollerID string) *
 			p = DicePick{}
 		}
 	}
-	look := effectiveDice(st, p)
+	look, ownSucc, ownFail := diceFor(st, p)
+	themeCrits(&look, ownSucc, ownFail, func(n int) int { return cryptoRoll(n) - 1 })
 	return &look
 }
 
