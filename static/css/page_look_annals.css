@@ -108,8 +108,13 @@
   box-shadow: none;
   background: transparent;
 }
-/* Fact panels and tools keep their edge. */
-[data-cz-page="annals"] #main-content .cb-card:is(.cb-facts, .en-block) {
+/* Facts sit on the page like everything else read there: a small capital
+   label and hairline rows, with no frame, fill or shadow. Only a tool you act
+   in (the notes block) keeps its edge. */
+[data-cz-page="annals"] #main-content .cb-card.cb-facts {
+  padding-left: 0; padding-right: 0;
+}
+[data-cz-page="annals"] #main-content .cb-card.en-block {
   border-color: var(--annals-line);
   border-radius: var(--shape-r-panel, 12px);
   background: var(--color-card-bg);
@@ -368,11 +373,7 @@
 /* At a glance: the fact sheet carries its own label, so the block heading
    above it steps aside; its rows use the fact sheet's two columns. */
 [data-cz-page="annals"] .cb-glance-top { display: none; }
-[data-cz-page="annals"] #main-content .cb-glance .cb-facts {
-  padding: 12px 16px 8px;
-  border-radius: var(--shape-r-panel, 12px);
-  border-width: var(--shape-edge, 1px);
-}
+[data-cz-page="annals"] #main-content .cb-glance .cb-facts { padding: 0 0 8px; }
 [data-cz-page="annals"] .cb-glance .cb-section > .cb-fact.cb-fact {
   grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
   border-top-width: var(--shape-rule, 1px);

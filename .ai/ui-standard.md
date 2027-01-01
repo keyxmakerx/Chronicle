@@ -120,7 +120,7 @@ rail.
   |---|---|---|
   | none | it is the page itself | prose, headings, lists of rows |
   | hairline rule | the next thing starts here | between rows, under a block heading |
-  | full hairline edge | a sheet laid on the page | fact panels, pictures, a lifted card, menus, hover cards |
+  | full hairline edge | a sheet laid on the page | pictures, tools on a page, a lifted card, menus, hover cards |
   | field edge | you can type here | text fields, pickers |
   | leading accent edge (2px) | selected, or where you are | a selected row, the current section |
   | leading amber edge (3px) | only the Director sees this | `data-dm-only` rows and blocks |
@@ -622,8 +622,11 @@ the dice settle in under 480ms.
   the page with no card around them. Rows are separated by hairline rules
   (`--color-border-light`) and lift with a soft fill on hover. An edge and a
   filled panel (`--color-bg-secondary`, radius 12, `--elev-resting`) are kept
-  only where they carry meaning: fact panels, fields, pictures' frames, a
-  selected row (a tint and a 2px accent edge on its leading side), and tools.
+  only where they carry meaning: fields, pictures' frames, a selected row (a
+  tint and a 2px accent edge on its leading side), and tools you act in. Facts
+  (a page's attributes, At a glance) sit on the page too, under a small capital
+  label with hairline rows; an empty facts block is one quiet line for an
+  editor and nothing for a reader.
   `static/css/page_look_annals.css` is the reference.
 - **Workshops are framed** on the same tokens: cards and panels on
   `--color-bg-secondary` with a 1px edge, a rail, an inspector and the save bar,
@@ -679,7 +682,7 @@ the dice settle in under 480ms.
   page with it. Site admin is the one place red is the accent, to say that
   changes there reach the whole site.
 - **Depth has four levels**: 0 flat (pages, prose, lists, `--elev-static`), 1
-  resting (fact panels, workshop cards, buttons, `--elev-resting`), 2 lifted
+  resting (tools on a page, workshop cards, buttons, `--elev-resting`), 2 lifted
   (hover in a workshop, menus, hover cards, `--elev-hover`), 3 above (dialogs,
   dragging, `--elev-dragged`). A thing rises one level when hovered or picked up
   and returns when let go. A row on a page rises from 0 to resting on hover, with
@@ -871,7 +874,7 @@ richer, never break it: Calm and Off still win, and the tools keep their tokens.
   Standard draws the same blocks with the older card around each, and stays a choice
   for campaigns that use it. Neither moves a block.
   - A look styles blocks only through the **shared block parts** every block marks:
-    `cb-title`, `cb-head` and `cb-count`, `cb-card` (`cb-facts` keeps its edge),
+    `cb-title`, `cb-head` and `cb-count`, `cb-card` (`cb-facts` marks facts, which sit on the page),
     `cb-section` with `cb-section-h`, `cb-fact` with `cb-fact-l` and `cb-fact-v`,
     `cb-group`, `cb-link`, and, for what only the Director sees, `cb-dm` (the visible
     mark) with `data-dm-only` (the row or block players don't get). A new block or
@@ -963,12 +966,16 @@ its kit's opening by carrying `data-kit-open` and showing itself with the `hidde
 | Kit | Top bar | Dividers and rows | Boxes | Pointer | A card opens | Faces |
 |---|---|---|---|---|---|---|
 | Material (the base) | tinted surface lifted by a soft shadow; the current place is a raised pill | space and an accent label; hairlines in lists | filled, 12px corners, resting shadow, no edge | lifts (shadow) | grows out of what was clicked, its shape stretching into the card's | Inter |
-| Sharp (broadsheet) | masthead: condensed capitals over a thick and a thin rule; places split by short rules, current one underlined | a heavy rule over each section head; hairlines between rows; a dateline | square ink frame, no fill or shadow; heading knocked out of the frame | inverts, nothing moves | unrolls straight down from the edge clicked, quick, no fade | Oswald, Source Serif 4 |
-| Ornate (bound volume) | deep band, name centred, a double gilt line broken by a small ornament | a centred flourish between sections; dotted leaders across rows | double gilt frame on warm paper, curled corners | fills with the band colour | swings down from what was clicked on a hinge and settles | Cormorant Garamond, EB Garamond |
-| Flowing (watercolour) | a wash between two tints, its lower edge a soft wave; the current place has a wavy underline | a drawn wave line; rows are separate soft "pebbles" | no edge, uneven rounded corners, a faint wash and a low shadow | outlines slowly change shape | spreads from what was clicked like ink in water, its edge settling into shape | Fraunces, Nunito |
-| Lumen (soft light) | a night band with a fine line of light under it; a slow sheen crosses the name; the current place is a lit dot | a hairline fading at both ends, with an occasional travelling glint | a fine edge with a soft glow that breathes slowly | glow brightens | a ring of light spreads from what was clicked and the card blooms out of it into focus | Marcellus, Jost |
-| Sketchbook (pen on paper) | no band: the name is handwritten over a pen stroke; the current place is circled by hand | a scribbled pen line; section names highlighted; dashed row underlines | hand-inked outline that wobbles slightly, on paper (cream in light, a chalkboard in dark) | gives a small wiggle | a taped note drops out of what was clicked and lands slightly askew | Kalam for headings and short labels, Atkinson Hyperlegible for text |
+| Sharp (broadsheet) | masthead: condensed capitals over a thick and a thin rule; places split by short rules, current one underlined | the heavy rule is the title's; a hairline over each section head and between rows; a dateline | a tool keeps a square ink frame, no fill or shadow | inverts, nothing moves | unrolls straight down from the edge clicked, quick, no fade | Oswald, Source Serif 4 |
+| Ornate (bound volume) | deep band, name centred, a double gilt line broken by a small ornament | the diamond flourish under the title only; section names in gilt; dotted leaders across rows | a tool keeps a double gilt frame on warm paper, curled corners | fills with the band colour | swings down from what was clicked on a hinge and settles | Cormorant Garamond, EB Garamond |
+| Flowing (watercolour) | a wash between two tints, its lower edge a soft wave; the current place has a wavy underline | the drawn wave under the title; a faint hairline under section names; rows rest on the page and become soft "pebbles" under the pointer | a tool has no edge, uneven rounded corners, a faint wash and a low shadow | outlines slowly change shape | spreads from what was clicked like ink in water, its edge settling into shape | Fraunces, Nunito |
+| Lumen (soft light) | a night band with a fine line of light under it; a slow sheen crosses the name; the current place is a lit dot | a hairline fading at both ends, with an occasional travelling glint | a tool has a fine edge with a soft glow that breathes slowly | glow brightens | a ring of light spreads from what was clicked and the card blooms out of it into focus | Marcellus, Jost |
+| Sketchbook (pen on paper) | no band: the name is handwritten over a pen stroke; the current place is circled by hand | the pen stroke under the title; section names highlighted; dashed row underlines | a tool keeps a hand-inked outline that wobbles slightly; pages are paper (cream in light, a chalkboard in dark) | gives a small wiggle | a taped note drops out of what was clicked and lands slightly askew | Kalam for headings and short labels, Atkinson Hyperlegible for text |
 
+- **One signature, on the title.** Each kit keeps its mark on the page title alone (Sharp's
+  heavy rule, Ornate's diamond flourish, Flowing's wave, Sketchbook's pen stroke, Lumen's line
+  of light). Section names are small spaced capitals in every kit, in the kit's own face and
+  colour, and facts sit on the page; only tools keep the kit's frame.
 - **What every kit keeps.** What opens comes out of what was clicked and goes back into it,
   with a visible close; Escape and the rules under **Opening and closing** hold. The four
   control weights, the layout, the Director's amber and its 3px edge, state colours meaning

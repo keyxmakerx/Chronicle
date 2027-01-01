@@ -1332,15 +1332,27 @@
     @apply ml-1;
   }
 
+  /* ---- The attributes block with nothing in it: one quiet line ---- */
+  .attr-empty-line { display: flex; align-items: baseline; gap: 10px; margin: 0 0 14px; font-size: 13px; color: var(--color-text-muted); }
+  .attr-empty-add { padding: 0; border: 0; background: none; font: inherit; color: var(--color-accent-link); cursor: pointer; }
+  .attr-empty-add:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .attr-empty-add:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
+  .attr-empty-add:disabled { color: var(--color-text-muted); cursor: progress; }
+  @media (pointer: coarse) { .attr-empty-add { min-height: 44px; } }
+
   /* ---- Entity Links (mention-style references to other entities) ---- */
-  /* Styled as distinctive inline pills so they stand out from regular links. */
+  /* A link in the accent with a thin underline, so it follows the style kit's
+     accent and reads as a link without a tinted box behind it. */
   .chronicle-editor__content a.entity-link,
   .prose a.entity-link {
-    @apply text-accent-link font-medium no-underline cursor-pointer
-           rounded bg-accent/10 px-1 py-0.5
-           hover:bg-accent/20 transition-colors;
+    @apply text-accent-link font-medium cursor-pointer;
+    text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 3px;
+    transition: text-decoration-color var(--dur-micro) var(--ease-standard);
     user-select: all;
   }
+  .chronicle-editor__content a.entity-link:hover,
+  .prose a.entity-link:hover { text-decoration-color: currentColor; }
 
   /* Fallback for entity links rendered without the class (legacy content). */
   .chronicle-editor__content a[data-mention-id]:not(.entity-link),

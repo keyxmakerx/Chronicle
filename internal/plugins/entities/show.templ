@@ -622,10 +622,8 @@ templ blockDetails(cc *campaigns.CampaignContext, entity *Entity) {
 	<div class="card cb-card p-4 space-y-4">
 		<!-- Type badge -->
 		<div class="flex items-center gap-2 flex-wrap">
-			<span
-				class="inline-flex items-center px-2.5 py-1 rounded-full text-sm font-medium"
-				style={ typeBadgeStyle(entity.TypeColor) }
-			>
+			// The category is a quiet word in the text colour: colour is never decoration.
+			<span class="cb-kind inline-flex items-center text-sm font-medium text-fg-secondary">
 				if entity.TypeIcon != "" {
 					<i class={ fmt.Sprintf("fa-solid %s mr-1.5 text-xs", entity.TypeIcon) }></i>
 				}
