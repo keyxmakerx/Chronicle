@@ -400,3 +400,28 @@ func TestPracticeCarriesConditions(t *testing.T) {
 		t.Errorf("the real fight's view got conditions: %v", real.Conditions)
 	}
 }
+
+// A transformed hero's practice line starts from the Stamina the sheet
+// shows, with the layers applied, not the page's own number.
+func TestPracticeHeroStaminaFollowsLayers(t *testing.T) {
+	p := newPracticeTest(t)
+	p.pages.practice = &PracticeRules{HeroStamina: "stamina_max"}
+	p.pages.fields = map[string]map[string]string{"hero1": {"stamina_max": "21"}}
+	p.pages.layered = map[string]map[string]string{"hero1": {"stamina_max": "16"}}
+	view, err := p.practice.Start(context.Background(), "c1", dm, PracticeStart{EncounterID: p.ready})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	found := false
+	for _, l := range view.Run.Lines {
+		if l.EntityID == "hero1" {
+			found = true
+			if l.Max == nil || *l.Max != 16 {
+				t.Errorf("hero1 Stamina: %+v", l.Max)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no hero1 line")
+	}
+}

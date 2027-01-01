@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strconv"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
+	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 )
 
@@ -161,5 +163,39 @@ func TestEncountersHeroes(t *testing.T) {
 	want := []encounters.HeroPage{{ID: "ash", Name: "ash"}, {ID: "orrin", Name: "Orrin"}, {ID: "pc", Name: "Saatraaol"}, {ID: "tyne", Name: "Tyne"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// A practice hero's Stamina is the one the hero sheet shows: a layer's set
+// and add change it, and a layer that leaves no number clears it.
+func TestLayeredFieldText(t *testing.T) {
+	layer := func(changes ...transformations.Change) []transformations.Layer {
+		return []transformations.Layer{{Name: "Revenant", Changes: changes}}
+	}
+	ch := func(field, op, value string) transformations.Change {
+		return transformations.Change{Field: field, Op: op, Value: json.RawMessage(value)}
+	}
+	own := map[string]string{"stamina_max": "21", "stamina_current": "14"}
+	keys := []string{"stamina_max", "stamina_current"}
+	tests := []struct {
+		name   string
+		layers []transformations.Layer
+		want   map[string]string
+	}{
+		{"no layers", nil, map[string]string{"stamina_max": "21", "stamina_current": "14"}},
+		{"add", layer(ch("stamina_max", transformations.OpAdd, "-5")), map[string]string{"stamina_max": "16", "stamina_current": "14"}},
+		{"set", layer(ch("stamina_max", transformations.OpSet, "30")), map[string]string{"stamina_max": "30", "stamina_current": "14"}},
+		{"set to words", layer(ch("stamina_current", transformations.OpSet, `"gone"`)), map[string]string{"stamina_max": "21"}},
+		{"other field", layer(ch("might", transformations.OpAdd, "1")), map[string]string{"stamina_max": "21", "stamina_current": "14"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := layeredFieldText(own, keys, tt.layers); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+	if own["stamina_max"] != "21" {
+		t.Errorf("the page's own fields changed: %v", own)
 	}
 }

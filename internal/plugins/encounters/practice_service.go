@@ -140,7 +140,11 @@ func fillHeroStamina(ctx context.Context, pages PageDirectory, campaignID string
 	if pr.HeroStaminaNow != "" {
 		keys = append(keys, pr.HeroStaminaNow)
 	}
-	fields, err := pages.Fields(ctx, campaignID, ids, keys, v)
+	read := pages.Fields
+	if lp, ok := pages.(layeredPages); ok {
+		read = lp.LayeredFields
+	}
+	fields, err := read(ctx, campaignID, ids, keys, v)
 	if err != nil {
 		slog.Warn("encounters: hero Stamina unavailable for the practice", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		return
@@ -159,6 +163,13 @@ func fillHeroStamina(ctx context.Context, pages PageDirectory, campaignID string
 			run.Lines[i].HP[0] = &now
 		}
 	}
+}
+
+// layeredPages is a PageDirectory that can read fields as a hero's
+// transformations leave them, so a practice starts from the Stamina the
+// hero sheet shows.
+type layeredPages interface {
+	LayeredFields(ctx context.Context, campaignID string, ids, keys []string, v Viewer) (map[string]map[string]string, error)
 }
 
 // staminaOf reads a Stamina field within the fight's own limits.

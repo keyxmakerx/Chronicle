@@ -8035,6 +8035,7 @@ func (a *App) RegisterRoutes() {
 		if rollsPower != nil {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
+		encounterPages.layers, encounterPages.addons = layersSvc, addonService
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
 		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
 		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {

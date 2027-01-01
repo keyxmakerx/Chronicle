@@ -19,6 +19,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
+	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	ws "github.com/keyxmakerx/chronicle/internal/websocket"
 )
@@ -31,6 +32,14 @@ type encountersPageAdapter struct {
 	// sys is the campaign's game system, for its stat block widgets; nil
 	// leaves the fold-out to a page's own fields.
 	sys enabledSystemResolver
+	// layers and addons are set once the transformations plugin is up; while
+	// either is nil a practice reads the page's own numbers.
+	layers interface {
+		ListForPage(ctx context.Context, campaignID, entityID string, v transformations.Viewer) (*transformations.PageLayers, error)
+	}
+	addons interface {
+		IsEnabledForCampaign(ctx context.Context, campaignID, addonSlug string) (bool, error)
+	}
 }
 
 // Access applies the rules the page itself uses: a page of another campaign
@@ -233,6 +242,57 @@ func (a *encountersPageAdapter) Fields(ctx context.Context, campaignID string, i
 		}
 	}
 	return out, nil
+}
+
+// LayeredFields is Fields with each page's transformation layers applied
+// to the numbers, the way the hero sheet shows them. With the add-on off, or
+// a page's layers unreadable, that page's own numbers stand.
+func (a *encountersPageAdapter) LayeredFields(ctx context.Context, campaignID string, ids, keys []string, v encounters.Viewer) (map[string]map[string]string, error) {
+	out, err := a.Fields(ctx, campaignID, ids, keys, v)
+	if err != nil || a.layers == nil || a.addons == nil || len(keys) == 0 {
+		return out, err
+	}
+	if on, err := a.addons.IsEnabledForCampaign(ctx, campaignID, transformations.AddonSlug); err != nil || !on {
+		return out, nil
+	}
+	if len(ids) > encounters.MaxRunLines {
+		ids = ids[:encounters.MaxRunLines]
+	}
+	tv := transformations.Viewer{UserID: v.UserID, VisibilityRole: v.VisibilityRole}
+	for _, id := range ids {
+		pl, err := a.layers.ListForPage(ctx, campaignID, id, tv)
+		if err != nil || pl == nil || len(pl.Layers) == 0 {
+			if err != nil && apperror.SafeCode(err) != 404 && apperror.SafeCode(err) != 403 {
+				slog.Warn("encounters: a hero's layers unavailable; using the page's numbers", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			}
+			continue
+		}
+		if got := layeredFieldText(out[id], keys, pl.Layers); len(got) > 0 {
+			out[id] = got
+		} else {
+			delete(out, id)
+		}
+	}
+	return out, nil
+}
+
+// layeredFieldText is one page's field text with the layers applied to the
+// keys' numbers; a key a layer leaves with no number is dropped.
+func layeredFieldText(own map[string]string, keys []string, layers []transformations.Layer) map[string]string {
+	raw := map[string]any{}
+	out := map[string]string{}
+	for k, s := range own {
+		raw[k], out[k] = s, s
+	}
+	num := layeredNumbers(raw, layers)
+	for _, k := range keys {
+		if n, ok := num(k); ok {
+			out[k] = strconv.Itoa(n)
+		} else {
+			delete(out, k)
+		}
+	}
+	return out
 }
 
 // Heroes walks every page of typeIDs the viewer may see, a page of results
