@@ -7432,14 +7432,15 @@ func (a *App) RegisterRoutes() {
 
 	// Game-system widget panels under NPC page titles (manifest entity_panels).
 	// Crafting adds the Drops panel on the same NPC and creature pages.
-	entityHandler.SetSystemPanelResolver(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
+	// Encounters puts "Try it in a fight" first on the same pages.
+	entityHandler.SetSystemPanelResolver(withTryPanel(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
 		func(ctx context.Context, campaignID string) bool {
 			if !a.PluginHealth.IsHealthy(crafting.PluginSlug) {
 				return false
 			}
 			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, crafting.AddonSlug)
 			return err == nil && on
-		}))
+		}), characterListService, func() bool { return a.PluginHealth.IsHealthy(encounters.PluginSlug) }))
 
 	// Per-page game-system state. system_state.updated is not a change-feed
 	// type, so the recording wrapper passes it straight to the hub. Kept for
@@ -8181,6 +8182,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "encounters", Scripts: []string{"js/creature_fold.js", "js/encounters.js"}},
 			{Name: "encounter-run", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js"}},
+			{Name: "encounter-try", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js", "js/encounter_try.js"}},
 		},
 	})
 	// The log of played fights; nil while the plugin is degraded.

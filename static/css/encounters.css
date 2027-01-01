@@ -451,3 +451,26 @@ a.erun-choice { color: var(--color-accent-link, var(--erun-acc)); }
 /* What another screen's change kept from being saved, until it is read. */
 .erun-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
 .erun-lost .erun-note { flex: 1 1 12em; color: inherit; }
+
+/* "Try it in a fight": a quiet word above a creature's stat block, and the
+   drawer it opens with a practice inside. The drawer leaves quicker than it
+   came, easing in; Calm fades it and Off shows it at rest. */
+.enc-try-line { display: flex; }
+.enc-try-word {
+  font: inherit; font-size: 14px; min-height: 32px; padding: 4px 6px; margin-left: -6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--color-accent-link, var(--color-accent, #6366f1)); cursor: pointer;
+  transition: transform var(--dur-micro, 120ms) var(--ease-out);
+}
+.enc-try-word:hover { text-decoration: underline; text-underline-offset: 3px; }
+.enc-try-word:active { transform: scale(.96); }
+.enc-try-word:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+.enc-try-h { flex: 1; margin: 0; font-size: 16px; font-weight: 700; color: var(--color-text-primary, #111827); }
+.enc-try-body { gap: 12px; }
+.enc-try-note { margin: 0; font-size: 12.5px; color: var(--color-text-muted, #6b7280); }
+.enc-layer.closing .enc-try { transition: transform var(--dur-standard, 200ms) var(--ease-in, ease-in); }
+.enc-layer.closing .enc-scrim { transition: opacity var(--dur-standard, 200ms) var(--ease-in, ease-in); }
+[data-motion="calm"] .enc-try { transform: none; opacity: 0; transition: opacity var(--dur-standard, 200ms) linear; }
+[data-motion="calm"] .enc-layer.open .enc-try { opacity: 1; }
+[data-motion="off"] .enc-try, [data-motion="off"] .enc-layer .enc-scrim { transition: none; }
+[data-motion="off"] .enc-try { transform: none; opacity: 0; }
+[data-motion="off"] .enc-layer.open .enc-try { opacity: 1; }
