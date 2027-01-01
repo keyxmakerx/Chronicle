@@ -562,12 +562,29 @@
       }).then(function (v) {
         if (!v || S.gone) return;
         if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
+        if (S.practice && !S.only) { followReal(S, v); return; }
         var was = S.run && S.run.encounterId, is = v.run && v.run.encounterId;
         if ((v.version || 0) === S.version && !!S.run === !!v.run && was === (is || was)) return;
         if (!v.run) S.confirmEnd = false;
+        // A fight ended elsewhere: load again, which brings back the
+        // viewer's practice if one is still open.
+        if (!v.run && S.run && !S.only) { load(S, '', true); return; }
         take(S, v);
       }).catch(function () { /* the next change tries again */ });
     }, delay);
+  }
+
+  // followReal keeps a practice on the Fight tab in step with the table: a
+  // real fight someone else starts gets one line and a way to it (the
+  // practice stays), and a practice gone elsewhere hands the tab back.
+  function followReal(S, v) {
+    if (!v.run) { setPractice(S, false); load(S, '', true); return; }
+    getJSON(S.rurl).then(function (rv) {
+      if (S.gone || !S.practice) return;
+      var on = !!(rv && rv.run);
+      if (on !== !!S.realOn) { S.realOn = on; draw(S); }
+    }, function () { /* the next change tries again */ });
+    if ((v.version || 0) !== S.version) take(S, v);
   }
 
   function change(S, next) {
@@ -802,6 +819,7 @@
     st.appendChild(h('b', '', 'Practice'));
     st.appendChild(h('span', 'erun-pstrip-t', 'Only you see it, and nothing is kept.'));
     st.appendChild(h('span', 'erun-pstrip-n'));
+    st.appendChild(h('span', 'erun-pstrip-real'));
     return st;
   }
 
@@ -812,6 +830,14 @@
     if (!n) return;
     n.textContent = S.blocks.length || S.heroView ? '' :
       'This game system can\u2019t roll in a practice yet, so there are no Roll buttons here.';
+    var real = S.el.querySelector('.erun-pstrip-real');
+    if (!real) return;
+    var want = !!(S.realOn && !S.only);
+    if (want === !!real.firstChild) return;
+    real.textContent = '';
+    if (!want) return;
+    real.appendChild(document.createTextNode('A fight has started at the table. Your practice stays open. '));
+    real.appendChild(btn('erun-prac', 'Go to the fight', 'to-real'));
   }
 
   // replaceBox asks before a new practice replaces one already open.
@@ -1589,8 +1615,16 @@
       practise(S, body, b);
       return;
     }
+    if (act === 'to-real') {
+      // The practice stays; the Fight tab comes back to it after the fight.
+      S.realOn = false;
+      setPractice(S, false);
+      load(S, '', true);
+      return;
+    }
     if (act === 'practice-keep') {
       S.askReplace = null;
+      S.mine = false;
       // The open practice may be another fight's; a practice mount shows it.
       if (S.only) { S.over = false; load(S, PRACTICE_ON, true); } else { load(S, '', true); }
       return;
@@ -1679,7 +1713,9 @@
     if (b) b.disabled = true;
     S.report = null;
     S.award = null;
-    C.apiFetch(S.purl, { method: 'POST', body: body }).then(function (res) {
+    // starting lets the drawer wait for this before it ends what it began;
+    // mine says this mount began the open practice, and only then may it end it.
+    S.starting = C.apiFetch(S.purl, { method: 'POST', body: body }).then(function (res) {
       if (res.status === 409 && !body.replace) {
         S.askReplace = { body: body };
         // A practice-only mount asks before it has read anything.
@@ -1690,6 +1726,7 @@
         return null;
       }
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      S.mine = true;
       return res.json().then(function (v) {
         if (S.gone) return;
         S.askReplace = null;
@@ -1760,6 +1797,7 @@
       S.award = null;
       S.lost = [];
       S.over = true;
+      S.mine = false;
       if (S.only) {
         S.run = null;
         S.confirmEnd = false;

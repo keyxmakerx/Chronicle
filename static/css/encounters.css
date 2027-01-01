@@ -373,6 +373,8 @@
 .erun-pstrip b { margin-right: 6px; color: var(--color-warn); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
 .erun-pstrip-n { display: block; color: var(--erun-muted); }
 .erun-pstrip-n:empty { display: none; }
+.erun-pstrip-real { display: block; margin-top: 2px; }
+.erun-pstrip-real:empty { display: none; }
 @keyframes erun-settle { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes erun-fade-in { from { opacity: 0; } to { opacity: 1; } }
 [data-motion="calm"] .erun-pstrip { animation-name: erun-fade-in; }

@@ -44,10 +44,13 @@
     aside.setAttribute('role', 'dialog');
     aside.setAttribute('aria-modal', 'true');
     aside.setAttribute('aria-labelledby', 'enc-try-h-' + T.seq);
-    aside.addEventListener('keydown', function (ev) {
+    // On the document, not the drawer: a redraw inside can drop focus to the
+    // page, and Escape and Tab must still work then.
+    var onKey = function (ev) {
       if (ev.key === 'Escape') { ev.stopPropagation(); close(T); }
       else if (ev.key === 'Tab') { ev.stopPropagation(); trapTab(aside, ev); }
-    });
+    };
+    document.addEventListener('keydown', onKey, true);
     var top = h('div', 'enc-d-top');
     var title = h('h2', 'enc-try-h', 'Try it in a fight');
     title.id = 'enc-try-h-' + T.seq;
@@ -73,24 +76,30 @@
     root.appendChild(scrim);
     root.appendChild(aside);
     document.body.appendChild(root);
-    T.drawer = { root: root, mount: mount };
+    T.drawer = { root: root, mount: mount, onKey: onKey };
     if (C.mountWidget) C.mountWidget(mount);
     x.focus({ preventScroll: true });
     // The drawer slides in on the next frame so the browser sees it move.
     requestAnimationFrame(function () { root.classList.add('open'); });
   }
 
-  // close ends the practice: it was only ever for trying this creature out.
+  // close ends the practice this drawer began, once its start has settled,
+  // so a slow start leaves nothing behind. One it only showed (the Director
+  // kept an open one) is left alone.
   function close(T) {
     var d = T.drawer;
     if (!d) return;
     T.drawer = null;
+    document.removeEventListener('keydown', d.onKey, true);
     var S = d.mount._erun;
-    var saved = S && S.saving ? S.saving.catch(function () {}) : Promise.resolve();
+    var none = function () {};
+    var started = S && S.starting ? S.starting.catch(none) : Promise.resolve();
     if (C.destroyWidget) C.destroyWidget(d.mount);
-    var hadRun = !!(S && S.run);
-    saved.then(function () {
-      if (!hadRun) return null;
+    started.then(function () {
+      return S && S.saving ? S.saving.catch(none) : null;
+    }).then(function () {
+      if (!S || !S.mine) return null;
+      S.mine = false;
       return C.apiFetch('/campaigns/' + encodeURIComponent(T.cid) + '/encounter-practice', { method: 'DELETE' });
     }).catch(function () { /* an open practice clears itself within a day */ });
     d.root.classList.add('closing');
