@@ -351,6 +351,36 @@
 .erun-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .erun-confirm p { flex-basis: 100%; margin: 0; font-size: 12.5px; }
 .erun-status { font-size: 12.5px; color: var(--erun-muted); min-height: 1em; }
+/* A practice fight: the quiet Practice word under a fight's Start, the
+   DM-only amber strip while it runs, and the question before one practice
+   replaces another. The strip settles in with the fight (opacity and a short
+   drop), so Calm keeps the fade and Off shows it at rest. */
+.erun-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.erun-prac {
+  font: inherit; font-size: 12.5px; min-height: 32px; padding: 2px 6px; margin-right: -6px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--color-accent-link, var(--erun-acc)); cursor: pointer; white-space: nowrap;
+  transition: transform var(--dur-micro, 120ms) var(--ease-out);
+}
+.erun-prac:hover { text-decoration: underline; text-underline-offset: 3px; }
+.erun-prac:active { transform: scale(.96); }
+.erun-prac:focus-visible { outline: 2px solid var(--erun-acc); outline-offset: 2px; }
+.erun-prac:disabled { opacity: .5; cursor: default; }
+.erun-pstrip {
+  display: block; margin: 0 0 4px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4;
+  background: var(--color-warn-bg); color: var(--erun-ink); box-shadow: inset 2px 0 0 var(--color-warn);
+  animation: erun-settle var(--dur-standard, 200ms) var(--ease-out) both;
+}
+.erun-pstrip b { margin-right: 6px; color: var(--color-warn); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.erun-pstrip-n { display: block; color: var(--erun-muted); }
+.erun-pstrip-n:empty { display: none; }
+@keyframes erun-settle { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes erun-fade-in { from { opacity: 0; } to { opacity: 1; } }
+[data-motion="calm"] .erun-pstrip { animation-name: erun-fade-in; }
+[data-motion="off"] .erun-pstrip { animation: none; }
+.erun-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; padding: 10px 12px;
+  border: 1px solid var(--erun-edge); border-left: 3px solid var(--color-warn); border-radius: 8px; }
+.erun-ask p { flex-basis: 100%; margin: 0; font-size: 12.5px; }
+.erun-over { margin: 0 0 8px; }
 /* The report of a fight just ended, above the encounters ready to run. */
 .erun-ended { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--erun-edge);
   border-left: 3px solid var(--erun-acc); border-radius: 8px; }
