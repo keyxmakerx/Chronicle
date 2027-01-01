@@ -52,7 +52,7 @@ var bloodCrown = stage({ sub: 'THE BLOOD CROWN', color: '#ffb0b8', ink: '#ff3a4a
   // The crown: a dark ruby band and seven crystal points, set just above the die.
   var crown = new T.Group(); crown.position.set(c.x, top, c.z); crown.scale.setScalar(0.001); x.add(crown);
   // A dark cut ruby: deep red, flat facets that catch the light, and almost no glow of its own.
-  var ruby = new T.MeshPhysicalMaterial({ color: '#3a0008', emissive: '#8a0614', emissiveIntensity: 0.08, roughness: 0.1, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.02, envMapIntensity: 0.25, specularIntensity: 0.6, flatShading: true });
+  var ruby = new T.MeshPhysicalMaterial({ color: '#3a0008', emissive: '#8a0614', emissiveIntensity: 0.08, roughness: 0.1, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 0.25, specularIntensity: 0.6, flatShading: true });
   var band = new T.Mesh(new T.TorusGeometry(1.08 * s, 0.13 * s, 4, 14), ruby); band.rotation.x = Math.PI / 2; band.castShadow = true; crown.add(band);
   var NP = 7, tips = [];
   for (i = 0; i < NP; i++) {
@@ -61,7 +61,7 @@ var bloodCrown = stage({ sub: 'THE BLOOD CROWN', color: '#ffb0b8', ink: '#ff3a4a
     tips.push(new T.Vector3(c.x + Math.cos(pa) * (1.08 * s + ph * 0.6), top + ph * 0.8 + 0.1 * s, c.z + Math.sin(pa) * (1.08 * s + ph * 0.6)));
   }
   var glow = x.add(glowSprite('#ff2034', 3.2 * s)); glow.position.set(c.x, top, c.z);
-  var red = x.add(new T.PointLight('#ff3040', 0, 7 * s, 1.2)), gleam = x.add(new T.PointLight('#fff0f0', 0, 8 * s, 1.2));
+  var red = x.add(new T.PointLight('#ff3040', 0, 7 * s, 1.2)), gleam = x.add(new T.PointLight('#ff8a90', 0, 8 * s, 1.2));
   // Four bats come back once it hardens: two land on the crown's points with their wings folded, two
   // circle it once and leave.
   var hd = x.st.q.detail !== 'basic', bl = [];
@@ -81,20 +81,21 @@ var bloodCrown = stage({ sub: 'THE BLOOD CROWN', color: '#ffb0b8', ink: '#ff3a4a
     ruby.emissiveIntensity = 0.06 + 0.3 * hump(e, 2.0, 2.2, 2.4, 3.0);
     glow.material.opacity = 0.08 * hump(e, 1.6, 2.1, 2.3, 3.0) * k;
     red.position.set(c.x, top + 0.6 * s, c.z); red.intensity = (5 * smooth(0, 1.5, e) * (1 - 0.6 * smooth(2.4, 3.2, e)) + 6 * hump(e, 2.0, 2.2, 2.4, 3.2)) * k;
-    gleam.position.set(c.x + Math.cos(x.t * 0.8) * 2.2 * s, top + 2.4 * s, c.z + Math.sin(x.t * 0.8) * 2.2 * s); gleam.intensity = 5 * smooth(2.2, 2.8, e) * k;
+    gleam.position.set(c.x + Math.cos(x.t * 0.8) * 2.2 * s, top + 2.4 * s, c.z + Math.sin(x.t * 0.8) * 2.2 * s); gleam.intensity = 3 * smooth(2.2, 2.8, e) * k;
     bl.forEach(function (o, i) {
       var f = e - o.t0, out = smooth(L0 - 1.6, L0 - 0.8, e), P = new T.Vector3(), D = new T.Vector3();
       if (f < 0) { place(o.b, P, D, x.t, 0, 'beat'); return; }
-      // In from far off on a wide curve, round the crown, then down onto a point or away.
-      var a = o.a0 + o.dir * f * 1.6, r = s * (8 - 5 * smooth(0, 1.2, f));
+      // In from far off on a wide curve, growing in as it comes so it never pops up over another die,
+      // round the crown, then down onto a point or away.
+      var a = o.a0 + o.dir * f * 1.6, r = s * (11 - 8 * smooth(0, 1.2, f)), arrive = smooth(0, 0.45, f);
       P.set(c.x + Math.cos(a) * r, top + s * (1.3 - 0.3 * smooth(0, 1.2, f)), c.z + Math.sin(a) * r);
       D.set(-Math.sin(a) * o.dir, 0, Math.cos(a) * o.dir);
       if (o.perch) {
         var land = smooth(1.3, 2.0, f); P.lerp(o.perch, land); if (land > 0.98) { D.set(o.perch.x - c.x, 0, o.perch.z - c.z); }
-        place(o.b, P, D, x.t, (1 - out) * k, land > 0.98 ? 'tuck' : 'beat');
+        place(o.b, P, D, x.t, arrive * (1 - out) * k, land > 0.98 ? 'tuck' : 'beat');
       } else {
         var go = smooth(1.6, 2.6, f); P.addScaledVector(D, go * go * 9 * s); P.y += go * 0.6 * s;
-        place(o.b, P, D, x.t, (1 - go) * k, 'beat');
+        place(o.b, P, D, x.t, arrive * (1 - go) * k, 'beat');
       }
     });
     sh.material.opacity = 0.6 * x.night;
@@ -318,7 +319,7 @@ var nightCloak = stage({ sub: 'THE NIGHT CLOAK', color: '#d8b0c8', ink: '#7a0a14
   uvs[0] = uvs[1] = 0.5;
   // Each rib a little longer or shorter, so the hem is ragged like a real wing's, not a cut circle.
   var ribLen = []; for (i = 0; i < NRIB; i++) ribLen.push(0.86 + 0.22 * rnd());
-  var cloth = new T.MeshStandardMaterial({ vertexColors: true, map: skin, bumpMap: skin, bumpScale: 0.5, side: T.DoubleSide, roughness: 0.66, metalness: 0, emissive: '#1a0206', emissiveIntensity: 0.25 });
+  var cloth = new T.MeshStandardMaterial({ color: '#6a5a60', vertexColors: true, map: skin, bumpMap: skin, bumpScale: 0.5, side: T.DoubleSide, roughness: 0.66, metalness: 0, emissive: '#1a0206', emissiveIntensity: 0.25 });
   var cloak = x.add(new T.Mesh(geo, cloth)); cloak.castShadow = true; cloak.frustumCulled = false; cloak.visible = false;
   // When it tears away it leaves a few thin dark drips and small drops round the die: matt enough
   // that nothing on them shines white.
@@ -398,7 +399,8 @@ var nightCloak = stage({ sub: 'THE NIGHT CLOAK', color: '#d8b0c8', ink: '#7a0a14
       }
     });
     sh.material.opacity = 0.65 * x.night;
-    x.key.position.set(c.x - 5 * s, 6 * s, c.z + 2.5 * s); x.key.intensity = 26 * x.night; x.key.distance = 0; x.key.shadow.camera.far = 60 * s;
+    // Key high over the cloak, so its shadow stays close round the die instead of sweeping the board.
+    x.key.position.set(c.x - 3 * s, 9 * s, c.z + 2.5 * s); x.key.intensity = 30 * x.night; x.key.distance = 0; x.key.shadow.camera.far = 60 * s;
   };
 } });
 registerCrit('nightcloak', { name: 'The night cloak', kind: 'fail', fx: nightCloak, beat: CLOAK_BEAT, peak: CLOAK_BEAT + 1.6, echo: swoopEcho,
