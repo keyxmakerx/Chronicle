@@ -64,7 +64,7 @@
 .hh-side.is-r .hh-kids { justify-content: flex-end; }
 
 .hh-fig { text-align: center; min-width: 0; }
-.hh-por { position: relative; display: grid; place-items: center; width: 236px; aspect-ratio: 1; margin: 0 auto; border-radius: 50%; overflow: hidden; background: #08080a; box-shadow: 0 0 0 4px var(--hc-bg), 0 0 0 6px var(--hc-line), 0 14px 40px -12px rgb(0 0 0 / 0.6); }
+.hh-por { position: relative; display: grid; place-items: center; width: min(236px, 100% - 20px); aspect-ratio: 1; margin: 0 auto; border-radius: 50%; overflow: hidden; background: #08080a; box-shadow: 0 0 0 4px var(--hc-bg), 0 0 0 6px var(--hc-line), 0 14px 40px -12px rgb(0 0 0 / 0.6); }
 .hh-por img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hh-por b { font: 700 72px/1 var(--hc-face-display); color: #d6d3cc; }
 .hh-name { display: block; width: 100%; margin: 16px 0 0; padding: 4px 8px; border: 0; border-radius: var(--hc-radius); background: none; color: var(--hc-text); text-align: center; font-size: 24px; line-height: 1.25; text-decoration: underline dotted 1.5px color-mix(in srgb, var(--hc-muted) 60%, transparent); text-underline-offset: 6px; }
@@ -111,12 +111,12 @@
 
 .hh-tray { position: relative; min-height: 0; display: flex; flex-direction: column; background: var(--hc-surface); border-left: var(--hc-edge) solid var(--hc-line); }
 .hh-grip { display: none; }
-.hh-tabs { flex: none; display: flex; gap: 2px; padding: 10px 16px 0; border-bottom: var(--hc-edge) solid var(--hc-line); overflow-x: auto; scrollbar-width: none; }
-.hh-tabs button { flex: 1 0 auto; display: flex; gap: 6px; justify-content: center; align-items: center; min-height: 38px; padding: 0 6px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0; background: none; cursor: pointer; white-space: nowrap; }
-.hh .hh-tabs button { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--hc-muted); }
+.hh-tabs { flex: none; display: flex; gap: 0; padding: 10px 10px 0; border-bottom: var(--hc-edge) solid var(--hc-line); overflow-x: auto; scrollbar-width: none; }
+.hh-tabs button { flex: 1 0 auto; display: flex; gap: 4px; justify-content: center; align-items: center; min-height: 38px; padding: 0 3px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0; background: none; cursor: pointer; white-space: nowrap; }
+.hh .hh-tabs button { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--hc-muted); }
 .hh .hh-tabs button:hover { color: var(--hc-text); }
 .hh .hh-tabs [aria-selected="true"] { color: var(--hc-text); border-color: var(--hc-line) transparent transparent var(--hc-line); box-shadow: 0 1px 0 var(--hc-surface); }
-.hh-tabs small { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--hc-surface-2); color: var(--hc-text); font-size: 11.5px; line-height: 18px; letter-spacing: 0; }
+.hh-tabs small { min-width: 16px; padding: 0 4px; border-radius: 9px; background: var(--hc-surface-2); color: var(--hc-text); font-size: 11.5px; line-height: 18px; letter-spacing: 0; }
 .hh-lists { flex: none; display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 8px 16px 2px; }
 .hh-lists button { min-height: 32px; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap; }
 .hh .hh-lists button { font-size: 14px; color: var(--hc-muted); }
