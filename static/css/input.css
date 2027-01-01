@@ -1338,7 +1338,7 @@
   .attr-empty-add:hover { text-decoration: underline; text-underline-offset: 3px; }
   .attr-empty-add:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 2px; }
   .attr-empty-add:disabled { color: var(--color-text-muted); cursor: progress; }
-  @media (pointer: coarse) { .attr-empty-add { min-height: 44px; } }
+  @media (pointer: coarse) { .attr-empty-add { min-height: 44px; min-width: 44px; } }
 
   /* ---- Entity Links (mention-style references to other entities) ---- */
   /* A link in the accent with a thin underline, so it follows the style kit's
