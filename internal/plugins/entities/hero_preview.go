@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -128,7 +129,8 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 		}
 	} else {
 		dropStartingSums(plan, had, fields)
-		for k, v := range heroBuildPatch(takeOffHero(plan, had, req.Dropped), fields, nil) {
+		had = takeOffHero(plan, had, req.Dropped)
+		for k, v := range heroBuildPatch(had, fields, nil) {
 			had[k] = v
 		}
 		fields = had
@@ -141,7 +143,8 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 }
 
 // takeOffHero is the hero's fields without the names the player took off,
-// looked for only in the lists the plan's grants fill. had is not changed.
+// looked for only in the lists the plan's grants fill, and with the steps the
+// player emptied (dropped under "step", by field) left blank. had is not changed.
 func takeOffHero(plan *HeroPlan, had map[string]any, dropped map[string][]string) map[string]any {
 	if plan == nil || len(dropped) == 0 {
 		return had
@@ -149,6 +152,14 @@ func takeOffHero(plan *HeroPlan, had map[string]any, dropped map[string][]string
 	out := make(map[string]any, len(had))
 	for k, v := range had {
 		out[k] = v
+	}
+	for _, st := range plan.Steps {
+		if v, _ := out[st.FieldKey].(string); v != "" && slices.Contains(dropped["step"], st.FieldKey) {
+			out[st.FieldKey] = ""
+			if _, bought := out[st.FieldKey+heroOptionsSuffix]; bought {
+				out[st.FieldKey+heroOptionsSuffix] = "[]"
+			}
+		}
 	}
 	for field, kind := range heroGrantFields(plan) {
 		gone := map[string]bool{}

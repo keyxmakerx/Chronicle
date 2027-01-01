@@ -2573,7 +2573,7 @@
     this.endOwn();
     var desk = this.desk();
     var ed = new Own.Editor({
-      campaignId: this.campaignId, csrf: this.csrf, step: st, entry: c || null, closeButton: desk,
+      campaignId: this.campaignId, csrf: this.csrf, steps: this.plan.steps, step: st, entry: c || null, closeButton: desk,
       // The stage look's borders instance (absent in the classic look), which covers the whole mount.
       borders: this.borders || null, bordersRoot: this.root,
       say: function (t) { self.say(t); },
@@ -3039,7 +3039,8 @@
   Creator.prototype.showTip = function (el, pin) {
     var self = this, app = this.app();
     clearTimeout(this.tipTimer); clearTimeout(this.tipHide);
-    var info = this.tipInfo(el);
+    // What it explained may be gone by the time the wait is over.
+    var info = el.isConnected && this.tipInfo(el);
     if (!info || !app) return;
     var X = '<button type="button" class="hc-ibtn hc-x" data-act="tipx" aria-label="Close">' + I.x + '</button>';
     if (this.tipFor === el && this.tip) {

@@ -208,12 +208,15 @@ test('a finished hero opens with its picks, and a change made elsewhere is not w
   assert.deepEqual([await sock(pg, 's:class'), await sock(pg, 's:path'), await sock(pg, 's:kit')], ['CLASS | Fury', 'Boar', 'KIT | Cloak'], 'nothing suggested over its own picks');
   assert.match(await pg.locator('.hh-abs').innerText(), /Roar/);
   assert.match(await pg.locator('.hh-chars').innerText(), /−1\s*Agility\s*\+2\s*Reason/);
+  await list(pg, 's:path');
+  await plus(pg, 'Boar');
   await list(pg, 's:kit');
   await plus(pg, 'Panther');
   await pg.click('.hh-make');
   await pg.waitForSelector('[data-act="saveanyway"]');
   assert.deepEqual(seen.sent.map((s) => s.p), [C + '/build'], 'nothing saved');
   assert.equal(seen.sent[0].body.seen, 'abc');
+  assert.deepEqual(seen.sent[0].body.dropped, { step: ['path'] }, 'what was taken off is named');
   await pg.click('[data-act="saveanyway"]');
   await pg.waitForFunction(() => window.went);
   assert.deepEqual(seen.sent.at(-1), { p: C + '/fields', body: { fields_patch: { kit: 'Panther' } } });
@@ -238,4 +241,28 @@ test('a system without a build plan keeps the older look', { skip }, async (t) =
   await pg.goto('http://t.test/');
   await pg.waitForSelector('.hc-app');
   assert.equal(await pg.locator('.hh-cols').count(), 0);
+});
+
+for (const [what, attrs] of [['practice hero', 'data-practice="true"'], ['try-out', 'data-tryout="true"']]) {
+  test('a ' + what + ' is built the same way', { skip }, async (t) => {
+    const { pg, seen } = await open(t, { attrs });
+    await list(pg, 's:class');
+    await plus(pg, 'Fury');
+    assert.equal(await sock(pg, 's:kit'), 'KIT | Panther');
+    assert.doesNotMatch(await pg.locator('.hh-words').innerText(), /own picture/);
+    await pg.fill('[data-name]', 'Pip');
+    await pg.click('.hh-make');
+    await pg.waitForFunction(() => window.went || location.pathname !== '/' || document.querySelector('.hc-app[data-made]') || !document.querySelector('.hh-cols'), null, { timeout: 3000 }).catch(() => {});
+    assert.deepEqual(seen.errors, []);
+    assert.equal(seen.sent.length, what === 'try-out' ? 0 : 1);
+  });
+}
+
+test('Calm leaves only fades', { skip }, async (t) => {
+  const { pg } = await open(t, { motion: 'calm' });
+  await list(pg, 's:class');
+  await plus(pg, 'Fury');
+  const moving = await pg.evaluate(() => document.getAnimations().flatMap((a) => a.effect.getKeyframes()).filter((k) => k.transform && k.transform !== 'none').length);
+  assert.equal(moving, 0);
+  assert.equal(await pg.locator('canvas').count(), 0, 'no painted burst');
 });

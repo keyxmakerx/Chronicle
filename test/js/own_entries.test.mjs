@@ -12,6 +12,7 @@ import vm from 'node:vm';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(path.join(here, '..', '..', 'internal', 'plugins', 'entities', 'static', 'js', 'own_entries.js'), 'utf8');
 const editorSrc = readFileSync(path.join(here, '..', '..', 'internal', 'plugins', 'entities', 'static', 'js', 'own_entry_editor.js'), 'utf8');
+let OwnEntry;
 const OE = (() => {
   const document = { readyState: 'complete', addEventListener() {}, querySelectorAll() { return []; } };
   const window = {};
@@ -19,6 +20,7 @@ const OE = (() => {
   vm.createContext(sandbox);
   vm.runInContext(editorSrc, sandbox);
   vm.runInContext(src, sandbox);
+  OwnEntry = window.ChronicleOwnEntry;
   return window.ChronicleOwnEntries;
 })();
 
@@ -165,4 +167,14 @@ test('hidden facts round-trip through director_only', () => {
   d.facts[0].hidden = false;
   d.lists.signature_traits = [];
   assert.equal('director_only' in OE.propsOf(d, field).props, false);
+});
+
+test('a fact another step counts from leads the form and says how to answer it', () => {
+  const steps = [{ fieldKey: 'class' }, { fieldKey: 'kit', countFrom: [{ step: 'class', property: 'kits' }, { step: 'path', property: 'kits' }] }];
+  const pkg = [1, 2].map((n) => ({ name: 'C' + n, properties: { a: 1, b: 1, c: 1, d: 1, kits: n } }));
+  const counted = OwnEntry.countedBy(steps, 'class'), shape = OwnEntry.shapeOf(pkg, counted);
+  assert.deepEqual([...shape.facts], ['kits', 'a', 'b', 'c']);
+  assert.equal(OwnEntry.valueHint(shape, { key: '', label: 'Kits' }), '0 for none');
+  assert.equal(OwnEntry.valueHint(shape, { key: 'a', label: 'A' }), 'Value');
+  assert.equal(OwnEntry.factValue('0'), 0);
 });

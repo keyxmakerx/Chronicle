@@ -189,6 +189,13 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 			patch[f] = had[f]
 		}
 	}
+	for _, st := range plan.Steps {
+		for _, k := range []string{st.FieldKey, st.FieldKey + heroOptionsSuffix} {
+			if _, ok := patch[k]; !ok && !hidden[k] && !sameFieldValue(e.FieldsData[k], had[k]) {
+				patch[k] = had[k]
+			}
+		}
+	}
 
 	typeFields := append([]FieldDefinition{}, et.Fields...)
 	if e.FieldOverrides != nil {
@@ -217,8 +224,8 @@ func dropStartingSums(plan *HeroPlan, had, built map[string]any) {
 }
 
 // heroBuildPatch is the keys of built whose value differs from the hero's,
-// hidden keys left out. A pick the player took off is left as it was: the
-// creator never clears a field. A list the hero already has (its skills,
+// hidden keys left out. A pick that is missing is left as it was: only
+// takeOffHero empties one. A list the hero already has (its skills,
 // languages) only gains what the build adds, since the creator starts from
 // the hero's picks but not from every name picked on the sheet since.
 func heroBuildPatch(had, built map[string]any, hidden map[string]bool) map[string]any {

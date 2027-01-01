@@ -156,7 +156,7 @@
 .hh-do { margin: 8px 0 0; }
 .hh .hh-do .hh-word { font-weight: 600; font-size: 14.5px; }
 .hh-foot { flex: none; padding: 8px 16px 10px; border-top: var(--hc-edge) solid var(--hc-line); font-size: 13.5px; line-height: 1.45; color: var(--hc-muted); }
-.hh-foot p { margin: 0 0 2px; color: var(--hc-text); }
+.hh-foot > p { margin: 0 0 2px; color: var(--hc-text); }
 .hh-foot ul { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 2px 0 0; padding: 0; max-height: 30vh; overflow-y: auto; }
 .hh-tray.is-writing :is(.hh-tabs, .hh-lists) { display: none; }
 /* The list stands beside the whole hero, so these parts need no way on or back. */
@@ -229,10 +229,10 @@
 .hh[data-hh="phone"] .hh-lists { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-top: 2px; }
 .hh[data-hh="phone"] .hh-lists button { min-height: 44px; }
 .hh[data-hh="phone"] .hh-foot { padding-block: 4px; }
-.hh[data-hh="phone"] .hh-foot p { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; }
-.hh[data-hh="phone"] .hh-foot p + * { display: none; }
+.hh[data-hh="phone"] .hh-foot > p { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; }
+.hh[data-hh="phone"] .hh-foot > p + * { display: none; }
 /* Half up, the badges already say what is missing, so the rows get the room. */
-.hh[data-hh="phone"] [data-h="half"] .hh-foot:not(:has(p)) { display: none; }
+.hh[data-hh="phone"] [data-h="half"] .hh-foot:not(:has(> p, [data-ownfoot])) { display: none; }
 @media (max-width: 360px) {
   .hh[data-hh="phone"] .hh-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .hh[data-hh="phone"] .hh-chars { gap: 4px; }

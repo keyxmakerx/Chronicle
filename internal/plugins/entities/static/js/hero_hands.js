@@ -706,7 +706,10 @@
       else {
         var b = box.querySelector('b'); if (b) b.remove();
         if (!img) { img = document.createElement('img'); img.alt = ''; box.insertBefore(img, box.firstChild); }
-        img.src = url;
+        // The old picture stays until the new one can be drawn.
+        var next = new Image();
+        next.onload = next.onerror = function () { if (box._was === url) img.src = url; };
+        next.src = url;
         if (lib) { if (pic) lib.show(box, pic); else lib.hide(box); }
       }
       this.$('[data-hh-ava]').innerHTML = still ? '<img alt="" src="' + esc(still) + '">' : '<b>' + esc(this.initial()) + '</b>';
@@ -792,7 +795,7 @@
       base.adopt.call(this, d);
       if (!this.rebuild) return;
       var self = this, names = {};
-      this.held0 = {};
+      this.held0 = {}; this.picks0 = Object.assign({}, this.picks);
       // A hero's lists hold an option's stored word; the choices show its name.
       this.plan.steps.forEach(function (st) {
         self.grantEntries(st).forEach(function (c) {
@@ -825,6 +828,12 @@
           if (has(self.chosen(kind), h.name) || self.givenOf(kind)[lower(h.name)]) return;
           out[kind] = (out[kind] || []).concat(h.as); any = true;
         });
+      });
+      // A step emptied here is emptied on the hero too; one the plan couldn't
+      // bring back was never the player's to take off.
+      this.plan.steps.forEach(function (st) {
+        if (st.levelAsk || !(self.picks0 || {})[st.fieldKey] || self.namesOf(st.fieldKey).length) return;
+        out.step = (out.step || []).concat(st.fieldKey); any = true;
       });
       return any ? out : null;
     };

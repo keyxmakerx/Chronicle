@@ -10,8 +10,10 @@ import (
 
 type fakeHeroPictures struct{}
 
-func (fakeHeroPictures) HeroPictures(context.Context, string) HeroPictureSet { return fakeHeroPictures{} }
-func (fakeHeroPictures) Field() string                                       { return "class" }
+func (fakeHeroPictures) HeroPictures(context.Context, string) HeroPictureSet {
+	return fakeHeroPictures{}
+}
+func (fakeHeroPictures) Field() string { return "class" }
 func (fakeHeroPictures) For(v string) *HeroPicture {
 	switch v {
 	case "":

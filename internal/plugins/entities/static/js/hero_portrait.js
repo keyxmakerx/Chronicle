@@ -116,16 +116,19 @@
   }
 
   function running() { return canvas && !dead && shown && canvas.isConnected && seen && !document.hidden && !quiet(); }
+  function draw(ts) {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    // The shader's float is small on some phones, so the clock wraps.
+    gl.uniform1f(uniforms.t, seconds() % 600);
+    gl.uniform1f(uniforms.k, Math.min(1, (ts - changedAt) / CHANGE_MS));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
   function frame(ts) {
     raf = 0;
     if (!running()) return;
     if (ts - last >= FRAME_MS) {
       last = ts;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      // The shader's float is small on some phones, so the clock wraps.
-      gl.uniform1f(uniforms.t, seconds() % 600);
-      gl.uniform1f(uniforms.k, Math.min(1, (ts - changedAt) / CHANGE_MS));
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      draw(ts);
       api.frames++;
     }
     if (!resting() || ts - changedAt < CHANGE_MS) raf = requestAnimationFrame(frame);
@@ -135,7 +138,8 @@
   function place(box) {
     if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
     canvas.hidden = quiet();
-    if (canvas.parentNode !== box) box.appendChild(canvas);
+    // A canvas nothing is drawn on yet is black, so it arrives with its picture.
+    if (canvas.parentNode !== box) { if (!canvas.hidden) draw(performance.now()); box.appendChild(canvas); }
     wake();
   }
 
