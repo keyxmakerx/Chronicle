@@ -66,7 +66,7 @@ async function open(opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1000, height: 900 } });
   const p = await ctx.newPage();
   await p.setContent(page(!!opts.fail, opts));
-  await p.waitForSelector('[data-dcz-set]');
+  await p.waitForSelector('[data-dcz-theme]');
   return { p, close: () => ctx.close() };
 }
 const puts = (p) => p.evaluate(() => window.__puts);
@@ -101,7 +101,7 @@ test('each pick saves at once, as a partial body, and shows Saved', async () => 
   await close();
   assert.deepEqual(sent, [
     { diceSet: 'oak', diceColour: '' }, { diceColour: 'oak-b' }, { quality: 'hd' },
-    { critSucc: 'seal' }, { critFail: 'pit' }, { look: 'rune' }, { playersPick: false },
+    { critSucc: 'godlight,seal' }, { critFail: 'rift,pit' }, { look: 'rune' }, { playersPick: false },
   ]);
   assert.match(saved, /Saved/);
 });
@@ -147,10 +147,10 @@ test('a save the server refuses puts the pick back and says why', async () => {
 test('every set is a tile with a picture of its die, in one radio group, however many sets there are', async () => {
   const { p, close } = await open();
   const got = await p.evaluate(() => ({
-    tiles: [...document.querySelectorAll('.dcz-die .dcz-tile')].map((t) => t.textContent.trim()),
-    radios: [...document.querySelectorAll('.dcz-die .dcz-tile input[type="radio"]')].map((i) => i.name),
-    pictured: [...document.querySelectorAll('.dcz-die .dcz-tile img')].filter((i) => /^data:image\//.test(i.getAttribute('src') || '')).length,
-    on: document.querySelector('.dcz-die .dcz-tile.is-on').textContent.trim(),
+    tiles: [...document.querySelectorAll('.dcz-die .dcz-tile:has([data-dcz-set])')].map((t) => t.textContent.trim()),
+    radios: [...document.querySelectorAll('.dcz-die .dcz-tile input[data-dcz-set]')].map((i) => i.name),
+    pictured: [...document.querySelectorAll('.dcz-die .dcz-tile:has([data-dcz-set]) img')].filter((i) => /^data:image\//.test(i.getAttribute('src') || '')).length,
+    on: document.querySelector('.dcz-die .dcz-tile.is-on:has([data-dcz-set])').textContent.trim(),
     note: document.querySelector('.dcz-die').textContent.includes('A note for jewelled'),
     oldTry: document.querySelectorAll('[data-dcz-roll="2d10"], [data-dcz-roll="d20"]').length,
   }));
@@ -170,7 +170,7 @@ test('the pictures are drawn one at a time: the campaign\'s own die first, then 
   await p.waitForFunction(() => window.__drawn.length === 25);
   const got = await p.evaluate(() => ({
     drawn: window.__drawn,
-    seen: [...document.querySelectorAll('.dcz-tile')].filter((t) => { const r = t.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((t) => t.querySelector('input').value),
+    seen: [...document.querySelectorAll('.dcz-tile:has([data-dcz-set])')].filter((t) => { const r = t.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map((t) => t.querySelector('input').value),
   }));
   await close();
   assert.deepEqual(got.drawn.slice(0, 2), ['s23|72', 's23|140'], 'the chosen tile and the tray come first');
@@ -201,6 +201,57 @@ test('the tray throws the campaign\'s die inside itself on each pick and each wo
   assert.equal(label, 'Oak · Colour c');
 });
 
+// The themed sets, as the settings answer lists them, and a catalogue that has them.
+const THEMES = [
+  { set: 'vampire', note: 'Bats carry the dice in', succ: ['bloodcrown'], fail: ['coffin', 'nightcloak'], only: true },
+  { set: 'singularity', note: 'Black-hole dice', succ: ['hawking'], fail: [], only: false },
+];
+const THEMED = {
+  ...CATALOGUE,
+  sets: [...SETS, ...['vampire', 'singularity'].map((k) => ({ ...key(k), note: '', colours: [{ key: k + '-a', name: 'A', swatch: ['#eee', '#999'] }] }))],
+  crits: {
+    succ: [...CATALOGUE.crits.succ, ...['hawking', 'bloodcrown'].map((k) => ({ ...key(k), what: '', still: '/stills/' + k + '.webp' }))],
+    fail: [...CATALOGUE.crits.fail, ...['coffin', 'nightcloak'].map((k) => ({ ...key(k), what: '', still: '/stills/' + k + '.webp' }))],
+  },
+};
+const shelf = (p, kind) => p.$$eval(`[data-dcz-${kind}]`, (is) => is.map((i) => (i.checked ? '+' : '') + i.value));
+
+test('a theme is picked as a whole: its own 20s and 1s start ticked, and no die tiles show', async () => {
+  const { p, close } = await open({ catalogue: THEMED, start: { ...START, themes: THEMES } });
+  const before = await p.evaluate(() => ({
+    themes: [...document.querySelectorAll('[data-dcz-theme]')].map((i) => i.closest('.dcz-tile').textContent.trim()),
+    tiles: [...document.querySelectorAll('[data-dcz-set]')].map((i) => i.value),
+  }));
+  const plainSucc = await shelf(p, 'succ');
+  await p.click('[data-dcz-theme="vampire"]');
+  await p.waitForFunction(() => !document.querySelector('[data-dcz-set]'));
+  const got = { succ: await shelf(p, 'succ'), fail: await shelf(p, 'fail'), tag: await p.textContent('.dcz-ctile:has([data-dcz-fail="coffin"]) .dcz-tag') };
+  const sent = await puts(p);
+  await close();
+  assert.deepEqual(before.themes, ['No themeAny die, with the campaign’s own 20s and 1s', 'VampireBats carry the dice in · one 20, two 1s', 'SingularityBlack-hole dice · one 20, no 1s']);
+  assert.deepEqual(before.tiles, ['jewelled', 'oak', 'bone'], 'a themed set is not a die tile');
+  assert.deepEqual(plainSucc, ['+godlight', 'seal', 'hawking'], 'a crit kept to the Vampire dice is not offered on others');
+  assert.deepEqual(sent, [{ diceSet: 'vampire', diceColour: '', critSucc: '', critFail: '' }]);
+  assert.deepEqual(got.succ, ['+bloodcrown', 'godlight', 'seal', 'hawking'], 'the theme\'s own come first, ticked');
+  assert.deepEqual(got.fail, ['+coffin', '+nightcloak', 'rift', 'pit']);
+  assert.equal(got.tag, 'Vampire');
+});
+
+test('ticks make the campaign\'s own mix; the last tick stays, and Back to the theme\'s own clears it', async () => {
+  const { p, close } = await open({ catalogue: THEMED, start: { ...START, diceSet: 'vampire', themes: THEMES } });
+  await p.click('[data-dcz-fail="coffin"]');
+  await p.click('[data-dcz-fail="nightcloak"]', { force: true });
+  const last = await shelf(p, 'fail');
+  await p.click('[data-dcz-fail="pit"]');
+  await p.click('[data-dcz-mixreset="fail"]');
+  const sent = await puts(p);
+  const after = await shelf(p, 'fail');
+  await close();
+  assert.deepEqual(last, ['coffin', '+nightcloak', 'rift', 'pit'], 'the one left ticked stays ticked');
+  assert.deepEqual(sent, [{ critFail: 'nightcloak' }, { critFail: 'pit,nightcloak' }, { critFail: '' }]);
+  assert.deepEqual(after, ['+coffin', '+nightcloak', 'rift', 'pit']);
+});
+
 test('the crits rest as stills on two shelves: only the tray plays, for a pick or a mouse resting on one', async () => {
   const { p, close } = await open();
   const shelf = await p.evaluate(() => ({
@@ -217,14 +268,17 @@ test('the crits rest as stills on two shelves: only the tray plays, for a pick o
   const rolls = await p.evaluate(() => window.__rolls);
   const sent = await puts(p);
   const hint = await p.textContent('.dcz-sec:has(#dcz-h-succ) .dcz-hint');
+  const mixSucc = rolls[1].opts.table.succ;
+  rolls[1].opts.table.succ = 'one of the mix';
   await close();
   assert.deepEqual(shelf.stills, ['/stills/godlight.webp', '/stills/seal.webp', '/stills/rift.webp', '/stills/pit.webp']);
   assert.equal(shelf.moving, 0, 'nothing on the shelf moves');
   assert.deepEqual(rolls.map((r) => [r.groups[0].dice[0].crit, r.opts.table.succ, r.opts.table.fail, r.opts.inTray]), [
-    ['succ', 'seal', 'rift', true], ['fail', 'seal', 'pit', true],
+    ['succ', 'seal', 'rift', true], ['fail', 'one of the mix', 'pit', true],
   ]);
-  assert.deepEqual(sent, [{ critSucc: 'seal' }]);
-  assert.match(hint, /Seal: What seal does/);
+  assert.ok(['godlight', 'seal'].includes(mixSucc), `a throw plays one of the mix, not ${mixSucc}`);
+  assert.deepEqual(sent, [{ critSucc: 'godlight,seal' }]);
+  assert.match(hint, /Each roll plays one of the ticked ones at random\. Tick one to always see it\. Shuffle 2 of 2/);
 });
 
 test('on a phone it folds to one column with no sideways scroll, and every control is 44 tall', async () => {

@@ -437,6 +437,10 @@ func TestSetSettingsValidation(t *testing.T) {
 		{"a fail crit as a success", UpdateSettingsInput{CritSucc: patch.Of("pit")}, http.StatusBadRequest},
 		{"a crit fail", UpdateSettingsInput{CritFail: patch.Of("rot")}, 0},
 		{"a success crit as a fail", UpdateSettingsInput{CritFail: patch.Of("seal")}, http.StatusBadRequest},
+		{"a crit mix", UpdateSettingsInput{CritSucc: patch.Of("thunder,godlight"), CritFail: patch.Of("rot,pit")}, 0},
+		{"a mix with one wrong crit", UpdateSettingsInput{CritSucc: patch.Of("godlight,pit")}, http.StatusBadRequest},
+		{"vampire crits with the vampire set", UpdateSettingsInput{DiceSet: patch.Of("vampire"), CritSucc: patch.Of("bloodcrown,godlight")}, 0},
+		{"vampire crits on another set", UpdateSettingsInput{CritFail: patch.Of("coffin")}, http.StatusBadRequest},
 		{"quality hd", UpdateSettingsInput{Quality: patch.Of(QualityHD)}, 0},
 		{"quality unknown", UpdateSettingsInput{Quality: patch.Of("ultra")}, http.StatusBadRequest},
 		{"offered sets", UpdateSettingsInput{DiceOffered: patch.Of([]string{"jewelled", "oak"})}, 0},
@@ -489,6 +493,11 @@ func TestSetSettingsIsPartial(t *testing.T) {
 	}
 	if got.DiceSet != "oak" || got.CritSucc != "" || len(got.DiceOffered) != 2 {
 		t.Fatalf("null or empty handled wrong: %+v", *got)
+	}
+	// A mix is stored in catalogue order, once each.
+	got, err = s.SetSettings(ctx, "c1", director, UpdateSettingsInput{CritSucc: patch.Of("thunder,godlight,thunder")})
+	if err != nil || got.CritSucc != "godlight,thunder" || repo.settings.CritSucc != "godlight,thunder" {
+		t.Fatalf("mix stored as %+v (%v)", got, err)
 	}
 	// Offering every set is stored as "every set".
 	got, err = s.SetSettings(ctx, "c1", director, UpdateSettingsInput{DiceOffered: patch.Of(append([]string{"oak"}, DiceSetKeys...))})
@@ -545,8 +554,8 @@ func TestDiceKeysMatchEngine(t *testing.T) {
 	})
 }
 
-// A pick is stored by name, and the sets on offer as one comma-separated
-// list, so a longer list of sets has to still fit the columns.
+// A pick is stored by name, and the sets on offer and a crit mix as
+// comma-separated lists, so longer lists still have to fit the columns.
 func TestDiceKeysFitTheirColumns(t *testing.T) {
 	// A column's width is the one its newest migration declares.
 	files, err := filepath.Glob("migrations/*.up.sql")
@@ -570,11 +579,15 @@ func TestDiceKeysFitTheirColumns(t *testing.T) {
 		}
 		return n
 	}
-	for col, keys := range map[string][]string{"dice_set": DiceSetKeys, "crit_succ": CritSuccKeys, "crit_fail": CritFailKeys} {
-		for _, k := range keys {
-			if len(k) > width(col) {
-				t.Errorf("%q is longer than %s holds (%d)", k, col, width(col))
-			}
+	for _, k := range DiceSetKeys {
+		if len(k) > width("dice_set") {
+			t.Errorf("%q is longer than dice_set holds (%d)", k, width("dice_set"))
+		}
+	}
+	// A crit mix holds each crit of its kind once, so the longest is all of them.
+	for col, keys := range map[string][]string{"crit_succ": CritSuccKeys, "crit_fail": CritFailKeys} {
+		if all := strings.Join(keys, ","); len(all) > width(col) {
+			t.Errorf("every crit in %s is %d characters, the column holds %d", col, len(all), width(col))
 		}
 	}
 	// Every set offered is stored as an empty list, so the longest stored

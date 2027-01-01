@@ -359,6 +359,20 @@ func oneOf(v string, list []string) bool {
 	return false
 }
 
+// cleanCritField is cleanCrits on a partial change's crit mix: a key left
+// out or null stays as it is.
+func cleanCritField(f patch.Field[string], keys []string, set, msg string) (patch.Field[string], error) {
+	v, ok := f.Get()
+	if !ok {
+		return f, nil
+	}
+	clean, err := cleanCrits(v, keys, set, msg)
+	if err != nil {
+		return f, err
+	}
+	return patch.Of(clean), nil
+}
+
 // checkChoice refuses a present value that is neither empty (the default) nor
 // in list.
 func checkChoice(f patch.Field[string], list []string, msg string) error {
@@ -381,12 +395,6 @@ func (s *service) SetSettings(ctx context.Context, campaignID string, v Viewer, 
 	if c, ok := in.DiceColour.Get(); ok && c != "" && !diceColourSlug.MatchString(c) {
 		return nil, errInvalid("That dice colour isn't one of the set's.")
 	}
-	if err := checkChoice(in.CritSucc, CritSuccKeys, "Pick one of the crit success animations."); err != nil {
-		return nil, err
-	}
-	if err := checkChoice(in.CritFail, CritFailKeys, "Pick one of the crit fail animations."); err != nil {
-		return nil, err
-	}
 	if q, ok := in.Quality.Get(); ok && q != "" && q != QualityAuto && q != QualityBasic && q != QualityHD {
 		return nil, errInvalid("Pick auto, basic or HD detail.")
 	}
@@ -401,6 +409,15 @@ func (s *service) SetSettings(ctx context.Context, campaignID string, v Viewer, 
 	}
 	if cur.Look == "" {
 		cur.Look = LookQuick
+	}
+	// A mix is checked against the set it will play on, the one this change
+	// leaves; a mix the body doesn't carry is not checked again.
+	set := in.DiceSet.Val(cur.DiceSet)
+	if in.CritSucc, err = cleanCritField(in.CritSucc, CritSuccKeys, set, "Pick crit success animations from the list."); err != nil {
+		return nil, err
+	}
+	if in.CritFail, err = cleanCritField(in.CritFail, CritFailKeys, set, "Pick crit fail animations from the list."); err != nil {
+		return nil, err
 	}
 	next := Settings{
 		Look:        in.Look.Val(cur.Look),
@@ -484,34 +501,33 @@ func isOffered(st Settings, set string) bool {
 // longer has) is skipped, never deleted, so the campaign's dice show and
 // widening the offer again brings the pick back. A set that is skipped takes
 // its colour with it, since a colour belongs to its set.
+//
+// Each crit is still a mix (comma-separated keys); a roll picks one of it
+// (settleCrits). The member's own mix wins where it has any crit
+// that may play on the set. Otherwise the campaign's mix plays, except on a
+// themed set the member chose that isn't the campaign's: that set brings its
+// own crits, picked at roll time. A crit kept to another set's theme is
+// skipped, the member's or the campaign's.
 func effectiveDice(st Settings, p DicePick) DiceLook {
-	out, _, _ := diceFor(st, p)
-	return out
-}
-
-// diceFor is effectiveDice, also saying whether each crit is the member's own
-// pick. A crit kept to another set's theme is skipped, the member's or the
-// campaign's, so the engine's default plays instead.
-func diceFor(st Settings, p DicePick) (out DiceLook, ownSucc, ownFail bool) {
-	out = DiceLook{Set: st.DiceSet, Colour: st.DiceColour, CritSucc: st.CritSucc, CritFail: st.CritFail}
+	out := DiceLook{Set: st.DiceSet, Colour: st.DiceColour}
+	if st.PlayersPick && p.Set != "" && oneOf(p.Set, DiceSetKeys) && isOffered(st, p.Set) && (p.Colour == "" || diceColourSlug.MatchString(p.Colour)) {
+		out.Set, out.Colour, out.Own = p.Set, p.Colour, true
+	}
+	_, themed := diceThemes[out.Set]
+	campaign := !themed || out.Set == st.DiceSet
+	if campaign {
+		out.CritSucc = playable(st.CritSucc, CritSuccKeys, out.Set)
+		out.CritFail = playable(st.CritFail, CritFailKeys, out.Set)
+	}
 	if st.PlayersPick {
-		if p.Set != "" && oneOf(p.Set, DiceSetKeys) && isOffered(st, p.Set) && (p.Colour == "" || diceColourSlug.MatchString(p.Colour)) {
-			out.Set, out.Colour, out.Own = p.Set, p.Colour, true
+		if own := playable(p.CritSucc, CritSuccKeys, out.Set); own != "" {
+			out.CritSucc, out.Own = own, true
 		}
-		if p.CritSucc != "" && oneOf(p.CritSucc, CritSuccKeys) && critAllowed(p.CritSucc, out.Set) {
-			out.CritSucc, out.Own, ownSucc = p.CritSucc, true, true
-		}
-		if p.CritFail != "" && oneOf(p.CritFail, CritFailKeys) && critAllowed(p.CritFail, out.Set) {
-			out.CritFail, out.Own, ownFail = p.CritFail, true, true
+		if own := playable(p.CritFail, CritFailKeys, out.Set); own != "" {
+			out.CritFail, out.Own = own, true
 		}
 	}
-	if !critAllowed(out.CritSucc, out.Set) {
-		out.CritSucc = ""
-	}
-	if !critAllowed(out.CritFail, out.Set) {
-		out.CritFail = ""
-	}
-	return out, ownSucc, ownFail
+	return out
 }
 
 // rollerDice settles the dice a new roll is thrown in. A roll with no roller
@@ -531,8 +547,8 @@ func (s *service) rollerDice(ctx context.Context, campaignID, rollerID string) *
 			p = DicePick{}
 		}
 	}
-	look, ownSucc, ownFail := diceFor(st, p)
-	themeCrits(&look, ownSucc, ownFail, func(n int) int { return cryptoRoll(n) - 1 })
+	look := effectiveDice(st, p)
+	settleCrits(&look, func(n int) int { return cryptoRoll(n) - 1 })
 	return &look
 }
 
@@ -592,7 +608,7 @@ func (s *service) SetMyDice(ctx context.Context, campaignID string, v Viewer, p 
 	}
 	// A pick kept in a browser from before a crit was retired arrives under
 	// its old name; it saves as the crit that took its place.
-	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
+	p.CritSucc, p.CritFail = currentCrits(p.CritSucc), currentCrits(p.CritFail)
 	if !p.IsZero() {
 		if !st.PlayersPick {
 			return nil, apperror.NewForbidden("Your Director has set everyone’s dice.")
@@ -603,11 +619,16 @@ func (s *service) SetMyDice(ctx context.Context, campaignID string, v Viewer, p 
 		if p.Colour != "" && !diceColourSlug.MatchString(p.Colour) {
 			return nil, errInvalid("That dice colour isn't one of the set's.")
 		}
-		if p.CritSucc != "" && !oneOf(p.CritSucc, CritSuccKeys) {
-			return nil, errInvalid("Pick one of the crit success animations.")
+		// A mix plays on the member's own set, or the campaign's while they follow it.
+		set := p.Set
+		if set == "" {
+			set = st.DiceSet
 		}
-		if p.CritFail != "" && !oneOf(p.CritFail, CritFailKeys) {
-			return nil, errInvalid("Pick one of the crit fail animations.")
+		if p.CritSucc, err = cleanCrits(p.CritSucc, CritSuccKeys, set, "Pick crit success animations from the list."); err != nil {
+			return nil, err
+		}
+		if p.CritFail, err = cleanCrits(p.CritFail, CritFailKeys, set, "Pick crit fail animations from the list."); err != nil {
+			return nil, err
 		}
 	}
 	if err := s.repo.SaveDicePick(ctx, campaignID, v.UserID, p); err != nil {

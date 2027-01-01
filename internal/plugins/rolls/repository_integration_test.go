@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,6 +199,15 @@ func TestRepoIntegration(t *testing.T) {
 		if err := repo.SaveSettings(ctx, campaign, all, []string{"drop table"}); err == nil {
 			t.Fatal("an unknown setting name was accepted")
 		}
+		// A mix of every crit of each kind fits the widened columns.
+		mix := want
+		mix.CritSucc, mix.CritFail = strings.Join(CritSuccKeys, ","), strings.Join(CritFailKeys, ",")
+		if err := repo.SaveSettings(ctx, campaign, mix, []string{"critSucc", "critFail"}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := repo.Settings(ctx, campaign); !reflect.DeepEqual(got, mix) {
+			t.Fatalf("every crit: saved %+v, read %+v", mix, got)
+		}
 	})
 	t.Run("a member's own dice", func(t *testing.T) {
 		if got, err := repo.DicePick(ctx, campaign, user); err != nil || !got.IsZero() {
@@ -213,6 +223,14 @@ func TestRepoIntegration(t *testing.T) {
 		}
 		if got, _ := repo.DicePick(ctx, campaign, user); got != pick {
 			t.Fatalf("saved %+v, read %+v", pick, got)
+		}
+		mix := DicePick{Set: "vampire", CritSucc: strings.Join(CritSuccKeys, ","), CritFail: "coffin,grasp"}
+		if err := repo.SaveDicePick(ctx, campaign, user, mix); err != nil {
+			t.Fatal(err)
+		}
+		// A retired name in a stored mix reads as the crit that replaced it.
+		if got, _ := repo.DicePick(ctx, campaign, user); got.CritSucc != mix.CritSucc || got.CritFail != "coffin,pit" {
+			t.Fatalf("saved %+v, read %+v", mix, got)
 		}
 		if err := repo.SaveDicePick(ctx, campaign, user, DicePick{}); err != nil {
 			t.Fatal(err)

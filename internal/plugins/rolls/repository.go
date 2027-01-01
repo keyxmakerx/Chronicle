@@ -263,7 +263,7 @@ func (r *repository) Settings(ctx context.Context, campaignID string) (Settings,
 	if offered != "" {
 		s.DiceOffered = strings.Split(offered, ",")
 	}
-	s.CritSucc, s.CritFail = currentCrit(s.CritSucc), currentCrit(s.CritFail)
+	s.CritSucc, s.CritFail = currentCrits(s.CritSucc), currentCrits(s.CritFail)
 	return s, nil
 }
 
@@ -304,7 +304,7 @@ func (r *repository) DicePick(ctx context.Context, campaignID, userID string) (D
 	if err != nil {
 		return DicePick{}, apperror.NewInternal(fmt.Errorf("read dice pick: %w", err))
 	}
-	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
+	p.CritSucc, p.CritFail = currentCrits(p.CritSucc), currentCrits(p.CritFail)
 	return p, nil
 }
 
@@ -326,7 +326,7 @@ func (r *repository) DicePicks(ctx context.Context, campaignID string) (map[stri
 		if err := rows.Scan(&id, &p.Set, &p.Colour, &p.CritSucc, &p.CritFail); err != nil {
 			return nil, apperror.NewInternal(fmt.Errorf("scan dice pick: %w", err))
 		}
-		p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
+		p.CritSucc, p.CritFail = currentCrits(p.CritSucc), currentCrits(p.CritFail)
 		out[id] = p
 	}
 	if err := rows.Err(); err != nil {
