@@ -850,7 +850,9 @@ type ClaimRoster struct {
 // player character's owner (empty for NPCs); IsViewer marks the card as
 // belonging to the viewing user so it can be highlighted and sorted first.
 type CastMember struct {
-	Entity    Entity
+	Entity Entity
+	// Picture is the game system's picture for a hero with none of their own.
+	Picture   *HeroPicture
 	OwnerName string
 	IsViewer  bool
 	// Unclaimed marks a playable hero nobody plays yet; its card says so

@@ -146,13 +146,25 @@ func splitKeywords(v any) []string {
 	return out
 }
 
-// standInSrc is where a stand-in's picture is served: the tag's media, or
-// the drawn figure's static file.
+// standInSrc is where a stand-in's picture is served: the tag's media, the
+// drawn figure's static file, or the game system's picture.
 func standInSrc(ctx context.Context, s *StandIn) string {
+	if s.Hero != nil {
+		return s.Hero.URL
+	}
 	if s.Figure != "" {
 		return layouts.AssetURL(s.FigurePath())
 	}
 	return layouts.MediaURL(ctx, s.ImagePath)
+}
+
+// standInSmallSrc is the same picture for a small place, where a hero's has a
+// closer still.
+func standInSmallSrc(ctx context.Context, s *StandIn) string {
+	if s.Hero != nil {
+		return s.Hero.Small
+	}
+	return standInSrc(ctx, s)
 }
 
 // FigurePath is the drawn figure's static file, or "" when a tag's picture
@@ -166,6 +178,9 @@ func (s *StandIn) FigurePath() string {
 
 // standInLabel is the small mark on a stand-in, for whoever may change it.
 func standInLabel(s *StandIn) string {
+	if s.Hero != nil {
+		return "Stand-in picture"
+	}
 	if s.Figure != "" {
 		return "Stand-in: " + standInFigures[s.Figure]
 	}

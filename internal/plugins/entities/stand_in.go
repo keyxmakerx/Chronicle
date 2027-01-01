@@ -23,6 +23,9 @@ type StandIn struct {
 	// tag has a picture either; ImagePath is empty then. Foundry draws it from
 	// its own copy of the same figure.
 	Figure string `json:"figure,omitempty"`
+	// Hero is the game system's picture for a hero (hero_pictures.go), when no
+	// tag has one; ImagePath and Figure are empty then.
+	Hero *HeroPicture `json:"-"`
 }
 
 // StandInOf picks the stand-in from a page's tags, already in the page's
@@ -48,10 +51,11 @@ func (e *Entity) HasPicture() bool {
 }
 
 // fillStandIn sets entity.StandIn for this reader when the page has no
-// picture of its own: a tag's picture, else a drawn figure that fits. A
+// picture of its own: a tag's picture, else a drawn figure that fits, else, for
+// a hero, the game system's picture. A
 // failed tag read leaves the page without one: the stand-in is a nicety,
 // never a reason to fail the page.
-func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType) {
+func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType, userID string) {
 	if h.tagFetcher == nil || entity == nil || entity.HasPicture() {
 		return
 	}
@@ -62,6 +66,13 @@ func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext
 		return
 	}
 	entity.StandIn = StandInFor(entity, entityType, pageTags, cc.CanAuthorDmOnly())
+	if entity.StandIn != nil || h.heroPictures == nil {
+		return
+	}
+	set := h.heroPictures.HeroPictures(ctx, cc.Campaign.ID)
+	if p := heroPictureOf(set, entity, entityType, cc.CanAuthorDmOnly(), entity.IsOwnedBy(userID)); p != nil {
+		entity.StandIn = &StandIn{Hero: p}
+	}
 }
 
 // StandInFor picks a page's stand-in from the tags its reader may see, in the
