@@ -59,6 +59,8 @@ func RegisterRoutes(e *echo.Echo, h *SystemHandler, addonSvc addons.AddonService
 	pub.GET("/rules-glossary", h.RulesGlossaryAPI, campaigns.RequireViewAccess(), gz)
 	pub.GET("/rules-block", h.RulesBlockAPI, campaigns.RequireViewAccess())
 	pub.GET("/data/:file", h.SystemDataAPI, campaigns.RequireViewAccess(), gz)
+	// Only the pictures the manifest declares; the folder is never served.
+	pub.GET("/hero-pictures/:name", h.HeroPictureAPI, campaigns.RequireViewAccess())
 	pub.GET("/:cat/:item/tooltip", h.TooltipAPI, campaigns.RequireViewAccess())
 }
 

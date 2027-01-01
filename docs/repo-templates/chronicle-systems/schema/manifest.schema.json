@@ -453,10 +453,47 @@
       },
       "additionalProperties": false,
       "description": "The data file that lists class and subclass features by level."
+    },
+    "hero_pictures": {
+      "type": "object",
+      "required": ["field", "pictures"],
+      "properties": {
+        "field": {"type": "string", "description": "The character field whose value picks the picture, such as \"class\"."},
+        "pictures": {"type": "object", "maxProperties": 40, "additionalProperties": {"$ref": "#/$defs/HeroPicture"}, "description": "The picture for each value of the field."},
+        "none": {"$ref": "#/$defs/HeroPicture", "description": "The picture for a hero whose field is still empty."}
+      },
+      "additionalProperties": false,
+      "description": "Pictures a hero without one of their own shows. A bad one is left out at load. See docs/system-hero-pictures.md."
     }
   },
   "additionalProperties": false,
   "$defs": {
+    "HeroPicture": {
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^pictures/[a-z0-9][a-z0-9-]{0,63}\\.webp$", "description": "The large picture."},
+        "small": {"type": "string", "pattern": "^pictures/[a-z0-9][a-z0-9-]{0,63}\\.webp$", "description": "A closer, brighter still for lists and chat."},
+        "motion": {
+          "type": "object",
+          "properties": {
+            "drift": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/HeroPictureSpot"}, "description": "Where smoke and fire move: across, down, reach, strength."},
+            "glow": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/HeroPictureSpot"}, "description": "Where light flickers: across, down, reach, strength."},
+            "fog": {"$ref": "#/$defs/HeroPictureSpot", "description": "Red, green, blue and strength."},
+            "spark": {"$ref": "#/$defs/HeroPictureColour"},
+            "spark2": {"$ref": "#/$defs/HeroPictureColour", "description": "The sparks' colour on the right half."},
+            "sparks": {"type": "number", "minimum": 0, "maximum": 2, "description": "How many sparks rise."},
+            "rings": {"type": "boolean"},
+            "rain": {"type": "boolean"}
+          },
+          "additionalProperties": false,
+          "description": "What moves inside the large picture."
+        }
+      },
+      "additionalProperties": false
+    },
+    "HeroPictureSpot": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number", "minimum": 0, "maximum": 2}},
+    "HeroPictureColour": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0, "maximum": 2}},
     "PairDie": {
       "type": "object",
       "required": ["key", "label", "outcome"],
