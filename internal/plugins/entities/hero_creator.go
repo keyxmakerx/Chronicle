@@ -252,6 +252,8 @@ type HeroPlan struct {
 type HeroBuild struct {
 	Sheet   string                                    `json:"sheet,omitempty"`
 	Suggest map[string]map[string]map[string][]string `json:"suggest,omitempty"`
+	// Icons is an icon for an entry without a picture, by step and entry.
+	Icons map[string]map[string]string `json:"icons,omitempty"`
 	// Picture is the class picture's field and pictures, when the system ships
 	// them (hero_pictures.go).
 	Picture *HeroBuildPictures `json:"picture,omitempty"`

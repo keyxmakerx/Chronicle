@@ -3,6 +3,7 @@ package systems
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -35,7 +36,13 @@ type CreatorBuildDef struct {
 	// empty and what this player may simply take, and the server checks every
 	// pick as it would a typed one.
 	Suggest map[string]map[string]map[string][]string `json:"suggest,omitempty"`
+
+	// Icons names a Font Awesome solid icon for an entry without a picture, by
+	// step and entry ("career", "Sailor", "anchor").
+	Icons map[string]map[string]string `json:"icons,omitempty"`
 }
+
+var buildIcon = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+){0,5}$`)
 
 // sanitizeCreatorBuild drops what can't be used from each preset's
 // creator_build, with a warning for each, and never refuses the system.
@@ -57,6 +64,19 @@ func (m *SystemManifest) sanitizeCreatorBuild() {
 		for _, f := range p.Fields {
 			if f.Type == "string" {
 				step[f.Key] = true
+			}
+		}
+		for _, from := range slices.Sorted(maps.Keys(b.Icons)) {
+			if !step[from] || len(b.Icons[from]) > maxBuildEntries {
+				warn("icons %q is not a text field of this preset, or names over %d entries", from, maxBuildEntries)
+				delete(b.Icons, from)
+				continue
+			}
+			for _, name := range slices.Sorted(maps.Keys(b.Icons[from])) {
+				if icon := b.Icons[from][name]; len(icon) > 40 || !buildIcon.MatchString(icon) {
+					warn("icon for %s %q is not an icon's name", from, name)
+					delete(b.Icons[from], name)
+				}
 			}
 		}
 		for _, from := range slices.Sorted(maps.Keys(b.Suggest)) {

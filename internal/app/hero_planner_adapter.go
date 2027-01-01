@@ -51,7 +51,7 @@ func heroBuild(b *systems.CreatorBuildDef) *entities.HeroBuild {
 	if b == nil {
 		return nil
 	}
-	return &entities.HeroBuild{Sheet: b.Sheet, Suggest: b.Suggest}
+	return &entities.HeroBuild{Sheet: b.Sheet, Suggest: b.Suggest, Icons: b.Icons}
 }
 
 // heroLevels copies a step's levels hint for the entry editor.

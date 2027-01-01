@@ -46,5 +46,5 @@ func tryoutBuild(b *HeroBuild) *HeroBuild {
 	if b == nil {
 		return nil
 	}
-	return &HeroBuild{Suggest: b.Suggest, Picture: b.Picture}
+	return &HeroBuild{Suggest: b.Suggest, Icons: b.Icons, Picture: b.Picture}
 }

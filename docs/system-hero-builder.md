@@ -26,7 +26,8 @@ look on and says what a piece brings with it.
           "skill": ["Lift"]
         }
       }
-    }
+    },
+    "icons": { "career": { "Sailor": "anchor" } }
   }
 }]
 ```
@@ -38,6 +39,8 @@ look on and says what a piece brings with it.
 - `suggest` is step, then entry, then what it fills: another step's field key, or
   `skill`, `language`, `perk` or `ability` for the choices a pick leaves open. It
   lists names as the entries spell them.
+- `icons` is step, then entry, then the name of a Font Awesome solid icon for an
+  entry without a picture of its own. Without one the entry shows its first letter.
 
 ## What a suggestion can and can't do
 

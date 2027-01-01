@@ -50,6 +50,21 @@ func TestSanitizeCreatorBuild(t *testing.T) {
 	}
 }
 
+func TestSanitizeCreatorBuildIcons(t *testing.T) {
+	m := buildManifest(&CreatorBuildDef{Icons: map[string]map[string]string{
+		"class": {"Fury": "hand-fist", "Conduit": `x" onload="`},
+		"level": {"1": "star"},
+	}})
+	m.sanitizeCreatorBuild()
+	got := m.EntityPresets[0].CreatorBuild.Icons
+	if len(got) != 1 || len(got["class"]) != 1 || got["class"]["Fury"] != "hand-fist" {
+		t.Errorf("icons = %v, want only the Fury's", got)
+	}
+	if len(m.CreatorBuildWarnings) != 2 {
+		t.Errorf("warnings = %v, want two", m.CreatorBuildWarnings)
+	}
+}
+
 func TestSanitizeCreatorBuildDropsAnUnknownSheet(t *testing.T) {
 	m := buildManifest(&CreatorBuildDef{Sheet: "someone-elses"})
 	m.sanitizeCreatorBuild()

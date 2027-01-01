@@ -414,6 +414,7 @@
       self.plan.steps = self.plan.steps || [];
       self.terms = res.terms;
       self.ownFirst();
+      self.takeHands();
       if (self.preload) self.adopt(self.preload); else if (self.tryout) self.adopt(self.stored() || {}); else self.restore();
       self.prefill();
       self.syncLevelSteps();
@@ -427,6 +428,16 @@
       var page = self.root.querySelector('.hc-loading__text');
       if (page) page.textContent = 'The creator could not open. Reload the page to try again.';
     });
+  };
+
+  // The hands-on look (hero_hands.js) takes the stage look's place when the
+  // system asks for it, which only the plan says. The Customizer's workshop
+  // keeps its own.
+  Creator.prototype.takeHands = function () {
+    var S = this.plan.build && StageCreator && this instanceof StageCreator && !this.root.hasAttribute('data-workshop') && hands();
+    if (!S) return;
+    Object.setPrototypeOf(this, S.prototype);
+    this.begin();
   };
 
   // What the own-entry card and the cards of the player's own entries need
@@ -1070,7 +1081,8 @@
         return r && (r.fields || []).indexOf('stamina_max') >= 0 && (r.at || []).indexOf(1) >= 0 ? m + (num(r.by) || 0) : m;
       }, n);
     }, 0);
-    o.stamina = sumOf([num(cp.starting_stamina), kitBest('stamina_bonus')]);
+    // A kit's bonus alone is no figure: the part it adds to has to be picked.
+    o.stamina = cls ? sumOf([num(cp.starting_stamina), kitBest('stamina_bonus')]) : null;
     if (o.stamina != null) o.stamina += raised;
     o.rec = num(cp.recoveries);
     var speed = num(ap.speed);
@@ -1080,9 +1092,9 @@
         if (m) speed = Math.max(speed, +m[1]);
       });
     }
-    o.speed = sumOf([speed, kitBest('speed_bonus')]);
+    o.speed = anc ? sumOf([speed, kitBest('speed_bonus')]) : null;
     o.size = anc && ap.size != null ? String(ap.size) : null;
-    o.stab = sumOf([num(ap.stability), kitBest('stability_bonus')]);
+    o.stab = anc ? sumOf([num(ap.stability), kitBest('stability_bonus')]) : null;
     this.declaredFigures().forEach(function (f) { o[f.key] = f.field ? self.sumFor(f.field) : self.pickText(f.step, f.property); });
     return o;
   };
@@ -3195,10 +3207,8 @@
     if (window.Chronicle && Chronicle.go) Chronicle.go(to); else window.location.href = to;
   };
 
-  // Sends the finished hero to the server: a new one, or in practice mode a
-  // change to the practice hero being edited. The one place a hero is kept.
-  Creator.prototype.persist = function (name, picks, levelPicks, grantPicks) {
-    var edit = this.practice && this.updateUrl, url = edit ? this.updateUrl : this.createUrl, method = edit ? 'PUT' : 'POST';
+  // What the server makes or changes a hero from, and works out a preview of.
+  Creator.prototype.heroBody = function (name, picks, levelPicks, grantPicks) {
     var body = { name: name, picks: picks }, self = this, about = {};
     this.aboutFields().forEach(function (f) { var v = String(self.about[f.key] || '').trim(); if (v) about[f.key] = v; });
     if (Object.keys(about).length) body.about = about;
@@ -3208,6 +3218,14 @@
     if (up) body.raises = up;
     if (!this.practice && levelPicks && Object.keys(levelPicks).length) body.levelPicks = levelPicks;
     if (!this.practice && grantPicks && Object.keys(grantPicks).length) body.grantPicks = grantPicks;
+    return body;
+  };
+
+  // Sends the finished hero to the server: a new one, or in practice mode a
+  // change to the practice hero being edited. The one place a hero is kept.
+  Creator.prototype.persist = function (name, picks, levelPicks, grantPicks) {
+    var edit = this.practice && this.updateUrl, url = edit ? this.updateUrl : this.createUrl, method = edit ? 'PUT' : 'POST';
+    var body = this.heroBody(name, picks, levelPicks, grantPicks);
     // A copy of the player's own hero: the server reads that hero again.
     if (this.practice && !edit && this.preload && this.preload.copy) body.copy = true;
     return window.Chronicle && Chronicle.apiFetch
@@ -3220,14 +3238,8 @@
   // theirs, so the Director's times and ask-first entries hold. A field the
   // server says can't be changed here is named, and the rest is still saved.
   Creator.prototype.saveRebuild = function (picks, grants, fail) {
-    var self = this, body = { name: this.name, picks: picks }, about = {};
-    this.aboutFields().forEach(function (f) { var v = String(self.about[f.key] || '').trim(); if (v) about[f.key] = v; });
-    if (Object.keys(about).length) body.about = about;
-    var placed = this.numbersPlaced();
-    if (placed) body.characteristics = placed;
-    var up = placed && this.raisesChosen();
-    if (up) body.raises = up;
-    if (Object.keys(grants).length) body.grantPicks = grants;
+    var self = this, body = this.heroBody(this.name, picks, null, grants);
+    this.sinceOpened(body);
     function call(url, method, b) {
       return Chronicle.apiFetch(url, { method: method, body: b, csrfToken: self.csrf }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
@@ -3238,6 +3250,7 @@
     }
     function home() { if (Chronicle.go) Chronicle.go(self.heroUrl); else window.location.href = self.heroUrl; }
     call(this.buildUrl, 'POST', body).then(function (res) {
+      if (res.changed) { self.changedElsewhere(); return null; }
       var patch = res.patch || {}, left = (res.left || []).map(function (k) { var st = self.stepByKey(k); return st ? lower(st.label) : k; });
       var saved = Object.keys(patch).length ? call(self.fieldsUrl, 'PUT', { fields_patch: patch }) : Promise.resolve({});
       return saved.then(function () {
@@ -3249,6 +3262,23 @@
         btn.disabled = false;
       });
     }).catch(function (e) { fail(e && e.message ? e.message : 'Your changes could not be saved. Check your connection and try again.'); });
+  };
+
+  // What a save of an opened hero says besides its picks: the mark of the
+  // hero as it was opened, so a change made elsewhere since is noticed.
+  Creator.prototype.sinceOpened = function (body) {
+    if (this.preload && this.preload.seen) body.seen = this.preload.seen;
+    if (this.anyway) body.anyway = true;
+  };
+  // Someone else changed the same hero while it was open here: nothing has
+  // been saved, and the player says whose changes stay.
+  Creator.prototype.changedElsewhere = function () {
+    var err = this.root.querySelector('[data-error]'), btn = this.root.querySelector('[data-act="create"]');
+    err.innerHTML = 'This hero was changed somewhere else while you had it open. ' +
+      '<button type="button" class="hc-link" data-act="saveanyway">Save mine over it</button> ' +
+      '<button type="button" class="hc-link" data-act="loadtheirs">Load theirs and lose mine</button>';
+    err.hidden = false;
+    btn.disabled = false;
   };
 
   // The player's own draft entries they picked are kept to the hero just
@@ -3306,6 +3336,8 @@
       case 'quick': this.quick(); break;
       case 'unbuy': this.unbuy(); break;
       case 'create': this.create(); break;
+      case 'saveanyway': this.anyway = true; this.create(); break;
+      case 'loadtheirs': window.location.reload(); break;
       case 'nothere':
         var nh = this.$('.hc-nh');
         this.nh[st.fieldKey] = !this.nh[st.fieldKey];
@@ -3512,11 +3544,11 @@
   // page's data-widget mount, then mounts it through register().
   // The stage look is a subclass in its own file (hero_stage.js, listed ahead
   // of this one): it is built once, from what it may borrow of the creator.
-  var StageCreator = null, WorkshopCreator = null;
+  var StageCreator = null, WorkshopCreator = null, HandsCreator = null;
   function kitOf() {
     return {
       esc: esc, lower: lower, cap: cap, an: an, plain: plain, words: words, hasOwn: hasOwn, factsOf: factsOf, buyList: buyList, itemText: itemText,
-      motion: motion, ms: ms, rel: rel, qa: qa, q1: q1, onScreen: onScreen, dockedBar: dockedBar, I: I, num: num, sumOf: sumOf
+      motion: motion, ms: ms, rel: rel, qa: qa, q1: q1, onScreen: onScreen, dockedBar: dockedBar, I: I, num: num, sumOf: sumOf, gm: gm, grantList: grantList, grantOpts: grantOpts, grantKind: grantKind, inline: inline, levelKey: LEVEL_KEY, askNoun: askNoun
     };
   }
   function stage() {
@@ -3528,6 +3560,11 @@
     var S = stage();
     if (!WorkshopCreator && S && typeof window.ChronicleHeroWorkshop === 'function') WorkshopCreator = window.ChronicleHeroWorkshop(S, kitOf());
     return WorkshopCreator;
+  }
+
+  function hands() {
+    if (!HandsCreator && stage() && typeof window.ChronicleHeroHands === 'function') HandsCreator = window.ChronicleHeroHands(stage(), kitOf());
+    return HandsCreator;
   }
 
   function register() {
