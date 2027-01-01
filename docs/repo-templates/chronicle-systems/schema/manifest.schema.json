@@ -911,6 +911,19 @@
           "items": { "type": "string" },
           "description": "Entry properties the hero creator never prints, because only its sums read them."
         },
+        "creator_build": {
+          "type": "object",
+          "properties": {
+            "sheet": {"type": "string", "description": "The package widget drawn under the hero, given its fields in data-fields-data."},
+            "suggest": {
+              "type": "object",
+              "description": "What an entry brings along: step, entry name, then the step or grant kind (skill, language, perk, ability) it fills, and the names.",
+              "additionalProperties": {"type": "object", "maxProperties": 200, "additionalProperties": {"type": "object", "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 24, "items": {"type": "string", "minLength": 1, "maxLength": 120}}}}
+            }
+          },
+          "additionalProperties": false,
+          "description": "Asks the hero creator for its hands-on look: the hero in the middle, pieces dragged onto it. See docs/system-hero-builder.md."
+        },
         "foundry_pull_fields": {
           "type": "array",
           "items": {

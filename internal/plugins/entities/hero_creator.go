@@ -240,6 +240,28 @@ type HeroPlan struct {
 	// choices its level table asks at level 1, by step field key and then
 	// entry name in lower case. Set only for the new-hero creator.
 	LevelAsks map[string]map[string][]HeroLevelAsk `json:"levelAsks,omitempty"`
+	// Build is set when the system asks for the hands-on look: the hero in the
+	// middle, pieces dragged onto it. Nil keeps the steps.
+	Build *HeroBuild `json:"build,omitempty"`
+}
+
+// HeroBuild is how the creator's hands-on look is dressed: the package widget
+// that draws the sheet so far, and what each entry suggests, by step, entry and
+// the step or grant kind it fills. Suggestions are only filled in on the page;
+// every pick sent is checked like any other.
+type HeroBuild struct {
+	Sheet   string                                    `json:"sheet,omitempty"`
+	Suggest map[string]map[string]map[string][]string `json:"suggest,omitempty"`
+	// Picture is the class picture's field and pictures, when the system ships
+	// them (hero_pictures.go).
+	Picture *HeroBuildPictures `json:"picture,omitempty"`
+}
+
+// HeroBuildPictures is the picture each value of Field gives a hero.
+type HeroBuildPictures struct {
+	Field string                  `json:"field"`
+	None  *HeroPicture            `json:"none,omitempty"`
+	Of    map[string]*HeroPicture `json:"of,omitempty"`
 }
 
 // HeroPlanner supplies a campaign's creator steps. director says whether the
@@ -280,6 +302,13 @@ type HeroRequest struct {
 	// GrantPicks answers the choices the picked entries leave open,
 	// by "grant:<field>:<n>" (see addHeroGrants).
 	GrantPicks map[string][]string `json:"grantPicks,omitempty"`
+	// Dropped is what the player took off a hero opened in the creator, by
+	// grant kind and stored value, so a swapped ability leaves its list.
+	Dropped map[string][]string `json:"dropped,omitempty"`
+	// Seen is the preload's mark of the hero as it was opened; Anyway saves
+	// over a change made since.
+	Seen   string `json:"seen,omitempty"`
+	Anyway bool   `json:"anyway,omitempty"`
 }
 
 // heroAccess says whether the viewer may use the creator and, if so, whether
@@ -608,6 +637,12 @@ func heroParentHasEntries(step *HeroStep, parentName string) bool {
 // be skipped; when it is left with one entry that entry is filled in, so the
 // hero never rests on the client having sent it.
 func buildHeroFields(plan *HeroPlan, picks map[string]HeroPick) (fields map[string]any, asks []HeroAsk, err error) {
+	return heroFieldsFrom(plan, picks, true)
+}
+
+// heroFieldsFrom is buildHeroFields; whole false leaves a required step that
+// is still empty out, for a hero half made.
+func heroFieldsFrom(plan *HeroPlan, picks map[string]HeroPick, whole bool) (fields map[string]any, asks []HeroAsk, err error) {
 	resolved, err := resolveHeroPicks(plan, picks, false)
 	if err != nil {
 		return nil, nil, err
@@ -641,6 +676,9 @@ func buildHeroFields(plan *HeroPlan, picks map[string]HeroPick) (fields map[stri
 			}
 			if step.Rules.Prefilled != "" {
 				fields[step.FieldKey] = step.Rules.Prefilled
+				continue
+			}
+			if !whole {
 				continue
 			}
 			return nil, nil, apperror.NewBadRequest(fmt.Sprintf("choose the %s; it can't be skipped", strings.ToLower(step.Label)))

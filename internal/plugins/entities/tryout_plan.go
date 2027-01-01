@@ -21,7 +21,7 @@ func tryoutPlan(plan *HeroPlan) *HeroPlan {
 	if plan == nil {
 		return out
 	}
-	out.SystemID, out.SystemName, out.Hides = plan.SystemID, plan.SystemName, plan.Hides
+	out.SystemID, out.SystemName, out.Hides, out.Build = plan.SystemID, plan.SystemName, plan.Hides, tryoutBuild(plan.Build)
 	for _, st := range plan.Steps {
 		step := HeroStep{FieldKey: st.FieldKey, Label: st.Label, Choices: []HeroChoice{}, Needed: st.Needed, Parent: st.Parent, CountFrom: st.CountFrom, Multi: st.Multi}
 		for _, c := range st.Choices {
@@ -38,4 +38,13 @@ func tryoutPlan(plan *HeroPlan) *HeroPlan {
 		}
 	}
 	return out
+}
+
+// tryoutBuild keeps the hands-on look for a visitor without the sheet under
+// it, which reads campaign pages a visitor has no door to.
+func tryoutBuild(b *HeroBuild) *HeroBuild {
+	if b == nil {
+		return nil
+	}
+	return &HeroBuild{Suggest: b.Suggest, Picture: b.Picture}
 }

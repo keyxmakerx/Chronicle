@@ -36,6 +36,10 @@ type SystemManifest struct {
 	// (hero_pictures.go), kept for the diagnostics report. Never serialized.
 	HeroPictureWarnings []string `json:"-"`
 
+	// CreatorBuildWarnings lists creator_build parts dropped at load
+	// (creator_build.go), kept for the diagnostics report. Never serialized.
+	CreatorBuildWarnings []string `json:"-"`
+
 	// ID is the unique machine-readable identifier (e.g., "dnd5e").
 	ID string `json:"id"`
 
@@ -786,6 +790,10 @@ type EntityPresetDef struct {
 	// nothing secret belongs here.
 	CreatorHides []string `json:"creator_hides,omitempty"`
 
+	// CreatorBuild asks the hero creator for its hands-on look, with what each
+	// piece brings along (creator_build.go). Absent: the creator keeps its steps.
+	CreatorBuild *CreatorBuildDef `json:"creator_build,omitempty"`
+
 	// CreatorNumbers lets the hero creator fill in a new hero's starting
 	// numbers from the entries picked at its steps. Absent: the creator
 	// leaves every number for the sheet.
@@ -1273,6 +1281,7 @@ func (m *SystemManifest) BuildValidationReport() *ValidationReport {
 	r.Warnings = append(r.Warnings, m.DesignWarnings...)
 	r.Warnings = append(r.Warnings, m.EntryFieldWarnings...)
 	r.Warnings = append(r.Warnings, m.HeroPictureWarnings...)
+	r.Warnings = append(r.Warnings, m.CreatorBuildWarnings...)
 
 	// Generate warnings.
 	if r.CategoryCount == 0 {
@@ -1450,6 +1459,7 @@ func ValidateManifest(m *SystemManifest) error {
 
 	m.sanitizePlayBlocks()
 	m.sanitizeCreatorBlocks()
+	m.sanitizeCreatorBuild()
 	m.sanitizeEntryFields()
 	m.sanitizeHeroPictures()
 	m.sanitizeEntryEffects()

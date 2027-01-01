@@ -13,6 +13,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/middleware"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
 // "Open in the builder": the hero creator opened on a player's own hero.
@@ -68,6 +69,14 @@ type heroRebuildPreload struct {
 	Name  string              `json:"name"`
 	Picks map[string]HeroPick `json:"picks"`
 	About map[string]string   `json:"about,omitempty"`
+	// Held is what its lists hold by grant kind, and Scores its
+	// characteristics, so the creator shows them as picked.
+	Held   map[string][]string `json:"held,omitempty"`
+	Scores map[string]int      `json:"scores,omitempty"`
+	// Seen marks the hero as it is now (heroSeen).
+	Seen string `json:"seen,omitempty"`
+	// Image is the hero's own picture, which the class picture gives way to.
+	Image string `json:"image,omitempty"`
 }
 
 // rebuildHeroPage renders the creator on the viewer's own hero
@@ -88,7 +97,11 @@ func (h *Handler) rebuildHeroPage(c *echo.Context, cc *campaigns.CampaignContext
 	}
 	hidden := heroHiddenKeys(e, types, cc.CanAuthorDmOnly())
 	picks, _ := practiceCopyFields(plan, e.FieldsData, hidden)
-	pre := heroRebuildPreload{Name: e.Name, Picks: picks, About: map[string]string{}}
+	pre := heroRebuildPreload{Name: e.Name, Picks: picks, About: map[string]string{},
+		Held: heroHeld(plan, e.FieldsData, hidden), Scores: heroScoresNow(plan, e.FieldsData, hidden), Seen: heroSeen(plan, et, e, hidden)}
+	if e.ImagePath != nil && *e.ImagePath != "" {
+		pre.Image = layouts.MediaURL(ctx, *e.ImagePath)
+	}
 	for _, f := range heroAbout(et) {
 		if v, ok := e.FieldsData[f.Key].(string); ok && v != "" && !hidden[f.Key] {
 			pre.About[f.Key] = v
@@ -100,15 +113,16 @@ func (h *Handler) rebuildHeroPage(c *echo.Context, cc *campaigns.CampaignContext
 	}
 	base := "/campaigns/" + cc.Campaign.ID + "/entities/" + e.ID
 	return middleware.Render(c, http.StatusOK, HeroCreatorPage(cc, HeroCreatorView{
-		TypeName:  et.Name,
-		ForSelf:   true,
-		CSRFToken: middleware.GetCSRFToken(c),
-		TermsURL:  h.termsURLIf(ctx, cc.Campaign.ID, "/campaigns/"+cc.Campaign.ID+"/characters/new/terms"),
-		Look:      heroLookFrom(c.QueryParam("look")),
-		Preload:   string(raw),
-		BuildURL:  base + "/hero-build",
-		FieldsURL: base + "/fields",
-		HeroURL:   base,
+		TypeName:   et.Name,
+		ForSelf:    true,
+		CSRFToken:  middleware.GetCSRFToken(c),
+		TermsURL:   h.termsURLIf(ctx, cc.Campaign.ID, "/campaigns/"+cc.Campaign.ID+"/characters/new/terms"),
+		Look:       heroLookFrom(c.QueryParam("look")),
+		Preload:    string(raw),
+		BuildURL:   base + "/hero-build",
+		FieldsURL:  base + "/fields",
+		HeroURL:    base,
+		PreviewURL: "/campaigns/" + cc.Campaign.ID + "/characters/new/preview?hero=" + e.ID,
 	}))
 }
 
@@ -135,6 +149,16 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	types, err := h.service.GetEntityTypes(ctx, cc.Campaign.ID)
+	if err != nil {
+		return err
+	}
+	hidden := heroHiddenKeys(e, types, cc.CanAuthorDmOnly())
+	// Someone else changed these parts since the creator opened: say so and
+	// change nothing, unless the player has already said to go on.
+	if req.Seen != "" && !req.Anyway && req.Seen != heroSeen(plan, et, e, hidden) {
+		return c.JSON(http.StatusOK, map[string]any{"changed": true})
+	}
 	fields, asks, err := buildHeroFields(plan, req.Picks)
 	if err != nil {
 		return err
@@ -157,12 +181,14 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 	for _, a := range asks {
 		fields[a.FieldKey] = a.EntryName
 	}
-	types, err := h.service.GetEntityTypes(ctx, cc.Campaign.ID)
-	if err != nil {
-		return err
+	had := takeOffHero(plan, e.FieldsData, req.Dropped)
+	patch := heroBuildPatch(had, fields, hidden)
+	// A list that only lost names has nothing built to change it.
+	for f := range heroGrantFields(plan) {
+		if _, ok := patch[f]; !ok && !hidden[f] && !sameFieldValue(e.FieldsData[f], had[f]) {
+			patch[f] = had[f]
+		}
 	}
-	hidden := heroHiddenKeys(e, types, cc.CanAuthorDmOnly())
-	patch := heroBuildPatch(e.FieldsData, fields, hidden)
 
 	typeFields := append([]FieldDefinition{}, et.Fields...)
 	if e.FieldOverrides != nil {
