@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -267,7 +268,18 @@ func (a *encountersPageAdapter) LayeredFields(ctx context.Context, campaignID st
 			}
 			continue
 		}
-		if got := layeredFieldText(out[id], keys, pl.Layers); len(got) > 0 {
+		// A layer may set a key from another field ("@might"), so those are
+		// read too; only the keys asked for go back.
+		own := out[id]
+		if more := layerRefs(pl.Layers, keys); len(more) > 0 {
+			extra, err := a.Fields(ctx, campaignID, []string{id}, append(append([]string{}, keys...), more...), v)
+			if err != nil {
+				slog.Warn("encounters: a hero's fields unavailable; using the page's numbers", slog.String("campaign_id", campaignID), slog.Any("error", err))
+				continue
+			}
+			own = extra[id]
+		}
+		if got := layeredFieldText(own, keys, pl.Layers); len(got) > 0 {
 			out[id] = got
 		} else {
 			delete(out, id)
@@ -276,23 +288,44 @@ func (a *encountersPageAdapter) LayeredFields(ctx context.Context, campaignID st
 	return out, nil
 }
 
-// layeredFieldText is one page's field text with the layers applied to the
-// keys' numbers; a key a layer leaves with no number is dropped.
-func layeredFieldText(own map[string]string, keys []string, layers []transformations.Layer) map[string]string {
-	raw := map[string]any{}
-	out := map[string]string{}
-	for k, s := range own {
-		raw[k], out[k] = s, s
-	}
-	num := layeredNumbers(raw, layers)
+// layerRefs is the fields the layers' "@key" values name that keys leaves
+// out.
+func layerRefs(layers []transformations.Layer, keys []string) []string {
+	have := map[string]bool{}
 	for _, k := range keys {
-		if n, ok := num(k); ok {
-			out[k] = strconv.Itoa(n)
-		} else {
-			delete(out, k)
+		have[k] = true
+	}
+	var out []string
+	for _, l := range layers {
+		for _, c := range l.Changes {
+			var ref string
+			if c.Op != transformations.OpSet || json.Unmarshal(c.Value, &ref) != nil || !strings.HasPrefix(ref, "@") {
+				continue
+			}
+			if k := ref[1:]; k != "" && !have[k] {
+				have[k] = true
+				out = append(out, k)
+			}
 		}
 	}
 	return out
+}
+
+// layeredFieldText is one page's field text with the layers applied to the
+// keys' numbers, only those keys; a key with no number is left out.
+func layeredFieldText(own map[string]string, keys []string, layers []transformations.Layer) map[string]string {
+	raw := map[string]any{}
+	for k, s := range own {
+		raw[k] = s
+	}
+	num := layeredNumbers(raw, layers)
+	want := map[string]string{}
+	for _, k := range keys {
+		if n, ok := num(k); ok {
+			want[k] = strconv.Itoa(n)
+		}
+	}
+	return want
 }
 
 // Heroes walks every page of typeIDs the viewer may see, a page of results

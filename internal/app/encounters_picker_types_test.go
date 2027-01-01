@@ -175,7 +175,7 @@ func TestLayeredFieldText(t *testing.T) {
 	ch := func(field, op, value string) transformations.Change {
 		return transformations.Change{Field: field, Op: op, Value: json.RawMessage(value)}
 	}
-	own := map[string]string{"stamina_max": "21", "stamina_current": "14"}
+	own := map[string]string{"stamina_max": "21", "stamina_current": "14", "recoveries_max": "8"}
 	keys := []string{"stamina_max", "stamina_current"}
 	tests := []struct {
 		name   string
@@ -187,6 +187,7 @@ func TestLayeredFieldText(t *testing.T) {
 		{"set", layer(ch("stamina_max", transformations.OpSet, "30")), map[string]string{"stamina_max": "30", "stamina_current": "14"}},
 		{"set to words", layer(ch("stamina_current", transformations.OpSet, `"gone"`)), map[string]string{"stamina_max": "21"}},
 		{"other field", layer(ch("might", transformations.OpAdd, "1")), map[string]string{"stamina_max": "21", "stamina_current": "14"}},
+		{"from a field outside the keys", layer(ch("stamina_max", transformations.OpSet, `"@recoveries_max"`)), map[string]string{"stamina_max": "8", "stamina_current": "14"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -197,5 +198,10 @@ func TestLayeredFieldText(t *testing.T) {
 	}
 	if own["stamina_max"] != "21" {
 		t.Errorf("the page's own fields changed: %v", own)
+	}
+	refs := layerRefs(layer(ch("stamina_max", transformations.OpSet, `"@recoveries_max"`), ch("stamina_current", transformations.OpSet, `"@stamina_max"`),
+		ch("might", transformations.OpAdd, "1")), keys)
+	if !reflect.DeepEqual(refs, []string{"recoveries_max"}) {
+		t.Errorf("layerRefs: %v", refs)
 	}
 }

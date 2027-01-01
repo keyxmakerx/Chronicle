@@ -667,9 +667,6 @@ func flattenMarkup(s string) string {
 	})
 }
 
-// pickConditions keeps the entries the system marks as conditions, plus the
-// ones it names in Also, sorted by name, with the rule text from the entry's
-// description or summary.
 // ConditionNames is the names of the conditions the screen lists, for a
 // tool outside the screen that offers the same ones.
 func ConditionNames(items []systems.ReferenceItem, c *systems.DMScreenConditions) []string {
@@ -684,6 +681,9 @@ func ConditionNames(items []systems.ReferenceItem, c *systems.DMScreenConditions
 	return out
 }
 
+// pickConditions keeps the entries the system marks as conditions, plus the
+// ones it names in Also, sorted by name, with the rule text from the entry's
+// description or summary.
 func pickConditions(items []systems.ReferenceItem, c *systems.DMScreenConditions) []ConditionView {
 	also := make(map[string]bool, len(c.Also))
 	for _, slug := range c.Also {
