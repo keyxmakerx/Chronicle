@@ -51,3 +51,17 @@ func runRoutes(cg *echo.Group, h *RunHandler) {
 	// Any member reads what was shown to them; the service filters rows.
 	cg.GET("/table/shown", h.Shown)
 }
+
+// RegisterPracticeRoutes mounts the practice fight routes. They sit on the
+// campaign's own door only: the Foundry frame has its own practice, so an
+// outside app's grant never reads a Chronicle practice.
+func RegisterPracticeRoutes(e *echo.Echo, h *PracticeHandler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService) {
+	cg := e.Group("/campaigns/:id",
+		auth.RequireAuth(authSvc),
+		campaigns.RequireCampaignAccess(campaignSvc),
+	)
+	cg.GET("/encounter-practice", h.Current)
+	cg.POST("/encounter-practice", h.Start)
+	cg.PUT("/encounter-practice", h.Save)
+	cg.DELETE("/encounter-practice", h.End)
+}

@@ -67,6 +67,8 @@ var notSaved = map[string]bool{
 	"campaign_member_look_picks": true, "customize_drafts": true,
 	"deck_fresh_seen": true, "campaign_roll_member_dice": true,
 	"hero_levelup_lease": true, "player_change_seen": true,
+	// A practice fight: one Director trying things out, never part of the story.
+	"encounter_practice_runs": true,
 
 	// Which features the campaign has turned on. Turning one off by going back
 	// would hide its pages without anyone choosing that.

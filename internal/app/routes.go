@@ -8233,6 +8233,12 @@ func (a *App) RegisterRoutes() {
 		}
 		runHandler := encounters.NewRunHandler(runSvc)
 		encounters.RegisterRunRoutes(e, runHandler, campaignService, authService)
+		// Practice fights: their own table and service, wired to no listener,
+		// change hook or publisher, so a practice reaches no one else. The
+		// run repository is passed only to read the pools a fight starts from.
+		practiceSvc := encounters.NewPracticeService(encounters.NewPracticeRepository(a.DB),
+			encounters.NewRunRepository(a.DB), encounterSvc, encounterPages)
+		encounters.RegisterPracticeRoutes(e, encounters.NewPracticeHandler(practiceSvc), campaignService, authService)
 		// The Fight tab of the Foundry frame's DM Screen.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			encounters.RegisterRunAppRoutes(notesApp, runHandler)

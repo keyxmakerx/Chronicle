@@ -159,6 +159,11 @@ func (s *runService) Current(ctx context.Context, campaignID string, v Viewer) (
 // unlinkGone clears a line's page when the page has gone or the viewer may
 // no longer see it, the way an encounter row keeps its name.
 func (s *runService) unlinkGone(ctx context.Context, campaignID string, run *Run, v Viewer) error {
+	return unlinkHidden(ctx, s.pages, campaignID, run, v)
+}
+
+// unlinkHidden is unlinkGone for any fight, the real one or a practice.
+func unlinkHidden(ctx context.Context, pages PageDirectory, campaignID string, run *Run, v Viewer) error {
 	var ids []string
 	for _, l := range run.Lines {
 		if l.EntityID != "" {
@@ -168,7 +173,7 @@ func (s *runService) unlinkGone(ctx context.Context, campaignID string, run *Run
 	if len(ids) == 0 {
 		return nil
 	}
-	names, err := s.pages.Names(ctx, campaignID, ids, v)
+	names, err := pages.Names(ctx, campaignID, ids, v)
 	if err != nil {
 		return apperrorInternal(err)
 	}
@@ -212,14 +217,27 @@ func (s *runService) Start(ctx context.Context, campaignID string, v Viewer, in 
 	return s.Current(ctx, campaignID, v)
 }
 
-// layOut applies the game system's fight rules to a new fight, best effort:
-// when the rules or the pages' fields can't be read the fight still starts,
-// the typed-initiative way or with numbers left for the DM to type.
+// layOut applies the game system's fight rules to a new fight.
 func (s *runService) layOut(ctx context.Context, campaignID string, v Viewer, run *Run) {
+	layOutFight(ctx, s.pages, s.repo, s.now, campaignID, v, run)
+}
+
+// poolReader reads the pools a fight starts from. A practice reads them the
+// same way but never writes them, so it is given only this.
+type poolReader interface {
+	LastParty(ctx context.Context, campaignID string) (PartyLeft, bool, error)
+	LastDirector(ctx context.Context, campaignID string) (DirectorLeft, bool, error)
+}
+
+// layOutFight applies the game system's fight rules to a new fight, best
+// effort: when the rules or the pages' fields can't be read the fight still
+// starts, the typed-initiative way or with numbers left for the DM to type.
+// It only reads, so the real fight and a practice share it.
+func layOutFight(ctx context.Context, pages PageDirectory, pools poolReader, now func() time.Time, campaignID string, v Viewer, run *Run) {
 	if run.Kind == KindScene {
 		return
 	}
-	pt, err := s.pages.PickerTypes(ctx, campaignID)
+	pt, err := pages.PickerTypes(ctx, campaignID)
 	if err != nil {
 		slog.Warn("encounters: fight rules unavailable; starting with initiative", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		return
@@ -237,14 +255,14 @@ func (s *runService) layOut(ctx context.Context, campaignID string, v Viewer, ru
 	}
 	var fields map[string]map[string]string
 	if len(ids) > 0 && len(keys) > 0 {
-		if fields, err = s.pages.Fields(ctx, campaignID, ids, keys, v); err != nil {
+		if fields, err = pages.Fields(ctx, campaignID, ids, keys, v); err != nil {
 			slog.Warn("encounters: page fields unavailable for the fight", slog.String("campaign_id", campaignID), slog.Any("error", err))
 			fields = nil
 		}
 	}
 	applyRules(run, pt.Fight, fields)
 	if run.DirectorLasts {
-		last, found, err := s.repo.LastDirector(ctx, campaignID)
+		last, found, err := pools.LastDirector(ctx, campaignID)
 		if err != nil {
 			slog.Warn("encounters: the Director's pool from the last fight is unavailable; starting it afresh", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		} else if found {
@@ -254,13 +272,13 @@ func (s *runService) layOut(ctx context.Context, campaignID string, v Viewer, ru
 	if run.Party == nil {
 		return
 	}
-	last, found, err := s.repo.LastParty(ctx, campaignID)
+	last, found, err := pools.LastParty(ctx, campaignID)
 	if err != nil {
 		slog.Warn("encounters: the heroes' pool from the last fight is unavailable; starting it full", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		return
 	}
 	if found {
-		carryParty(run, pt.Fight, last, s.now())
+		carryParty(run, pt.Fight, last, now())
 	}
 }
 
