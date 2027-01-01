@@ -44,6 +44,9 @@ type PickerTypes struct {
 	// Practice is what the game system lets a practice fight use; nil for
 	// nothing beyond the fight itself.
 	Practice *PracticeRules
+	// Conditions are the game system's condition names, offered as a
+	// practice drawer's suggestions (the Fight tab gets them from its mount).
+	Conditions []string
 }
 
 // PracticeRules is the game system's fight_practice block, copied from its

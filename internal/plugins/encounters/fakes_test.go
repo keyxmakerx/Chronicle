@@ -103,6 +103,8 @@ type fakePages struct {
 	fields map[string]map[string]string
 	// practice is the system's fight_practice block PickerTypes returns.
 	practice *PracticeRules
+	// conds is the system's condition names PickerTypes returns.
+	conds []string
 }
 
 func newFakePages() *fakePages {
@@ -143,7 +145,7 @@ func (f *fakePages) PickerTypes(_ context.Context, _ string) (PickerTypes, error
 	if f.pickerErr != nil {
 		return PickerTypes{}, f.pickerErr
 	}
-	return PickerTypes{Heroes: []int{1, 13}, Creatures: []int{5, 10}, Fight: f.fight, Practice: f.practice}, nil
+	return PickerTypes{Heroes: []int{1, 13}, Creatures: []int{5, 10}, Fight: f.fight, Practice: f.practice, Conditions: f.conds}, nil
 }
 
 func (f *fakePages) Fields(_ context.Context, campaignID string, ids, keys []string, _ Viewer) (map[string]map[string]string, error) {

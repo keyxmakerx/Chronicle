@@ -378,3 +378,25 @@ func TestPracticeFillsHeroStamina(t *testing.T) {
 		}
 	}
 }
+
+// A practice carries the game system's conditions, for the monster drawer
+// that has no list of its own; the real fight's view does not.
+func TestPracticeCarriesConditions(t *testing.T) {
+	p := newPracticeTest(t)
+	p.pages.conds = []string{"Dazed", "Prone"}
+	ctx := context.Background()
+	view, err := p.practice.Start(ctx, "c1", dm, PracticeStart{EncounterID: p.ready})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if len(view.Conditions) != 2 || view.Conditions[0] != "Dazed" {
+		t.Errorf("practice conditions: %v", view.Conditions)
+	}
+	real, err := p.runs.Start(ctx, "c1", dm, RunStart{EncounterID: p.ready})
+	if err != nil {
+		t.Fatalf("real start: %v", err)
+	}
+	if len(real.Conditions) != 0 {
+		t.Errorf("the real fight's view got conditions: %v", real.Conditions)
+	}
+}

@@ -548,6 +548,11 @@
     S.leaves = (v && v.leaves) || {};
     S.players = (v && v.players) || [];
     S.heroView = (v && v.practice && v.heroView) || null;
+    // A mount with no list of its own (a monster's Try drawer) takes the
+    // game system's conditions from the practice.
+    if (!S.conds.length && v && Array.isArray(v.conditions)) {
+      S.conds = v.conditions.filter(function (c) { return typeof c === 'string' && c; }).slice(0, 60);
+    }
     S.dirty = false;
     S.base = S.run && clone(S.run);
     draw(S);

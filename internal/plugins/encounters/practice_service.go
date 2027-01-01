@@ -92,6 +92,7 @@ func (s *practiceService) Current(ctx context.Context, campaignID string, v View
 		slog.Warn("encounters: stat blocks unavailable for the practice", slog.String("campaign_id", campaignID), slog.Any("error", err))
 	} else {
 		out.StatBlocks, out.HeroView = practiceBlocks(pt)
+		out.Conditions = pt.Conditions
 	}
 	return out, nil
 }

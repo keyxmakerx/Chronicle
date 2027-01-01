@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
@@ -104,7 +106,30 @@ func (a *encountersPageAdapter) PickerTypes(ctx context.Context, campaignID stri
 		StatBlocks: a.statBlocks(ctx, campaignID, creatures, npcs),
 		Fight:      a.fightRules(ctx, campaignID),
 		Practice:   a.practiceRules(ctx, campaignID, heroes),
+		Conditions: a.conditionNames(ctx, campaignID),
 	}, nil
+}
+
+// conditionNames is the enabled system's conditions as the DM Screen lists
+// them; nil without a system, a list or its data.
+func (a *encountersPageAdapter) conditionNames(ctx context.Context, campaignID string) []string {
+	if a.sys == nil {
+		return nil
+	}
+	active := a.sys.EnabledSystem(ctx, campaignID)
+	if active == nil || active.Info() == nil || active.Info().DMScreen == nil || active.Info().DMScreen.Conditions == nil {
+		return nil
+	}
+	dp := active.DataProvider()
+	if dp == nil {
+		return nil
+	}
+	items, err := dp.List(active.Info().DMScreen.Conditions.Category)
+	if err != nil {
+		slog.Warn("encounters: conditions unavailable", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return nil
+	}
+	return dmscreen.ConditionNames(items, active.Info().DMScreen.Conditions)
 }
 
 // practiceRules copies the enabled game system's fight_practice block; nil

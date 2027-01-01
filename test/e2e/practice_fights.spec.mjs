@@ -7,7 +7,8 @@
 // slow start before ending it; a practice kept from before is left alone; on
 // the Fight tab a fight started elsewhere gets a line and a way to it, the
 // practice stays, and comes back once that fight is over; and a practice
-// fold never mounts a stat block its game system hasn't vouched for.
+// fold never mounts a stat block its game system hasn't vouched for; and the
+// drawer offers the game system's conditions.
 //
 // RUN: NODE_PATH="$(npm root -g)" node --test test/e2e/practice_fights.spec.mjs
 
@@ -49,7 +50,7 @@ window.Chronicle = {
     if (typeof body === 'string') body = JSON.parse(body);
     S.log.push(m + ' ' + url);
     var path = url.replace(/^\\/campaigns\\/c1/, '');
-    var view = function (p) { return p ? { run: p.run, version: p.version, practice: true, statBlocks: [] } : { run: null, version: 0, practice: true }; };
+    var view = function (p) { return p ? { run: p.run, version: p.version, practice: true, statBlocks: [], conditions: ['Dazed', 'Prone'] } : { run: null, version: 0, practice: true }; };
     if (path === '/encounter-practice') {
       if (m === 'GET') return Promise.resolve(reply(200, view(S.practice)));
       if (m === 'DELETE') { var had = !!S.practice; S.practice = null; return Promise.resolve(reply(had ? 200 : 404, {})); }
@@ -122,6 +123,8 @@ test('Try it in a fight starts a practice, never touches the real fight or /roll
   await settle(p);
   assert.equal(await p.locator('.enc-try .erun-pstrip').count(), 1, 'the practice strip shows');
   assert.equal(await stored(p), true);
+  assert.deepEqual(await p.locator('.enc-try datalist option').evaluateAll((n) => n.map((o) => o.value)), ['Dazed', 'Prone'],
+    'the drawer offers the game system\'s conditions');
   await p.keyboard.press('Escape');
   await settle(p);
   assert.equal(await stored(p), false, 'closing ended the practice it began');
