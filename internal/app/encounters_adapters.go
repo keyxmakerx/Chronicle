@@ -103,7 +103,27 @@ func (a *encountersPageAdapter) PickerTypes(ctx context.Context, campaignID stri
 		Creatures:  unionIDs(creatures, npcs),
 		StatBlocks: a.statBlocks(ctx, campaignID, creatures, npcs),
 		Fight:      a.fightRules(ctx, campaignID),
+		Practice:   a.practiceRules(ctx, campaignID, heroes),
 	}, nil
+}
+
+// practiceRules copies the enabled game system's fight_practice block; nil
+// without a system or without the block.
+func (a *encountersPageAdapter) practiceRules(ctx context.Context, campaignID string, heroes []int) *encounters.PracticeRules {
+	if a.sys == nil {
+		return nil
+	}
+	active := a.sys.EnabledSystem(ctx, campaignID)
+	if active == nil || active.Info() == nil || active.Info().FightPractice == nil {
+		return nil
+	}
+	fp := active.Info().FightPractice
+	return &encounters.PracticeRules{
+		PrivateRolls: append([]string{}, fp.PrivateRolls...),
+		HeroView:     fp.HeroView, HeroTypes: heroes,
+		HeroStamina: fp.HeroStamina, HeroStaminaNow: fp.HeroStaminaNow,
+		SystemID: active.Info().ID,
+	}
 }
 
 // fightRules copies the enabled game system's Fight tab rules into the

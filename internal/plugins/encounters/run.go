@@ -184,6 +184,12 @@ type RunView struct {
 	Leaves map[string]string `json:"leaves,omitempty"`
 	// Players names who a scene row goes to; set only while a scene runs.
 	Players []Player `json:"players,omitempty"`
+	// HeroView is how a practice draws a hero's line; set only for a
+	// practice whose game system has one.
+	HeroView *StatBlock `json:"heroView,omitempty"`
+	// Practice marks a practice's view, so the Fight tab never mistakes it
+	// for the real fight.
+	Practice bool `json:"practice,omitempty"`
 }
 
 // EndedFight is a fight as it stood when the DM ended it.

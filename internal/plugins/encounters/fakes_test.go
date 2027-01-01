@@ -101,6 +101,8 @@ type fakePages struct {
 	// Fields reads, by page then key.
 	fight  *FightRules
 	fields map[string]map[string]string
+	// practice is the system's fight_practice block PickerTypes returns.
+	practice *PracticeRules
 }
 
 func newFakePages() *fakePages {
@@ -141,7 +143,7 @@ func (f *fakePages) PickerTypes(_ context.Context, _ string) (PickerTypes, error
 	if f.pickerErr != nil {
 		return PickerTypes{}, f.pickerErr
 	}
-	return PickerTypes{Heroes: []int{1, 13}, Creatures: []int{5, 10}, Fight: f.fight}, nil
+	return PickerTypes{Heroes: []int{1, 13}, Creatures: []int{5, 10}, Fight: f.fight, Practice: f.practice}, nil
 }
 
 func (f *fakePages) Fields(_ context.Context, campaignID string, ids, keys []string, _ Viewer) (map[string]map[string]string, error) {

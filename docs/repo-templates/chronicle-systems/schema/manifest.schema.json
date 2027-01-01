@@ -124,6 +124,34 @@
       },
       "description": "Extra panels one of this manifest's widgets adds to entity pages."
     },
+    "fight_practice": {
+      "type": "object",
+      "properties": {
+        "private_rolls": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "description": "entity_panels widgets that, mounted inside an element carrying data-practice, roll only for the person looking and write nothing. Only these stat blocks open in a practice fight."
+        },
+        "hero_view": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "A widget that draws one hero's numbers and abilities in a practice fight's line, under the same promise."
+        },
+        "hero_stamina": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The hero page field holding the hero's most Stamina, which fills a practice hero line."
+        },
+        "hero_stamina_now": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The hero page field holding what the hero's Stamina stands at."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What this system's widgets may do in a practice fight, where nothing reaches the table. Absent: a practice shows creatures' numbers without their stat block, and heroes without abilities."
+    },
     "director_data": {
       "type": "array",
       "items": {

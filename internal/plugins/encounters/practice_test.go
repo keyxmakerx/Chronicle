@@ -3,6 +3,7 @@ package encounters
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -313,6 +314,67 @@ func TestPracticeSaveKeepsWhatItIs(t *testing.T) {
 	for _, l := range out.Run.Lines {
 		if l.EntityID == "secret" {
 			t.Errorf("save pointed a line at another page: %+v", l)
+		}
+	}
+}
+
+// Only stat blocks the game system says roll privately reach a practice, and
+// each is marked so its fold mounts it as a practice.
+func TestPracticeBlocksKeepOnlyPrivateRollers(t *testing.T) {
+	pt := PickerTypes{Heroes: []int{1}, StatBlocks: []StatBlock{{Widget: "sb", SystemID: "ds", TypeIDs: []int{5}}, {Widget: "other", TypeIDs: []int{6}}}}
+	if blocks, hero := practiceBlocks(pt); len(blocks) != 0 || hero != nil {
+		t.Fatalf("without the system's word a practice got %+v %+v", blocks, hero)
+	}
+	pt.Practice = &PracticeRules{PrivateRolls: []string{"sb"}, HeroView: "sb", HeroTypes: []int{1}, SystemID: "ds"}
+	blocks, hero := practiceBlocks(pt)
+	if len(blocks) != 1 || blocks[0].Widget != "sb" || !blocks[0].Practice {
+		t.Errorf("blocks: %+v", blocks)
+	}
+	if hero == nil || hero.Widget != "sb" || !hero.Practice || hero.SystemID != "ds" || len(hero.TypeIDs) != 1 {
+		t.Errorf("hero view: %+v", hero)
+	}
+	if pt.StatBlocks[0].Practice {
+		t.Errorf("the real fight's stat blocks were marked")
+	}
+}
+
+// A practice hero line's Stamina comes from the hero's page when the game
+// system names the fields; the real fight's stays as it is.
+func TestPracticeFillsHeroStamina(t *testing.T) {
+	p := newPracticeTest(t)
+	p.pages.practice = &PracticeRules{HeroStamina: "stamina_max", HeroStaminaNow: "stamina_current"}
+	p.pages.fields = map[string]map[string]string{
+		"hero1": {"stamina_max": "21", "stamina_current": "14"},
+		"hero2": {"stamina_max": "18"},
+	}
+	ctx := context.Background()
+	view, err := p.practice.Start(ctx, "c1", dm, PracticeStart{EncounterID: p.ready})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	got := map[string][2]string{}
+	for _, l := range view.Run.Lines {
+		if l.Kind == LineHero {
+			m, n := "nil", "full"
+			if l.Max != nil {
+				m = strconv.Itoa(*l.Max)
+			}
+			if len(l.HP) > 0 && l.HP[0] != nil {
+				n = strconv.Itoa(*l.HP[0])
+			}
+			got[l.EntityID] = [2]string{m, n}
+		}
+	}
+	if got["hero1"] != [2]string{"21", "14"} || got["hero2"] != [2]string{"18", "full"} {
+		t.Errorf("hero Stamina: %v", got)
+	}
+	real, err := p.runs.Start(ctx, "c1", dm, RunStart{EncounterID: p.ready})
+	if err != nil {
+		t.Fatalf("real start: %v", err)
+	}
+	for _, l := range real.Run.Lines {
+		if l.Kind == LineHero && l.Max != nil {
+			t.Errorf("the real fight's hero line changed: %+v", l)
 		}
 	}
 }

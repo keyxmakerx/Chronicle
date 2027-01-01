@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,12 +87,86 @@ func (s *practiceService) Current(ctx context.Context, campaignID string, v View
 		}
 		out.Run, out.Version = run, row.Version
 	}
+	out.Practice = true
 	if pt, err := s.pages.PickerTypes(ctx, campaignID); err != nil {
 		slog.Warn("encounters: stat blocks unavailable for the practice", slog.String("campaign_id", campaignID), slog.Any("error", err))
-	} else if pt.StatBlocks != nil {
-		out.StatBlocks = pt.StatBlocks
+	} else {
+		out.StatBlocks, out.HeroView = practiceBlocks(pt)
 	}
 	return out, nil
+}
+
+// practiceBlocks keeps only the stat blocks the game system says roll
+// privately, marked for a practice, so a fold in a practice can never mount a
+// widget that would roll for the table. Without the system's word there are
+// none and the fold shows the page's numbers instead.
+func practiceBlocks(pt PickerTypes) ([]StatBlock, *StatBlock) {
+	out := []StatBlock{}
+	if pt.Practice == nil {
+		return out, nil
+	}
+	for _, b := range pt.StatBlocks {
+		if slices.Contains(pt.Practice.PrivateRolls, b.Widget) {
+			b.Practice = true
+			out = append(out, b)
+		}
+	}
+	var hero *StatBlock
+	if pt.Practice.HeroView != "" && len(pt.Practice.HeroTypes) > 0 {
+		hero = &StatBlock{Widget: pt.Practice.HeroView, SystemID: pt.Practice.SystemID,
+			TypeIDs: append([]int{}, pt.Practice.HeroTypes...), Practice: true}
+	}
+	return out, hero
+}
+
+// fillHeroStamina sets each hero line's Stamina from the hero's page, read
+// only, when the game system names the fields. A line whose page has no
+// number keeps the box empty for the Director to type.
+func fillHeroStamina(ctx context.Context, pages PageDirectory, campaignID string, v Viewer, pr *PracticeRules, run *Run) {
+	if pr == nil || pr.HeroStamina == "" {
+		return
+	}
+	var ids []string
+	for _, l := range run.Lines {
+		if l.Kind == LineHero && l.EntityID != "" {
+			ids = append(ids, l.EntityID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	keys := []string{pr.HeroStamina}
+	if pr.HeroStaminaNow != "" {
+		keys = append(keys, pr.HeroStaminaNow)
+	}
+	fields, err := pages.Fields(ctx, campaignID, ids, keys, v)
+	if err != nil {
+		slog.Warn("encounters: hero Stamina unavailable for the practice", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return
+	}
+	for i, l := range run.Lines {
+		if l.Kind != LineHero || len(l.HP) == 0 {
+			continue
+		}
+		most, ok := staminaOf(fields[l.EntityID][pr.HeroStamina])
+		if !ok || most < 1 {
+			continue
+		}
+		run.Lines[i].Max = &most
+		// Nil is full; a hero below full, or dying, starts where the sheet is.
+		if now, ok := staminaOf(fields[l.EntityID][pr.HeroStaminaNow]); ok && now < most {
+			run.Lines[i].HP[0] = &now
+		}
+	}
+}
+
+// staminaOf reads a Stamina field within the fight's own limits.
+func staminaOf(s string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil || n < -MaxHitPoints || n > MaxHitPoints {
+		return 0, false
+	}
+	return n, true
 }
 
 func (s *practiceService) Start(ctx context.Context, campaignID string, v Viewer, in PracticeStart) (*RunView, error) {
@@ -120,6 +196,9 @@ func (s *practiceService) Start(ctx context.Context, campaignID string, v Viewer
 	started := s.now().UTC()
 	run.StartedAt = &started
 	layOutFight(ctx, s.pages, s.pools, s.now, campaignID, v, run)
+	if pt, err := s.pages.PickerTypes(ctx, campaignID); err == nil {
+		fillHeroStamina(ctx, s.pages, campaignID, v, pt.Practice, run)
+	}
 	raw, err := json.Marshal(run)
 	if err != nil {
 		return nil, apperrorInternal(err)
