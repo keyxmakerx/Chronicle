@@ -111,7 +111,7 @@
 /* Facts sit on the page like everything else read there: a small capital
    label and hairline rows, with no frame, fill or shadow. Only a tool you act
    in (the notes block) keeps its edge. */
-[data-cz-page="annals"] #main-content .cb-card.cb-facts {
+[data-cz-page="annals"] #main-content .cb-card:is(.cb-facts, .cb-details) {
   padding-left: 0; padding-right: 0;
 }
 [data-cz-page="annals"] #main-content .cb-card.en-block {
@@ -309,7 +309,7 @@
 }
 [data-cz-page="annals"] #main-content :is(.cb-contents, .cb-recent) .cb-row {
   display: flex; align-items: baseline; gap: 12px;
-  padding: 7px 8px; margin: 0 -8px;
+  padding: 10px 8px; margin: 0 -8px;
   min-height: 32px;
   transform: none;
   overflow: visible;

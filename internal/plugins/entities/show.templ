@@ -619,7 +619,7 @@ templ blockAttributes(cc *campaigns.CampaignContext, entity *Entity, entityType 
 // blockDetails renders the type badge, the shared visibility glance
 // (visibilityGlance gates itself by role, ADR-057), and metadata timestamps.
 templ blockDetails(cc *campaigns.CampaignContext, entity *Entity) {
-	<div class="card cb-card p-4 space-y-4">
+	<div class="card cb-card cb-details p-4 space-y-4">
 		<!-- Type badge -->
 		<div class="flex items-center gap-2 flex-wrap">
 			// The category is a quiet word in the text colour: colour is never decoration.

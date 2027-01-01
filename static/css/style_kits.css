@@ -277,18 +277,14 @@
   --k-curl-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg transform='matrix(1 0 0 -1 0 18)'%3E%3Cpath d='M1 17V7c0-4 2-6 6-6h10M4 14V8c0-2 1-4 4-4h6M8 8c2 0 3 1 3 3s-2 2-2 0' fill='none' stroke='%23000' stroke-width='1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
   --k-curl-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg transform='matrix(-1 0 0 -1 18 18)'%3E%3Cpath d='M1 17V7c0-4 2-6 6-6h10M4 14V8c0-2 1-4 4-4h6M8 8c2 0 3 1 3 3s-2 2-2 0' fill='none' stroke='%23000' stroke-width='1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
 }
-/* Section names are gilt capitals; group labels stay italic. */
+/* Section names and group labels are gilt capitals. */
 /* The gilt is deepened toward the ink so small capitals still reach 4.5:1 on
    the cream page. */
-[data-cz-page="annals"][data-cz-kit="ornate"] :is(.cb-head, .cb-section-h) {
+[data-cz-page="annals"][data-cz-kit="ornate"] :is(.cb-head, .cb-section-h, .cb-group) {
   color: color-mix(in srgb, var(--k-gilt) 62%, var(--k-ink)) !important;
 }
 [data-cz-page="annals"][data-cz-kit="ornate"] .cb-head { border-bottom: 1px solid var(--k-hair); }
-[data-cz-page="annals"][data-cz-kit="ornate"] .cb-group {
-  font-family: var(--kit-hf, inherit);
-  font-style: italic; font-weight: 500; font-size: 1rem;
-  text-transform: none; letter-spacing: 0.02em;
-}
+[data-cz-page="annals"][data-cz-kit="ornate"] .cb-group { font-family: var(--kit-hf, inherit); }
 [data-cz-page="annals"][data-cz-kit="ornate"] .cb-count { background: none; border: 1px solid var(--k-hair); font-style: normal; }
 /* A tool (the notes block) keeps a double gilt frame on warm paper, with
    curls in its corners. */
@@ -347,11 +343,7 @@
   mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
 }
 [data-cz-page="annals"][data-cz-kit="flowing"] :is(.cb-head, .cb-section-h) { color: var(--kit-acc) !important; }
-[data-cz-page="annals"][data-cz-kit="flowing"] .cb-group {
-  font-family: var(--kit-hf, inherit);
-  font-style: italic; font-weight: 500; font-size: 1rem;
-  text-transform: none; letter-spacing: 0;
-}
+[data-cz-page="annals"][data-cz-kit="flowing"] .cb-group { font-family: var(--kit-hf, inherit); }
 /* A tool (the notes block): no edge, uneven rounded corners on a faint wash,
    with a low soft shadow. */
 [data-cz-page="annals"][data-cz-kit="flowing"] #main-content .cb-card.en-block {
@@ -464,14 +456,12 @@
 [data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-head, .cb-section-h, .cb-group) {
   font-family: var(--kit-hf, inherit);
 }
-[data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-group { text-transform: none; letter-spacing: 0; }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-head, .cb-section-h) {
   flex: 0 1 auto; width: fit-content; padding: 0 4px; margin-left: -4px;
   background: linear-gradient(transparent 55%, color-mix(in srgb, var(--kit-acc) 22%, transparent) 55%, color-mix(in srgb, var(--kit-acc) 22%, transparent) 92%, transparent 92%);
 }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-head { border-bottom: 0; }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-section-h, .cb-group) { color: var(--k-ink); }
-[data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-group { font-weight: 700; font-size: 0.95rem; }
 /* A tool (the notes block) has a hand-inked outline on paper, drawn twice a
    little apart so it wobbles. */
 [data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content .cb-card.en-block {
@@ -501,11 +491,11 @@
 [data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-count { background: none; border: 1.3px solid var(--k-hair); border-radius: 50% 46% 52% 44%; }
 
 /* ---------- Section names: small spaced capitals in every kit ----------
-   A section name is a small capital label over a hairline, as on the plain
-   Material page; each kit keeps its signature on the page title alone and
-   colours the label from its own palette above. Flowing keeps a faint
-   hairline under the label. */
-[data-cz-page="annals"][data-cz-kit] #main-content :is(.cb-head, .cb-section-h):not(.cb-title) {
+   A section name or group label is a small capital label over a hairline,
+   in Material and every kit; each kit keeps its signature on the page title
+   alone and colours the label from its own palette above. Flowing keeps a
+   faint hairline under the label. Workshops keep their own headings. */
+[data-cz-page="annals"] #main-content :is(.cb-head, .cb-section-h, .cb-group):not(.cb-title, :where([data-workshop] *)) {
   font-size: 0.72rem; font-weight: 600; font-style: normal;
   text-transform: uppercase; letter-spacing: 0.14em; line-height: 1.4;
 }
