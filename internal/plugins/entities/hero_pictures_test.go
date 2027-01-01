@@ -42,7 +42,7 @@ func TestHeroPictureOf(t *testing.T) {
 	}{
 		{"by class", Entity{FieldsData: fury}, hero, false, "/fury"},
 		{"no class yet", Entity{}, hero, false, "/none"},
-		{"a class without a picture", Entity{FieldsData: map[string]any{"class": "Tinker"}}, hero, false, ""},
+		{"a homemade class wears the plain one", Entity{FieldsData: map[string]any{"class": "Tinker"}}, hero, false, "/none"},
 		{"a picture of their own wins", Entity{FieldsData: fury, ImagePath: &own}, hero, false, ""},
 		{"a hidden class says nothing, not even that there is one", Entity{FieldsData: fury}, hidden, false, ""},
 		{"a hidden class shows to who may see it", Entity{FieldsData: fury}, hidden, true, "/fury"},

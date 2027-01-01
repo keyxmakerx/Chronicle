@@ -153,6 +153,57 @@ test('a class that uses no kit has no kit list and says why; what the old class 
   assert.match(await note(pg), /Home instead of Mage\./);
 });
 
+// A campaign's Director rewrites an entry that has suggestions and one that is
+// suggested, keeps Boar off the list and wants to be asked about the Elf.
+const HOMEBREW = () => {
+  const p = PLAN(), [anc, cls, path, kit] = p.steps, fury = cls.choices[0];
+  Object.assign(fury, { name: 'Emberborn', source: 'campaign', key: '7', standsFor: 'Fury' });
+  path.choices[0].parent = 'Emberborn'; path.choices.pop();
+  path.rules = { limited: true, notHereCount: 1, notHere: [{ name: 'Boar', reason: 'No boars in Therin.' }] };
+  Object.assign(kit.choices[0], { name: 'Ash Cat', source: 'campaign', key: '8', standsFor: 'Panther' });
+  Object.assign(anc.choices[1], { state: 'ask_first' });
+  anc.choices.push(ch('Moth Folk', { speed: 6 }, { source: 'campaign', key: '9', mine: true, status: 'draft', entryId: 9 }));
+  return p;
+};
+test('homebrew: a rewritten entry still brings its suggestions, and the Director’s rules show', { skip }, async (t) => {
+  const { pg, seen } = await open(t, { plan: HOMEBREW });
+  await list(pg, 's:class');
+  await plus(pg, 'Emberborn');
+  assert.equal(await sock(pg, 's:kit'), 'KIT | Ash Cat', 'a renamed kit is found by what it stands for');
+  assert.match(await note(pg), /Emberborn came with Bear, the Ash Cat kit, 1 skill and 1 ability\./);
+  await list(pg, 's:path');
+  assert.equal(await row(pg, 'Boar').count(), 0);
+  await pg.click('.hh-body [data-act="nothere"]');
+  assert.match(await pg.locator('.hh-body').innerText(), /Boar[\s\S]*No boars in Therin/);
+  await list(pg, 's:ancestry');
+  assert.match(await row(pg, 'Moth Folk').innerText(), /Draft/);
+  assert.match(await row(pg, 'Elf').innerText(), /Ask first/i);
+  await plus(pg, 'Elf');
+  assert.match(await pg.locator('[data-hh-wait]').innerText(), /Elf needs your Director’s okay/);
+  // A class of the campaign's own brings nothing with it.
+  await list(pg, 's:class');
+  await plus(pg, 'Home');
+  assert.match(await note(pg), /Home instead of Emberborn\./);
+  assert.deepEqual(seen.errors, []);
+});
+
+test('traits take the book’s set or go back in one press', { skip }, async (t) => {
+  const plan = () => { const p = PLAN(); Object.assign(p.steps[0].choices[0].properties, { trait_points: 3, quick_build: ['Tough', 'Grounded'], purchased_traits: [{ name: 'Tough', cost: 2, description: 'x' }, { name: 'Grounded', cost: 1, description: 'x' }, { name: 'Loud', cost: 1, description: 'x' }] }); return p; };
+  const { pg, seen } = await open(t, { plan });
+  await plus(pg, 'Dwarf');
+  await list(pg, 'buy:ancestry');
+  const on = () => pg.locator('.hh-row.is-on .hh-t > b').allInnerTexts();
+  assert.deepEqual(await on(), ['Tough', 'Grounded']);
+  await pg.click('.hh-body [data-act="unbuy"]');
+  assert.deepEqual(await on(), []);
+  await plus(pg, 'Loud');
+  await pg.click('.hh-body [data-act="quick"]');
+  assert.deepEqual(await on(), ['Tough', 'Grounded']);
+  await pg.keyboard.press('Control+z');
+  assert.deepEqual(await on(), ['Loud']);
+  assert.deepEqual(seen.errors, []);
+});
+
 test('pieces trade places, go back to the list, and Escape puts a carried one back', { skip }, async (t) => {
   const { pg, seen } = await open(t);
   await list(pg, 's:class');

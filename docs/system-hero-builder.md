@@ -50,7 +50,8 @@ look on and says what a piece brings with it.
   player is told it was left for them.
 - The server checks every pick when the hero is made, so a suggestion gives
   nothing the player couldn't pick by hand.
-- An entry made for one campaign has no suggestions.
+- An entry made for one campaign has no suggestions, unless it replaces one of
+  the system's: then it brings that one's, as far as they still fit.
 
 A wrong step, kind or widget is left out with a line in the package's warnings.
 At most 200 entries a step and 24 names a list.

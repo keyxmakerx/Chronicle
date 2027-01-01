@@ -108,6 +108,7 @@ func heroChoices(ctx context.Context, in []systems.Choice) []entities.HeroChoice
 			Key: c.Key, Slug: c.Slug, Name: c.Name, Summary: c.Summary, Source: c.Source,
 			Description: c.Description, Properties: props, Look: look,
 			Status: c.Status, Mine: c.Mine, EntryID: c.EntryID, State: c.State, Parent: c.Parent, At: c.At, Pinned: c.Pinned,
+			StandsFor:  c.StandsForName,
 			PlayersOff: c.PlayersOff, PlayersOffReason: c.PlayersOffReason,
 		})
 	}

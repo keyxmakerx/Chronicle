@@ -35,6 +35,9 @@ type HeroChoice struct {
 	// names a border in the library. The two properties it comes from are
 	// left out of Properties, so neither creator shows them as facts.
 	Look *HeroLook `json:"look,omitempty"`
+	// StandsFor is the printed name of the system's own entry this campaign
+	// entry replaces, which the system's suggestions go by.
+	StandsFor string `json:"standsFor,omitempty"`
 	// SystemLook is the look the game system itself gives the entry, and
 	// LookChanged says the campaign's owner has chosen another (or none) over
 	// it. Both are set only on a Director's plan: the Customizer needs them to

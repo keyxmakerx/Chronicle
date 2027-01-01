@@ -37,6 +37,8 @@
     Hands.prototype.constructor = Hands;
     var P = Hands.prototype;
 
+    // The name the system's own tables know an entry by.
+    function printed(c) { return c.standsFor || c.name; }
     function same(a, b) { return lower(a) === lower(b); }
     function has(list, n) { return list.some(function (x) { return same(x, n); }); }
     function listing(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
@@ -284,26 +286,24 @@
 
     // Fills what is still empty from the system's suggestions for an entry, and
     // returns a line for each suggestion the Director's rules keep back. A
-    // campaign's own entry has none, and one that waits for a yes brings none.
+    // campaign's own entry has none unless it replaces one of the system's, and
+    // one that waits for a yes brings none.
     P.fill = function (st, c) {
-      var self = this, out = [], all = this.plan.build.suggest, sug = all && all[st.fieldKey] && all[st.fieldKey][c.name] || {};
-      if (c.source === 'campaign' || c.state === 'ask_first') return out;
+      var self = this, out = [], all = this.plan.build.suggest, sug = all && all[st.fieldKey] && all[st.fieldKey][printed(c)] || {}, asks = !this.practice && !this.tryout;
+      if (c.source === 'campaign' && !c.standsFor || asks && c.state === 'ask_first') return out;
       function usable(e, name) {
         if (!e) { out.push(name + ' isn’t offered here, so it was left out.'); return false; }
-        if (e.state === 'ask_first' || e.state === 'not_offered') { out.push(name + ' needs your ' + gm() + '’s yes, so it was left for you to ask for.'); return false; }
+        if (asks && (e.state === 'ask_first' || e.state === 'not_offered')) { out.push(name + ' needs your ' + gm() + '’s yes, so it was left for you to ask for.'); return false; }
         return true;
       }
       var bl = buyList(c.properties), mine = bl && this.mine(st.fieldKey, c);
-      if (bl && !mine.length) (Array.isArray(c.properties.quick_build) ? c.properties.quick_build : []).forEach(function (n) {
-        var t = bl.items.filter(function (x) { return String(n).indexOf(x.name) === 0; })[0];
-        if (t && !has(mine, t.name) && t.cost <= self.left(st, c, bl)) mine.push(t.name);
-      });
+      if (bl && !mine.length) this.buySuggested(st, c, bl);
       this.plan.steps.forEach(function (to) {
         var names = !to.levelAsk && sug[to.fieldKey];
         if (!names || self.stepState(to) !== 'open' || self.namesOf(to.fieldKey).length) return;
         names.forEach(function (n) {
           if (self.namesOf(to.fieldKey).length >= self.multiMax(to)) return;
-          var e = self.choice(to.fieldKey, n);
+          var e = self.choice(to.fieldKey, n) || to.choices.filter(function (x) { return same(printed(x), n); })[0];
           if (usable(e, n)) self.keepAnswers(function () { self.setPick(to, e); });
         });
       });
@@ -314,6 +314,14 @@
       });
       if (st.fieldKey === this.mainKey() && Object.keys(sug).length && !this.numbersState()) this.numbersChoose(0);
       return out;
+    };
+
+    P.buySuggested = function (st, c, bl) {
+      var self = this, mine = this.mine(st.fieldKey, c);
+      (Array.isArray(c.properties.quick_build) ? c.properties.quick_build : []).forEach(function (n) {
+        var t = bl.items.filter(function (x) { return String(n).indexOf(x.name) === 0; })[0];
+        if (t && !has(mine, t.name) && t.cost <= self.left(st, c, bl)) mine.push(t.name);
+      });
     };
 
     // --- What is still to choose --------------------------------------------
@@ -467,7 +475,7 @@
       }
       var pics = build.picture, pic = pics && pics.field === key && pics.of && pics.of[name];
       if (pic && pic.small) return '<span class="hh-pic is-art is-whole" style="background-image:url(&quot;' + esc(pic.small) + '&quot;)"></span>';
-      var icon = build.icons && build.icons[key] && build.icons[key][name], look = c.look, b = look && this.borderLib[look.border];
+      var icon = build.icons && build.icons[key] && build.icons[key][printed(c)], look = c.look, b = look && this.borderLib[look.border];
       icon = /^[a-z0-9-]{1,40}$/.test(icon || '') ? fa(icon) : '';
       if (look && /^#[0-9a-f]{6}$/i.test(look.colour || '')) {
         return '<span class="hh-pic is-own" style="--c:' + look.colour + (b && /^[\w\-./?=%:]+$/.test(b.img) ? ';background-image:url(&quot;' + b.img + '&quot;)' : '') + '">' + (icon || '<b>' + esc(name.charAt(0)) + '</b>') + '</span>';
@@ -542,7 +550,9 @@
       if (id.indexOf('s:') === 0) {
         var al = this.allowance(st);
         h += this.notesHTML(st) + (al.known && al.count > 0 && al.note ? '<p class="hh-lead">' + esc(al.note) + '</p>' : this.multiMax(st) > 1 ? '<p class="hh-lead">Choose ' + this.multiMax(st) + '.</p>' : '');
-      } else if (id.indexOf('buy:') === 0 && ps[0]) h += '<p class="hh-lead">' + this.left(st, ps[0].c, ps[0].bl) + ' of ' + ps[0].bl.budget + ' points left</p>';
+      } else if (id.indexOf('buy:') === 0 && ps[0]) h += '<p class="hh-lead">' + this.left(st, ps[0].c, ps[0].bl) + ' of ' + ps[0].bl.budget + ' points left' +
+        ((ps[0].c.properties.quick_build || []).length ? ' <button type="button" class="hh-word" data-act="quick">Use the suggested set</button>' : '') +
+        (this.mine(st.fieldKey, ps[0].c).length ? ' <button type="button" class="hh-word" data-act="unbuy">Clear</button>' : '') + '</p>';
       else if (id.indexOf('k:') === 0) {
         var kind = id.slice(2), n = 0, got = this.chosen(kind).length, gave = Object.keys(this.givenOf(kind)).length;
         this.asksOf(kind).forEach(function (a) { n += a.levelAsk.count; });
@@ -928,10 +938,24 @@
     };
     P.numbersRefresh = function () {};
     P.act = function (n, el) {
+      if (n === 'quick' || n === 'unbuy') { this.buySet(n === 'quick'); return; }
       if (!/^nums/.test(n)) { if (n !== 'back' && n !== 'next' && n !== 'skip') base.act.call(this, n, el); return; }
       var k = el.getAttribute('data-arr') != null ? 'data-arr' : el.hasAttribute('data-char') ? 'data-char' : '', sel = '[data-hh-body] [data-act="' + n + '"]' + (k ? '[' + k + '="' + el.getAttribute(k) + '"]' : ''), held = this.chars && this.chars.held;
       if (!this.change(function () { base.act.call(this, n, el); return held ? 'Two scores changed places.' : 'Scores placed.'; })) this.redraw();
       var f = this.$(sel);
+      if (f) f.focus({ preventScroll: true });
+    };
+    // All of an entry's traits at once: the book's set, or none.
+    P.buySet = function (suggested) {
+      var self = this, st = this.cur(), c = this.pickedAt(st.fieldKey), bl = c && buyList(c.properties);
+      if (!bl) return;
+      this.change(function () {
+        var mine = self.mine(st.fieldKey, c);
+        mine.length = 0;
+        if (suggested) self.buySuggested(st, c, bl);
+        return mine.length ? listing(mine) + (mine.length > 1 ? ' are on.' : ' is on.') : 'Every trait went back to the list.';
+      });
+      var f = this.$('[data-hh-body] [data-act="quick"]') || this.$('[data-hh-body] .hh-rb');
       if (f) f.focus({ preventScroll: true });
     };
     P.rove = function (row) { this.$$('.hh-row button').forEach(function (b) { b.tabIndex = row.contains(b) ? 0 : -1; }); };

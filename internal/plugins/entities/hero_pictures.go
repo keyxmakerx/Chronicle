@@ -72,7 +72,12 @@ func heroPictureOf(set HeroPictureSet, e *Entity, t *EntityType, canSeeGM, isOwn
 	if !ok {
 		s = fmt.Sprint(v)
 	}
-	return set.For(s)
+	if p := set.For(s); p != nil {
+		return p
+	}
+	// A homemade class has no picture of its own, so it wears the plain one,
+	// as it did in the creator.
+	return set.For("")
 }
 
 // fillCastPictures gives each card's hero without a picture the game system's.
