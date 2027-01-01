@@ -656,7 +656,8 @@
     if (S.saving) { if (S.dirty) S.again = true; return S.saving; }
     if (!S.dirty || !S.run) return Promise.resolve();
     S.dirty = false;
-    status(S, 'Saving\u2026');
+    // A practice keeps its one line: nothing in it is kept anywhere else.
+    if (!S.practice) status(S, 'Saving\u2026');
     var sent = clone(S.run);
     var url = S.runFrom;
     if (url !== S.purl && url !== S.rurl) return Promise.resolve();
@@ -668,7 +669,7 @@
         if (S.runFrom !== url) return;
         S.version = (v && v.version) || S.version;
         S.base = sent;
-        status(S, 'Saved');
+        status(S, S.practice ? PRACTICE_ON : 'Saved');
       });
     }).catch(function () {
       if (S.runFrom !== url) return;

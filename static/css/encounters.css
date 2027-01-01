@@ -205,8 +205,10 @@
 .cf-chev { font-size: 10px; color: var(--color-text-muted, #6b7280); transition: transform 160ms var(--ease-out, ease-out); }
 .cf-name[aria-expanded="true"] .cf-chev { transform: rotate(90deg); }
 .cf-fold {
-  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: -4px;
-  border-radius: 8px; background: var(--color-bg-tertiary, #f3f4f6); font-size: 13px;
+  /* --cf-bg and --cf-pad-x let a stat block inside reach the fold's edges. */
+  --cf-bg: var(--color-bg-tertiary, #f3f4f6); --cf-pad-x: 12px;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px var(--cf-pad-x); margin-top: -4px;
+  border-radius: var(--shape-r-ctl, 8px); background: var(--cf-bg); font-size: 13px;
 }
 .cf-note { margin: 0; color: var(--color-text-muted, #6b7280); font-size: 12.5px; }
 .cf-fields { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr)); gap: 6px 12px; }
@@ -236,7 +238,7 @@
 .erun-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--erun-ink) 6%, transparent); }
 .erun-btn:active:not(:disabled) { transform: scale(.96); }
 .erun-btn:disabled { opacity: .5; cursor: not-allowed; }
-.erun-go { color: var(--erun-acc); border-color: var(--erun-acc); font-weight: 600; }
+.erun-go { color: var(--kit-acc, var(--color-accent-link, var(--erun-acc))); border-color: var(--erun-acc); font-weight: 600; }
 .erun-end { color: rgb(var(--color-bad-rgb, 192 57 43)); }
 .erun-armed { background: rgb(var(--color-bad-rgb, 192 57 43)); border-color: transparent; color: #fff; }
 .erun-armed:hover:not(:disabled) { background: rgb(var(--color-bad-rgb, 192 57 43) / .88); }
@@ -358,7 +360,7 @@
 .erun-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 .erun-prac {
   font: inherit; font-size: 12.5px; min-height: 32px; padding: 2px 6px; margin-right: -6px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--color-accent-link, var(--erun-acc)); cursor: pointer; white-space: nowrap;
+  background: transparent; color: var(--kit-acc, var(--color-accent-link, var(--erun-acc))); cursor: pointer; white-space: nowrap;
   transition: transform var(--dur-micro, 120ms) var(--ease-out);
 }
 .erun-prac:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -366,15 +368,28 @@
 .erun-prac:focus-visible { outline: 2px solid var(--erun-acc); outline-offset: 2px; }
 .erun-prac:disabled { opacity: .5; cursor: default; }
 .erun-pstrip {
-  display: block; margin: 0 0 4px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4;
-  background: var(--color-warn-bg); color: var(--erun-ink); box-shadow: inset 2px 0 0 var(--color-warn);
+  display: block; margin: 0 0 4px; padding: 6px 10px; border-radius: var(--shape-r-ctl, 8px); font-size: 12.5px; line-height: 1.4;
+  background: var(--color-warn-bg); color: var(--erun-ink); box-shadow: inset 3px 0 0 var(--color-warn);
   animation: erun-settle var(--dur-standard, 200ms) var(--ease-out) both;
 }
-.erun-pstrip b { margin-right: 6px; color: var(--color-warn); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.erun-pstrip b { margin-right: 6px; color: color-mix(in srgb, var(--color-warn) 62%, var(--erun-ink)); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
 .erun-pstrip-n { display: block; color: var(--erun-muted); }
 .erun-pstrip-n:empty { display: none; }
 .erun-pstrip-real { display: block; margin-top: 2px; }
 .erun-pstrip-real:empty { display: none; }
+/* On the amber the way on takes the strip's ink, underlined, and keeps its
+   tall hit area out of the line's height. */
+.erun-pstrip-real .erun-prac {
+  position: relative; min-height: 0; padding: 0; margin: 0; color: var(--erun-ink);
+  text-decoration: underline; text-underline-offset: 3px; line-height: inherit;
+}
+.erun-pstrip-real .erun-prac::after { content: ''; position: absolute; inset: -8px -4px; }
+@media (pointer: coarse) {
+  .erun-prac, .enc-try-word { min-height: 44px; }
+  .enc-try-x { min-width: 44px; min-height: 44px; }
+  .erun-pstrip-real .erun-prac { min-height: 0; }
+  .erun-pstrip-real .erun-prac::after { inset: -14px -6px; }
+}
 @keyframes erun-settle { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes erun-fade-in { from { opacity: 0; } to { opacity: 1; } }
 [data-motion="calm"] .erun-pstrip { animation-name: erun-fade-in; }
@@ -460,7 +475,7 @@ a.erun-choice { color: var(--color-accent-link, var(--erun-acc)); }
 .enc-try-line { display: flex; }
 .enc-try-word {
   font: inherit; font-size: 14px; min-height: 32px; padding: 4px 6px; margin-left: -6px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--color-accent-link, var(--color-accent, #6366f1)); cursor: pointer;
+  background: transparent; color: var(--kit-acc, var(--color-accent-link, var(--color-accent, #6366f1))); cursor: pointer;
   transition: transform var(--dur-micro, 120ms) var(--ease-out);
 }
 .enc-try-word:hover { text-decoration: underline; text-underline-offset: 3px; }
