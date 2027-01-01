@@ -29,7 +29,7 @@ const scripts = ['creature_fold.js', 'encounter_run.js', 'encounter_try.js'].map
 // small server that keeps one practice and one real fight, and logs requests.
 const STUB = `
 window.__defs = {};
-window.__srv = { practice: null, real: null, log: [], startDelay: 0, version: 1 };
+window.__srv = { practice: null, real: null, log: [], startDelay: 0, version: 1, realDelay: 0, putDelay: 0, p409: 0 };
 function fight(name) {
   return { encounterId: 'e1', name: name, round: 1, turn: '', lines: [
     { id: 'h-1', kind: 'hero', name: 'Tyne', hp: [null] },
@@ -53,7 +53,14 @@ window.Chronicle = {
     if (path === '/encounter-practice') {
       if (m === 'GET') return Promise.resolve(reply(200, view(S.practice)));
       if (m === 'DELETE') { var had = !!S.practice; S.practice = null; return Promise.resolve(reply(had ? 200 : 404, {})); }
-      if (m === 'PUT') { S.practice.version++; return Promise.resolve(reply(200, { version: S.practice.version })); }
+      if (m === 'PUT') {
+        return new Promise(function (r) { setTimeout(r, S.putDelay); }).then(function () {
+          if (S.p409 > 0) { S.p409--; return reply(409, { message: 'changed' }); }
+          if (!S.practice || body.version !== S.practice.version) return reply(409, { message: 'changed' });
+          S.practice = { run: body.run, version: S.practice.version + 1 };
+          return reply(200, { version: S.practice.version });
+        });
+      }
       if (m === 'POST') {
         return new Promise(function (r) { setTimeout(r, S.startDelay); }).then(function () {
           if (S.practice && !body.replace) return reply(409, { message: 'open' });
@@ -63,8 +70,12 @@ window.Chronicle = {
       }
     }
     if (path === '/encounter-run' && m === 'GET') {
-      return Promise.resolve(reply(200, S.real ? { run: S.real, version: S.version } : { run: null, version: 0, ready: [], planned: [] }));
+      var snap = S.real;
+      return new Promise(function (r) { setTimeout(r, S.realDelay); }).then(function () {
+        return reply(200, snap ? { run: snap, version: S.version } : { run: null, version: 0, ready: [], planned: [] });
+      });
     }
+    if (path === '/encounter-run') return Promise.resolve(reply(200, { version: S.version }));
     if (/^\\/api\\/v1\\/campaigns\\/c1\\/entities\\//.test(url)) return Promise.resolve(reply(200, { entity_type_id: 5 }));
     if (/\\/fields$/.test(url)) return Promise.resolve(reply(200, { fields: [], fields_data: {} }));
     return Promise.resolve(reply(500, {}));
@@ -189,6 +200,59 @@ test('on the Fight tab, a fight started elsewhere gets a line, the practice stay
   await settle(p, 500);
   assert.equal(await p.locator('.erun-pstrip').count(), 1, 'the practice comes back once the fight is over');
   assert.ok(!(await log(p)).some((x) => /^(POST|PUT|DELETE) \/campaigns\/c1\/encounter-run/.test(x)), 'nothing wrote to the real fight');
+  await p.close();
+});
+
+// fightTab mounts the Fight tab over an open practice (version 1, the same
+// as the real fight's) and starts a real fight elsewhere, read slowly.
+async function fightTab(p, opts) {
+  await p.evaluate((o) => {
+    const S = window.__srv;
+    S.practice = { run: window.__fight('Ash wolf, tried out'), version: 1 };
+    Object.assign(S, o);
+    const el = document.createElement('div');
+    el.setAttribute('data-widget', 'encounter-run');
+    el.setAttribute('data-campaign-id', 'c1');
+    document.getElementById('root').appendChild(el);
+    window.Chronicle.mountWidget(el);
+  }, opts);
+  await settle(p);
+  await p.evaluate(() => { window.__srv.real = window.__fight('The real ambush'); window.__srv.realDelay = 900; window.dispatchEvent(new Event('chronicle:fight-changed')); });
+  await p.locator('[data-act="to-real"]').waitFor({ timeout: 3000 });
+}
+
+// typeStamina sets the hero's Stamina box the way a change event does.
+const typeStamina = (p, n) => p.evaluate((v) => {
+  const i = document.querySelector('.erun-line input[data-f="hp"]');
+  i.value = String(v);
+  i.dispatchEvent(new Event('change', { bubbles: true }));
+}, n);
+
+const realWrites = (l) => l.filter((x) => /^(POST|PUT|DELETE) \/campaigns\/c1\/encounter-run/.test(x));
+const heroHP = (p) => p.evaluate(() => window.__srv.practice && window.__srv.practice.run.lines.find((l) => l.id === 'h-1').hp[0]);
+
+test('a Stamina typed just before Go to the fight is saved to the practice, never to the fight', async () => {
+  const p = await open();
+  await fightTab(p, {});
+  await typeStamina(p, 7);
+  await p.locator('[data-act="to-real"]').click();
+  await settle(p, 2500);
+  assert.match(await p.locator('#root').innerText(), /The real ambush/, 'the tab moved to the fight');
+  assert.deepEqual(realWrites(await log(p)), [], 'nothing was written to the real fight');
+  assert.equal(await heroHP(p), 7, 'the edit is kept in the practice');
+  await p.close();
+});
+
+test('a practice save already on its way and refused stays on the practice', async () => {
+  const p = await open();
+  await fightTab(p, { putDelay: 300, p409: 1 });
+  await typeStamina(p, 7);
+  await settle(p, 600);
+  await p.locator('[data-act="to-real"]').click();
+  await settle(p, 3000);
+  assert.deepEqual(realWrites(await log(p)), [], 'nothing was written to the real fight');
+  assert.ok((await log(p)).filter((x) => x === 'PUT /campaigns/c1/encounter-practice').length >= 2, 'the refused save was tried again on the practice');
+  assert.equal(await heroHP(p), 7, 'the edit is kept in the practice');
   await p.close();
 });
 

@@ -498,7 +498,7 @@
   }
 
   // flightKey keeps the real fight's save and a practice's apart.
-  function flightKey(S) { return S.practice ? S.cid + '~practice' : S.cid; }
+  function flightKey(S, url) { return url === S.purl ? S.cid + '~practice' : S.cid; }
 
   function setPractice(S, on) {
     S.practice = on;
@@ -536,6 +536,9 @@
   // take puts a read of the fight on the screen.
   function take(S, v) {
     S.loaded = true;
+    // runFrom is where this run was read, and the only address its saves
+    // go to: a practice's run can never be written over the real fight.
+    S.runFrom = S.url;
     S.run = normaliseRun(v && v.run);
     S.version = (v && v.version) || 0;
     S.ready = (v && v.ready) || [];
@@ -597,11 +600,18 @@
 
   // clash reads the newest fight after a save was refused, and puts this
   // screen's changes on top of it.
-  function clash(S) {
-    return C.apiFetch(S.url, { method: 'GET' }).then(function (res) {
+  function clash(S, url, sent) {
+    return C.apiFetch(url, { method: 'GET' }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function (v) {
+      if (S.runFrom !== url) {
+        // The screen has moved to another fight: put this change on top of
+        // its own fight there and leave the screen alone.
+        var away = merge(S.base, sent, normaliseRun(v && v.run));
+        if (!away.run || !v.run) return null;
+        return C.apiFetch(url, { method: 'PUT', body: { version: v.version || 0, run: away.run } }).then(function () { return null; });
+      }
       var m = merge(S.base, S.run, normaliseRun(v && v.run));
       var lost = m.lost;
       S.lost = S.lost.concat(lost);
@@ -648,16 +658,20 @@
     S.dirty = false;
     status(S, 'Saving\u2026');
     var sent = clone(S.run);
-    var key = flightKey(S);
-    var p = C.apiFetch(S.url, { method: 'PUT', body: { version: S.version, run: sent } }).then(function (res) {
-      if (res.status === 409) return clash(S);
+    var url = S.runFrom;
+    if (url !== S.purl && url !== S.rurl) return Promise.resolve();
+    var key = flightKey(S, url);
+    var p = C.apiFetch(url, { method: 'PUT', body: { version: S.version, run: sent } }).then(function (res) {
+      if (res.status === 409) return clash(S, url, sent);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json().then(function (v) {
+        if (S.runFrom !== url) return;
         S.version = (v && v.version) || S.version;
         S.base = sent;
         status(S, 'Saved');
       });
     }).catch(function () {
+      if (S.runFrom !== url) return;
       S.dirty = true;
       status(S, 'Couldn\u2019t save. It tries again with your next change.');
     }).then(function () {
@@ -1616,10 +1630,16 @@
       return;
     }
     if (act === 'to-real') {
-      // The practice stays; the Fight tab comes back to it after the fight.
-      S.realOn = false;
-      setPractice(S, false);
-      load(S, '', true);
+      // The practice's last change is saved to the practice first; load then
+      // moves the tab to the fight. The practice stays, and the Fight tab
+      // comes back to it after the fight.
+      b.disabled = true;
+      save(S).then(function () {
+        if (S.gone) return null;
+        if (S.dirty) { b.disabled = false; return null; }
+        S.realOn = false;
+        return load(S, '', true);
+      });
       return;
     }
     if (act === 'practice-keep') {
