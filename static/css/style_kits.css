@@ -215,11 +215,13 @@
    labels run into a rule. */
 [data-cz-page="annals"][data-cz-kit="sharp"] .cb-head {
   font-family: var(--kit-lf, var(--kit-hf, inherit));
+  text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.75rem; font-weight: 600;
   border-bottom: 0; border-top: var(--shape-rule, 1px) solid var(--k-hair); padding: 8px 0 4px;
 }
 [data-cz-page="annals"][data-cz-kit="sharp"] :is(.cb-section-h, .cb-group) {
   display: flex; align-items: center; gap: 8px;
   font-family: var(--kit-lf, var(--kit-hf, inherit));
+  text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.7rem; font-weight: 600;
   color: var(--kit-acc);
 }
 [data-cz-page="annals"][data-cz-kit="sharp"] .cb-section-h::after { content: ""; flex: 1; border-top: 1px solid var(--k-hair); }
@@ -402,6 +404,7 @@
 }
 [data-cz-page="annals"][data-cz-kit="lumen"] .cb-head {
   font-family: var(--kit-bf, inherit);
+  font-weight: 500; font-size: 0.72rem; letter-spacing: 0.22em; text-transform: uppercase;
   color: var(--kit-acc) !important;
   border-bottom: 1px solid; border-image: linear-gradient(90deg, var(--k-hair), transparent) 1;
 }
