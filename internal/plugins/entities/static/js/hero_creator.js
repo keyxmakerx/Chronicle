@@ -1064,11 +1064,11 @@
   Creator.prototype.stats = function () {
     var self = this, o = { stamina: null, speed: null, size: null, stab: null, rec: null };
     var by = function (re) { for (var i = 0; i < self.plan.steps.length; i++) if (re.test(self.plan.steps[i].fieldKey)) return self.pickedEntry(i); return null; };
-    var cls = by(/^(class|calling)$/), anc = by(/^(ancestry|race|species|heritage)$/), kit = by(/^kit$/);
+    var cls = by(/^(class|calling)$/), anc = by(/^(ancestry|race|species|heritage)$/);
     var cp = cls && cls.properties || {}, ap = anc && anc.properties || {};
     // Two kits don't add up: each bonus counts once, at the higher.
-    var kitKey = kit && this.plan.steps[this.stepIndexOf(kit)].fieldKey;
-    var kits = kit ? this.namesOf(kitKey).map(function (n) { return self.choice(kitKey, n); }).filter(Boolean) : [];
+    var kitStep = this.plan.steps.filter(function (st) { return /^kit$/.test(st.fieldKey); })[0];
+    var kits = kitStep ? this.namesOf(kitStep.fieldKey).map(function (n) { return self.choice(kitStep.fieldKey, n); }).filter(Boolean) : [];
     var kitBest = function (prop) {
       var vs = kits.map(function (k) { return num((k.properties || {})[prop]); }).filter(function (v) { return v != null; });
       return vs.length ? Math.max.apply(null, vs) : null;

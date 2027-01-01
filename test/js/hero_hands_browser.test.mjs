@@ -30,6 +30,7 @@ const PLAN = () => ({
       ch('Fury', { starting_stamina: 21, kits: 1, primary: ['Might'], arrays: ['2, −1', '1, 0'], grants: [
         { label: 'Fury', count: 1, options: [opt('Climb', 'Exploration'), opt('Jump', 'Exploration'), opt('Swim', 'Exploration')] },
         { label: 'Fury', kind: 'ability', short: 'signature', count: 1, options: [{ name: 'Slam', value: 'Slam' }, { name: 'Roar', value: 'Roar' }] }] }),
+      ch('Captain', { starting_stamina: 20, kits: 2, primary: ['Might'], arrays: ['2, −1'] }),
       ch('Mage', { starting_stamina: 18, kits: 0, kit_note: 'Mages use a wand instead.', primary: ['Reason'], arrays: ['2, −1'] }),
       ch('Home', { starting_stamina: 20 }, { source: 'campaign', key: 'home1' })] },
     { fieldKey: 'path', label: 'Path', needed: true, parent: 'class', choices: [ch('Bear', {}, { parent: 'Fury' }), ch('Boar', {}, { parent: 'Fury' })] },
@@ -120,6 +121,19 @@ test('a class dragged onto the hero brings the book’s suggestions, and one und
   assert.deepEqual(Object.fromEntries(Object.entries(body.picks).map(([k, v]) => [k, v.name])), { ancestry: 'Dwarf', class: 'Fury', path: 'Bear', kit: 'Panther' });
   assert.deepEqual(Object.values(body.grantPicks).flat().sort(), ['Jump', 'Slam']);
   assert.deepEqual(body.characteristics, { might: 2, agility: 2, reason: -1 });
+  assert.deepEqual(seen.errors, []);
+});
+
+test('two kits count in the figures, each number once at the higher', { skip }, async (t) => {
+  const { pg, seen } = await open(t);
+  await plus(pg, 'Dwarf');
+  await list(pg, 's:class');
+  await plus(pg, 'Captain');
+  await list(pg, 's:kit');
+  await plus(pg, 'Cloak');
+  assert.equal(await stat(pg, 'stamina'), '23');
+  await plus(pg, 'Panther');
+  assert.deepEqual([await stat(pg, 'stamina'), await stat(pg, 'speed')], ['26', '6']);
   assert.deepEqual(seen.errors, []);
 });
 
