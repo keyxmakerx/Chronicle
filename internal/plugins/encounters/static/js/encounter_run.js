@@ -1682,6 +1682,8 @@
     C.apiFetch(S.purl, { method: 'POST', body: body }).then(function (res) {
       if (res.status === 409 && !body.replace) {
         S.askReplace = { body: body };
+        // A practice-only mount asks before it has read anything.
+        S.loaded = true;
         if (b) b.disabled = false;
         draw(S);
         focusSel(S, '[data-act="practice-replace"]');
