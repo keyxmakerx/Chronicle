@@ -433,6 +433,20 @@ test('a portrait is a still picture of the set\'s own die, drawn on one kept tab
   assert.equal(out.tables, 1, 'one hidden table draws every portrait');
 });
 
+// A colour's tex names a picture the portrait waits for; a set that reads no picture still gets its portrait.
+test('every colour of the Verdant cage gives a portrait', { skip, timeout: 120000 }, async (t) => {
+  const p = await page(t, null);
+  const out = await p.evaluate(async () => {
+    const cat = await Chronicle.dice.catalogue();
+    const colours = cat.sets.find((s) => s.key === 'cage').colours.map((c) => c.key);
+    const shots = [];
+    for (const colour of colours) shots.push(await Chronicle.dice.portrait({ set: 'cage', colour, px: 40 }).then((u) => u.slice(0, 22), (e) => String(e)));
+    return { colours, shots };
+  });
+  assert.equal(out.colours.length, 5);
+  out.shots.forEach((s, i) => assert.equal(s, 'data:image/png;base64,', `${out.colours[i]}: ${s}`));
+});
+
 test('a loose hole goes on the side of the die with room, never over the die beside it', { skip, timeout: 120000 }, async (t) => {
   const p = await enginePage(t);
   const out = await p.evaluate(async () => {
