@@ -16,12 +16,17 @@ func TestThemeCrits(t *testing.T) {
 		fail string
 	}{
 		{"campaign's vampire dice play the theme's crits over the campaign's", vamp, DicePick{}, 0, "bloodcrown", "coffin"},
-		{"the random pick chooses among the theme's 1s", vamp, DicePick{}, 1, "bloodcrown", "nightcloak"},
-		{"a member's own vampire dice bring the theme", neon, DicePick{Set: "vampire"}, 1, "bloodcrown", "nightcloak"},
+		{"the random pick chooses among the theme's crits", vamp, DicePick{}, 1, "bleeding", "nightcloak"},
+		{"the theme's last 1", vamp, DicePick{}, 2, "bleeding", "bloodeyes"},
+		{"a member's own vampire dice bring the theme", neon, DicePick{Set: "vampire"}, 1, "bleeding", "nightcloak"},
 		{"a member's own crit beats the theme", neon, DicePick{Set: "vampire", CritSucc: "thunder"}, 0, "thunder", "coffin"},
 		{"an unthemed set keeps the campaign's crits", neon, DicePick{}, 0, "godlight", "pit"},
 		{"a vampire crit picked on another set is skipped", neon, DicePick{CritFail: "coffin"}, 0, "godlight", "pit"},
 		{"a campaign's vampire crit on another set plays the default", withSettings(neon, func(s *Settings) { s.CritSucc = "bloodcrown" }), DicePick{}, 0, "", "pit"},
+		{"the blood eyes picked on another set are skipped", neon, DicePick{CritFail: "bloodeyes"}, 0, "godlight", "pit"},
+		{"the bleeding picked on another set is skipped", neon, DicePick{CritSucc: "bleeding"}, 0, "godlight", "pit"},
+		{"the gorgon is open to every set", neon, DicePick{CritFail: "gorgon"}, 0, "godlight", "gorgon"},
+		{"the gorgon picked on vampire dice beats the theme", neon, DicePick{Set: "vampire", CritFail: "gorgon"}, 0, "bloodcrown", "gorgon"},
 		{"singularity crits stay open to every set", neon, DicePick{CritSucc: "hawking"}, 0, "hawking", "pit"},
 		{"the singularity set brings its own", neon, DicePick{Set: "singularity"}, 1, "whitehole", "holeout"},
 	}

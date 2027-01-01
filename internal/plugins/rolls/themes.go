@@ -14,7 +14,7 @@ type diceTheme struct {
 }
 
 var diceThemes = map[string]diceTheme{
-	"vampire":     {Succ: []string{"bloodcrown"}, Fail: []string{"coffin", "nightcloak"}, Only: true},
+	"vampire":     {Succ: []string{"bloodcrown", "bleeding"}, Fail: []string{"coffin", "nightcloak", "bloodeyes"}, Only: true},
 	"singularity": {Succ: []string{"hawking", "whitehole"}, Fail: []string{"holeout"}},
 }
 

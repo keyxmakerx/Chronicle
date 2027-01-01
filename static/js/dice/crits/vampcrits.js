@@ -1,7 +1,8 @@
 // ---------- The Vampire dice's crits ----------
-// On a 20 the blood crown: glowing blood rises from the die in ribbons and hardens into a ruby crown
-// that bats come back to. On a 1 the coffin, which rises and takes the die, or the night cloak, which
-// the bats close over it.
+// On a 20 the blood crown, where glowing blood rises from the die in ribbons and hardens into a ruby
+// crown that bats come back to, or the bleeding, where the die bleeds out into a deep pool and settles
+// back into it. On a 1 the coffin, which rises and takes the die, or the night cloak, which the bats
+// close over it.
 import { registerCrit } from '../engine.js';
 import { stage, echoStage, rnd, UP, T, smooth, hump, glowNumeral, clamp01, backOut, shade, spray, glowSprite, shadeDie, tintDie, roomBeside, underMask } from './stage3d.js';
 import { SKIN, makeBat } from './bat.js';
@@ -406,3 +407,134 @@ var nightCloak = stage({ sub: 'THE NIGHT CLOAK', color: '#d8b0c8', ink: '#7a0a14
 registerCrit('nightcloak', { name: 'The night cloak', kind: 'fail', fx: nightCloak, beat: CLOAK_BEAT, peak: CLOAK_BEAT + 1.6, echo: swoopEcho,
   what: 'Bats fly in from the dark and close over the die as a great cloak, which drapes over it and heaves as it feeds. It tears back into bats and leaves the die drained grey among a few dark drops.',
   echoWhat: 'A bat swoops low over this die and it goes grey.' });
+
+// ---------- On a 20: the bleeding ----------
+// Rings of slow red light deep in the pool, drawn once: soft bands that a moving scale makes spread.
+var POOLGLOW = null;
+function poolGlow() {
+  if (POOLGLOW) return POOLGLOW;
+  var cv = document.createElement('canvas'); cv.width = cv.height = 256; var g = cv.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (var i = 0; i <= 16; i++) { var f = i / 16, v = (0.35 + 0.35 * Math.pow(0.5 + 0.5 * Math.cos(f * 6.283 * 1.4), 2)) * Math.pow(1 - f, 1.5); gr.addColorStop(f, 'rgb(' + (255 * v | 0) + ',' + (40 * v | 0) + ',' + (50 * v | 0) + ')'); }
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  // A little unevenness, so the rings read as light in liquid rather than drawn circles.
+  g.filter = 'blur(6px)'; for (i = 0; i < 90; i++) { g.fillStyle = 'rgba(0,0,0,' + (0.1 + rnd() * 0.25) + ')'; g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, 8 + rnd() * 26, 4 + rnd() * 12, rnd() * 3, 0, 6.283); g.fill(); } g.filter = 'none';
+  var t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.center.set(0.5, 0.5); t.userData.shared = true; POOLGLOW = t; return t;
+}
+// Deep, glossy blood with light far down in it; it never goes bright enough to wash out a number.
+// Deeper and darker toward the rim, where the pool is thickest; a touch lighter at its middle.
+var POOLCOL = null;
+function poolCol() {
+  if (POOLCOL) return POOLCOL;
+  var cv = document.createElement('canvas'); cv.width = cv.height = 128; var g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, '#48040e'); gr.addColorStop(0.6, '#32030b'); gr.addColorStop(0.85, '#1c0208'); gr.addColorStop(1, '#120005');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); var t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.userData.shared = true; POOLCOL = t; return t;
+}
+// A pool with a body: a low slab whose rounded edge stands up off the table like real spilt liquid.
+function poolGeo(seed, lobes) {
+  var sh = new T.Shape(), n = 72;
+  for (var i = 0; i <= n; i++) { var a = i / n * 6.283, r = 1 + 0.09 * Math.sin(a * 2 + seed) + 0.07 * Math.sin(a * 3 + seed * 1.7) + 0.05 * Math.sin(a * lobes + seed * 2.3) + 0.03 * Math.sin(a * 9 + seed * 3.1);
+    if (i === 0) sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); else sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  var g = new T.ExtrudeGeometry(sh, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.07, bevelSegments: 5, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2); return centred(g);
+}
+function poolMat() {
+  // A broad, soft sheen rather than a sharp one: a sharp highlight on a pool shows as a white spot from above.
+  var m = new T.MeshPhysicalMaterial({ color: '#ffffff', map: poolCol(), roughness: 0.34, metalness: 0, specularIntensity: 0.3, specularColor: '#ff6070', envMapIntensity: 0.04,
+    emissive: '#ffffff', emissiveMap: poolGlow().clone(), emissiveIntensity: 0, transparent: true, opacity: 1 });
+  m.emissiveMap.center.set(0.5, 0.5); m.emissiveMap.needsUpdate = true; return m;
+}
+// The pool's light is centred on the pool: a shape's own UVs run from its corner.
+function centred(geo) { var P = geo.attributes.position, uv = geo.attributes.uv; for (var i = 0; i < P.count; i++) uv.setXY(i, 0.5 + P.getX(i) * 0.42, 0.5 - P.getZ(i) * 0.42); return geo; }
+var BLEED_BEAT = 0.55 + 1.3;
+var bleeding = stage({ sub: 'THE BLEEDING', color: '#ffb0b8', ink: '#ff3a4a', key: '#ff8088', dark: 0.95, life: 9, build: function (x) {
+  var c = x.c, s = x.s, die = x.die, R = 3.3 * s, hd = x.st.q.detail !== 'basic';
+  var sh = x.add(shade(8 * s)); sh.position.set(c.x, 0.003, c.z);
+  var pm = poolMat(), pool = x.add(new T.Mesh(poolGeo(rnd() * 9, 5), pm)); pool.position.set(c.x, 0, c.z); pool.scale.setScalar(0.001); pool.receiveShadow = true;
+  underMask(x, 30 * s);
+  // A soft light that drifts over the pool, so its wet sheen moves.
+  var gleam = x.add(new T.PointLight('#ff3048', 0, 6 * s, 2)); gleam.castShadow = false;
+  // The other 20s read the pool's glow from here, so their pools match it and run into it.
+  var share = x.st._bleed = { g: 0, R: 0, c: c };
+  // Three bats wheel high over it once and leave; their shadows cross the pool.
+  var bl = [];
+  for (var i = 0; i < 3; i++) bl.push({ b: bat(x, s * (1.4 + 0.25 * rnd()), hd), a0: i * 2.09 + rnd() * 0.5, t0: 1.5 + i * 0.25, dir: i % 2 ? -1 : 1 });
+  // The pool's own light, low on the table, so the die is lit red from beneath as it drinks.
+  var under = x.add(new T.PointLight('#ff2030', 0, 5 * s, 1.5)); under.castShadow = false; under.position.set(c.x, 0.35 * s, c.z);
+  var P = new T.Vector3(), D = new T.Vector3(), base = die.group.position.clone();
+  return function (x) {
+    var e = x.e, k = x.k, L0 = x.LIFE - x.E0;
+    // The die rises a little and hangs there while it bleeds, then settles back into its own pool.
+    var lift = smooth(-0.2, 0.6, e) * (1 - smooth(3.4, 4.3, e));
+    die.group.position.y = x.rest + 0.7 * s * lift + 0.05 * s * Math.sin(e * 5) * lift;
+    tintDie(die, '#a00818', 0.22 * hump(e, 0, 0.5, 2.6, 3.6) * k);
+    if (e > 0 && e < 1.8) x.once('d' + Math.floor(e * 5), function () {
+      x.fx(spray(x.st, { n: 6, colors: ['#4a000a', '#6a0010'], size: s * 0.07, life: [0.35, 0.6], g: -14, drag: 0.4,
+        spawn: function (j, r) { var a = r() * 6.283; return { p: [c.x + Math.cos(a) * 0.5 * s, x.rest + 0.3 * s, c.z + Math.sin(a) * 0.5 * s], v: [Math.cos(a) * 0.4 * s, -1 * s, Math.sin(a) * 0.4 * s] }; } }));
+    });
+    // The pool spreads out under it, creeping unevenly, and draws back a little once the die is down.
+    var grow = smooth(0.1, 2.0, e), back = smooth(4.2, 6.2, e);
+    var rr = R * grow * (1 - 0.35 * back);
+    pool.scale.set(rr * (1 + 0.03 * Math.sin(e * 1.3)) + 0.001, 0.12 * s * smooth(0, 0.5, grow) + 0.001, rr * (1 + 0.03 * Math.cos(e * 1.1)) + 0.001);
+    share.R = rr;
+    gleam.position.set(c.x + Math.cos(e * 0.6) * 2.2 * s, 1.8 * s, c.z + Math.sin(e * 0.6) * 1.6 * s); gleam.intensity = 3 * grow * (1 - back) * k;
+    pool.rotation.y = 0.04 * e;
+    pm.opacity = k;
+    // Light deep in it: rising with the pool, surging as the die drinks it back, then sinking out of sight.
+    var deepG = 0.9 * smooth(0.6, 2.0, e) + 1.6 * hump(e, 2.6, 3.4, 3.8, 4.8);
+    pm.emissiveIntensity = share.g = 0.7 * deepG * (1 - 0.8 * back) * k;
+    under.intensity = (1.6 * smooth(0.6, 2.0, e) + 5 * hump(e, 2.6, 3.4, 3.8, 4.8)) * (1 - back) * k;
+    var sc = 1.6 - 0.6 * smooth(0.4, 4.6, e); pm.emissiveMap.repeat.set(sc, sc);
+    if (e > 3.9) x.once('n', function () { glowNumeral(die, x.fi, '#ff3a4a', 1); });
+    bl.forEach(function (o) {
+      var f = e - o.t0; if (f < 0) { place(o.b, P, D, x.t, 0, 'beat'); return; }
+      var a = o.a0 + o.dir * f * 1.5, r = s * (6.5 - 3.5 * smooth(0, 1.0, f)), go = smooth(1.8, 2.8, f);
+      P.set(c.x + Math.cos(a) * r, s * 3.4, c.z + Math.sin(a) * r); D.set(-Math.sin(a) * o.dir, 0, Math.cos(a) * o.dir);
+      P.addScaledVector(D, go * go * 9 * s); P.y += go * 0.6 * s;
+      place(o.b, P, D, x.t, smooth(0, 0.3, f) * (1 - go) * k, 'beat');
+    });
+    sh.material.opacity = 0.6 * x.night;
+    x.key.position.set(c.x - 4.5 * s, 9.5 * s, c.z + 3.5 * s); x.key.intensity = 36 * x.night; x.key.distance = 0; x.key.shadow.camera.far = 60 * s;
+  };
+} });
+// Another 20: a thin run of the pool reaches it across the table, and it bleeds into a small pool of its own.
+var bleedingEcho = echoStage(function (x) {
+  var s = x.s, p0 = x.p0, gc = x.gc, dir = x.dir, share = x.st._bleed || { g: 0, R: 3 * x.gs }, near = x.dist < 3.3 * x.gs + 1.8 * s, inside = x.dist < 3.3 * x.gs * 0.85;
+  var pm = poolMat(), pool = x.add(new T.Mesh(poolGeo(rnd() * 9, 4), pm)); pool.position.set(p0.x, 0, p0.z); pool.scale.setScalar(0.001);
+  underMask(x, 30 * s);
+  // A die near the big pool bleeds straight into it; a far one is reached by a thin run that starts at
+  // the big pool's edge and crosses the table to it.
+  var run = null, ts = null, R0 = 0;
+  if (!near) {
+    R0 = 2.8 * x.gs; var from = new T.Vector3(gc.x + dir.x * R0, 0.03 * s, gc.z + dir.z * R0), to = new T.Vector3(p0.x - dir.x * 0.6 * s, 0.03 * s, p0.z - dir.z * 0.6 * s), pts = [];
+    for (var j = 0; j <= 16; j++) { var f = j / 16; pts.push(from.clone().lerp(to, f).addScaledVector(x.side, s * (0.45 * Math.sin(f * 3.1 + 0.5) + 0.2 * Math.sin(f * 8.3 + x.order)) * (1 - 0.7 * f))); }
+    // The pool's own dark crimson; the pool's picture doesn't map onto a tube, which left it near black.
+    var runM = new T.MeshPhysicalMaterial({ color: '#2a020a', emissive: '#3a040c', emissiveIntensity: 0.15, roughness: 0.3, metalness: 0, specularIntensity: 0.3, specularColor: '#ff6070', transparent: true });
+    // Wide where it leaves the pool and narrowing as it goes, so it reads as liquid, not a drawn line.
+    run = growTube(x, pts, 0.26 * s, runM, 40); run.m.scale.y = 0.5;
+    taper(run, function (f) { return (1.25 - 0.5 * f) * (0.85 + 0.15 * Math.sin(f * 9)); });
+    // A rounded bead leads the run, so its front is a drop, never a cut end.
+    var head = x.add(new T.Mesh(new T.SphereGeometry(0.24 * s, 14, 8), runM)); head.scale.set(1, 0.45, 1.3); head.visible = false;
+  }
+  return function (x) {
+    var t = x.t, k = x.k, sg = share.g;
+    // A run sets out only once the big pool's edge has reached its start, and drains back into the pool
+    // before the pool shrinks, so no loose length ever lies on the table on its own.
+    if (ts == null && (!run || share.R >= R0 || t > 1.6)) ts = t;
+    var reach = ts == null ? 0 : smooth(ts, ts + 0.9, t) * (1 - smooth(2.3, 2.85, t));
+    if (run) { run.grow(reach); run.m.material.opacity = k; run.m.material.emissiveIntensity = 0.15 + 0.25 * sg;
+      head.visible = reach > 0.03 && reach < 0.97;
+      if (head.visible) { var hp = run.cur.getPointAt(reach), ht = run.cur.getTangentAt(reach); head.position.set(hp.x, hp.y * 0.5, hp.z); head.rotation.y = Math.atan2(ht.x, ht.z); head.scale.setScalar(1); head.scale.set(1, 0.45, 1.3).multiplyScalar(0.85 + 0.15 * Math.sin(t * 6)); } }
+    var g = ts == null ? 0 : smooth(ts + (run ? 0.8 : 0), ts + (run ? 1.5 : 1.0), t), rr = (near ? 1.8 : 1.4) * s * g;
+    // A die the big pool already reaches bleeds into it; a second pool there only shows as a step.
+    if (inside) rr = 0;
+    pool.scale.set(rr + 0.001, 0.1 * s * g + 0.001, rr + 0.001); pm.opacity = k;
+    pm.emissiveIntensity = sg;
+    tintDie(x.die, '#a00818', 0.2 * hump(t, 0.6, 1.2, 1.8, 2.6) * k);
+    if (t > 2.0) x.once('n', function () { glowNumeral(x.die, x.fi, '#ff3a4a', 0.7); });
+  };
+}, BLEED_BEAT);
+registerCrit('bleeding', { name: 'The bleeding', kind: 'succ', fx: bleeding, beat: BLEED_BEAT, peak: BLEED_BEAT + 1.6, echo: bleedingEcho,
+  what: 'The die rises and bleeds out into a deep, glossy pool with slow red light far down in it; bats wheel over it, and the die settles back into the pool, its 20 burning.',
+  echoWhat: 'A thin run of the pool reaches this die and it bleeds into a small pool of its own.' });
+// The blood eyes bleed the same blood.
+export { bat, place, poolGeo, poolMat };

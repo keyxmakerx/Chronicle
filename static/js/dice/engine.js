@@ -3322,8 +3322,8 @@ var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
   'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity', 'vampire'];
 var CRIT_KEYS = {
-  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole', 'bloodcrown'],
-  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout', 'coffin', 'nightcloak']
+  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'hawking', 'whitehole', 'bloodcrown', 'bleeding'],
+  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'holeout', 'coffin', 'nightcloak', 'gorgon', 'bloodeyes']
 };
 // Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
 // name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).

@@ -17,7 +17,8 @@ export function glowSprite(color, size) { var m = new T.SpriteMaterial({ map: sp
 // stuck into it would show below; drawn first, it hides every part under the surface.
 export function underMask(x, size) {
   var m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: true }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x.c.x, -0.003, x.c.z); m.renderOrder = -50; x.add(m); return m;
+  m.rotation.x = -Math.PI / 2; // An echo has no centre of its own, only where its die lies.
+  var at0 = x.c || x.p0; m.position.set(at0.x, -0.003, at0.z); m.renderOrder = -50; x.add(m); return m;
 }
 // A flat dark patch on the table (normal blend that never writes the canvas's alpha).
 export function shade(size, color) {

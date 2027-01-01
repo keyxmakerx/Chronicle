@@ -1,7 +1,8 @@
 // ==================== Vampire ====================
-// Polished bone-white dice with blood-red numbers, carried in by a few bats. The bats only follow a
+// Polished bone-white dice with blood-red numbers, old silver inlaid between the faces, carried in by a
+// few bats. The bats only follow a
 // die's own flight, so a throw's result is the same as with any other dice.
-import { mix, mulberry, paintNumeral, registerSet, strokeW, hexA } from '../engine.js';
+import { mix, mulberry, paintNumeral, registerSet, registerSetting, strokeW, hexA } from '../engine.js';
 import { makeBat } from '../crits/bat.js';
 
 var VAMP = [
@@ -84,9 +85,65 @@ function vampBuild(T, die, q) {
     dispose: free };
 }
 
+// Cathedral silver on the bone bars between the faces, never on a face, so the numbers stay as clean as
+// the plain die's: one thin inlaid line down the middle of each bar, and a small rose where bars meet.
+// The bars are found on the die's own body, so the silver sits flush on the rounded bevel.
+function roseGeo(T) {
+  var sh = new T.Shape(), n = 6;
+  for (var i = 0; i <= n * 8; i++) {
+    var a = i / (n * 8) * Math.PI * 2, petal = Math.pow(Math.abs(Math.cos(a * n / 2)), 0.6), r = 0.45 + 0.55 * petal;
+    if (i) sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); else sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  var hole = new T.Path(); hole.absarc(0, 0, 0.22, 0, Math.PI * 2, true); sh.holes.push(hole);
+  var g = new T.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 2, curveSegments: 4 });
+  g.translate(0, 0, -0.12); return g;
+}
+registerSetting('cathedral', function (T, die, kit) {
+  var sd = die.sd, size = die.size, hd = die.q.detail !== 'basic', body = new T.Mesh(die.body.geo);
+  body.updateMatrixWorld(true);
+  var ray = new T.Raycaster(), V = function (p) { return new T.Vector3(p.x, p.y, p.z); };
+  function onBody(p, n, lift) {
+    ray.set(p.clone().multiplyScalar(size).addScaledVector(n, size), n.clone().negate());
+    var hit = ray.intersectObject(body, false)[0];
+    return (hit ? hit.point : p.clone().multiplyScalar(size)).addScaledVector(n, lift);
+  }
+  var silver = kit.metal({ color: '#a8a39a', roughness: 0.34, envMapIntensity: 1.0 }), parts = [];
+  var edges = {}, faceN = sd.faces.map(function (f) { return V(f.n).normalize(); });
+  sd.faces.forEach(function (f, fi) {
+    f.idx.forEach(function (a, k) { var b = f.idx[(k + 1) % f.idx.length], key = Math.min(a, b) + '_' + Math.max(a, b); (edges[key] = edges[key] || { a: a, b: b, f: [] }).f.push(fi); });
+  });
+  var R = size * 0.018, N = hd ? 7 : 4;
+  Object.keys(edges).forEach(function (key) {
+    var e = edges[key]; if (e.f.length < 2) return;
+    var n = faceN[e.f[0]].clone().add(faceN[e.f[1]]).normalize(), A = V(sd.v[e.a]), B = V(sd.v[e.b]), pts = [];
+    // Stop short of the corners, where the rose sits.
+    for (var i = 0; i <= N; i++) { var u = 0.17 + 0.66 * i / N, p = A.clone().lerp(B, u); pts.push(onBody(p, n, R * 0.25)); }
+    var geo = new T.TubeGeometry(new T.CatmullRomCurve3(pts), hd ? 14 : 6, R, hd ? 6 : 4, false);
+    parts.push(new T.Mesh(geo, silver));
+  });
+  var rose = roseGeo(T), Z = new T.Vector3(0, 0, 1), rs = size * 0.09;
+  sd.v.forEach(function (v) {
+    var n = V(v).normalize(), m = new T.Mesh(rose, silver);
+    m.position.copy(onBody(V(v), n, size * 0.004)); m.quaternion.setFromUnitVectors(Z, n); m.scale.setScalar(rs);
+    parts.push(m);
+  });
+  // One mesh for all of it, so a table of twelve dice costs twelve draws, not hundreds.
+  var pos = [], nor = [];
+  parts.forEach(function (m) {
+    m.updateMatrix();
+    var g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(m.matrix);
+    for (var i = 0; i < g.attributes.position.array.length; i++) { pos.push(g.attributes.position.array[i]); nor.push(g.attributes.normal.array[i]); }
+    g.dispose(); if (m.geometry !== rose) m.geometry.dispose();
+  });
+  rose.dispose();
+  var all = new T.BufferGeometry();
+  all.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); all.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  return { parts: [new T.Mesh(all, silver)] };
+});
 registerSet({
   key: 'vampire', name: 'Vampire', note: 'Bone-white dice with blood-red numbers. A few bats carry them in when thrown, and leave.',
-  show: 'enamel', bev: 0.08, colours: VAMP,
+  show: 'enamel', bev: 0.08, colours: VAMP, setting: 'cathedral',
   paint: function (g, lay, c, seed) {
     var cv = lay.cv, k = cv / 256, w = strokeW(lay) * 1.2, rnd = mulberry(seed * 7 + 3);
     var gr = g.createRadialGradient(cv * 0.4, cv * 0.35, 0, cv / 2, cv / 2, cv * 0.75); gr.addColorStop(0, c.face[0]); gr.addColorStop(1, c.face[1]);
