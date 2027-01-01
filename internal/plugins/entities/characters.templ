@@ -318,7 +318,7 @@ templ castCard(campaignID string, m CastMember) {
 				} else if m.Entity.ImagePath != nil && *m.Entity.ImagePath != "" {
 					<img src={ layouts.MediaURL(ctx, *m.Entity.ImagePath) } alt="" class="w-full h-full object-cover transition-transform group-hover:scale-105" loading="lazy"/>
 				} else if m.Picture != nil {
-					<img src={ m.Picture.Small } alt="" class="w-full h-full object-cover transition-transform group-hover:scale-105" loading="lazy"/>
+					<img src={ m.Picture.URL } alt="" class="w-full h-full object-cover transition-transform group-hover:scale-105" style="object-position: 50% 20%" loading="lazy"/>
 				} else {
 					<div class="w-full h-full flex items-center justify-center text-fg-muted">
 						if m.Entity.TypeIcon != "" {

@@ -114,6 +114,7 @@ test('a class dragged onto the hero brings the book’s suggestions, and one und
   assert.equal(await stat(pg, 'speed'), '5');
   await pg.keyboard.press('Control+y');
   assert.equal(await sock(pg, 's:kit'), 'KIT | Panther');
+  await pg.waitForSelector('[data-hero-preview][data-foundry-linked="false"]', { state: 'attached' });
   await pg.fill('[data-name]', 'Tess');
   await pg.click('.hh-make');
   await pg.waitForFunction(() => window.went || location.pathname !== '/');

@@ -4,7 +4,8 @@
    all reach it. Scoped to .hh, the app this look draws. */
 
 .hh [hidden] { display: none !important; }
-.hh button { font: inherit; color: inherit; }
+/* No weight of its own, so a button's own look always wins. */
+:where(.hh) button { font: inherit; color: inherit; }
 .hh :focus-visible { outline: 2px solid var(--hc-link); outline-offset: 2px; }
 
 /* ---------- The bar ---------- */
@@ -70,6 +71,8 @@
 .hh-name { display: block; width: 100%; margin: 16px 0 0; padding: 4px 8px; border: 0; border-radius: var(--hc-radius); background: none; color: var(--hc-text); text-align: center; font-size: 24px; line-height: 1.25; text-decoration: underline dotted 1.5px color-mix(in srgb, var(--hc-muted) 60%, transparent); text-underline-offset: 6px; }
 .hh-name::placeholder { color: var(--hc-muted); opacity: 1; }
 .hh-name:hover:not([readonly]), .hh-name:focus { background: var(--hc-surface-2); }
+/* One ring, the page's focus outline. */
+.hh .hh-name:focus { box-shadow: none; }
 .hh-name[readonly] { text-decoration: none; cursor: default; }
 .hh-line { margin: 2px 0 4px; font-size: 14.5px; color: var(--hc-muted); }
 .hh-words { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 18px; margin: 0 0 8px; }
@@ -175,8 +178,9 @@
 .hh .is-can { outline: 2px solid var(--hh-el, var(--hc-link)); outline-offset: 4px; border-radius: var(--hc-radius); }
 .hh .is-hot { outline: 2px solid var(--hh-el, var(--hc-link)); outline-offset: 4px; background-color: color-mix(in srgb, var(--hh-el, var(--hc-link)) 16%, var(--hc-surface)); }
 .hh .is-cant { opacity: 0.5; }
-.hh-try { position: absolute; left: 50%; top: -20px; translate: -50% 0; padding: 0 8px; border-radius: 10px; background: var(--hc-accent); color: var(--hc-accent-ink); font-size: 14px; line-height: 22px; white-space: nowrap; }
-.hh-bin { position: absolute; inset: 0; z-index: 5; display: none; place-items: center; pointer-events: none; background: color-mix(in srgb, var(--hc-surface) 90%, transparent); }
+/* Over the figure it would replace, never over the figure's name. */
+.hh-try { position: absolute; left: 50%; top: 2px; translate: -50% 0; padding: 0 8px; border-radius: 10px; background: var(--hc-accent); color: var(--hc-accent-ink); font-size: 14px; line-height: 22px; white-space: nowrap; }
+.hh-bin { position: absolute; inset: 0; z-index: 5; display: none; place-items: end center; padding-bottom: 64px; pointer-events: none; background: color-mix(in srgb, var(--hc-surface) 90%, transparent); }
 .hh-bin.is-on { display: grid; }
 .hh-bin span { padding: 28px 32px; border: 1.5px dashed var(--hc-muted); border-radius: var(--hc-radius); font-size: 14.5px; }
 .hh-bin.is-hot { background: color-mix(in srgb, var(--hc-danger) 10%, var(--hc-surface)); }
@@ -196,6 +200,7 @@
 /* ---------- A phone: the list is a sheet over the hero's foot ---------- */
 
 .hh[data-hh="phone"] .hh-cols { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.hh[data-hh="phone"] .hh-bin { place-items: center; padding: 0; }
 .hh[data-hh="phone"] .hh-bar { padding: 0 8px; gap: 2px; }
 .hh[data-hh="phone"] :is(.hc-lv span, .hh-who small, .hc-sv, .hh-ava) { display: none; }
 .hh[data-hh="phone"] .hc-lv { min-width: 44px; justify-content: center; padding: 0; }
@@ -240,5 +245,7 @@
   .hh .hh-tools { gap: 4px; }
   .hh[data-hh="phone"] .hh-char { padding-inline: 0; }
   .hh[data-hh="phone"] .hh-char small { font-size: 11px; }
+  .hh[data-hh="phone"] .hh-sock { gap: 6px; }
+  .hh[data-hh="phone"] .hh-sock .hh-pic { width: 32px; height: 32px; }
   .hh[data-hh="phone"] .hh-sock small { font-size: 11px; letter-spacing: 0; }
 }

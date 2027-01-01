@@ -784,6 +784,8 @@
       if (el) Chronicle.destroyWidget(el);
       el = this.sheetEl = document.createElement('div');
       el.setAttribute('data-widget', slug); el.setAttribute('data-campaign-id', this.campaignId); el.setAttribute('data-fields-data', data); el.setAttribute('data-hero-preview', '');
+      // Nothing is in Foundry yet, and the class is being picked right here.
+      el.setAttribute('data-foundry-linked', 'false');
       var holder = this.$('[data-hh-sheet]');
       holder.textContent = ''; holder.appendChild(el);
       if (Chronicle.mountWidget) Chronicle.mountWidget(el);
