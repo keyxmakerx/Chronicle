@@ -59,7 +59,7 @@ test('a full year has dates on the calendar, weather for each day and ages that 
 
 test('the third moon gets its own full nights, and only it', () => {
   const c = cal(), m = c.moons[2];
-  const out = FY.make(G, YT, c, { seed: 'y1', moons: c.moons, nights: { [m.name]: { type: 'blood', often: '3' } } });
+  const out = FY.make(G, YT, c, { seed: 'y1', moons: c.moons, nights: { 2: { type: 'blood', often: '3' } } });
   assert.equal(out.events.length, 1);
   const e = out.events[0];
   assert.deepEqual(e.recurrence_rule, { match: [{ kind: 'moon_phase', moon_id: 3, phase: 'full' }], every: 3 });
@@ -69,7 +69,7 @@ test('the third moon gets its own full nights, and only it', () => {
 
 test('a hidden moon is never named in what players will see', () => {
   const c = cal(), hidden = { name: 'Vashtara', cycle_days: 40, phase_offset: 0, color: '#553366', hidden_from_players: true };
-  const out = FY.make(G, YT, c, { ...all, moons: [...c.moons, hidden], nights: { Vashtara: { type: 'eclipse', often: '1' } } });
+  const out = FY.make(G, YT, c, { ...all, moons: [...c.moons, hidden], nights: { 3: { type: 'eclipse', often: '1' } } });
   assert.ok(!JSON.stringify(out).includes('Vashtara'));
   assert.ok(out.events.every((e) => !e.payload || !(JSON.parse(e.payload).moons || []).includes(4)));
   assert.equal(FY.hiddenPayload({ type: 'eclipse' }, 4), '{"type":"eclipse","moons":[4]}');
@@ -82,4 +82,13 @@ test('a festival is not made a second time', () => {
   assert.ok(names.size);
   const out = FY.make(G, YT, c, { ...all, events: 'events.festive', moons: c.moons });
   assert.deepEqual(out.events.filter((e) => names.has(e.name) && e.year === c.current_year).map((e) => e.name), []);
+});
+
+test('no generated month is empty, since a saved month has at least one day', () => {
+  for (const recipe of ['gregorian-like', 'harptos-like', 'dwarven', 'lunar', 'wild']) {
+    for (let i = 0; i < 12; i++) {
+      const c = G.calendar.generate({ seed: `m${i}`, recipe: `calendar.${recipe}` }).preset.calendar;
+      assert.ok(c.months.every((m) => m.days >= 1), `${recipe} ${i}`);
+    }
+  }
 });

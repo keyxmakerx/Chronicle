@@ -5709,7 +5709,8 @@ function runCalendarGen(opts) {
     leapEvery = r.chance(0.5) ? r.int(4, 8) : 0; leapMonth = months.length - 1;
   } else if (tpl === 'lunar') {
     for (i = 0; i < 12; i++) months.push({ days: i % 2 === 0 ? 30 : 29 });
-    months.push({ days: 0, leapOnly: 30 });
+    // No month may be empty, so it is a single day between leap years.
+    months.push({ days: 1, leapOnly: 30 });
     week = r.pick([7, 7, 8]); rest = [week - 1];
     leapEvery = 3; leapMonth = months.length - 1;
   } else {
@@ -5736,7 +5737,7 @@ function runCalendarGen(opts) {
   leapMonth = clamp(leapMonth, 0, months.length - 1);
 
   // A draft calendar, to find each month's season before naming it.
-  var draft = { name: 'draft', months: months.map(function (m, k) { return { name: 'M' + k, days: m.leapOnly ? 0 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly || 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }), weekdays: [] };
+  var draft = { name: 'draft', months: months.map(function (m, k) { return { name: 'M' + k, days: m.leapOnly ? 1 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly ? m.leapOnly - 1 : 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }), weekdays: [] };
   var nSeasons = mk.seasons;
   var seasonTypes = nSeasons === 2 ? (dt.theme === 'desert' || tpl === 'wild' && r.chance(0.3) ? ['wet', 'dry'] : ['summer', 'winter']) : null;
   var plan = nSeasons ? seasonPlan(nSeasons, seasonTypes || []) : [];
@@ -5784,7 +5785,7 @@ function runCalendarGen(opts) {
     current_year: year, current_month: 1, current_day: 1, current_hour: 0, current_minute: 0,
     hours_per_day: 24, minutes_per_hour: 60, seconds_per_minute: 60,
     leap_year_every: leapEvery, leap_year_offset: leapOffset, tracks_real_time: false,
-    months: months.map(function (m, k) { return { name: monthNames[k], days: m.leapOnly ? 0 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly || 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }),
+    months: months.map(function (m, k) { return { name: monthNames[k], days: m.leapOnly ? 1 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly ? m.leapOnly - 1 : 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }),
     weekdays: wdNames.map(function (n, k) { return { name: n, sort_order: k, is_rest_day: rest.indexOf(k) >= 0 }; }),
     moons: moonRes.moons.map(function (m) { return { name: m.name, cycle_days: m.cycle_days, phase_offset: m.phase_offset, color: m.color }; }),
     seasons: seasonsOut.map(function (s) { return { name: s.name, start_month: s.start_month, start_day: s.start_day, end_month: s.end_month, end_day: s.end_day, color: s.color }; }),
@@ -5810,7 +5811,7 @@ function runCalendarGen(opts) {
   var summary = calName + ', ' + CAL_TEMPLATES[tpl].phrase + ' in ' + withArticle(THEMES[dt.theme].label.toLowerCase()) + ' voice: ' + count(reg.length, 'month') + ' (' + monthLengths(reg) + ')' +
     (feasts.length ? ' and ' + count(feasts.length, 'festival day') + ' between them (' + joinList(feasts.map(function (m) { return m.name; })) + ')' : '') + ', ' + yl + ' days in a common year. Weeks of ' + numWord(week) + ' days' +
     (rest.length ? ' with ' + joinList(rest.map(function (k) { return cal.weekdays[k].name; })) + ' to rest' : '') + '. ' +
-    (leapEvery ? 'Every ' + ordWord(leapEvery) + ' year is a leap year, adding ' + (months[leapMonth].leapOnly ? 'the whole of ' + cal.months[leapMonth].name : 'a day to ' + cal.months[leapMonth].name) + '. ' : 'No leap years. ') +
+    (leapEvery ? 'Every ' + ordWord(leapEvery) + ' year is a leap year, ' + (months[leapMonth].leapOnly ? 'when ' + cal.months[leapMonth].name + ' runs ' + months[leapMonth].leapOnly + ' days instead of one' : 'adding a day to ' + cal.months[leapMonth].name) + '. ' : 'No leap years. ') +
     (cal.seasons.length ? cap(count(cal.seasons.length, 'season')) + ': ' + joinList(cal.seasons.map(function (s) { return s.name; })) + '. ' : '') +
     (cal.moons.length ? (cal.moons.length === 1 ? 'One moon, ' + cal.moons[0].name + ', full every ' + cal.moons[0].cycle_days + ' days' : cap(numWord(cal.moons.length)) + ' moons: ' + joinList(cal.moons.map(function (m) { return m.name + ' (' + m.cycle_days + ' days)'; }))) + '. ' : '') +
     'The year is ' + year + ' ' + epoch + ', counted from ' + eraName + '. ' + (check.ok ? 'It matches the shape of Chronicle’s presets.' : 'It does not yet match the preset shape: ' + check.errors[0].message);

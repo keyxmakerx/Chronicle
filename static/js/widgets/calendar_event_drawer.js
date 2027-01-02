@@ -145,7 +145,7 @@
       vis: isNew ? 'everyone' : ev.visibility,
       announced: !isNew && ev.announced ? ev.announced : '',
       rule: rule,
-      sky: view.canAuthorDmOnly && Chronicle.calendarEventSky ? Chronicle.calendarEventSky.fromPayload(isNew ? null : ev.payload) : null,
+      sky: view.canAuthorDmOnly && Chronicle.calendarEventSky ? Chronicle.calendarEventSky.fromPayload(isNew ? null : ev.payload, cal.moons || []) : null,
       rep: {
         type: rtype,
         locked: locked,

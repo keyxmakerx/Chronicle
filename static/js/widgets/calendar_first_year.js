@@ -56,7 +56,8 @@
   }
 
   // make(G, YT, cal, o): cal is the generated calendar; o.moons its moons in
-  // the order they will be sent, a hidden one included. Returns events ready
+  // the order they will be sent, a hidden one included; o.nights what each
+  // does when full, by its place, so a new name keeps the choice. Returns events ready
   // for the preset, the year's weather, the past ages and what to list.
   function make(G, YT, cal, o) {
     var moons = (o.moons || cal.moons || []).map(function (m, i) { return Object.assign({}, m, { id: i + 1 }); });
@@ -90,8 +91,8 @@
       out.events.push(b);
       if (e.year === cal.current_year) out.list.push({ m: b.month, d: b.day, name: b.name, lane: e._lane });
     });
-    moons.forEach(function (m) {
-      var pick = (o.nights || {})[m.name];
+    moons.forEach(function (m, i) {
+      var pick = (o.nights || {})[i];
       // A hidden moon's nights are its own yearly event, which also shows it.
       if (!pick || !effectOf(pick.type)[0] || m.hidden_from_players) return;
       out.counts.nights++;

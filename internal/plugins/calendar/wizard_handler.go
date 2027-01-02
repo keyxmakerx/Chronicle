@@ -426,7 +426,8 @@ func (h *Handler) WizardCreate(c *echo.Context) error {
 		slog.Error("calendar: wizard created a calendar but not its moon reveals",
 			slog.String("calendar_id", cal.ID), slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 		redirect += "&note=reveals"
-	} else if err := applyFirstYear(ctx, h.svc, cc.Campaign.ID, cal, ir.FirstYear); err != nil {
+	}
+	if err := applyFirstYear(ctx, h.svc, cc.Campaign.ID, cal, ir.FirstYear); err != nil {
 		slog.Error("calendar: wizard created a calendar but not its first year's weather",
 			slog.String("calendar_id", cal.ID), slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 		redirect += "&note=weather"

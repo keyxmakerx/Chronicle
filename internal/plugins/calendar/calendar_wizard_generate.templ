@@ -229,18 +229,14 @@ syncYear(){
 },
 setYear(k, v){ if (!this.ready) return; this.touched(); this.year[k] = v; this.syncYear(); },
 yearLineOut(){ return this.opts ? Chronicle.calendarFirstYear.sentence(this.yearOut.counts) : ''; },
-nightOf(name){ return this.nights[name] || { type: '', often: '3' }; },
-setNight(name, k, v){
+// What a moon does when it is full, by its place in the list, or 'hidden'.
+nightOf(at){ return this.nights[at] || { type: '', often: '3' }; },
+setNight(at, k, v){
   this.touched();
-  var n = Object.assign({}, this.nightOf(name)), all = Object.assign({}, this.nights);
+  var n = Object.assign({}, this.nightOf(at)), all = Object.assign({}, this.nights);
   n[k] = v;
-  all[name] = n;
+  all[at] = n;
   this.nights = all;
-  this.syncYear();
-},
-// A renamed moon keeps its full nights, and what names it is made again.
-renamed(from, to){
-  if (this.nights[from] && from !== to) { var all = Object.assign({}, this.nights); all[to] = all[from]; delete all[from]; this.nights = all; }
   this.syncYear();
 },
 dayItems(d){
@@ -351,6 +347,7 @@ rerollPart(part){
   if (part === 'era') {
     var re = window.ChronicleGen.names.generate({ seed: seed, recipe: { generator: 'names', details: { theme: this.culture }, makes: { eras: 1 } } });
     if (this.cal.eras[0] && re.names.eras && re.names.eras[0]) this.cal.eras[0].name = re.names.eras[0].name;
+    this.syncYear();
     return;
   }
   if (part === 'moons') {
@@ -384,12 +381,13 @@ rerollOne(part, idx){
   var r = window.ChronicleGen.names.generate({ seed: window.ChronicleGen.randomSeed(), recipe: { generator: 'names', details: { theme: this.culture }, makes: makes } });
   var list = r.names[part] || [];
   if (list[idx]) this.cal[part][idx].name = list[idx].name;
+  this.syncYear();
 },
 yearLine(){
   if (!this.cal) return '';
   var lm = null, days = 0;
   for (var i = 0; i < this.cal.months.length; i++) { days += this.cal.months[i].days; if (this.cal.months[i].leap_year_days > 0) lm = this.cal.months[i]; }
-  return days + ' days a year · ' + this.cal.weekdays.length + '-day weeks · ' + (this.cal.leap_year_every && lm ? (lm.days ? 'a leap day every ' : 'a leap month every ') + this.cal.leap_year_every + ' years, in ' + lm.name : 'no leap years');
+  return days + ' days a year · ' + this.cal.weekdays.length + '-day weeks · ' + (this.cal.leap_year_every && lm ? (lm.leap_year_days > 1 ? lm.name + ' runs ' + (lm.days + lm.leap_year_days) + ' days every ' + this.cal.leap_year_every + ' years, and ' + lm.days + ' in the others' : 'a leap day every ' + this.cal.leap_year_every + ' years, in ' + lm.name) : 'no leap years');
 },
 monthGrid(){
   if (!this.cal) return [];
@@ -451,7 +449,7 @@ toPreset(){
   p.calendar.sun = { kind: this.sun };
   if (this.hiddenMoon && this.hidden) {
     p.calendar.moons = (p.calendar.moons || []).concat([Object.assign({}, this.hidden.moon)]);
-    var sky = Chronicle.calendarFirstYear.hiddenPayload(this.nights[this.hidden.moon.name], p.calendar.moons.length);
+    var sky = Chronicle.calendarFirstYear.hiddenPayload(this.nights.hidden, p.calendar.moons.length);
     p.events = p.events.concat(this.hidden.events.map(function (e) { return sky ? Object.assign({}, e, { payload: sky }) : e; }));
   }
   // The events name moons by their place in this list.
@@ -808,17 +806,17 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 											<div>
 												<div class="calv5-brow">
 													<span class="calv5-swatch" x-bind:style="'background:' + mo.color"></span>
-													<input type="text" class="nm" x-model="mo.name" x-on:focus="$el.dataset.was = mo.name" x-on:input="kept.moons = true" x-on:change="renamed($el.dataset.was, mo.name)" maxlength="100"/>
+													<input type="text" class="nm" x-model="mo.name" x-on:input="kept.moons = true" x-on:change="syncYear()" maxlength="100"/>
 													<span class="calv5-meta" x-text="mo.cycle_days + ' d'"></span>
 												</div>
 												<div class="calv5-night">
 													<span>Full</span>
-													<select x-bind:aria-label="'What ' + mo.name + ' does when it is full'" x-on:change="setNight(mo.name, 'type', $event.target.value)">
-														<template x-for="n in opts.nights" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(mo.name).type" x-text="n[1]"></option></template>
+													<select x-bind:aria-label="'What ' + mo.name + ' does when it is full'" x-on:change="setNight(i, 'type', $event.target.value)">
+														<template x-for="n in opts.nights" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(i).type" x-text="n[1]"></option></template>
 													</select>
-													<template x-if="nightOf(mo.name).type">
-														<select x-bind:aria-label="'How often for ' + mo.name" x-on:change="setNight(mo.name, 'often', $event.target.value)">
-															<template x-for="n in opts.often" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(mo.name).often" x-text="n[1]"></option></template>
+													<template x-if="nightOf(i).type">
+														<select x-bind:aria-label="'How often for ' + mo.name" x-on:change="setNight(i, 'often', $event.target.value)">
+															<template x-for="n in opts.often" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(i).often" x-text="n[1]"></option></template>
 														</select>
 													</template>
 												</div>
@@ -834,8 +832,8 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 										<template x-if="hidden">
 											<div class="calv5-night">
 												<span>Its night</span>
-												<select x-bind:aria-label="'What ' + hidden.moon.name + ' does on its yearly night'" x-on:change="setNight(hidden.moon.name, 'type', $event.target.value)">
-													<template x-for="n in opts.nights" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(hidden.moon.name).type" x-text="n[1]"></option></template>
+												<select x-bind:aria-label="'What ' + hidden.moon.name + ' does on its yearly night'" x-on:change="setNight('hidden', 'type', $event.target.value)">
+													<template x-for="n in opts.nights" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf('hidden').type" x-text="n[1]"></option></template>
 												</select>
 											</div>
 										</template>

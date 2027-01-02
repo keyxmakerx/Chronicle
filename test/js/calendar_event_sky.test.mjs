@@ -78,3 +78,9 @@ test('moon sights are offered only where there are moons for them, and names are
   const h = Sky.html(Sky.setType(Sky.fromPayload(null), 'blood', moons), [moons[0], { id: 9, name: '<b>x' }]);
   assert.ok(h.includes('&lt;b>x') && !h.includes('<b>x'));
 });
+
+test('a moon that has been deleted does not stay on the event', () => {
+  const f = Sky.fromPayload('{"type":"blood","moons":[99,13]}', moons);
+  assert.deepEqual(f.base.moons, [13]);
+  assert.equal(Sky.toPayload(f), undefined, 'opening an event changes nothing');
+});

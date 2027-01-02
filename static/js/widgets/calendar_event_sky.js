@@ -53,11 +53,13 @@
 
   // The form for a stored payload. Returns null when the payload belongs to
   // something else that must not be overwritten from here.
-  function fromPayload(raw) {
+  function fromPayload(raw, moons) {
     var p = null;
     if (raw) { try { p = JSON.parse(raw); } catch (e) { return null; } }
     if (!p || typeof p !== 'object' || p.type === 'generated') return { type: '', base: null, touched: false };
     if (!typeOf(p.type)) return null;
+    // A moon since deleted would have no chip to take it off and refuse the save.
+    if (moons && Array.isArray(p.moons)) p.moons = p.moons.filter(function (id) { return moons.some(function (m) { return m.id === id; }); });
     return { type: p.type, base: p, touched: false };
   }
 
