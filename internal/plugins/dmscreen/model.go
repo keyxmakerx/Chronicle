@@ -121,6 +121,11 @@ type View struct {
 	Mysteries        templ.Component `json:"-"`
 	MysteriesSummary string          `json:"-"`
 
+	// Benches fills the At the benches section; nil leaves it out. Only the
+	// owner and co-DMs get it, since it can name a secret recipe.
+	Benches        templ.Component `json:"-"`
+	BenchesSummary string          `json:"-"`
+
 	// Framed is set for the screen shown in an outside app's frame (the Foundry
 	// window), which has no page beside it for a card's own leaf. Not on the
 	// wire.

@@ -38,8 +38,8 @@ e3dce5b41ba3  static/js/widgets/sky_looks.js  sky
 0461985948d3  static/js/widgets/sky_world.js  sky
 ba624c8d209a  internal/plugins/crafting/static/js/crafting_lib.js  crafting
 46ebdacdcb22  internal/plugins/crafting/static/js/crafting_tray.js  crafting
-daae5dce46d7  internal/plugins/crafting/static/js/crafting_block.js  crafting
-348de9302e9c  internal/plugins/crafting/static/css/crafting.css  crafting
+3f808be48f1f  internal/plugins/crafting/static/js/crafting_block.js  crafting
+18a5ae71e109  internal/plugins/crafting/static/css/crafting.css  crafting
 eed01b5e6662  internal/plugins/crafting/static/css/spoils.css  crafting
 3f176a43fca6  internal/plugins/rolls/static/js/dice_tray_art.js  dice
 837551f7c8a5  internal/plugins/rolls/static/js/dice_tray_core.js  dice

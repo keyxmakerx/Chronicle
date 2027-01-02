@@ -311,3 +311,45 @@ func (r *sqlRepository) RespiteID(ctx context.Context, campaignID string) (int64
 	}
 	return id, nil
 }
+
+func (r *sqlRepository) TurnsPassed(ctx context.Context, campaignID string, respiteID int64) (map[string]bool, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT character_id FROM crafting_turns WHERE campaign_id = ? AND respite_id = ? AND kind = ?`,
+		campaignID, respiteID, TurnPass)
+	if err != nil {
+		return nil, fmt.Errorf("turns passed: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("turns passed: %w", err)
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// RolledSince reads where each project stands now, since a rule may have
+// moved it after the roll was written.
+func (r *sqlRepository) RolledSince(ctx context.Context, campaignID string, since time.Time) ([]RolledTurn, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT p.character_id, p.recipe_name, c.total, p.points, p.goal, p.status, c.terms LIKE '%"A breakthrough: %', c.created_at
+		 FROM crafting_rolls c JOIN crafting_projects p ON p.id = c.project_id
+		 WHERE c.campaign_id = ? AND c.created_at >= ? ORDER BY c.id DESC LIMIT 200`,
+		campaignID, since)
+	if err != nil {
+		return nil, fmt.Errorf("rolled since: %w", err)
+	}
+	defer rows.Close()
+	var out []RolledTurn
+	for rows.Next() {
+		var t RolledTurn
+		if err := rows.Scan(&t.CharacterID, &t.Project, &t.Total, &t.To, &t.Goal, &t.Status, &t.Breakthrough, &t.At); err != nil {
+			return nil, fmt.Errorf("rolled since: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}

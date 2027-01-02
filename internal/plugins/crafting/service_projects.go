@@ -45,7 +45,10 @@ type ProjectDeps struct {
 	Decks DeckDrawer
 	// Events hears each stored roll, for Homebrew rules; nil leaves them
 	// unheard.
-	Events    ProjectEvents
+	Events ProjectEvents
+	// Turns tells open pages and the bell of crafting turns; nil tells
+	// nobody.
+	Turns     TurnTeller
 	Layouts   LayoutPlacer
 	Campaigns CampaignDirectory
 	Packs     PackStore
@@ -848,6 +851,8 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 			From: res.From, To: res.To, Goal: p.Goal, Finished: res.Finished,
 		})
 	}
+	s.bench.clear(e.ID)
+	s.tellTurn(ctx, campaignID, e.ID)
 	res.Project = s.view(next, e.Name, recipe, day, sys, names, v.Director)
 	res.Moment = rollMoment(res, in.Work, x)
 	if recipe != nil {
@@ -1190,6 +1195,7 @@ func (s *service) CancelProject(ctx context.Context, campaignID, id string, v Vi
 	if !ok {
 		return errConflict()
 	}
+	s.tellTurn(ctx, campaignID, p.CharacterID)
 	if _, err := s.giveBaseBack(ctx, campaignID, v, p.CharacterID, p, "was cancelled"); err != nil {
 		return apperror.NewInternal(fmt.Errorf("crafting: the project was cancelled but the item wasn't given back; tell your Director so they can give it: %w", err))
 	}
@@ -1341,6 +1347,7 @@ func (s *service) logRespite(ctx context.Context, campaignID string, v Viewer, l
 			warn = "Brews due to go off today didn’t turn yet; they turn at the next respite."
 		}
 	}
+	s.tellTurnsReady(ctx, campaignID, v, leave, d)
 	return n, warn, nil
 }
 
@@ -1397,6 +1404,7 @@ func (s *service) saveDirector(ctx context.Context, campaignID string, p, next P
 		return nil, errConflict()
 	}
 	next.Version = p.Version + 1
+	s.tellTurn(ctx, campaignID, p.CharacterID)
 	var recipe *Recipe
 	if r, ok, err := s.repo.GetRecipe(ctx, campaignID, p.RecipeID); err == nil && ok {
 		recipe = &r

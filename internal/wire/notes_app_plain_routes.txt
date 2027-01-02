@@ -5,6 +5,8 @@ DELETE /api/notes-app/campaigns/:id/calendars/:calid/events/:eid/pages/:entityID
 DELETE /api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/marks
 DELETE /api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/reveals/:revealID
 DELETE /api/notes-app/campaigns/:id/calendars/event-kinds/:kindID
+GET /api/notes-app/campaigns/:id/crafting/benches/live
+POST /api/notes-app/campaigns/:id/crafting/turns/move-on
 DELETE /api/notes-app/campaigns/:id/decks/:did
 DELETE /api/notes-app/campaigns/:id/decks/:did/ask/:uid
 DELETE /api/notes-app/campaigns/:id/decks/:did/cards/:cid

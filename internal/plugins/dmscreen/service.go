@@ -313,6 +313,15 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 		}
 	}
 
+	if s.src.Benches != nil && v.IsOwner() {
+		body, summary, ok, err := s.src.Benches.BenchesSection(ctx, campaignID, v)
+		if err != nil {
+			warn("benches", err)
+		} else if ok {
+			view.Benches, view.BenchesSummary = body, summary
+		}
+	}
+
 	if s.src.Mysteries != nil && v.IsOwner() {
 		body, summary, ok, err := s.src.Mysteries.MysteriesSection(ctx, campaignID, v)
 		if err != nil {

@@ -1,0 +1,17 @@
+/* The DM Screen's "At the benches" (turn.templ BenchesCard). The card's own
+   small type and links are the DM Screen's. */
+.cbl-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.cbl-live { display: flex; align-items: center; font-size: .85rem; }
+.cbl-rows { display: grid; list-style: none; margin: 0; padding: 0; }
+.cbl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .75rem; align-items: baseline; padding: .5rem 0; border-top: 1px solid var(--color-border); font-size: .9rem; }
+.cbl-who { min-width: 0; overflow-wrap: anywhere; }
+.cbl-what { display: block; font-size: .8rem; color: var(--color-text-muted); }
+.cbl-said { grid-column: 1; color: var(--color-text-secondary, var(--color-text-muted)); font-size: .85rem; }
+.cbl-row[data-state="working"] .cbl-said { color: var(--color-accent-link, var(--color-accent)); font-weight: 600; }
+.cbl-row[data-state="rolled"] .cbl-said { color: var(--color-text-primary); }
+.cbl-row .cbl-word { grid-column: 2; grid-row: 1; }
+.cbl-word { justify-self: start; border: 0; background: none; padding: 0; font: inherit; font-size: .82rem; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; min-height: 2rem; text-align: left; }
+.cbl-word:hover { text-decoration: underline; text-underline-offset: 2px; }
+.cbl-word:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.cbl-word:disabled { opacity: .5; }
+@media (pointer: coarse) { .cbl-word { min-height: 44px; } }

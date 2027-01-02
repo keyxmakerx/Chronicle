@@ -591,3 +591,63 @@ html:is([data-cz-sheet="parchment"], [data-cz-sheet="ledger"], [data-cz-sheet="j
 :where(html[data-cz-sheet="parchment"], html[data-cz-sheet="ledger"], html[data-cz-sheet="journal"], html[data-cz-sheet="vellum"], html[data-cz-sheet="pencil"]) [data-widget="crafting-block"] .btn-secondary:hover:not(:disabled) { background: rgb(var(--paper-burn) / .1); }
 :where(html[data-cz-sheet="parchment"], html[data-cz-sheet="ledger"], html[data-cz-sheet="journal"], html[data-cz-sheet="vellum"], html[data-cz-sheet="pencil"]) [data-widget="crafting-block"] .crp-pill { background: rgb(var(--paper-burn) / .12); color: var(--paper-ink-soft); }
 :where(html[data-cz-sheet="parchment"], html[data-cz-sheet="ledger"], html[data-cz-sheet="journal"], html[data-cz-sheet="vellum"], html[data-cz-sheet="pencil"]) [data-widget="crafting-block"] .crp-menu { background: var(--paper-cut); }
+
+/* ---------- The crafting turn on a hero's page ---------- */
+
+.crt { --crt-acc: var(--annals-acc, var(--color-accent)); margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--crt-acc) 38%, var(--color-border));
+  border-radius: var(--shape-r-panel, 12px); background: color-mix(in srgb, var(--crt-acc) 7%, var(--color-card-bg, var(--color-bg-primary))); color: var(--color-text-body, var(--color-text-primary)); overflow: hidden; }
+.crt-slip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 16px; }
+.crt-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.crt-eyebrow { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); }
+.crt-title { font-family: var(--annals-head, var(--font-heading, inherit)); font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); }
+.crt-line { margin-top: 2px; font-size: 14px; color: var(--color-text-secondary, var(--color-text-muted)); }
+.crt-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.crt[data-crt-rolled] :is(.crt-acts, .crt-line) { display: none; }
+.crt-out { background: var(--color-card-bg, var(--color-bg-primary)); }
+.crt-out .crp-fold { border-top: 1px solid var(--color-border); background: none; }
+@media (pointer: coarse), (max-width: 640px) { .crt-acts .btn { min-height: 44px; } }
+@media (max-width: 640px) { .crt-acts { flex: 1 1 100%; } .crt-acts .btn { flex: 1 1 0; justify-content: center; } }
+
+/* ---------- The bench on a sheet over the page ---------- */
+
+html.crw-open { overflow: hidden; }
+.crw { position: fixed; inset: 0; z-index: var(--z-menu-lift, 70); display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: var(--surface-overlay, rgb(0 0 0 / .45)); opacity: 0; transition: opacity calc(var(--dur-standard, 200ms) * 3 / 4) var(--ease-in, ease-in); }
+.crw.is-in { opacity: 1; transition: opacity var(--dur-standard, 200ms) var(--ease-out, ease-out); }
+.crw-sheet { position: relative; width: min(1060px, 100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--shape-r-panel, 12px);
+  background: var(--color-card-bg, var(--color-bg-primary)); box-shadow: var(--elev-dragged, 0 24px 60px rgb(0 0 0 / .3));
+  transform: translateY(6px) scale(.96); transition: transform calc(var(--dur-standard, 200ms) * 3 / 4) var(--ease-in, ease-in); }
+.crw.is-in .crw-sheet { transform: none; transition: transform var(--dur-standard, 200ms) var(--ease-out, ease-out); }
+html[data-motion] .crw-sheet { transform: none; }
+html[data-motion="off"] .crw, html[data-motion="off"] .crw-sheet { transition: none; }
+@media (prefers-reduced-motion: reduce) { .crw, .crw-sheet { transition: none; } .crw-sheet { transform: none; } }
+.crw-head { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.crw-x { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--color-text-muted); cursor: pointer; }
+.crw-x:hover { background: var(--color-bg-tertiary); color: var(--color-text-primary); }
+.crw-x:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.crw .crp-fold { border-top: 0; background: none; }
+.crw .crp-fold > h4 { padding-right: 40px; }
+.crw-turn { display: none; padding: 0 10px 14px; font-size: 13px; color: var(--color-text-muted); text-align: center; }
+/* A phone on its side: the bench takes the whole height, its words beside it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .crw { padding: 0; }
+  .crw-sheet { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+  .crw .crp-fold:has(> .crp-bench) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 8px 14px; padding: 8px 10px; }
+  .crw .crp-fold > .crp-bench { grid-row: 1 / -1; width: min(calc((100dvh - 16px) * 1.71), 74vw); }
+  .crw .crp-fold:has(> .crp-bench) > h4 { padding: 8px 44px 0 0; }
+  .crw .crp-foot { flex-direction: column; align-items: flex-start; }
+  .crw .crp-foot .btn { min-height: 44px; }
+  .crw-x { width: 44px; height: 44px; }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .crw-sheet { display: flex; flex-direction: column; }
+  .crw-sheet:has(.crp-bench) { justify-content: center; }
+  .crw-sheet:has(.crp-bench) .crw-turn { display: block; }
+}
+@media (max-width: 640px) {
+  .crw { padding: 0; }
+  .crw-sheet { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+  .crw-x { width: 44px; height: 44px; }
+  .crw .crp-fold { padding: 14px 10px calc(14px + env(safe-area-inset-bottom)); }
+  .crw .crp-foot .btn { min-height: 44px; }
+}

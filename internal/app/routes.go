@@ -7406,6 +7406,9 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(mysteries.PluginSlug) {
 		dmSources.Mysteries = mysterySrc
 	}
+	// The At the benches card reads crafting, built further down.
+	dmBenches := &dmBenchesAdapter{}
+	dmSources.Benches = dmBenches
 	// The party card's story threads read the game nights, built further down.
 	heroThreadSrc := &heroThreadsBridge{}
 	if a.PluginHealth.IsHealthy(herothreads.PluginSlug) {
@@ -7970,6 +7973,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "crafting", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_recipes.js", "js/crafting_materials.js", "js/crafting_upgrades.js", "js/crafting_benches.js", "js/crafting_book.js", "js/crafting_projects.js", "js/crafting_tray.js", "js/crafting_study.js", "js/crafting_spoils.js", "js/crafting.js"}},
 			{Name: "crafting-block", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js"}},
+			{Name: "crafting-turn", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js", "js/crafting_turn.js"}},
 			{Name: "hero-bench", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "js/crafting_lib.js", "js/crafting_tray.js", "js/crafting_turns.js", "js/crafting_block.js", "js/hero_bench.js"}},
 			{Name: "crafting-drops", Scripts: []string{"js/crafting_study.js", "js/crafting_drops.js"}},
 			{Name: "crafting-item", Scripts: []string{"/static/js/widgets/craft_pictures.js", "js/crafting_lib.js", "js/crafting_pick.js", "js/crafting_item.js"}},
@@ -8018,9 +8022,15 @@ func (a *App) RegisterRoutes() {
 				Packs:     crafting.NewPackStore(a.DB),
 				Decks:     craftingDecks,
 				Events:    craftingRolls,
+				Turns:     &craftingTurnTeller{pages: entityService, bell: sessionsService, bus: wsEventBus},
 			})
-		crafting.RegisterRoutes(e, crafting.NewHandler(craftingSvc, &craftingCalendarAdapter{cal: calendarService}),
-			campaignService, authService, addonService)
+		craftingHandler := crafting.NewHandler(craftingSvc, &craftingCalendarAdapter{cal: calendarService})
+		crafting.RegisterRoutes(e, craftingHandler, campaignService, authService, addonService)
+		dmBenches.svc, dmBenches.enabled = craftingSvc, craftingOn
+		// The At the benches card of the Foundry frame's DM Screen.
+		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
+			crafting.RegisterAppRoutes(notesApp, craftingHandler, addonService)
+		}
 		registerCraftingBlock(blockRegistry, craftingSvc)
 		registerCraftingItemBlock(blockRegistry)
 		craftingWorkshop = craftingSvc

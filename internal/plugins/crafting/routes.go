@@ -2,6 +2,8 @@
 package crafting
 
 import (
+	"net/http"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/addons"
@@ -16,6 +18,14 @@ import (
 // recipe book, and lets a player start and roll projects only for a
 // character they have claimed. CSRF is enforced by the global middleware.
 func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignService, authSvc auth.AuthService, addonSvc addons.AddonService) {
+	// A hero's page asks for its slip whatever add-ons are on, so this one
+	// answers empty, not missing, while crafting is off.
+	e.GET("/campaigns/:id/crafting/turn", h.Turn,
+		auth.RequireAuth(authSvc),
+		campaigns.RequireCampaignAccess(campaignSvc),
+		campaigns.RequireRole(campaigns.RolePlayer),
+		emptyWhenOff(addonSvc))
+
 	cg := e.Group("/campaigns/:id",
 		auth.RequireAuth(authSvc),
 		campaigns.RequireCampaignAccess(campaignSvc),
@@ -74,6 +84,8 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.PUT("/crafting/projects/:pid/points", h.SetPoints, member)
 	cg.DELETE("/crafting/projects/:pid", h.CancelProject, member)
 	cg.POST("/crafting/respites", h.LogRespite, member)
+	cg.PUT("/crafting/projects/:pid/working", h.Working, member)
+	benchesRoutes(cg, h, member)
 
 	cg.GET("/crafting/spoils", h.Spoils, member)
 	cg.POST("/crafting/spoils", h.PutSpoils, member)
@@ -88,4 +100,31 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/crafting/drops/:eid", h.PageDrops, member)
 	cg.PUT("/crafting/drops/:eid", h.SaveDrops, member)
 	cg.DELETE("/crafting/drops/:eid", h.DeleteDrops, member)
+}
+
+// benchesRoutes are the DM Screen's "At the benches", on the site and in the
+// Foundry frame. The service refuses anyone but a Director.
+func benchesRoutes(g *echo.Group, h *Handler, mw ...echo.MiddlewareFunc) {
+	g.GET("/crafting/benches/live", h.BenchesLive, mw...)
+	g.POST("/crafting/turns/move-on", h.MoveOn, mw...)
+}
+
+// RegisterAppRoutes mounts "At the benches" on the Foundry frame's grant
+// group, behind the gates it has on the site.
+func RegisterAppRoutes(g *echo.Group, h *Handler, addonSvc addons.AddonService) {
+	benchesRoutes(g, h, campaigns.RequireRole(campaigns.RolePlayer), addons.RequireAddon(addonSvc, AddonSlug))
+}
+
+// emptyWhenOff answers an empty fragment while crafting is off, or while the
+// switch can't be read.
+func emptyWhenOff(addonSvc addons.AddonService) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			on, err := addonSvc.IsEnabledForCampaign(c.Request().Context(), c.Param("id"), AddonSlug)
+			if err != nil || !on {
+				return c.HTML(http.StatusOK, "")
+			}
+			return next(c)
+		}
+	}
 }
