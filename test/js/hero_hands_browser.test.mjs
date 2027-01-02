@@ -188,14 +188,16 @@ test('homebrew: a rewritten entry still brings its suggestions, and the Director
 });
 
 test('traits take the book’s set or go back in one press', { skip }, async (t) => {
-  const plan = () => { const p = PLAN(); Object.assign(p.steps[0].choices[0].properties, { trait_points: 3, quick_build: ['Tough', 'Grounded'], purchased_traits: [{ name: 'Tough', cost: 2, description: 'x' }, { name: 'Grounded', cost: 1, description: 'x' }, { name: 'Loud', cost: 1, description: 'x' }] }); return p; };
+  const plan = () => { const p = PLAN(); Object.assign(p.steps[0].choices[0].properties, { stability: 1, trait_points: 3, quick_build: ['Tough', 'Grounded'], purchased_traits: [{ name: 'Tough', cost: 2, description: 'x' }, { name: 'Grounded', cost: 1, description: 'You have a +1 bonus to {@combat stability}.' }, { name: 'Loud', cost: 1, description: 'x' }] }); return p; };
   const { pg, seen } = await open(t, { plan });
   await plus(pg, 'Dwarf');
   await list(pg, 'buy:ancestry');
   const on = () => pg.locator('.hh-row.is-on .hh-t > b').allInnerTexts();
   assert.deepEqual(await on(), ['Tough', 'Grounded']);
+  assert.equal(await stat(pg, 'stab'), '2', 'a trait’s bonus counts');
   await pg.click('.hh-body [data-act="unbuy"]');
   assert.deepEqual(await on(), []);
+  assert.equal(await stat(pg, 'stab'), '1');
   await plus(pg, 'Loud');
   await pg.click('.hh-body [data-act="quick"]');
   assert.deepEqual(await on(), ['Tough', 'Grounded']);

@@ -1126,9 +1126,14 @@
         if (m) speed = Math.max(speed, +m[1]);
       });
     }
+    var steady = traits.reduce(function (n, it) {
+      var m = /\+(\d+) bonus to (?:your )?(?:\{@combat )?stability/i.exec(itemText(it));
+      return m ? n + +m[1] : n;
+    }, 0);
     o.speed = anc ? sumOf([speed, kitBest('speed_bonus')]) : null;
     o.size = anc && ap.size != null ? String(ap.size) : null;
     o.stab = anc ? sumOf([num(ap.stability), kitBest('stability_bonus')]) : null;
+    if (o.stab != null) o.stab += steady;
     this.declaredFigures().forEach(function (f) { o[f.key] = f.field ? self.sumFor(f.field) : self.pickText(f.step, f.property); });
     return o;
   };
