@@ -31,6 +31,7 @@ type HeroCreatorView struct {
 	// says what the picks change, FieldsURL saves that, HeroURL is the way
 	// back, and Preload is the hero's picks as the creator starts from them.
 	BuildURL  string
+	FillURL   string
 	FieldsURL string
 	HeroURL   string
 	// PreviewURL answers the fields of the hero as it stands, for the sheet
@@ -113,6 +114,7 @@ templ HeroCreatorPage(cc *campaigns.CampaignContext, view HeroCreatorView) {
 				data-preview-url={ view.PreviewURL }
 				if view.BuildURL != "" {
 					data-build-url={ view.BuildURL }
+					data-fill-url={ view.FillURL }
 					data-fields-url={ view.FieldsURL }
 					data-hero-url={ view.HeroURL }
 					data-preload={ view.Preload }

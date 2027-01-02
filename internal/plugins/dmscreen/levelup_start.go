@@ -2,7 +2,9 @@ package dmscreen
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
@@ -148,6 +150,66 @@ func (s *service) StartingGives(ctx context.Context, campaignID, userID string, 
 		return nil, nil
 	}
 	return out, nil
+}
+
+// PastStart implements Service. The signs are any experience points, a listed
+// feature or ability that carries a level above 1, and one the class table
+// names only above level 1.
+func (s *service) PastStart(ctx context.Context, campaignID, userID string, fields map[string]any) bool {
+	if def := s.respiteDef(ctx, campaignID); def != nil && def.Bank != nil {
+		if xp, ok := wholeField(fields, def.Bank.Into); ok && xp > 0 {
+			return true
+		}
+	}
+	type key struct{ kind, name string }
+	held := map[key]bool{}
+	for _, kind := range []string{"feature", "ability"} {
+		raw, _ := fields[listFields[kind]].(string)
+		var items []any
+		if json.Unmarshal([]byte(raw), &items) != nil {
+			continue
+		}
+		for _, it := range items {
+			name, _ := it.(string)
+			if m, ok := it.(map[string]any); ok {
+				name, _ = m["name"].(string)
+				if sheetLevel(m["level"]) > 1 {
+					return true
+				}
+			}
+			if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+				held[key{kind, name}] = true
+			}
+		}
+	}
+	if len(held) == 0 {
+		return false
+	}
+	names := func(level int) map[key]bool {
+		out := map[key]bool{}
+		row := s.tableRow(ctx, campaignID, &LevelUpHero{Fields: fields}, userID, level)
+		if row == nil {
+			return out
+		}
+		for _, g := range row.Gives {
+			out[key{g.Kind, strings.ToLower(strings.TrimSpace(g.Name))}] = true
+		}
+		for _, a := range row.Asks {
+			for _, o := range a.Options {
+				out[key{a.Kind, strings.ToLower(strings.TrimSpace(o.Name))}] = true
+			}
+		}
+		return out
+	}
+	first := names(1)
+	for level := 2; level <= maxStartLevel; level++ {
+		for k := range names(level) {
+			if held[k] && !first[k] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // noStartPicks refuses answers when there is no table they could answer.

@@ -22,6 +22,9 @@ func (f *fakeHeroStart) StartingGives(_ context.Context, _, userID string, _ map
 	return f.gives, f.err
 }
 
+func (f *fakeHeroStart) PastStart(_ context.Context, _, _ string, fields map[string]any) bool {
+	return fields["xp"] != nil
+}
 func (f *fakeHeroStart) StartingAsks(_ context.Context, _, userID string, fields map[string]any) []HeroLevelAsk {
 	f.user = userID
 	name, _ := fields["class"].(string)

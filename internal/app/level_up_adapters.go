@@ -885,6 +885,7 @@ type lazyHeroStart struct {
 	svc interface {
 		StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error)
 		StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []dmscreen.StartAsk
+		PastStart(ctx context.Context, campaignID, userID string, fields map[string]any) bool
 	}
 }
 
@@ -898,6 +899,10 @@ func (l *lazyHeroStart) StartingGives(ctx context.Context, campaignID, userID st
 		return nil, nil
 	}
 	return l.svc.StartingGives(ctx, campaignID, userID, fields, level, picks)
+}
+
+func (l *lazyHeroStart) PastStart(ctx context.Context, campaignID, userID string, fields map[string]any) bool {
+	return l != nil && l.svc != nil && l.svc.PastStart(ctx, campaignID, userID, fields)
 }
 
 func (l *lazyHeroStart) StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []entities.HeroLevelAsk {

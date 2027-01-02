@@ -362,6 +362,7 @@
     this.updateUrl = root.getAttribute('data-update-url') || '';
     // Opened on the player's own hero: saving changes that hero.
     this.buildUrl = root.getAttribute('data-build-url') || '';
+    this.fillUrl = root.getAttribute('data-fill-url') || '';
     this.fieldsUrl = root.getAttribute('data-fields-url') || '';
     this.heroUrl = root.getAttribute('data-hero-url') || '';
     this.rebuild = !!(this.buildUrl && this.fieldsUrl && !this.practice);
@@ -3255,11 +3256,22 @@
       if (res.changed) { self.changedElsewhere(); return null; }
       var patch = res.patch || {}, left = (res.left || []).map(function (k) { var st = self.stepByKey(k); return st ? lower(st.label) : (res.labels || {})[k] || k; });
       var saved = Object.keys(patch).length ? call(self.fieldsUrl, 'PUT', { fields_patch: patch }) : Promise.resolve({});
+      // The server works out the maximums a level 1 hero lacks from what was
+      // just saved on it.
       return saved.then(function () {
-        if (!left.length) { home(); return; }
+        return res.fill ? call(self.fillUrl, 'POST', {}).catch(function () {
+          throw new Error('Your changes are saved, but the missing numbers could not be filled in. Save again to retry.');
+        }) : null;
+      }).then(function () {
+        var empty = res.empty || [];
+        if (!left.length && !empty.length) { home(); return; }
         var err = self.root.querySelector('[data-error]'), btn = self.root.querySelector('[data-act="create"]');
         err.classList.add('is-saved');
-        err.innerHTML = esc('Saved, but some things stay as they were: ' + left.join(', ') + '. Ask your ' + gm() + ' to change them on your hero’s page.') +
+        var n = empty.length > 1 ? 'them' : 'it', why = res.levelUnclear ? 'your hero has no level but looks to be past level 1' :
+          res.pastStart ? 'only a level 1 hero’s starting numbers can be worked out here' : 'your hero’s picks don’t give a number for ' + n;
+        err.innerHTML = esc((left.length ? 'Saved, but some things stay as they were: ' + left.join(', ') + '. ' : 'Saved. ') +
+          (empty.length ? 'Nothing was filled in for ' + empty.join(' and ') + ', because ' + why + '. ' : '') +
+          'Ask your ' + gm() + (empty.length && res.levelUnclear ? ' to set the level' : ' to change ' + (left.length + empty.length > 1 ? 'them' : 'it')) + ' on your hero’s page.') +
           ' <a class="hc-link" href="' + esc(self.heroUrl) + '">Back to your hero</a>';
         err.hidden = false;
         btn.disabled = false;
