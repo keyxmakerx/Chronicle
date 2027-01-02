@@ -178,3 +178,9 @@ test('player picks: new ticks only look, unticking removes, whoBody sends ids on
   assert.deepEqual(plain(H.whoBody('players', undefined)), { visibility: 'players', players: [] });
   assert.deepEqual(plain(H.whoBody('everyone', list)), { visibility: 'everyone' });
 });
+
+test("a Director reads why players don't see a tracker the page's layout keeps", () => {
+  const { H } = load();
+  assert.equal(H.keptLine({ visibility: 'everyone', layoutKeeps: true }), "Players don't see this: the page's layout keeps it");
+  assert.equal(H.keptLine({ visibility: 'everyone' }), '');
+});

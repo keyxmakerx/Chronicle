@@ -1192,3 +1192,35 @@ func TestHiddenItemsAreNotNamed(t *testing.T) {
 		t.Errorf("hero panel names a hidden item: %+v", panel.Items)
 	}
 }
+
+type keepsAllItems struct{ players map[string]string }
+
+func (k keepsAllItems) KeptItemHolders(_ context.Context, _, userID string, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = k.players[id] != userID
+	}
+	return out, nil
+}
+
+// A hero whose layout keeps what they carry shows it to the Director and the
+// hero's own player. A Scribe may act for the hero but sees what players see.
+func TestCharacterItems_KeptByLayout(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		a    Actor
+		want bool
+	}{{Actor{"u1", rPlayer}, true}, {Actor{"gm", rOwner}, true}, {Actor{"s1", rScribe}, false}} {
+		f := newFx()
+		f.svc.(*stashService).Items = keepsAllItems{map[string]string{"c1": "u1"}}
+		if v, err := f.svc.CharacterPanel(ctx, "camp", tt.a, "c1"); err != nil || (v != nil) != tt.want {
+			t.Errorf("%+v panel: %+v %v, want shown = %v", tt.a, v, err, tt.want)
+		}
+		if _, err := f.svc.CharacterHistory(ctx, "camp", tt.a, "c1"); (err == nil) != tt.want {
+			t.Errorf("%+v history: %v, want shown = %v", tt.a, err, tt.want)
+		}
+		if held, err := f.svc.(*stashService).carried(ctx, "camp", tt.a, "c1"); err != nil || (len(held) > 0) != tt.want {
+			t.Errorf("%+v carried: %v %v, want shown = %v", tt.a, held, err, tt.want)
+		}
+	}
+}

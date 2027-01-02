@@ -510,6 +510,22 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 	})
 }
 
+// ListKeptPages lists the pages with a part their layout shows only to the
+// Director's team, for the owner and Co-DMs. A layout change leaves its pages'
+// versions alone, so the change feed never says so; the module asks here.
+// GET /api/v1/campaigns/:id/entities/kept-from-players
+func (h *APIHandler) ListKeptPages(c *echo.Context) error {
+	ctx, campaignID := c.Request().Context(), c.Param("id")
+	if h.visibilityRoleFor(ctx, campaignID, h.resolveUserID(c), h.resolveRole(c)) < int(campaigns.RoleOwner) {
+		return apperror.NewForbidden("only the Director team can list what pages keep from players")
+	}
+	pages, err := h.entitySvc.KeptPages(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"data": pages, "total": len(pages)})
+}
+
 // GetEntity returns a single entity by ID.
 // GET /api/v1/campaigns/:id/entities/:entityID
 func (h *APIHandler) GetEntity(c *echo.Context) error {
@@ -1566,6 +1582,10 @@ func (h *APIHandler) ListEntityRelations(c *echo.Context) error {
 			}
 		}
 		rels = kept
+		if rels, err = relations.WithoutKeptItems(ctx, itemKeeper{h.entitySvc}, c.Param("id"), userID, rels); err != nil {
+			slog.Error("leaving out kept items", slog.String("entity_id", entityID), slog.String("error", err.Error()))
+			return apperror.NewInternal(fmt.Errorf("failed to list relations"))
+		}
 	}
 
 	if rels == nil {
@@ -1592,7 +1612,26 @@ func (h *APIHandler) requireRelationAccess(c *echo.Context, rel *relations.Relat
 			return apperror.NewNotFound("relation not found")
 		}
 	}
+	left, err := relations.WithoutKeptItems(c.Request().Context(), itemKeeper{h.entitySvc}, rel.CampaignID, h.resolveUserID(c), []relations.Relation{*rel})
+	if err != nil || len(left) == 0 {
+		return apperror.NewNotFound("relation not found")
+	}
 	return nil
+}
+
+// itemKeeper implements relations.ItemKeeper for a key's reads. A page it
+// can't read counts as keeping its items.
+type itemKeeper struct{ pages entities.EntityService }
+
+func (k itemKeeper) KeptItemHolders(ctx context.Context, campaignID, userID string, ids []string) (map[string]bool, error) {
+	kept := map[string]bool{}
+	for _, id := range ids {
+		e, err := k.pages.GetByID(ctx, id)
+		if err != nil || e.CampaignID != campaignID || entities.KeptItemHolders(ctx, k.pages, userID, e)[id] {
+			kept[id] = true
+		}
+	}
+	return kept, nil
 }
 
 // pageGate is the page-write check shared with the tag handlers.

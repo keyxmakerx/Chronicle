@@ -451,6 +451,11 @@ type Entity struct {
 	// picture; set by the handler that serves the page, never stored.
 	StandIn *StandIn `json:"standin,omitempty"`
 
+	// KeptFromPlayers names the parts the page's layout shows only to the
+	// Director's team (KeptParts.Names). Set on answers to that team alone and
+	// then never nil, so a client can tell "nothing" from "not said".
+	KeptFromPlayers []string `json:"kept_from_players,omitzero"`
+
 	// Opening is the page's first words as this reader is served them, set
 	// by the list handler for pages with no picture so the Gallery has
 	// something true to show. Never the stored text: it has had secrets and

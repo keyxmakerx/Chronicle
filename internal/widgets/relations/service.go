@@ -401,7 +401,11 @@ func (s *relationService) GetGraphData(ctx context.Context, campaignID string, i
 	if err != nil {
 		return nil, fmt.Errorf("listing campaign relations: %w", err)
 	}
+	return graphOf(rels, includeDmOnly), nil
+}
 
+// graphOf draws relations as a graph.
+func graphOf(rels []GraphRelation, includeDmOnly bool) *GraphData {
 	nodeMap := make(map[string]GraphNode)
 	var edges []GraphEdge
 
@@ -450,7 +454,7 @@ func (s *relationService) GetGraphData(ctx context.Context, campaignID string, i
 		edges = []GraphEdge{}
 	}
 
-	return &GraphData{Nodes: nodes, Edges: edges}, nil
+	return &GraphData{Nodes: nodes, Edges: edges}
 }
 
 // SetMentionLinkProvider injects the provider for @mention link data.
@@ -468,10 +472,17 @@ func (s *relationService) SetEntityViewFilter(f EntityViewFilter) {
 // filtering, BFS local graph, and orphan detection.
 func (s *relationService) GetFilteredGraphData(ctx context.Context, campaignID string, filter GraphFilter, includeDmOnly bool, viewerRole int, userID string) (*GraphData, error) {
 	// Start with the base relation graph data.
-	data, err := s.GetGraphData(ctx, campaignID, includeDmOnly)
+	rels, err := s.repo.ListByCampaign(ctx, campaignID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listing campaign relations: %w", err)
 	}
+	if !includeDmOnly {
+		rels, err = withoutKept(ctx, s.entityViewFilter, campaignID, userID, rels, graphItemHolder)
+		if err != nil {
+			return nil, fmt.Errorf("leaving out kept items: %w", err)
+		}
+	}
+	data := graphOf(rels, includeDmOnly)
 
 	// Merge @mention edges if requested and provider is available.
 	if filter.IncludeMentions && s.mentionProvider != nil {

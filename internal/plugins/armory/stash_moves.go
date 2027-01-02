@@ -113,6 +113,9 @@ func (s *stashService) hasItem(ctx context.Context, campaignID, characterID, ite
 
 // carried lists what a character holds, for the panel.
 func (s *stashService) carried(ctx context.Context, campaignID string, a Actor, characterID string) ([]HeldItem, error) {
+	if kept, err := s.itemsKept(ctx, campaignID, a, characterID); err != nil || kept {
+		return nil, err
+	}
 	rels, err := s.Relations.ListByCharacter(ctx, campaignID, characterID)
 	if err != nil {
 		return nil, err

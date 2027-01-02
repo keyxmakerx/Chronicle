@@ -79,6 +79,9 @@ type StashDeps struct {
 	Repo       StashRepository
 	Directory  StashDirectory
 	Visibility EntityVisibilityFilter
+	// Items says whether a hero's layout keeps what they carry; nil keeps
+	// nothing back.
+	Items ItemKeeper
 	// Actor says whether a user may act as (move things out of) a character.
 	Actor     BuyerAccessChecker
 	Fields    EntityFieldUpdater
@@ -104,6 +107,23 @@ type StashDeps struct {
 	// Members re-checks that a waiting request's author is still in the
 	// campaign when it is finally settled; nil skips that check.
 	Members MemberDirectory
+}
+
+// ItemKeeper says which heroes keep the list of what they carry from a reader
+// below the Director's team, because their page's layout does. The hero's own
+// player is never kept out.
+type ItemKeeper interface {
+	KeptItemHolders(ctx context.Context, campaignID, userID string, heroIDs []string) (map[string]bool, error)
+}
+
+// itemsKept reports whether the hero's list is kept from a. Acting for a hero
+// is not enough to read it: a Scribe sees what players see.
+func (s *stashService) itemsKept(ctx context.Context, campaignID string, a Actor, heroID string) (bool, error) {
+	if a.IsOwner() || s.Items == nil {
+		return false, nil
+	}
+	kept, err := s.Items.KeptItemHolders(ctx, campaignID, a.UserID, []string{heroID})
+	return kept[heroID], err
 }
 
 // Actor is the calling user as the service sees them. Role is the campaign's
@@ -876,6 +896,11 @@ func (s *stashService) CharacterHistory(ctx context.Context, campaignID string, 
 	if !ok {
 		return nil, notFound("character")
 	}
+	if kept, err := s.itemsKept(ctx, campaignID, a, ref.ID); err != nil {
+		return nil, err
+	} else if kept {
+		return nil, notFound("character")
+	}
 	ep := Endpoint{Kind: EndpointCharacter, ID: ref.ID}
 	moves, err := s.Repo.ListMoves(ctx, campaignID, MoveFilter{Endpoint: &ep, Limit: historyPageSize})
 	if err != nil {
@@ -943,6 +968,9 @@ func (s *stashService) CharacterPanel(ctx context.Context, campaignID string, a 
 	}
 	if !seen {
 		return nil, nil
+	}
+	if kept, err := s.itemsKept(ctx, campaignID, a, ref.ID); err != nil || kept {
+		return nil, err
 	}
 	open, err := s.IsDowntimeOpen(ctx, campaignID)
 	if err != nil {

@@ -6,6 +6,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/a-h/templ"
 
@@ -57,6 +58,26 @@ func (a *trackersEntityAdapter) Names(ctx context.Context, campaignID string, id
 		out[id] = c.Name
 	}
 	return out, nil
+}
+
+// LayoutKeeps asks the page's layout, as every other door to a page does. A
+// recipe's trackers are owned as "homebrew:<recipe>:<kind>:<part>".
+func (a *trackersEntityAdapter) LayoutKeeps(ctx context.Context, campaignID, entityID, kindOwner string) (bool, error) {
+	e, err := a.svc.GetByID(ctx, entityID)
+	if err != nil {
+		if isNotFound(err) {
+			return true, nil
+		}
+		return false, err
+	}
+	if e.CampaignID != campaignID {
+		return true, nil
+	}
+	block := entities.TrackersBlock
+	if p := strings.SplitN(kindOwner, ":", 3); len(p) == 3 && p[0] == "homebrew" {
+		block = entities.RecipeTrackers(p[1])
+	}
+	return a.svc.KeptFromPlayers(ctx, block, e)[e.ID], nil
 }
 
 // Types lists the campaign's page categories.

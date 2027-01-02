@@ -73,11 +73,12 @@ func (s *Service) visiblePages(ctx context.Context, campaignID string, role int,
 
 // playerVisibleLinks keeps a page's own links that the player view shows:
 // Director-only links and links to pages the player view cannot open are
-// dropped, as the AI lookups drop them.
-func playerVisibleLinks(rels []relations.Relation, entityID string, visible map[string]bool) []relations.Relation {
+// dropped, as the AI lookups drop them, and so is what a page carries when its
+// layout keeps that (keptItems, by the page that carries).
+func playerVisibleLinks(rels []relations.Relation, entityID string, visible, keptItems map[string]bool) []relations.Relation {
 	out := rels[:0:0]
 	for _, r := range rels {
-		if r.SourceEntityID != entityID || r.DmOnly || !visible[r.TargetEntityID] {
+		if r.SourceEntityID != entityID || r.DmOnly || !visible[r.TargetEntityID] || keptItems[relations.ItemHolder(r)] {
 			continue
 		}
 		out = append(out, r)
@@ -224,8 +225,16 @@ func (s *Service) renderCategory(
 			// The player view lists only the pages it can open, so a link's
 			// other end is checked against that same list.
 			listed := make(map[string]bool, len(ents))
-			for _, e := range ents {
-				listed[e.ID] = true
+			holders := make([]*entities.Entity, len(ents))
+			for i := range ents {
+				listed[ents[i].ID] = true
+				holders[i] = &ents[i]
+			}
+			// The player view belongs to no one player, so it has no hero of
+			// its own whose items stay in.
+			var keptItems map[string]bool
+			if opts.Privacy == PrivacyModeSafe {
+				keptItems = entities.KeptItemHolders(ctx, s.Entities, "", holders...)
 			}
 			for _, e := range ents {
 				rels, err := s.Relations.ListByEntity(ctx, e.CampaignID, e.ID)
@@ -233,7 +242,7 @@ func (s *Service) renderCategory(
 					return "", fmt.Errorf("entity %q relations: %w", e.Name, err)
 				}
 				if opts.Privacy == PrivacyModeSafe {
-					rels = playerVisibleLinks(rels, e.ID, listed)
+					rels = playerVisibleLinks(rels, e.ID, listed, keptItems)
 				}
 				if len(rels) > 0 {
 					relByEntity[e.ID] = rels

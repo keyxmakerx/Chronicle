@@ -52,6 +52,7 @@ func (s *entityService) AppendBlockToCategoryLayout(ctx context.Context, campaig
 		if err := s.checkPageLayouts(ctx, typeID, named); err != nil {
 			return false, err
 		}
+		s.layoutSaved(ctx, typeID)
 	}
 	if mainAdded {
 		if err := s.UpdateEntityTypeLayout(ctx, typeID, main); err != nil {

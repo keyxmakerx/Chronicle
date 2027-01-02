@@ -32,10 +32,16 @@ type SharedTracker struct {
 	Count int
 	// Now is what the value means: the band's or step's words.
 	Now string
+	// LayoutKeeps marks a tracker players are not shown because its page's
+	// layout keeps it. Only a Director is sent one.
+	LayoutKeeps bool
 }
 
-// Shared lists the placed trackers shown to everyone, by name.
+// Shared lists the placed trackers shown to everyone, by name. A Director is
+// also sent those a page's layout keeps, marked, so the block can say why
+// players don't see them.
 func (s *service) Shared(ctx context.Context, campaignID string, v Viewer) ([]SharedTracker, error) {
+	director := v.Director
 	// Read as a player, never as the Director: the block is the table's view.
 	if v.Director {
 		v.UserID = ""
@@ -54,11 +60,13 @@ func (s *service) Shared(ctx context.Context, campaignID string, v Viewer) ([]Sh
 	}
 	canView := map[string]bool{}
 	var shown []Tracker
+	var keeps []bool
 	for _, t := range all {
 		if t.Visibility != SeeEveryone {
 			continue
 		}
-		if _, ok := kinds[t.KindID]; !ok {
+		k, ok := kinds[t.KindID]
+		if !ok {
 			continue
 		}
 		seen, checked := canView[t.EntityID]
@@ -73,8 +81,15 @@ func (s *service) Shared(ctx context.Context, campaignID string, v Viewer) ([]Sh
 			seen = a.Exists && a.CanView
 			canView[t.EntityID] = seen
 		}
-		if seen {
-			shown = append(shown, t)
+		if !seen {
+			continue
+		}
+		open, kept, err := s.shownTo(ctx, campaignID, v, t, k)
+		if err != nil {
+			return nil, err
+		}
+		if open || (kept && director) {
+			shown, keeps = append(shown, t), append(keeps, kept)
 		}
 	}
 	out := []SharedTracker{}
@@ -89,14 +104,14 @@ func (s *service) Shared(ctx context.Context, campaignID string, v Viewer) ([]Sh
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
-	for _, t := range shown {
+	for i, t := range shown {
 		k := kinds[t.KindID]
 		value, _ := fold(k, entries[t.ID])
 		lo, hi, hasMax := bounds(k)
 		st := SharedTracker{
 			EntityID: t.EntityID, Name: t.Name, Shape: k.Shape, Value: value,
 			Bounded: hasMax && (k.Shape == ShapeSteps || hi > lo), Min: lo, Max: hi,
-			Count: len(k.Steps), Now: nowText(k, value),
+			Count: len(k.Steps), Now: nowText(k, value), LayoutKeeps: keeps[i],
 		}
 		out = append(out, st)
 	}

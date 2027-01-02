@@ -749,7 +749,34 @@ func (run *lookupRun) relationsOf(e *entities.Entity) ([]relations.Relation, err
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	if run.director() {
+		return out, nil
+	}
+	return relations.WithoutKeptItems(run.ctx, run, run.campaignID, run.a.UserID, out)
+}
+
+// KeptItemHolders implements relations.ItemKeeper over the pages the Actor
+// can see.
+func (run *lookupRun) KeptItemHolders(ctx context.Context, _, userID string, ids []string) (map[string]bool, error) {
+	pages, err := run.visiblePages()
+	if err != nil {
+		return nil, err
+	}
+	var holders []*entities.Entity
+	kept := map[string]bool{}
+	for _, id := range ids {
+		kept[id] = true
+	}
+	for i := range pages {
+		if kept[pages[i].ID] {
+			delete(kept, pages[i].ID)
+			holders = append(holders, &pages[i])
+		}
+	}
+	for id := range entities.KeptItemHolders(ctx, run.l.Pages, userID, holders...) {
+		kept[id] = true
+	}
+	return kept, nil
 }
 
 // ---- pages ----
