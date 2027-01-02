@@ -52,6 +52,10 @@ func ringFor(campaignID string, t SharedTracker) clockRing {
 	case t.Shape == ShapeSteps && t.Count > 0:
 		r.Bounded, r.Pct = true, (t.Value+1)*100/t.Count
 		r.Label = fmt.Sprintf("%d/%d", t.Value+1, t.Count)
+	case t.Shape == ShapePull && t.Bounded:
+		// Half a ring is even; its line says who leads by the number.
+		r.Bounded, r.Pct = true, (t.Value-t.Min)*100/(t.Max-t.Min)
+		r.Label = fmt.Sprint(max(t.Value, -t.Value))
 	case t.Bounded:
 		r.Bounded, r.Pct = true, (t.Value-t.Min)*100/(t.Max-t.Min)
 		r.Label = fmt.Sprintf("%d/%d", t.Value, t.Max)

@@ -71,6 +71,7 @@
     if (d.link) return 'Uses ' + d.link + ', kept on pages';
     if (d.shape === 'clock') return 'Clock of ' + (d.max || '?') + ' segments';
     if (d.shape === 'steps') return 'Named steps: ' + (d.steps || []).map(function (s) { return s.name; }).join(', ');
+    if (d.shape === 'pull') return 'A tug of war: ' + (d.steps || []).map(function (s) { return s.name; }).join(' against ');
     var lo = d.min == null ? 'no lowest' : d.min, hi = d.max == null ? 'no highest' : d.max;
     return 'A number, ' + (d.min == null && d.max == null ? 'no limits' : lo + ' to ' + hi);
   }

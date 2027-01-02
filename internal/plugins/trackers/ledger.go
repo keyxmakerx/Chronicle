@@ -1,5 +1,7 @@
 package trackers
 
+import "fmt"
+
 // The value of a tracker is never stored. It is worked out here from the log,
 // in order, so that striking a line changes the value as if the line had
 // never been written, and the log can show a running balance.
@@ -40,8 +42,12 @@ func clamp(k Kind, v int) int {
 	return v
 }
 
-// startValue is the value of a tracker with no log: the lowest it allows.
+// startValue is the value of a tracker with no log: the lowest it allows, or
+// the middle of a tug of war.
 func startValue(k Kind) int {
+	if k.Shape == ShapePull {
+		return 0
+	}
 	lo, _, _ := bounds(k)
 	return clamp(k, lo)
 }
@@ -73,8 +79,12 @@ func fold(k Kind, entries []Entry) (int, []int) {
 }
 
 // nowText is what value v means: the step's text (or its name when it has
-// none) for steps, else the highest band at or below v.
+// none) for steps, who leads for a tug of war, else the highest band at or
+// below v.
 func nowText(k Kind, v int) string {
+	if k.Shape == ShapePull {
+		return pullText(k, v)
+	}
 	if k.Shape == ShapeSteps {
 		if v < 0 || v >= len(k.Steps) {
 			return ""
@@ -91,4 +101,26 @@ func nowText(k Kind, v int) string {
 		}
 	}
 	return text
+}
+
+// pullText says who leads a tug of war and how far off the win is. It avoids
+// a verb for the side, whose name may be one person or many.
+func pullText(k Kind, v int) string {
+	if len(k.Steps) != 2 || k.Max == nil {
+		return ""
+	}
+	if v == 0 {
+		return "Even: neither side leads"
+	}
+	side, lead := k.Steps[1], v
+	if v < 0 {
+		side, lead = k.Steps[0], -v
+	}
+	if left := *k.Max - lead; left > 0 {
+		return fmt.Sprintf("%s: ahead by %d, %d more to win", side.Name, lead, left)
+	}
+	if side.Text != "" {
+		return side.Name + ": won. " + side.Text
+	}
+	return side.Name + ": won"
 }

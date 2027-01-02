@@ -12,6 +12,10 @@ const (
 	ShapeSteps = "steps"
 	// ShapeClock is a countdown drawn as a circle of segments.
 	ShapeClock = "clock"
+	// ShapePull is a tug of war between two sides: its two Steps name them,
+	// left then right, and say what each gets by winning. The value runs from
+	// -Max, where the left side wins, to Max, where the right one does.
+	ShapePull = "pull"
 )
 
 // Who sees a tracker. A kind's default and a newly placed tracker use only
