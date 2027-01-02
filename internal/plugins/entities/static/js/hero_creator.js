@@ -425,6 +425,9 @@
       self.render();
       self.fit();
       self.watch();
+      self.tellDraft();
+      // Browsers keep a framed page's storage apart from the site's.
+      if (window.Chronicle && Chronicle.embed && !self.resumed && self.tell) self.tell('A hero you began on the Chronicle site stays there. This one is kept here until you finish.');
     }).catch(function () {
       var page = self.root.querySelector('.hc-loading__text');
       if (page) page.textContent = 'The creator could not open. Reload the page to try again.';
@@ -547,7 +550,37 @@
       if (ch.up && typeof ch.up === 'object' && typeof ch.up.by === 'string' && typeof ch.up.way === 'string') this.chars.up = { by: ch.up.by, way: ch.up.way };
     }
   };
+  // What the other players may see of a hero being made: the picks' names, each
+  // only when its entry is one everyone may see, and how many are left. An
+  // outside app's frame passes it on; on the site nobody listens.
+  Creator.prototype.tellDraft = function () {
+    if (this.practice || this.rebuild || !this.plan || !(window.Chronicle && Chronicle.embed)) return;
+    var self = this, picks = [], knows = {};
+    this.plan.steps.forEach(function (st) {
+      var a = st.levelAsk;
+      if (!a) {
+        self.namesOf(st.fieldKey).forEach(function (n) {
+          var c = self.choice(st.fieldKey, n), open = !!(c && c.everyone);
+          picks.push({ key: st.fieldKey, label: st.label, name: open ? c.name : '', hidden: !open });
+        });
+        return;
+      }
+      var from = self.plan.steps.filter(function (s) { return !s.levelAsk && self.namesOf(s.fieldKey).some(function (n) { return lower(n) === lower(st.levelBy); }); })[0];
+      var by = from && self.choice(from.fieldKey, st.levelBy);
+      if (!by || !by.everyone || !a.kind) return;
+      knows[a.kind] = (knows[a.kind] || []).concat(self.namesOf(st.fieldKey));
+    });
+    document.dispatchEvent(new CustomEvent('chronicle:hero-draft', { detail: { name: String(this.name || '').trim(), picks: picks, knows: knows, left: this.missing().length } }));
+  };
+  // Tells an outside app's frame that the hero exists. True when the frame
+  // takes it from here, so the page doesn't move.
+  Creator.prototype.tellMade = function (id, name) {
+    var ev = new CustomEvent('chronicle:built', { cancelable: true, detail: { kind: 'hero', entityId: id, name: name } });
+    document.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
   Creator.prototype.save = function () {
+    this.tellDraft();
     // A copy or a change starts from the server's hero, so it keeps no draft
     // that a later blank start would pick up.
     // A try-out has one place to live, written only when it is kept.
@@ -3175,13 +3208,15 @@
       // way on, instead of moving past it.
       var failed = res.body.requestFailed || [];
       if (failed.length) {
+        self.tellMade(res.body.id, name);
         err.innerHTML = esc('Your hero is made, but a pick for ' + failed.map(function (k) { var s2 = self.stepByKey(k); return s2 ? lower(s2.label) : k; }).join(', ') +
           ' could not be sent to your ') + gm() + '. Open the hero and pick it again.' +
           ' <a class="hc-link" href="' + esc(res.body.url) + '">Open the hero</a>';
         err.hidden = false;
         return;
       }
-      self.keepDraftsTo(res.body.id).then(go, go);
+      var done = function () { if (!self.tellMade(res.body.id, name)) go(); };
+      self.keepDraftsTo(res.body.id).then(done, done);
     }).catch(function () { fail('The hero could not be made. Check your connection and try again.'); });
   };
 

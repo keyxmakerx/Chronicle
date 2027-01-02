@@ -27,7 +27,7 @@ func (h *SystemEntryHandler) RewriteAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	e, err := h.svc.Rewrite(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), in)
+	e, err := h.svc.Rewrite(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), in)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (h *SystemEntryHandler) TieAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	e, err := h.svc.Tie(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id, in.Slug)
+	e, err := h.svc.Tie(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id, in.Slug)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (h *SystemEntryHandler) UntieAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	e, err := h.svc.Untie(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id)
+	e, err := h.svc.Untie(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func (h *SystemEntryHandler) SeenAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	e, err := h.svc.MarkSeen(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id)
+	e, err := h.svc.MarkSeen(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func (h *SystemEntryHandler) LeaveOutAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	l, err := h.svc.LeaveOut(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), in)
+	l, err := h.svc.LeaveOut(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), in)
 	if err != nil {
 		return err
 	}
@@ -124,7 +124,7 @@ func (h *SystemEntryHandler) BringBackAPI(c *echo.Context) error {
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
-	if err := h.svc.BringBack(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), c.Param("fieldKey"), c.Param("slug")); err != nil {
+	if err := h.svc.BringBack(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), c.Param("fieldKey"), c.Param("slug")); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -142,7 +142,7 @@ func (h *SystemEntryHandler) FreeOldNameAPI(c *echo.Context) error {
 	if err != nil || id <= 0 {
 		return apperror.NewBadRequest("invalid old name id")
 	}
-	if err := h.svc.FreeOldName(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id); err != nil {
+	if err := h.svc.FreeOldName(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -166,7 +166,7 @@ func (h *SystemEntryHandler) AddNoteAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	n, err := h.svc.AddNote(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id, in.Line)
+	n, err := h.svc.AddNote(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id, in.Line)
 	if err != nil {
 		return err
 	}

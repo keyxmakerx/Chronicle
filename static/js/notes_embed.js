@@ -1,7 +1,8 @@
 /**
- * notes_embed.js -- the Journal or Jot notes, the calendar, or the docked
- * screen, inside an outside app's frame (the Foundry notebook, jot, calendar
- * and screen windows).
+ * notes_embed.js -- the Journal or Jot notes, the calendar, the docked
+ * screen, or a builder (the monster maker, the hero creator), inside an
+ * outside app's frame (the Foundry notebook, jot, calendar, screen and
+ * builder windows).
  *
  * The frame has no Chronicle sign-in. Its parent window (only an allowed
  * origin can frame this page) hands it the player's notes grant; from then
@@ -11,7 +12,7 @@
  *
  * Messages, all {type: ...}:
  *   frame -> parent  chronicle:embed-ready     {mode}      ready for a token
- *   parent -> frame  chronicle:notes-token     {token, entityId?}
+ *   parent -> frame  chronicle:notes-token     {token, entityId?, view?}  view 'pieces': the maker's list alone
  *   parent -> frame  chronicle:jots-page       {entityId}  the page in view
  *   parent -> frame  chronicle:jot-target      {entityId, source}  where a new jot goes
  *   parent -> frame  chronicle:open-note       {noteId}    show this note (Journal)
@@ -19,6 +20,14 @@
  *   parent -> frame  chronicle:screen-open     {section, focus?}  open this part (screen)
  *   frame -> parent  chronicle:open-note       {noteId}    open in the notebook
  *   frame -> parent  chronicle:grant-rejected  {}          token no longer works
+ *   frame -> parent  chronicle:build-needed    {}          the token may not build
+ *   frame -> parent  chronicle:built           {kind, entityId, name}  saved (builders)
+ *   frame -> parent  chronicle:build-dirty     {dirty}     unsaved work (builders)
+ *   frame -> parent  chronicle:hero-draft      {name, picks, knows, left, picture}  what others may see
+ *   frame -> parent  chronicle:build-close     {}          the person is done here (builders)
+ *   frame -> parent  chronicle:piece           {phase, id, x, y, ...}  a part dragged out (monster)
+ *   parent -> frame  chronicle:build-ask       {key, act, ...}  do this, the builder's own acts (monster)
+ *   frame -> parent  chronicle:build-answer    {key, ok, text, ...}  what came of it (monster)
  * The token is accepted only from window.parent. Messages to the parent
  * carry no secrets, so they go to '*'.
  */
@@ -33,6 +42,7 @@
   var status = root.querySelector('[data-embed-status]');
   var body = root.querySelector('[data-embed-body]');
   var entityId = '';
+  var view = '';
   var pendingNote = '';
   var loading = 0;
 
@@ -63,6 +73,112 @@
         return res;
       });
     };
+  }
+
+  // The builders. Their code calls the addresses it uses on the site; here
+  // each goes to the grant's own route for it, and anything else is refused
+  // rather than sent, so a builder can never act as whoever happens to be
+  // signed in to Chronicle in this browser.
+  var builder = mode === 'monster' || mode === 'hero';
+  var siteFetch = Chronicle.apiFetch;
+
+  function refusal(status) {
+    return Promise.resolve(new Response('{"error":"not_here","message":"This works on the Chronicle site, not in this window."}',
+      { status: status, headers: { 'Content-Type': 'application/json' } }));
+  }
+
+  // The maker's page calls, as /api/v1 names them on the site.
+  function buildPath(url) {
+    var base = '/api/v1/campaigns/' + encodeURIComponent(cid);
+    if (url.indexOf(base + '/') !== 0) return '';
+    var m = /^\/(entity-types|entities)(\/[^/?#]+)?(\?[^#]*)?$/.exec(url.slice(base.length));
+    if (!m || (m[1] === 'entity-types' && m[2])) return '';
+    return '/campaigns/' + encodeURIComponent(cid) + '/build/' + (m[1] === 'entity-types' ? 'types' : 'pages') + (m[2] || '') + (m[3] || '');
+  }
+
+  var classPictures = null, draftNo = 0;
+  // A small face for the others' strip of heroes being made: the class
+  // picture, or the one for no class yet when the class isn't everyone's to see.
+  function faceOf(picks) {
+    var cls = classPictures && picks.filter(function (p) { return p.key === classPictures.field && !p.hidden; })[0];
+    var pic = cls && classPictures.of && classPictures.of[cls.name] || classPictures && classPictures.none;
+    if (!pic || !pic.small) return Promise.resolve('');
+    return new Promise(function (done) {
+      var im = new Image();
+      im.onerror = function () { done(''); };
+      im.onload = function () {
+        try {
+          var cv = document.createElement('canvas'), side = Math.min(im.naturalWidth, im.naturalHeight);
+          cv.width = cv.height = 96;
+          cv.getContext('2d').drawImage(im, (im.naturalWidth - side) / 2, 0, side, side, 0, 0, 96, 96);
+          done(cv.toDataURL('image/webp', 0.8));
+        } catch (e) { done(''); }
+      };
+      im.src = pic.small;
+    });
+  }
+
+  // Class pictures sit behind the grant too, and a picture can't show it, so
+  // each is fetched once and named by a local address in the plan.
+  function withPictures(res) {
+    if (!res.ok) return res;
+    return res.json().then(function (plan) {
+      var p = plan && plan.build && plan.build.picture, jobs = [], got = {};
+      function fill(pic) {
+        ['url', 'small'].forEach(function (k) {
+          var at = pic && pic[k];
+          if (typeof at !== 'string' || at.indexOf('/campaigns/') !== 0) return;
+          got[at] = got[at] || siteFetch(at, { headers: { Accept: 'image/*' } }).then(function (r) {
+            return r.ok ? r.blob() : null;
+          }).then(function (b) { return b ? URL.createObjectURL(b) : ''; }).catch(function () { return ''; });
+          jobs.push(got[at].then(function (u) { pic[k] = u; }));
+        });
+      }
+      if (p) {
+        classPictures = p;
+        fill(p.none);
+        Object.keys(p.of || {}).forEach(function (n) { fill(p.of[n]); });
+      }
+      return Promise.all(jobs).then(function () {
+        return new Response(JSON.stringify(plan), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      });
+    });
+  }
+
+  if (builder) {
+    Chronicle.apiFetch = function (url, opts) {
+      if (typeof url !== 'string') return refusal(403);
+      if (url.indexOf('/campaigns/') !== 0) {
+        url = buildPath(url);
+        if (!url) return refusal(403);
+      }
+      var p = siteFetch.call(Chronicle, url, opts).then(function (res) {
+        if (res.status === 401) tell({ type: 'chronicle:grant-rejected' });
+        return res;
+      });
+      return mode === 'hero' && /\/characters\/new\/plan(\?|$)/.test(url) ? p.then(withPictures) : p;
+    };
+    document.addEventListener('chronicle:built', function (e) {
+      var d = e.detail || {};
+      e.preventDefault();
+      tell({ type: 'chronicle:built', kind: d.kind === 'hero' ? 'hero' : 'monster', entityId: String(d.entityId || ''), name: String(d.name || '').slice(0, 200) });
+    });
+    document.addEventListener('chronicle:build-dirty', function (e) {
+      tell({ type: 'chronicle:build-dirty', dirty: !!(e.detail && e.detail.dirty) });
+    });
+    document.addEventListener('chronicle:hero-draft', function (e) {
+      var d = e.detail || {}, n = ++draftNo;
+      faceOf(d.picks || []).then(function (face) {
+        if (n !== draftNo) return;
+        tell({ type: 'chronicle:hero-draft', name: d.name || '', picks: d.picks || [], knows: d.knows || {}, left: d.left || 0, picture: face });
+      });
+    });
+    document.addEventListener('chronicle:build-close', function () { tell({ type: 'chronicle:build-close' }); });
+    ['piece', 'build-answer'].forEach(function (n) {
+      document.addEventListener('chronicle:' + n, function (e) {
+        if (mode === 'monster' && e.detail) tell(Object.assign({}, e.detail, { type: 'chronicle:' + n }));
+      });
+    });
   }
 
   function tell(msg) {
@@ -181,22 +297,42 @@
   }
   window.addEventListener('chronicle:journal-ready', openPending);
 
+  // A builder needs the campaign's game system scripts, which this page was
+  // served without; they are asked for once.
+  var systemScripts = null;
+  function builderScripts() {
+    if (!builder) return Promise.resolve();
+    systemScripts = systemScripts || Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + '/build/scripts').then(function (r) {
+      // A refusal is told by the page's own request, which says why.
+      return r.ok ? r.json().then(Chronicle.addWidgetScripts) : null;
+    }).catch(function () { systemScripts = null; });
+    return systemScripts;
+  }
+
   function load() {
     var seq = ++loading;
     var q = '?mode=' + encodeURIComponent(mode);
     if (mode === 'jots' && entityId) q += '&entity=' + encodeURIComponent(entityId);
     // The calendar window shows the calendar plugin's own page over the
     // same grant; the notes modes show the notes fragment.
-    var path = mode === 'calendar' ? '/calendars/embed' : mode === 'screen' ? '/screen/embed' : '/notes/embed' + q;
-    Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + path, {
-      headers: { Accept: 'text/html' }
+    var path = mode === 'calendar' ? '/calendars/embed' : mode === 'screen' ? '/screen/embed'
+      : mode === 'hero' ? '/build/hero/embed'
+        : mode === 'monster' ? '/build/monster/embed?entity=' + encodeURIComponent(entityId) + '&view=' + view
+          : '/notes/embed' + q;
+    builderScripts().then(function () {
+      return Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + path, { headers: { Accept: 'text/html' } });
     }).then(function (res) {
       if (res.status === 401 || res.status === 403) {
         return res.text().then(function (t) {
           if (seq !== loading) return;
-          var msg = '';
-          try { msg = JSON.parse(t).message || ''; } catch (e) { /* not JSON */ }
-          if (res.status === 401 && mode !== 'screen') tell({ type: 'chronicle:grant-rejected' });
+          var msg = '', code = '';
+          try { var j = JSON.parse(t); msg = j.message || ''; code = j.error || ''; } catch (e) { /* not JSON */ }
+          if (code === 'build_not_allowed') {
+            tell({ type: 'chronicle:build-needed' });
+            say('Chronicle hasn\'t been told that Foundry may build for you yet.');
+            return;
+          }
+          if (res.status === 401 && mode !== 'screen' && !builder) tell({ type: 'chronicle:grant-rejected' });
           say(msg || (mode === 'calendar'
             ? 'Chronicle turned this window away. Close it and open the calendar again to reconnect.'
             : mode === 'screen'
@@ -248,7 +384,11 @@
     var d = e.data;
     if (d.type === 'chronicle:notes-token' && typeof d.token === 'string' && d.token) {
       Chronicle.embed = { token: d.token, go: go };
+      // A fresh grant for a builder already open must not throw away what is
+      // being made in it.
+      if (builder && body.querySelector('[data-widget]')) return;
       entityId = typeof d.entityId === 'string' ? d.entityId : '';
+      view = d.view === 'pieces' ? 'pieces' : '';
       load();
     } else if (d.type === 'chronicle:jots-page' && mode === 'jots' && Chronicle.embed) {
       var next = typeof d.entityId === 'string' ? d.entityId : '';
@@ -270,6 +410,8 @@
       document.documentElement.classList.toggle('dark', d.dark);
     } else if (d.type === 'chronicle:screen-open' && mode === 'screen' && typeof d.section === 'string' && /^[a-z-]{1,32}$/.test(d.section)) {
       openScreenCard(d.section, d.focus === 'search');
+    } else if (d.type === 'chronicle:build-ask' && mode === 'monster' && typeof d.act === 'string') {
+      document.dispatchEvent(new CustomEvent('chronicle:build-ask', { detail: d }));
     } else if (d.type === 'chronicle:open-note' && mode === 'journal' && typeof d.noteId === 'string' && d.noteId) {
       pendingNote = d.noteId;
       openPending();

@@ -22,6 +22,15 @@ const maxSystemEntryBody = 128 * 1024
 // the service, with this handler stating who is asking.
 type SystemEntryHandler struct {
 	svc SystemEntryService
+	// app is set on the handler an outside app's frame uses (ForApp).
+	app bool
+}
+
+// ForApp is the handler for an outside app's frame, where nobody acts as a
+// Director: a player's own permission is the only way to write, and accepting
+// a draft or choosing who sees it stays on the site.
+func (h *SystemEntryHandler) ForApp() *SystemEntryHandler {
+	return &SystemEntryHandler{svc: h.svc, app: true}
 }
 
 // NewSystemEntryHandler creates the handler.
@@ -29,8 +38,15 @@ func NewSystemEntryHandler(svc SystemEntryService) *SystemEntryHandler {
 	return &SystemEntryHandler{svc: svc}
 }
 
+// entryActor is who is asking, for the site's own pages.
 func entryActor(c *echo.Context, cc *campaigns.CampaignContext) EntryActor {
 	return EntryActor{UserID: auth.GetUserID(c), IsDirector: cc.CanAuthorDmOnly()}
+}
+
+func (h *SystemEntryHandler) actor(c *echo.Context, cc *campaigns.CampaignContext) EntryActor {
+	a := entryActor(c, cc)
+	a.IsDirector = a.IsDirector && !h.app
+	return a
 }
 
 func readEntryBody(c *echo.Context, dst any) error {
@@ -61,7 +77,7 @@ func (h *SystemEntryHandler) ListAPI(c *echo.Context) error {
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
-	list, err := h.svc.List(c.Request().Context(), cc.Campaign.ID, c.QueryParam("fieldKey"), entryActor(c, cc))
+	list, err := h.svc.List(c.Request().Context(), cc.Campaign.ID, c.QueryParam("fieldKey"), h.actor(c, cc))
 	if err != nil {
 		return err
 	}
@@ -82,7 +98,7 @@ func (h *SystemEntryHandler) CreateAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	e, err := h.svc.Create(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), in)
+	e, err := h.svc.Create(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), in)
 	if err != nil {
 		return err
 	}
@@ -108,7 +124,11 @@ func (h *SystemEntryHandler) UpdateAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	e, q, err := h.svc.UpdateTelling(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), cc.VisibilityRole(), id, in)
+	role := cc.VisibilityRole()
+	if h.app {
+		role = min(role, int(campaigns.RolePlayer))
+	}
+	e, q, err := h.svc.UpdateTelling(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), role, id, in)
 	if err != nil {
 		return err
 	}
@@ -132,7 +152,7 @@ func (h *SystemEntryHandler) DeleteAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.svc.Delete(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id); err != nil {
+	if err := h.svc.Delete(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -147,7 +167,7 @@ func (h *SystemEntryHandler) GrantsAPI(c *echo.Context) error {
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
-	list, err := h.svc.Grants(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc))
+	list, err := h.svc.Grants(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc))
 	if err != nil {
 		return err
 	}
@@ -168,7 +188,7 @@ func (h *SystemEntryHandler) GrantAPI(c *echo.Context) error {
 	if err := readEntryBody(c, &in); err != nil {
 		return err
 	}
-	g, err := h.svc.Grant(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), in)
+	g, err := h.svc.Grant(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), in)
 	if err != nil {
 		return err
 	}
@@ -187,7 +207,7 @@ func (h *SystemEntryHandler) RevokeGrantAPI(c *echo.Context) error {
 	if err != nil || id <= 0 {
 		return apperror.NewBadRequest("invalid permission id")
 	}
-	if err := h.svc.RevokeGrant(c.Request().Context(), cc.Campaign.ID, entryActor(c, cc), id); err != nil {
+	if err := h.svc.RevokeGrant(c.Request().Context(), cc.Campaign.ID, h.actor(c, cc), id); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)
@@ -219,4 +239,15 @@ func RegisterSystemEntryRoutes(e *echo.Echo, h *SystemEntryHandler, authSvc auth
 	g.DELETE("/:entryId/tie", h.UntieAPI)
 	g.POST("/:entryId/seen", h.SeenAPI)
 	g.POST("/:entryId/notes", h.AddNoteAPI)
+}
+
+// RegisterSystemEntryBuildRoutes mounts what "make your own" needs in an
+// outside app's frame. Giving or taking a permission, rewriting, leaving out,
+// old names, deleting, tying, and a Director's notes stay on the site.
+func RegisterSystemEntryBuildRoutes(g *echo.Group, h *SystemEntryHandler, mayBuild echo.MiddlewareFunc) {
+	app, player := h.ForApp(), campaigns.RequireRole(campaigns.RolePlayer)
+	g.GET("/system-entries", app.ListAPI, mayBuild, player)
+	g.GET("/system-entries/grants", app.GrantsAPI, mayBuild, player)
+	g.POST("/system-entries", app.CreateAPI, mayBuild, player)
+	g.PUT("/system-entries/:entryId", app.UpdateAPI, mayBuild, player)
 }

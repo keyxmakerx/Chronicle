@@ -45,18 +45,22 @@ func WithHomebrewAsks(h *HomebrewAskAPIHandler) func(*APIHandler) {
 // maxAnswerBytes bounds an answer body: a few changed steps' args.
 const maxAnswerBytes = 64 << 10
 
-// dmUser returns the caller when they are the campaign owner or a co-DM, and
-// fails closed on any lookup error.
 func (h *HomebrewAskAPIHandler) dmUser(c *echo.Context) (string, error) {
+	return directorOfKey(c, h.campaignSvc)
+}
+
+// directorOfKey returns the caller when they are the campaign owner or a
+// co-DM, and fails closed on any lookup error.
+func directorOfKey(c *echo.Context, campaignSvc campaigns.CampaignService) (string, error) {
 	key := GetAPIKey(c)
 	if key == nil {
 		return "", apperror.NewUnauthorized("api key required")
 	}
 	ctx := c.Request().Context()
-	if member, err := h.campaignSvc.GetMember(ctx, key.CampaignID, key.UserID); err == nil && member.Role >= campaigns.RoleOwner {
+	if member, err := campaignSvc.GetMember(ctx, key.CampaignID, key.UserID); err == nil && member.Role >= campaigns.RoleOwner {
 		return key.UserID, nil
 	}
-	if granted, err := h.campaignSvc.IsUserDmGranted(ctx, key.CampaignID, key.UserID); err == nil && granted {
+	if granted, err := campaignSvc.IsUserDmGranted(ctx, key.CampaignID, key.UserID); err == nil && granted {
 		return key.UserID, nil
 	}
 	return "", apperror.NewForbidden("asks over the API need owner or co-DM access")

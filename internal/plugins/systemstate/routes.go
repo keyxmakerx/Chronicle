@@ -28,3 +28,15 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/campaign-system-state/:system/:key", h.GetCampaign)
 	cg.PUT("/campaign-system-state/:system/:key", h.PutCampaign, dmTeam)
 }
+
+// RegisterBuildAppRoutes mounts a page's state (a monster's forms and
+// variants) for a monster maker in an outside app's frame. mayBuild is the
+// grant's mark and onPage keeps it to the pages the maker works on. Both are
+// for the DM team, reading included: no player builds monsters.
+func RegisterBuildAppRoutes(g *echo.Group, h *Handler, mayBuild, onPage echo.MiddlewareFunc) {
+	dmTeam := campaigns.RequireCapability(func(cc *campaigns.CampaignContext) bool {
+		return cc.CanAuthorDmOnly()
+	}, "only the campaign owner or a member with DM access may do this")
+	g.GET("/entities/:eid/system-state/:system/:key", h.Get, mayBuild, dmTeam, onPage)
+	g.PUT("/entities/:eid/system-state/:system/:key", h.Put, mayBuild, dmTeam, onPage)
+}

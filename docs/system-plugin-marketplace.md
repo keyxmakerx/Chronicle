@@ -538,6 +538,9 @@ rules to every roll it records, so the Table, the log and Foundry's rolls agree.
   Customizer never offers.
 - `on_sight`, `needs` and `loads_with` say when the script loads (see
   [build/game-system.md](build/game-system.md)).
+- `makes: "creature"` names the widget that makes and edits monsters by itself,
+  which Foundry's "Build a monster" window shows (see
+  [build/game-system.md](build/game-system.md)).
 - A `text_renderers` entry has `slug`, `name` and `file`, and loads before the
   widgets. `entry_point` names the global it sets, for readers only.
 

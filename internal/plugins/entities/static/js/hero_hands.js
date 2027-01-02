@@ -40,6 +40,8 @@
     // The name the system's own tables know an entry by.
     function printed(c) { return c.standsFor || c.name; }
     function same(a, b) { return lower(a) === lower(b); }
+    // Inside an outside app's window, which can't take a picture file.
+    function framed() { return !!(window.Chronicle && window.Chronicle.embed); }
     function has(list, n) { return list.some(function (x) { return same(x, n); }); }
     function listing(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
     function some(a) { return listing(a.length > 3 ? a.slice(0, 2).concat(a.length - 2 + ' more') : a); }
@@ -675,7 +677,7 @@
       this.write('[data-hh-right]', steps.slice(half).map(this.placeHTML, this).join(''));
       this.write('[data-hh-line]', esc(this.heroLine(false)));
       var any = Object.keys(this.picks).length > 0, real = !this.practice && !this.rebuild;
-      this.write('[data-hh-words]', (real ? '<button type="button" class="hh-word" data-hh-pic>' + (this.ownFile ? 'Back to the class picture' : 'Use your own picture') + '</button>' : '') + (any && !this.rebuild ? '<button type="button" class="hh-word" data-hh-clear>Start over</button>' : ''));
+      this.write('[data-hh-words]', (real && !framed() ? '<button type="button" class="hh-word" data-hh-pic>' + (this.ownFile ? 'Back to the class picture' : 'Use your own picture') + '</button>' : '') + (any && !this.rebuild ? '<button type="button" class="hh-word" data-hh-clear>Start over</button>' : ''));
       var s = this.stats(), was = this.lastStats || {};
       this.write('[data-hh-figs]', this.figureList().map(function (f) { return '<div><dt>' + esc(f[1]) + '</dt><dd data-stat="' + f[0] + '">' + (s[f[0]] == null ? '–' : esc(s[f[0]])) + '</dd></div>'; }).join(''));
       this.$$('[data-stat]').forEach(function (el) { var k = el.getAttribute('data-stat'); if (self.lastStats && s[k] !== was[k] && !self.still()) { el.classList.remove('is-new'); void el.offsetWidth; el.classList.add('is-new'); } });
