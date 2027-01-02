@@ -104,7 +104,7 @@ var keptColumns = map[string]bool{
 	"prior_visibility": true, "is_private": true, "dm_only": true, "hidden": true,
 	"is_visible": true, "shared": true, "owner_user_id": true,
 	"is_hidden": true, "hidden_from_players": true, "hidden_until_begins": true,
-	"players_see": true, "shown": true, "new_pages_hidden": true, "gm_only": true,
+	"players_see": true, "shown": true, "shown_all": true, "new_pages_hidden": true, "gm_only": true,
 	"link_on": true, "link_token": true, "who": true, "announced": true,
 	"fog_enabled": true, "fog_exploration": true, "explored": true, "is_explored": true,
 	"player_notes": true, "player_notes_html": true,
