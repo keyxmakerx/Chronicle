@@ -11,7 +11,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -74,7 +74,7 @@ test('on a computer the Homebrew card fits the screen column', async () => {
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.locator('.dms-rail [data-dms-open="homebrew"]').click();
+  await screenCard(page, 'homebrew');
   await assertFits(page);
   await pictures(page, 'desk', page.locator('.dms-dock'));
   owner.assertClean();

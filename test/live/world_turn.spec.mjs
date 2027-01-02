@@ -10,7 +10,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, addMember, enableAddons, answerAsk, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, addMember, enableAddons, answerAsk, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -39,7 +39,7 @@ async function openCard(owner, cid) {
   await page.waitForFunction(() => !!document.querySelector('[data-dms-toggle]'));
   if (!(await page.locator('.dms-dock').isVisible())) await page.evaluate(() => document.querySelector('[data-dms-toggle]').click());
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.evaluate(() => { const b = document.querySelector('[data-dms-open="worldturn"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+  await screenCard(page, 'worldturn');
   const card = page.locator('[data-dms-sec="worldturn"]');
   await card.locator('.wt').waitFor({ state: 'visible' });
   return card;
@@ -122,7 +122,7 @@ test('a day passes, the factions move, and players hear only what the Director t
   await pictures(page, 'plan', card);
 
   // Next day brings the turn, and the world card points at it.
-  await page.evaluate(() => { const b = document.querySelector('[data-dms-open="world"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+  await screenCard(page, 'world');
   await page.locator('.dms-stepchip[data-step="1d"]').click();
   await page.locator('[data-dms-show="worldturn"]').click();
   await card.locator('[data-wt-turn]').waitFor({ state: 'visible' });

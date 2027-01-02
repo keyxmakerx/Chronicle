@@ -1,6 +1,8 @@
-// dm_screen_leaves.spec.mjs — dragging a DM Screen section out onto a leaf.
+// dm_screen_leaves.spec.mjs — dragging a DM Screen section out onto a leaf, on
+// the rail-and-column screen that stands in when the new one can't load
+// (dm_sizes.js is cut off here to bring it up).
 //
-// On a computer, a rail icon dragged toward the page opens that section on a
+// There, a rail icon dragged toward the page opens that section on a
 // leaf beside the column, lying over the page; a second icon opens a second
 // leaf. The leaves come back after a reload. With both out, a third icon
 // dropped on a leaf joins it, and one dropped on the column opens there. A
@@ -72,6 +74,7 @@ test('a rail icon dragged toward the page opens its section on a leaf, and the l
   const cid = await newCampaign(owner, 'Saltreach leaves');
   await enableAddons(owner, cid, '*');
   const { page } = owner;
+  await page.route('**/dm_sizes.js*', (r) => r.abort());
   await openDock(owner, cid);
   assert.deepEqual(await column(page), ['party', 'world']);
 

@@ -14,7 +14,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, installDrawSteel, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, installDrawSteel, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -72,7 +72,7 @@ test('the Fight tab runs a Draw Steel round with sides, Malice, hero tokens, a s
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.locator('[data-dms-open="fight"]').click();
+  await screenCard(page, 'fight');
   const card = page.locator('[data-dms-sec="fight"]');
   await card.getByRole('button', { name: /^Start/ }).first().click();
   await card.locator('.erun-bar').waitFor();

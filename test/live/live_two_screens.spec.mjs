@@ -11,7 +11,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, enableAddons, addMember, newPage, done, once } from './_live.mjs';
+import { person, newCampaign, enableAddons, addMember, newPage, done, once, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -57,7 +57,7 @@ const table = once(async () => {
 async function openRunner(who, t) {
   await who.go(t.C);
   await who.page.locator('[data-dms-toggle]').click();
-  await who.page.evaluate(() => { const b = document.querySelector('[data-dms-open="fight"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+  await screenCard(who.page, 'fight');
   await who.page.locator('[data-dms-sec="fight"] .erun-order li').first().waitFor();
 }
 const fightNow = async (t) => ok(await t.owner.api(`${t.C}/encounter-run`), 'reading the fight').run;

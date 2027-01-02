@@ -258,7 +258,7 @@
           st.mq = window.matchMedia('(max-width: 700px), (hover: none) and (pointer: coarse)');
           st.mq.addEventListener('change', function () {
             // A browser window made wide again has the new screen to fetch.
-            if (sizesWanted() && !sz && !phone()) sizesSet(true); else applyOpen();
+            if (st.out && sizesDue()) loadSizes().then(sizesDrawn).catch(sizesBroke); else applyOpen();
           });
         } catch (e) { /* older browsers redraw on the next open */ }
         // Any strip above the page changing height resizes the flex-1 row, and a
@@ -274,13 +274,14 @@
 
       // ---- The new screen ----------------------------------------------
       // The same cards as a bar, a side panel, a loose panel or a full screen
-      // (dm_sizes.js). It is off until the person presses "Try the new
-      // screen", and until then none of its code is fetched. If it fails, this
-      // screen comes back by itself.
+      // (dm_sizes.js). Its code is fetched the first time the screen is out.
+      // If it fails, this screen stands in until the page is loaded again.
 
-      var NEW_KEY = PREFIX + 'new.' + cid;
-      var sz = null, szLoad = null;
-      function sizesWanted() { return !EMBED && !!el.getAttribute('data-sizes-src') && readJSON(NEW_KEY, false) === true; }
+      var sz = null, szLoad = null, szFailed = false;
+      // The players' old screen stays until the new one holds all of theirs.
+      function sizesWanted() { return !EMBED && !szFailed && !!el.getAttribute('data-sizes-src') && el.getAttribute('data-screen') !== 'player'; }
+      // Whether its code is still to fetch for a screen about to be shown.
+      function sizesDue() { return sizesWanted() && !sz && !phone(); }
       // A phone keeps its named lines, so the new sizes stand aside there.
       function sizes() { return sz && !phone() ? sz : null; }
 
@@ -312,43 +313,30 @@
               root: root, sectionEl: sectionEl, homeCard: homeCard, isFolded: isFolded, setFolded: setFolded, refreshParty: refreshParty,
               read: readJSON, write: writeJSON, reduce: reduce, ms: standardMs, applyOpen: applyOpen,
               heroOpen: function (row) { if (!row.parentNode.classList.contains('dms-open')) toggleHero(row); },
-              off: function () { sizesSet(false); }, broke: sizesBroke
+              broke: sizesBroke
             });
           }
           return sz;
         });
       }
 
-      function sizesSet(on) {
-        writeJSON(NEW_KEY, on);
-        if (!on) {
-          if (sz) { sz.destroy(); sz = null; }
-          setDocked(st.out);
-          if (st.loaded) applyOpen();
-          var back = root() && root().querySelector('[data-dms-try]');
-          if (back && st.out) back.focus({ preventScroll: true });
-          return Promise.resolve();
-        }
-        return loadSizes().then(function () {
-          setDocked(st.out);
-          if (st.loaded) applyOpen();
-        }).catch(sizesBroke);
+      function sizesDrawn() {
+        setDocked(st.out);
+        if (st.loaded) applyOpen();
       }
 
       function sizesBroke(err) {
         console.error('[dm-screen] the new screen stopped:', err);
         var was = sz;
         sz = null;
-        writeJSON(NEW_KEY, false);
+        szFailed = true;
         try { if (was) was.destroy(); } catch (e) { /* the old screen is drawn whole below */ }
         setDocked(st.out);
         if (st.loaded) applyOpen();
-        if (Chronicle.notify) Chronicle.notify('The new screen stopped working, so the old one is back.', 'warning');
       }
 
       function onClick(e) {
         var t = e.target;
-        if (t.closest('[data-dms-try]')) { sizesSet(true); return; }
         if (t.closest('[data-dms-tuck]')) { tuck(true); return; }
         var rail = t.closest('[data-dms-open]');
         if (rail) { railPick(rail.getAttribute('data-dms-open')); return; }
@@ -1198,7 +1186,26 @@
         el.dispatchEvent(new CustomEvent('dms:docked', { detail: { out: on, refocus: !!refocus } }));
       }
 
+      // show brings the screen out once the new screen's code is in, so the
+      // old one never flashes first.
+      var coming = null;
       function show(focus) {
+        if (!sizesDue()) { bringOut(focus); return Promise.resolve(); }
+        if (!coming) {
+          coming = loadSizes().then(function () {
+            coming = null;
+            bringOut(focus);
+            if (st.loaded) applyOpen();
+          }).catch(function (err) {
+            coming = null;
+            if (!st.out) bringOut(focus);
+            sizesBroke(err);
+          });
+        }
+        return coming;
+      }
+
+      function bringOut(focus) {
         if (!st.dock) build();
         st.out = true;
         writeJSON(OUT_KEY, true);
@@ -1673,8 +1680,8 @@
         // A block on the page behind brings one of the screen's cards up.
         document.addEventListener('chronicle:dms-show', function (e) {
           if (!el.isConnected) return;
-          if (!st.out) show(false);
-          ensure(true).then(function () { if (sectionEl(e.detail.section)) showSection(e.detail.section); });
+          (st.out ? Promise.resolve() : show(false)).then(function () { return ensure(true); })
+            .then(function () { if (sectionEl(e.detail.section)) showSection(e.detail.section); });
         });
       }
 
@@ -1705,8 +1712,8 @@
         // Shows the screen with one section open whole; resolves to its card
         // (null when the screen could not load or has no such section).
         open: function (id) {
-          if (!st.out) show(false);
-          return ensure(true).then(function () { return openCard(id); });
+          return (st.out ? Promise.resolve() : show(false)).then(function () { return ensure(true); })
+            .then(function () { return openCard(id); });
         }
       };
 
@@ -1741,8 +1748,8 @@
           if (!LAZY) ensure(false);
         }
       }
-      // The chosen screen comes up first time, without the other one showing.
-      if (sizesWanted() && !phone()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
+      // The new screen comes up first time, without the old one showing.
+      if (st.out && sizesDue()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
       else begin();
 
       st.onKey = onKey;

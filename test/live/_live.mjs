@@ -324,6 +324,16 @@ const STILL = `*,*::before,*::after{animation:none!important;transition:none!imp
 [data-checkup-sheet]{visibility:hidden!important}`;
 const ALWAYS_MASK = ['.admin-strip-figures'];
 
+// screenCard opens one card of the DM Screen or the players' screen on a
+// computer, from its line in the list, and answers with the card.
+export async function screenCard(page, id) {
+  const card = page.locator(`[data-dms-sec="${id}"]`);
+  await page.locator('.dmz-rows .dmz-row').first().waitFor({ state: 'visible' });
+  if (!(await card.isVisible())) await page.locator(`.dmz-row[data-z="row:${id}"]`).click();
+  await card.waitFor({ state: 'visible' });
+  return card;
+}
+
 /**
  * Save a picture of the page (or of `opts.locator`) for approval. `mask` is
  * a list of selectors painted over, for text that changes every run (times,

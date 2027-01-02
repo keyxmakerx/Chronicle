@@ -1,12 +1,9 @@
 // dm_screen_sizes.spec.mjs — the new DM Screen, and the players' screen, in
 // three sizes (static/js/widgets/dm_sizes.js), on a real server.
 //
-// It is off to begin with: nothing of it is fetched until the owner presses
-// "Try the new screen". Then the owner walks side, bar and full screen, opens
-// a card from each, runs a fight from the bar, changes the bar and the full
-// screen, and goes back to the old screen, which is whole again. A player
-// does the same with only their own cards, raises a hand, and the Director's
-// "Go ahead" reaches them.
+// It is the only screen on a computer, fetched when the screen is first out.
+// The owner walks side, bar and full screen, opens a card from each, runs a
+// fight from the bar, and changes the bar and the full screen.
 //
 // RUN: tools/live-checks.sh test/live/dm_screen_sizes.spec.mjs
 
@@ -30,7 +27,7 @@ const size = (page) => page.evaluate(() => document.documentElement.getAttribute
 const fetched = (page) => page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.includes('dm_sizes')));
 const tool = (page, name) => page.locator('.dmz-tools:visible').getByRole('button', { name, exact: true });
 
-test('the DM Screen and the players’ screen in three sizes, and back', async (t) => {
+test('the DM Screen and the players’ screen in three sizes', async (t) => {
   const unreachable = await installDrawSteel();
   if (unreachable) { t.skip('this server could not fetch the Draw Steel package: ' + unreachable); return; }
   const owner = await person({ tag: 'siz', name: 'Mara Vell', context: DESK });
@@ -70,13 +67,11 @@ test('the DM Screen and the players’ screen in three sizes, and back', async (
 
   const { page } = owner;
   await owner.go(`/campaigns/${cid}`);
-  await page.locator('[data-dms-toggle]').click();
   const old = page.locator('.dms-col');
-  await old.waitFor({ state: 'visible' });
-  assert.equal(await fetched(page), false, 'the new screen was fetched before anyone asked for it');
+  assert.equal(await fetched(page), false, 'the new screen was fetched before the screen was out');
+  await page.locator('[data-dms-toggle]').click();
 
   // Side.
-  await page.getByRole('button', { name: 'Try the new screen' }).click();
   await page.locator('.dmz-rows').waitFor({ state: 'visible' });
   assert.equal(await size(page), 'side');
   assert.equal(await old.isVisible(), false);
@@ -136,35 +131,7 @@ test('the DM Screen and the players’ screen in three sizes, and back', async (
   await owner.go(`/campaigns/${cid}`);
   await page.locator('.dmz-strip').waitFor({ state: 'visible' });
 
-  // A player: their own hero, their own cards, and a raised hand.
-  const quill = people[2], pq = quill.page;
-  await quill.go(`/campaigns/${cid}`);
-  await pq.locator('[data-tt-tab]').click();
-  await pq.getByRole('button', { name: 'Try the new screen' }).click();
-  await pq.locator('.dmz-rows').waitFor({ state: 'visible' });
-  await pq.waitForTimeout(700);
-  await picture(pq, 'sizes-player-side', {});
-  assert.equal(await pq.locator('.dmz-row', { hasText: 'Fight' }).count(), 0, 'a player has no Fight card');
-  await tool(pq, 'Raise your hand').click();
-  const pill = page.locator('.rh-pill');
-  await pill.waitFor({ state: 'visible' });
-  assert.match(await pill.innerText(), /Quill/);
-  await picture(page, 'sizes-hand', {});
-  await pill.getByRole('button', { name: 'Go ahead' }).click();
-  await pq.locator('.rh-pill', { hasText: 'Go ahead' }).waitFor({ state: 'visible' });
-  await tool(pq, 'As a bar').click();
-  await pq.waitForTimeout(500);
-  await picture(pq, 'sizes-player-bar', {});
-  await tool(pq, 'Full screen').click();
-  await pq.waitForTimeout(900);
-  await picture(pq, 'sizes-player-full', {});
-
-  // And back to the old one, whole.
   await tool(page, 'Change this screen').click();
   await picture(page, 'sizes-edit', {});
-  await page.getByRole('button', { name: 'Go back to the old screen' }).click();
-  await old.waitFor({ state: 'visible' });
-  assert.equal(await size(page), null);
-  assert.equal(await page.locator('.dmz').count(), 0);
-  assert.ok(await page.locator('.dms-cards [data-dms-sec]').count() > 6, 'every card is home again');
+  assert.equal(await page.getByText(/old screen|try the new/i).count(), 0, 'there is no way back to offer');
 });

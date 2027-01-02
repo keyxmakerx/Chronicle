@@ -89,7 +89,7 @@ function panel() {
   const cards = CARDS.map(([id, t]) => `<section class="dms-sec" data-dms-sec="${id}" aria-labelledby="dms-h-${id}" hidden><header class="dms-sec-h"><span class="dms-sec-grip" data-dms-grip></span>
 <button type="button" class="dms-sec-t" data-dms-fold aria-expanded="true"><span id="dms-h-${id}">${t}</span><span class="dms-sec-sum">about ${t}</span></button><button type="button" class="dms-ic dms-sec-x" data-dms-shut>x</button></header><div class="dms-sec-b">${body[id] || '<p>' + t + ' words</p>'}</div></section>`).join('');
   return `<div class="dms" data-dms-root data-campaign="c1" data-calendar="k1" data-date="9 Frostfall" data-time="18:10" data-weather="Storm"><nav class="dms-rail"><button type="button" class="dms-ic" data-dms-tuck>&gt;</button>${CARDS.map(([id, t]) => `<button type="button" class="dms-ic" data-dms-open="${id}" aria-pressed="false">${t}</button>`).join('')}</nav>
-<div class="dms-col" data-dms-col><div class="dms-colhead"><span class="dms-count" data-dms-count></span><button type="button" class="dms-quiet" data-dms-closeall>Close all</button><button type="button" class="dms-quiet dms-try" data-dms-try>Try the new screen</button></div>
+<div class="dms-col" data-dms-col><div class="dms-colhead"><span class="dms-count" data-dms-count></span><button type="button" class="dms-quiet" data-dms-closeall>Close all</button></div>
 <p class="dms-empty" data-dms-empty hidden>Pick a section.</p><div class="dms-cards" data-dms-cards>${cards}</div></div></div>`;
 }
 
@@ -103,6 +103,8 @@ async function open(opts = {}) {
   page.setDefaultTimeout(8000);
   page.calls = [];
   page.threw = [];
+  page.logged = [];
+  page.on('console', (m) => { if (m.type() === 'error') page.logged.push(m.text()); });
   page.on('pageerror', (e) => page.threw.push(String(e)));
   const body = `<!doctype html><html data-motion="off"><head><meta charset="utf-8"><style>${TOKENS}</style><link rel="stylesheet" href="/css/dock.css"></head><body>
 <header id="app-topbar" style="height:56px"><div data-widget="dm-screen" data-url="/campaigns/c1/dm-screen" data-sizes-src="/js/dm_sizes.js" data-sizes-css="/css/dm_sizes.css"><button type="button" data-dms-toggle aria-expanded="false">Screen</button></div></header><main id="main-content">The page</main>
@@ -130,7 +132,8 @@ window.Chronicle = {
   page.done = async () => { await ctx.close(); assert.deepEqual(page.threw, [], 'the page threw'); };
   return page;
 }
-const turnOn = async (page) => { await page.click('[data-dms-try]'); await page.waitForSelector('.dmz-rows .dmz-row'); };
+const turnOn = (page) => page.waitForSelector('.dmz-rows .dmz-row');
+const FAILS = { '/js/dm_sizes.js': 'throw new Error("no")' };
 const size = (page) => page.getAttribute('html', 'data-dmz');
 const tool = (page, id) => page.click(`.dmz-tools:visible [data-z="${id}"]`);
 const pieces = (page) => page.$$eval('.dmz-faces .dmz-pc', (l) => l.filter((b) => !b.hidden).map((b) => b.getAttribute('data-z').slice(3)));
@@ -142,46 +145,77 @@ const left = (page) => page.evaluate(() => ({
   home: [...document.querySelectorAll('[data-dms-cards] > [data-dms-sec]')].map((s) => s.getAttribute('data-dms-sec')),
 }));
 
-test('off, none of it is fetched; on and off again leaves the old screen as it was', { skip }, async () => {
+test('it is the only screen: no way back to press, and an old choice is not read', { skip }, async () => {
   const page = await open();
-  assert.equal(page.calls.some((p) => p.includes('dm_sizes')), false);
-  const before = await left(page), heard = await page.evaluate(() => window.__on);
   await turnOn(page);
   assert.equal(await size(page), 'side');
   assert.equal(await page.isVisible('.dms-col'), false);
   assert.ok(await page.isVisible('[data-part="main"] [data-dms-hero="h2"]'), 'the party has its own place');
-  for (const to of ['size:bar', 'size:full', 'size:side']) await tool(page, to);
+  // A card asked for by the page lands in it, tucked or out.
+  await page.click('[data-dms-tuck]:visible');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dms-docked'));
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('chronicle:dms-show', { detail: { section: 'rules' } })));
+  await page.waitForSelector('.dmz-pop [data-dms-sec="rules"]', { state: 'visible' });
   await tool(page, 'edit');
-  await page.click('.dmz-rows [data-z="old"]');
-  await page.waitForSelector('.dms-col', { state: 'visible' });
-  assert.deepEqual(await left(page), before);
-  assert.equal(await page.evaluate(() => window.__on), heard, 'a listener stayed on');
+  for (const to of ['size:full', 'size:side']) {
+    await tool(page, to);
+    assert.equal(await page.getByText(/old screen|new screen/i).count(), 0);
+  }
+  // Someone who went back to the old screen while that was offered.
+  await page.evaluate(() => localStorage.setItem('chronicle.dms.new.c1', 'false'));
+  await page.reload();
+  await turnOn(page);
   await page.done();
 });
 
-test('a fault brings the old screen back with one line, and it stays back', { skip }, async () => {
+test('tucked away, the new screen is not fetched until it is brought out', { skip }, async () => {
+  const page = await open();
+  await page.waitForSelector('.dmz-rows .dmz-row');
+  await page.click('[data-dms-tuck]:visible');
+  await page.waitForFunction(() => !document.documentElement.classList.contains('dms-docked'));
+  page.calls.length = 0;
+  await page.reload();
+  await page.waitForSelector('[data-dms-sec]', { state: 'attached' });
+  assert.equal(page.calls.some((p) => p.includes('dm_sizes')), false);
+  await page.evaluate(() => { window.__old = 0; new MutationObserver(() => { const c = document.querySelector('.dms-col'); if (c && c.offsetParent) window.__old += 1; }).observe(document.body, { childList: true, subtree: true, attributes: true }); });
+  await page.click('[data-dms-toggle]');
+  await page.waitForSelector('.dmz-rows .dmz-row');
+  assert.equal(await page.evaluate(() => window.__old), 0, 'the old screen showed first');
+  await page.done();
+});
+
+test('a fault puts the old screen in its place, whole and without a word, for this page only', { skip }, async () => {
+  // What the old screen looks like when the new one never arrived.
+  const plain = await open({ files: FAILS });
+  await plain.waitForSelector('.dms-col', { state: 'visible' });
+  assert.deepEqual(await plain.evaluate(() => window.__notes), []);
+  const before = await left(plain), heard = await plain.evaluate(() => window.__on);
+  // It stays usable, and doesn't keep asking for the file.
+  const asked = plain.calls.length;
+  await plain.click('[data-dms-tuck]:visible');
+  await plain.waitForFunction(() => !document.documentElement.classList.contains('dms-docked'));
+  await plain.click('[data-dms-toggle]');
+  await plain.waitForSelector('.dms-col', { state: 'visible' });
+  assert.equal(plain.calls.slice(asked).some((p) => p.includes('dm_sizes')), false);
+  plain.threw.length = 0;
+  await plain.done();
+
   const page = await open();
   await turnOn(page);
+  for (const to of ['size:bar', 'size:full', 'size:side']) await tool(page, to);
   await page.evaluate(() => {
     const r = document.querySelector('[data-dms-root]');
     r.querySelectorAll = () => { delete r.querySelectorAll; throw new Error('broken'); };
   });
   await tool(page, 'size:bar');
   await page.waitForSelector('.dms-col', { state: 'visible' });
-  assert.deepEqual(await page.evaluate(() => window.__notes), ['warning: The new screen stopped working, so the old one is back.']);
-  assert.equal((await left(page)).frame, 0);
+  assert.deepEqual(await page.evaluate(() => window.__notes), []);
+  assert.ok(page.logged.some((l) => l.includes('the new screen stopped')), 'it is logged');
+  assert.deepEqual(await left(page), before);
+  assert.equal(await page.evaluate(() => window.__on), heard, 'a listener stayed on');
   page.threw.length = 0;
   await page.reload();
-  await page.waitForSelector('.dms-col', { state: 'visible' });
-  await page.done();
-});
-
-test('a file that will not load is the same: the old screen and one line', { skip }, async () => {
-  const page = await open({ files: { '/js/dm_sizes.js': 'throw new Error("no")' } });
-  await page.click('[data-dms-try]');
-  await page.waitForFunction(() => window.__notes.length === 1);
-  assert.ok(await page.isVisible('.dms-col'));
-  page.threw.length = 0;
+  await page.waitForSelector('.dmz-strip');
   await page.done();
 });
 
@@ -281,8 +315,8 @@ test('the panel drags loose by its date and goes back at the edge', { skip }, as
   await page.done();
 });
 
-test('a phone is not offered the new sizes', { skip }, async () => {
+test('a phone keeps its named lines', { skip }, async () => {
   const page = await open({ width: 390 });
-  assert.equal(await page.isVisible('[data-dms-try]'), false);
+  assert.equal(page.calls.some((p) => p.includes('dm_sizes')), false);
   await page.done();
 });

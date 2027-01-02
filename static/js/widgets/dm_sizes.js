@@ -9,8 +9,8 @@
  * draws itself is the frame: the date over the sky, the bar's pieces, the
  * faces and the tools.
  *
- * dm_screen.js fetches this file only for a person who chose the new screen,
- * and takes the old one back if anything here throws (api.broke). destroy()
+ * dm_screen.js fetches this file when the screen is first out, and puts the
+ * old one in its place if anything here throws (api.broke). destroy()
  * must therefore undo everything: listeners, attributes on <html>, and every
  * card back in its column.
  *
@@ -578,7 +578,7 @@
     }
 
     function foot() {
-      return '<div class="dmz-foot"><span class="dmz-hint">Only your own screen changes.</span><button type="button" class="dmz-word" data-z="old">Go back to the old screen</button></div>';
+      return '<div class="dmz-foot"><span class="dmz-hint">Only your own screen changes.</span></div>';
     }
 
     function lookHTML() {
@@ -614,7 +614,7 @@
         put(part('mid'), z.size === 'full' && z.full !== 'folding' ? mid(f) : z.size === 'full' && f ? '<div class="dmz-say is-line"><b>Round ' + f.round + '</b>' + goButton(f) + '</div>' : '');
         put(part('tabs'), z.size === 'full' ? tabs(at) : '');
         put(part('add'), z.size === 'full' && edit ? '<b>Add</b><div class="dmz-words">' + (z.off.filter(function (id) { return list.indexOf(id) >= 0; }).map(function (id) { return word('on:' + id, title(id)); }).join('') ||
-          '<span class="dmz-hint">Everything is here. Press × on what you don’t want.</span>') + '</div>' + word('old', 'Go back to the old screen') : '');
+          '<span class="dmz-hint">Everything is here. Press × on what you don’t want.</span>') + '</div>' : '');
         part('tabs').setAttribute('role', 'tablist');
         skyInto(z.size === 'full' && z.full === 'dial' ? part('disc') : part('sky'));
       }
@@ -733,7 +733,6 @@
       if (k === 'close') { var back = popAt; if (pop === 'look') { act('look'); return; } pop = popAt = null; draw(); focusOn(back || 'edit'); return; }
       if (k === 'edit') { edit = !edit; pop = edit && z.size === 'bar' ? 'edit' : null; popAt = null; draw(); return; }
       if (k === 'look') { pop = pop === 'look' ? (z.size === 'bar' ? 'edit' : null) : 'look'; popAt = null; draw(); return; }
-      if (k === 'old') { api.off(); return; }
       if (k === 'pc') { setPop(b.getAttribute('data-to'), key); draw(); return; }
       if (k === 'row') { setPop(v, key); draw(); return; }
       if (k === 'to') { open(v, pop === 'more' ? popAt : key); return; }
@@ -877,10 +876,15 @@
       if (!b || ate) return;
       act(b.getAttribute('data-z'), b);
     });
+    // onPage is the page itself. Questions, toasts and menus lie over it,
+    // and a card in the fold-out may have put them there.
+    function onPage(t) {
+      return t === html || t === document.body || (!!t.closest('#main-content, #sidebar, #app-topbar') && !t.closest('dialog, [role="dialog"]'));
+    }
     // The page is for reading: a press on it puts the fold-out away, but
     // never while something typed in it has the keyboard.
     on(document, 'pointerdown', function (e) {
-      if ((!pop && !edit) || (z.size === 'full') || !e.target.closest || dock.contains(e.target) || e.target.closest('dialog, [role="dialog"], .dms-sheet, .rh-box')) return;
+      if ((!pop && !edit) || (z.size === 'full') || !e.target.closest || dock.contains(e.target) || !onPage(e.target)) return;
       var a = document.activeElement;
       if (a && part('pop').contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.value) return;
       pop = popAt = null;

@@ -47,7 +47,6 @@ templ PlayerPanel(v *PlayerView) {
 			</div>
 			<div class="dms-colhead">
 				<span class="dms-count" data-dms-count></span>
-				@trySizes(v.Framed)
 				if !v.Framed {
 					<button type="button" class="dms-quiet dms-raise" data-hand-raise aria-pressed="false">
 						<i class="fa-solid fa-hand" aria-hidden="true"></i>

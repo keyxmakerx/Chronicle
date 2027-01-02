@@ -11,7 +11,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -55,7 +55,7 @@ test('the Fight card lists every fight, Ready first with Start, and Plan a fight
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.locator('[data-dms-open="fight"]').click();
+  await screenCard(page, 'fight');
   const card = page.locator('[data-dms-sec="fight"]');
   await card.locator('.erun-none .erun-pick').first().waitFor();
 
@@ -91,7 +91,7 @@ test('the Fight card lists every fight, Ready first with Start, and Plan a fight
   // Tapping a fight opens it on its page.
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-sec="fight"] .erun-open').first().waitFor({ state: 'attached' });
-  await page.evaluate(() => { const b = document.querySelector('[data-dms-open="fight"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+  await screenCard(page, 'fight');
   await page.locator('[data-dms-sec="fight"] .erun-open').first().click();
   await page.locator('.dms-sheet').waitFor();
   await page.locator('.dms-sheet').getByText('Clear the cellar').first().waitFor();

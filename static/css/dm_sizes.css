@@ -1,7 +1,6 @@
 /* The new DM Screen and players' screen (dm_sizes.js): a bar, a side panel
-   that can sit loose, and a full screen. Loaded only for a person who chose
-   it. Every rule is under [data-dmz], so taking the attribute off gives the
-   docked screen back untouched.
+   that can sit loose, and a full screen. Every rule is under [data-dmz], so
+   taking the attribute off gives the docked screen back untouched.
 
    The colours are the dock's own (--dms-* in input.css), so the bar and the
    side follow the site's style and the campaign's kit. The full screen is
