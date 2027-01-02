@@ -471,6 +471,18 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.POST("/tests/:testID/record", ts.Record, RequirePermission(PermWrite))
 	}
 
+	// Ending a game night from Foundry: owner or co-DM keys only (in the
+	// handler). Game nights need the calendar too, as on the site.
+	if ev := api.evening; ev != nil {
+		nights := cg.Group("", RequireAddonAPI(addonChecker, calendar.PluginSlug), RequireAddonAPI(addonChecker, ev.addonSlug))
+		nights.GET("/evening", ev.Tonight, RequirePermission(PermRead))
+		nights.GET("/game-nights/:sessionID/evening", ev.Call(EveningRead), RequirePermission(PermRead))
+		nights.PUT("/game-nights/:sessionID/evening", ev.Call(EveningSave), RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/answer", ev.Call(EveningAnswer), RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/end", ev.Call(EveningEnd), RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/keep-playing", ev.Call(EveningKeepPlaying), RequirePermission(PermWrite))
+	}
+
 	// Stashes: move items and money as a named campaign member. The group is
 	// gated by the stash feature's addon (slug supplied by the wiring), and the
 	// acting member's own rules apply to each call — see StashAPIService.

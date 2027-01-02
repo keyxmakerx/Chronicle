@@ -79,6 +79,7 @@ type APIHandler struct {
 	rollTables           *RollTablesAPIHandler
 	decks                *DecksAPIHandler
 	tests                *TestsAPIHandler
+	evening              *EveningAPIHandler
 	signer               *media.URLSigner
 	heroPlanner          entities.HeroPlanner
 	heroChanges          *entities.HeroChangeService

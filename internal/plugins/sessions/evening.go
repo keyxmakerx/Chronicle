@@ -315,8 +315,9 @@ type EveningEnded struct {
 	Evening *Evening `json:"evening"`
 	// Already is true when the night had been ended before this press.
 	Already bool `json:"already"`
-	// next is the series' next night, when ending this one made it.
-	next *Session
+	// Next is the series' next night, when ending this one made it. Its
+	// members are told by the caller, which knows the campaign.
+	Next *Session `json:"-"`
 }
 
 // End ends the night: it is marked played, once. Foundry and Chronicle both
@@ -341,7 +342,7 @@ func (s *EveningService) End(ctx context.Context, sess *Session, date string, v 
 		if err != nil {
 			return nil, err
 		}
-		out.next = next
+		out.Next = next
 	}
 	now := s.now().UTC()
 	if err := s.repo.Change(ctx, sess.ID, date, func(r *EveningRow) {

@@ -308,7 +308,7 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	// If a recurring session was completed, a new session was auto-generated.
 	// Send RSVP emails for the new session.
 	if nextSession != nil {
-		h.announceNextNight(c, nextSession)
+		h.AnnounceNextNight(c.Request().Context(), cc.Campaign, nextSession)
 		return c.JSON(http.StatusOK, map[string]string{
 			"status":          "ok",
 			"next_session_id": nextSession.ID,
@@ -318,19 +318,18 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// announceNextNight emails everyone about the night a finished one made.
-func (h *Handler) announceNextNight(c *echo.Context, next *Session) {
-	cc := campaigns.GetCampaignContext(c)
+// AnnounceNextNight emails everyone about the night a finished one made.
+func (h *Handler) AnnounceNextNight(ctx context.Context, camp *campaigns.Campaign, next *Session) {
 	slog.Info("auto-generated next recurring session",
 		slog.String("session_id", next.ID),
-		slog.String("campaign_id", cc.Campaign.ID),
+		slog.String("campaign_id", camp.ID),
 	)
-	if h.mailer == nil || !h.mailer.IsConfigured(c.Request().Context()) || h.memberLister == nil {
+	if h.mailer == nil || !h.mailer.IsConfigured(ctx) || h.memberLister == nil {
 		return
 	}
-	members, err := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
+	members, err := h.memberLister.ListMembers(ctx, camp.ID)
 	if err == nil {
-		go h.sendRSVPEmails(context.Background(), next, mailCampaignOf(cc.Campaign), members)
+		go h.sendRSVPEmails(context.Background(), next, mailCampaignOf(camp), members)
 	}
 }
 

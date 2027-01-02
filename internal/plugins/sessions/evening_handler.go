@@ -16,8 +16,8 @@ const maxEveningBytes = 32 << 10
 // SetEveningService wires ending a night; without it the routes answer 404.
 func (h *Handler) SetEveningService(s *EveningService) { h.evenings = s }
 
-// eveningRequest names the night and what to do to it.
-type eveningRequest struct {
+// EveningRequest names the night and what to do to it.
+type EveningRequest struct {
 	Date   string `json:"date"`
 	Key    string `json:"key"`
 	Answer string `json:"answer"`
@@ -26,8 +26,8 @@ type eveningRequest struct {
 
 // eveningNight reads the request's body and its night, checked to be this
 // campaign's.
-func (h *Handler) eveningNight(c *echo.Context) (*Session, eveningRequest, error) {
-	var req eveningRequest
+func (h *Handler) eveningNight(c *echo.Context) (*Session, EveningRequest, error) {
+	var req EveningRequest
 	if h.evenings == nil {
 		return nil, req, apperror.NewNotFound("ending a game night is not available")
 	}
@@ -102,8 +102,8 @@ func (h *Handler) EndEveningAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if out.next != nil {
-		h.announceNextNight(c, out.next)
+	if out.Next != nil {
+		h.AnnounceNextNight(c.Request().Context(), campaigns.GetCampaignContext(c).Campaign, out.Next)
 	}
 	return c.JSON(http.StatusOK, out)
 }

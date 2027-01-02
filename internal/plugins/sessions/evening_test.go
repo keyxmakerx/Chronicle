@@ -193,12 +193,12 @@ func TestEveningEnd(t *testing.T) {
 		sess := plannedNight()
 		s, svc, _, _, _ := eveningRig(sess)
 		out, err := s.End(ctx, &sess, date, eveningDirector)
-		if err != nil || out.Already || out.next == nil || out.Evening.EndedAt == nil || svc.sess.Status != StatusCompleted {
+		if err != nil || out.Already || out.Next == nil || out.Evening.EndedAt == nil || svc.sess.Status != StatusCompleted {
 			t.Fatalf("first end = %+v, %v", out, err)
 		}
 		// The second press still holds the session as it was before the first.
 		again, err := s.End(ctx, &sess, date, eveningDirector)
-		if err != nil || !again.Already || again.next != nil || !again.Evening.EndedAt.Equal(*out.Evening.EndedAt) {
+		if err != nil || !again.Already || again.Next != nil || !again.Evening.EndedAt.Equal(*out.Evening.EndedAt) {
 			t.Fatalf("second end = %+v, %v", again, err)
 		}
 		ev, err := s.KeepPlaying(ctx, &svc.sess, date, eveningDirector)
