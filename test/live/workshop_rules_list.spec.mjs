@@ -54,6 +54,22 @@ test('a recipe is read, added to and saved as a list of sentences', async () => 
   const stored = await owner.api(`/campaigns/${cid}/homebrew/recipes/${made.body.id}`);
   assert.deepEqual(stored.body.doc.rules[0].then.map((d) => d.action), ['step', 'set']);
 
+  // Switched off, its rules stop; saving it again is what switches it on.
+  const list = async () => (await owner.api(`/campaigns/${cid}/homebrew/recipes`)).body.data.map((r) => [r.name, !!r.off]);
+  await page.getByRole('button', { name: 'Switch off' }).click();
+  await page.getByText('Switched off: its rules').waitFor();
+  assert.deepEqual(await list(), [['Marsh fever', true]]);
+  await page.getByRole('button', { name: 'Save and switch on' }).click();
+  await page.getByText('Saved', { exact: true }).waitFor();
+  assert.deepEqual(await list(), [['Marsh fever', false]]);
+
+  // A copy keeps the rules and counts on a tracker of its own.
+  await page.getByRole('button', { name: 'Make a copy' }).click();
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await page.getByText('Saved', { exact: true }).waitFor();
+  assert.deepEqual((await list()).map((r) => r[0]).sort(), ['Marsh fever', 'Marsh fever copy']);
+  assert.match((await ROWS(page)).join('\n'), /^Fever 2 .*[\s\S]*then step a tracker · Fever 2/);
+
   // The choice is kept; the map still draws its wires after being hidden.
   await page.reload();
   await page.locator('.hbw-line').first().waitFor();

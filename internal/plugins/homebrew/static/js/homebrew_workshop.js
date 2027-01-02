@@ -753,12 +753,14 @@
       S.busy = false;
       // A save can let a recipe's own kind go, so it may be linkable now.
       S.kinds = null; S.picks = {}; pickList(S, 'trackers');
-      c.id = r.id; c.version = r.version; c.off = false;
+      c.id = r.id; c.version = r.version; c.doc.off = false;
       if (S.cur === c) remember(c.id);
       if (S.cur === c && S.edits === at) {
         c.doc.layout = r.doc.layout || {};
         S.dirty = false;
         reportDirty(S);
+        drawSave(S);
+        if (!S.sel) drawInspector(S);
         setStatus(S, 'Saved');
       } else if (S.cur === c) {
         S.saveBtn.disabled = false;
@@ -781,6 +783,53 @@
       var id = errorCard(c.doc, e.message);
       if (id) { pick(S, id); reveal(S, id); }
     });
+  }
+
+  // drawSave says what a save does: an off recipe is switched on by one, so it
+  // can be saved with nothing changed.
+  function drawSave(S) {
+    var off = !!S.cur.doc.off;
+    S.saveWord.textContent = off ? 'Save and switch on' : 'Save recipe';
+    S.saveBtn.disabled = !S.dirty && !off;
+  }
+
+  // switchOff stops the saved recipe's rules. Edits not saved yet stay as they are.
+  function switchOff(S) {
+    var c = S.cur;
+    if (S.busy) return;
+    S.busy = true;
+    api(S, '/recipes/' + encodeURIComponent(c.id) + '/off', 'POST', { version: c.version }).then(function (r) {
+      S.busy = false;
+      c.version = r.version; c.doc.off = true;
+      S.list.forEach(function (x) { if (x.id === c.id) x.off = true; });
+      if (S.cur !== c) { drawLibrary(S); return; }
+      redraw(S);
+      setStatus(S, 'Switched off');
+    }).catch(function (e) {
+      S.busy = false;
+      if (S.cur === c) setStatus(S, e.status === 409 ? 'Someone else saved this recipe since you opened it. Open it again first.' : e.message, true);
+    });
+  }
+
+  // copy opens a new recipe that starts as this one; nothing is saved until the Director does.
+  function copy(S) {
+    var c = S.cur, doc = JSON.parse(JSON.stringify(c.doc));
+    delete doc.off; delete doc.marker;
+    // A tracker keeps its own count, so the copy's needs a name of its own; the
+    // rules go by its key and still reach it.
+    var taken = ((S.picks.trackers || {}).list || []).map(function (t) { return t.label; }).concat(doc.parts.map(function (p) { return p.label; }));
+    doc.parts.forEach(function (p) {
+      if ((p.kind !== 'tracker' && p.kind !== 'clock') || isLinked(p)) return;
+      p.label = freeLabel(p.label, taken);
+      taken.push(p.label);
+    });
+    S.cur = { id: null, version: 0, name: freeLabel((c.name + ' copy').slice(0, 76), S.list.map(function (r) { return r.name; })), doc: doc };
+    S.sel = null; S.stale = false; S.where = null;
+    remember('');
+    dropOwners(S);
+    S.sim = simStart(doc, S.catalog);
+    touch(S);
+    redraw(S, true);
   }
 
   function remove(S, anchor) {
@@ -806,7 +855,8 @@
     var el = S.el;
     el.textContent = '';
     S.statusEl = h('span', 'hbw-status', '', { role: 'status' });
-    S.saveBtn = btn('Save recipe', 'hbw-primary', function () { save(S); }, 'fa-check');
+    S.saveWord = document.createTextNode('Save recipe');
+    S.saveBtn = append(btn('', 'hbw-primary', function () { save(S); }, 'fa-check'), [S.saveWord]);
     S.saveBtn.disabled = true;
     S.ownerBtn = btn('', 'hbw-primary', function () { if (S.ownerRun) S.ownerRun(); });
     S.ownerBtn.hidden = true;
@@ -864,7 +914,7 @@
   function redraw(S, refit) {
     simSync(S.cur.doc, S.catalog, S.sim);
     S.titleEl.textContent = S.cur.name || 'Untitled recipe';
-    S.saveBtn.disabled = !S.dirty;
+    drawSave(S);
     reportDirty(S);
     drawLibrary(S);
     drawCanvas(S);
@@ -1529,7 +1579,9 @@
         ? 'Add a part, then a rule: what starts it and what it does. Press any line to change it.'
         : 'Add a part from the left, then a When to start a rule and a Then for what it does. Click any card to edit it.')),
       h('p', 'hbw-muted', 'Its rules work at the table from the moment you save. What needs your yes waits in the Homebrew drawer on the DM Screen.'),
-      append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function (e) { remove(S, e.currentTarget); }, 'hbw-danger')])
+      c.doc.off ? h('p', 'hbw-warn', 'Switched off: its rules don\u2019t run.') : null,
+      append(h('div', 'hbw-row'), [c.id ? quiet('Make a copy', function (e) { leaveOk(S, e.currentTarget, function () { copy(S); }); }) : null,
+        c.id && !c.doc.off ? quiet('Switch off', function () { switchOff(S); }) : null, quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function (e) { remove(S, e.currentTarget); }, 'hbw-danger')])
     ]);
   }
 

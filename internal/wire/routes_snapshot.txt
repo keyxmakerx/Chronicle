@@ -343,6 +343,7 @@ POST	/api/notes-app/campaigns/:id/homebrew/recipes	none	plugins/homebrew.(*Handl
 DELETE	/api/notes-app/campaigns/:id/homebrew/recipes/:rid	none	plugins/homebrew.(*Handler).Delete	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/recipes/:rid	none	plugins/homebrew.(*Handler).Get	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/api/notes-app/campaigns/:id/homebrew/recipes/:rid	none	plugins/homebrew.(*Handler).Update	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/api/notes-app/campaigns/:id/homebrew/recipes/:rid/off	none	plugins/homebrew.(*Handler).SwitchOff	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/recipes/:rid/placements	none	plugins/homebrew.(*Handler).Placements	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/homebrew/runs/:run/allow-retry	none	plugins/homebrew.(*Handler).AllowRetry	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/homebrew/runs/:run/answer	none	plugins/homebrew.(*Handler).Answer	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1420,6 +1421,7 @@ POST	/campaigns/:id/homebrew/recipes	session	plugins/homebrew.(*Handler).Create	
 DELETE	/campaigns/:id/homebrew/recipes/:rid	session	plugins/homebrew.(*Handler).Delete	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/recipes/:rid	session	plugins/homebrew.(*Handler).Get	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 PUT	/campaigns/:id/homebrew/recipes/:rid	session	plugins/homebrew.(*Handler).Update	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/homebrew/recipes/:rid/off	session	plugins/homebrew.(*Handler).SwitchOff	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/recipes/:rid/placements	session	plugins/homebrew.(*Handler).Placements	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/rules	session	plugins/fieldrules.(*Handler).ListRules	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 POST	/campaigns/:id/homebrew/rules	session	plugins/fieldrules.(*Handler).SaveRule	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability

@@ -24,6 +24,9 @@ type Service interface {
 	Get(ctx context.Context, campaignID, id string, v Viewer) (*Recipe, error)
 	Create(ctx context.Context, campaignID string, v Viewer, in RecipeInput) (*Recipe, error)
 	Update(ctx context.Context, campaignID, id string, v Viewer, in RecipeInput) (*Recipe, error)
+	// SwitchOff stops a saved recipe's rules and leaves everything else as it
+	// is. Saving it again switches it on, so its checks run first.
+	SwitchOff(ctx context.Context, campaignID, id string, v Viewer, version int) (*Recipe, error)
 	Delete(ctx context.Context, campaignID, id string, v Viewer) error
 	// Check says, without writing, whether Create (id "") or Update (the
 	// recipe's id) would take in: the same checks, and every owner's word
@@ -443,6 +446,29 @@ func (s *service) Update(ctx context.Context, campaignID, id string, v Viewer, i
 	}
 	if err := s.syncApply(ctx, campaignID, id, doc); err != nil {
 		return nil, err
+	}
+	return s.Get(ctx, campaignID, id, v)
+}
+
+func (s *service) SwitchOff(ctx context.Context, campaignID, id string, v Viewer, version int) (*Recipe, error) {
+	if err := requireDirector(v); err != nil {
+		return nil, err
+	}
+	cur, err := s.get(ctx, campaignID, id)
+	if err != nil {
+		return nil, err
+	}
+	if version != cur.Version {
+		return nil, errConflict()
+	}
+	// No sync: the fields and words its parts put on pages stay there.
+	cur.Doc.Off = true
+	ok, err := s.repo.Update(ctx, cur, version)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if !ok {
+		return nil, errConflict()
 	}
 	return s.Get(ctx, campaignID, id, v)
 }
