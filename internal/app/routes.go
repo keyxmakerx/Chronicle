@@ -5503,6 +5503,7 @@ func (a *App) RegisterRoutes() {
 	notePages := &notesPagesAdapter{svc: entityService}
 	noteHandler.SetPageNamer(notePages)
 	noteHandler.SetPageLinker(notePages)
+	noteHandler.SetPlayerNotes(&pageNotesAdapter{players: entityNotesService, addons: addonService})
 	// Each game night gives every member a Journal entry; the night's log
 	// reads the ones the DM can read for the check-in.
 	nightEntries := sessions.NewNightEntryService(sessionsRepo, sessions.NewNightEntryRepository(a.DB),
@@ -5631,6 +5632,9 @@ func (a *App) RegisterRoutes() {
 		return addonService.IsEnabledForCampaign(ctx, campaignID, addons.JotNotesAddonSlug)
 	})
 	notesApp := notes.RegisterAppGrantRoutes(e, noteHandler, noteGrantHandler, noteGrants, notesAppGate, campaignService, authService)
+	// The jot panel lists a page's Player Notes too, each kind over its own
+	// routes and rules.
+	entity_notes.RegisterAppRoutes(notesApp, entityNotesHandler, addonService)
 	// The editor's @ page picker, as the player sees pages.
 	notesApp.GET("/entities/search", entityHandler.SearchAPI, campaigns.RequireViewAccess())
 	notesApp.GET("/entities/:eid/preview", entityHandler.PreviewAPI, campaigns.RequireViewAccess())
@@ -8622,6 +8626,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "npc-talk-box", Scripts: []string{"/static/js/widgets/npc_talk_view.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
+	{Name: "notes", Scripts: []string{"/static/js/widgets/notes.js"}},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},

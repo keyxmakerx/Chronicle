@@ -34,6 +34,11 @@ type Repository interface {
 	// viewer can see, on any page, newest first.
 	ListByCampaign(ctx context.Context, viewer ViewerContext) ([]Note, error)
 
+	// ListByAuthor returns the notes the viewer wrote on any page of their
+	// campaign, newest first. Nobody else's note is ever in it, whatever
+	// its audience.
+	ListByAuthor(ctx context.Context, viewer ViewerContext) ([]Note, error)
+
 	// Update overwrites a note's mutable fields. The service must have
 	// verified author ownership before calling this.
 	Update(ctx context.Context, note *Note) error
@@ -273,6 +278,26 @@ func (r *repository) ListByCampaign(ctx context.Context, viewer ViewerContext) (
 		viewer.CanSeeDMScribe(),
 		viewer.CanSeeDMOnly(),
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]Note, 0)
+	for rows.Next() {
+		n, err := scanRows(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *n)
+	}
+	return out, rows.Err()
+}
+
+func (r *repository) ListByAuthor(ctx context.Context, viewer ViewerContext) ([]Note, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+noteColumns+` FROM entity_notes
+		WHERE campaign_id = ? AND author_user_id = ?
+		ORDER BY updated_at DESC`, viewer.CampaignID, viewer.UserID)
 	if err != nil {
 		return nil, err
 	}

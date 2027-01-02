@@ -138,3 +138,22 @@ test('the qualifier vocabulary has no tag:, since notes carry no tags', () => {
   assert.equal(JL.parseDate('2026-09-01') !== null, true);
   assert.equal(JL.parseDate('someday'), null);
 });
+
+test('notes left on pages follow the filters, and never the folders', () => {
+  const page = [
+    { id: 'p1', title: 'Storm warning', entityId: 'gate', pageName: 'Lions Gate', userId: 'ana', visibility: 'private', updatedAt: iso(NOW - day) },
+    { id: 'p2', title: 'Untitled', entityId: 'eel', pageName: 'The Gilded Eel', userId: 'ana', visibility: 'gm_scribe', pinned: true, updatedAt: iso(NOW) },
+    { id: 'p3', title: 'Old', entityId: 'gate', pageName: 'Lions Gate', userId: 'ana', visibility: 'party', archived: true, updatedAt: iso(NOW) },
+  ];
+  const ids = (state, c = ctx) => JL.pageItems(page, { ...base, ...state }, c).items.map((i) => (i.kind === 'header' ? i.label + ' ' + i.count : i.note.id));
+  assert.deepEqual(ids({}), ['Left on pages 2', 'p2', 'p1']);
+  assert.deepEqual(ids({ archiveView: true }), ['Left on pages 1', 'p3']);
+  assert.deepEqual(ids({ query: 'lions' }), ['Left on pages 1', 'p1'], 'the page name counts');
+  assert.deepEqual(ids({ query: 'coin' }), []);
+  assert.deepEqual(ids({ query: 'coin', scope: 'contents' }, { ...ctx, pageHits: { p2: 'pays in old coin' } }), ['Left on pages 1', 'p2']);
+  assert.deepEqual(ids({ filters: [{ field: 'folder', value: '' }] }), [], 'a folder holds none of them, the top level included');
+  assert.deepEqual(ids({ filters: [{ field: 'is', value: 'pinned' }] }), ['Left on pages 1', 'p2']);
+  assert.deepEqual(ids({ filters: [{ field: 'linksTo', value: 'gate' }] }), ['Left on pages 1', 'p1']);
+  assert.deepEqual(ids({ collapsed: { [JL.PAGES_KEY]: true } }), ['Left on pages 2']);
+  assert.deepEqual(JL.rangeBetween(JL.pageItems(page, base, ctx).items, 'p1', 'p2'), [], 'they are never part of a selection');
+});

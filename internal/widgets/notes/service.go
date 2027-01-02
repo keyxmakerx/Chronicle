@@ -43,6 +43,9 @@ type NoteService interface {
 	// only with the GM. Kept for callers that have a user but no role.
 	ListByUserAndCampaign(ctx context.Context, userID, campaignID string) ([]Note, error)
 
+	// OwnJots lists the jots v wrote, on any page (on_pages.go).
+	OwnJots(ctx context.Context, campaignID string, v permissions.Viewer) ([]PageNote, error)
+
 	// The Journal's views (journal_service.go). Each reads only what v can see.
 	JournalIndex(ctx context.Context, campaignID string, v permissions.Viewer) (*JournalIndex, error)
 	Search(ctx context.Context, campaignID string, v permissions.Viewer, q string, withJots bool) ([]SearchHit, error)

@@ -163,6 +163,29 @@ func TestDB_ListByCampaignMatchesACL(t *testing.T) {
 		})
 	}
 
+	// The Journal's list: every viewer gets the notes they wrote here, in
+	// any audience, and no one else's.
+	for name, v := range viewers {
+		own, err := repo.ListByAuthor(ctx, v)
+		if err != nil {
+			t.Fatalf("%s: ListByAuthor: %v", name, err)
+		}
+		want := 0
+		for _, n := range all {
+			if n.CampaignID == camp && n.AuthorUserID == v.UserID {
+				want++
+			}
+		}
+		if len(own) != want {
+			t.Errorf("%s: %d own notes, want %d", name, len(own), want)
+		}
+		for _, n := range own {
+			if n.AuthorUserID != v.UserID || n.CampaignID != camp {
+				t.Errorf("%s was given %q", name, n.Title)
+			}
+		}
+	}
+
 	// The checks that matter most, stated outright.
 	gm, _ := repo.ListByCampaign(ctx, viewers["gm (Owner)"])
 	for _, n := range gm {

@@ -8,6 +8,7 @@
 package notes
 
 import (
+	"fmt"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
@@ -29,12 +30,14 @@ templ NotesEmbedPage(campaignID, mode string) {
 
 // JotsEmbedFragment is the Jot notes panel for a frame: opened, filling it,
 // on entityID's page when one is given.
-templ JotsEmbedFragment(cc *campaigns.CampaignContext, entityID string) {
+// playerNotes adds the page's Player Notes to the list.
+templ JotsEmbedFragment(cc *campaigns.CampaignContext, entityID string, playerNotes bool) {
 	<div
 		data-widget="notes"
 		data-embed="true"
 		data-campaign-id={ cc.Campaign.ID }
 		data-entity-id={ entityID }
+		data-player-notes={ fmt.Sprint(playerNotes) }
 		data-user-id={ layouts.GetUserID(ctx) }
 	></div>
 }
