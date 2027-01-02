@@ -1980,7 +1980,10 @@
       var read = function (path) {
         return Chronicle.apiFetch(self._aud(self.apiBase + path), { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; });
       };
+      // A second change that came while the first was being read is read again on its own.
+      var overtaken = function () { return gen === self._audGen && self.cal !== was && self.calEl.isConnected; };
       return read('').then(function (cal) {
+        if (overtaken()) return self._worldMoved();
         if (!cal || !cal.id || busy()) return;
         var KEYS = ['current_year', 'current_month', 'current_day', 'current_hour', 'current_minute'];
         var moved = KEYS.some(function (k) { return (cal[k] || 0) !== (was[k] || 0); });
@@ -1988,6 +1991,7 @@
         var atToday = view.y === was.current_year && view.m === was.current_month;
         var go = newDay && atToday && !self.wingFor && self.view === view ? { y: cal.current_year, m: cal.current_month } : self.view;
         return Promise.all([read('/events?year=' + go.y + '&month=' + go.m), read('/weather/days?year=' + go.y)]).then(function (got) {
+          if (overtaken()) return self._worldMoved();
           if (busy()) return;
           var key = self.monthKey(go.y, go.m), by = null, same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
           if (Array.isArray(got[1])) { by = {}; got[1].forEach(function (w) { by[w.month + '_' + w.day] = w; }); }

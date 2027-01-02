@@ -6,6 +6,7 @@ import (
 
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
+	"github.com/keyxmakerx/chronicle/internal/plugins/foundry_vtt"
 	ws "github.com/keyxmakerx/chronicle/internal/websocket"
 )
 
@@ -87,7 +88,7 @@ func TestCalendarPublisher_NeverReachesPlayers(t *testing.T) {
 // weather moved and nothing more, and hear nothing of any other change.
 func TestCalendarPublisher_SkyNudge(t *testing.T) {
 	player := &ws.Client{Role: permissions.RolePlayer, UserID: "u1", Source: ws.BrowserSource}
-	module := &ws.Client{Role: permissions.RoleOwner, UserID: "u2", Source: "foundry-module"}
+	module := &ws.Client{Role: permissions.RoleOwner, UserID: "u2", Source: foundry_vtt.ModuleSource}
 	for _, et := range calendar.AllPublishedEventTypes() {
 		bus := &calendarCaptureBus{}
 		(&calendarEventPublisherAdapter{bus: bus}).PublishCalendarEvent(et, "camp-1", "cal-1", map[string]string{"id": "x"})

@@ -32,7 +32,7 @@ ad077880dab2  static/js/widgets/shop_front_painted.js  shop
 ee750fc8351e  static/js/widgets/sky_gl.js  sky
 c72284f706ea  static/js/widgets/sky_looks.js  sky
 1b551e89824b  static/js/widgets/sky_moon.js  sky
-aa51e526f2e6  static/js/widgets/sky_pane.js  sky
+0016a0ee58d6  static/js/widgets/sky_pane.js  sky
 e29c3fdcde49  static/js/widgets/sky_real.js  sky
 ab88470cb54d  static/js/widgets/sky_shaders.js  sky
 0461985948d3  static/js/widgets/sky_world.js  sky

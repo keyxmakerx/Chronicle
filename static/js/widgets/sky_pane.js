@@ -36,7 +36,7 @@
   // A sky that changed on a page nobody is touching still turns all the way. was and now are the models before and
   // after; each keeps what it showed, since a page may change its calendar in place.
   function stirFor(was, now) {
-    var c = now.calendar, key = JSON.stringify([c.current_year, c.current_month, c.current_day, c.current_hour, c.current_minute, now.dayWeather || c.weather, c.sky_now, c.sky_place, c.sky_land]);
+    var c = now.calendar, key = JSON.stringify([c.current_year, c.current_month, c.current_day, c.current_hour, c.current_minute, now.dayWeather || c.weather, c.sky_now, c.sky_place, c.sky_land, c.sky_seasons]);
     if (was && was.key !== key && window.MotionRest && window.MotionRest.stir) window.MotionRest.stir(12);
     now.key = key;
   }
