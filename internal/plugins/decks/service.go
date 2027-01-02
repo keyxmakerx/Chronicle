@@ -114,6 +114,13 @@ type Service interface {
 
 	// Chooser reads a whole deck face up with who holds each card. Directors only.
 	Chooser(ctx context.Context, campaignID, deckID string, v Viewer) (*ChooserView, error)
+	// Peek reads a face-down card in the viewer's own hero's hand without
+	// turning it over, where the deck lets them.
+	Peek(ctx context.Context, campaignID, deckID, copyID string, v Viewer) (*OpenedCard, error)
+	// SetSameRoom says the campaign plays in one room, so no deck offers a
+	// peek. Directors only.
+	SetSameRoom(ctx context.Context, campaignID string, v Viewer, same bool) error
+
 	// Screen reads the DM Screen's Card decks section. Directors only.
 	Screen(ctx context.Context, campaignID string, v Viewer) (*ScreenView, error)
 	// SetScreenPicks stores the decks a Director chose for that section.
@@ -306,6 +313,9 @@ type request struct {
 	// mine are the viewer's open asks to draw by deck, read once.
 	mine  map[string]DrawAsk
 	mineF bool
+	// room is whether the campaign plays in one room, read once.
+	room  bool
+	roomF bool
 }
 
 func (s *service) newRequest(ctx context.Context, cid string, v Viewer) *request {
@@ -707,6 +717,7 @@ func (r *request) playerDeck(d Deck) (PlayerDeck, error) {
 		byID[c.ID] = c
 	}
 	out := PlayerDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Discard: d.Settings.Discard, Hands: []PlayerHand{}}
+	out.CanPeek, out.ShowAll = r.mayPeek(d), d.Settings.ShowAll
 	out.InvitedHeroID = r.s.invitedHero(r.ctx, r.cid, d, r.v)
 	if out.InvitedHeroID == "" {
 		if h := r.askedHero(d); h != "" {
@@ -1598,6 +1609,9 @@ func (s *service) CardPictureSeenBy(ctx context.Context, campaignID, mediaID str
 		}
 		if !listed {
 			continue
+		}
+		if ok, err := r.peekedAt(d, want); err != nil || ok {
+			return ok, err
 		}
 		pd, err := r.playerDeck(d)
 		if err != nil {

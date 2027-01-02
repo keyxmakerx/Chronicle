@@ -77,6 +77,24 @@ func (h *Handler) SetScreenPicks(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// SetSameRoom handles PUT /campaigns/:id/decks/screen/room.
+func (h *Handler) SetSameRoom(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		SameRoom bool `json:"sameRoom"`
+	}
+	if err := bind(c, &in, false); err != nil {
+		return err
+	}
+	if err := h.svc.SetSameRoom(c.Request().Context(), cid, v, in.SameRoom); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
 type shownJSON struct {
 	CopyID string `json:"copyId"`
 	HTML   string `json:"html"`

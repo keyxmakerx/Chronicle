@@ -260,7 +260,7 @@ func readByPlayers(a, b Deck) bool {
 	return a.Name != b.Name || a.Kind != b.Kind || a.HolderEntityID != b.HolderEntityID ||
 		a.Settings.Draws != b.Settings.Draws || a.Settings.Knows != b.Settings.Knows ||
 		a.Settings.OthersSee != b.Settings.OthersSee || a.Settings.Discard != b.Settings.Discard ||
-		a.Settings.Slip != b.Settings.Slip ||
+		a.Settings.Slip != b.Settings.Slip || a.Settings.Peek != b.Settings.Peek || a.Settings.ShowAll != b.Settings.ShowAll ||
 		!reflect.DeepEqual(a.Look, b.Look)
 }
 

@@ -31,6 +31,12 @@ type Settings struct {
 	// Slip lets a player hand a card from their own hero's hand to another
 	// hero, face down. Directors are told; the other players are not.
 	Slip bool `json:"slip"`
+	// Peek lets a player look at a face-down card in their own hero's hand
+	// without turning it over, unless the campaign plays in one room.
+	Peek bool `json:"peek"`
+	// ShowAll makes a player's Show reach every player in the campaign, not
+	// only those who see the deck.
+	ShowAll bool `json:"showAll"`
 	// Notice is how loudly a card's moment tells the Director. A quiet deck is
 	// not watched at all.
 	Notice string `json:"notice"`
@@ -49,6 +55,8 @@ type SettingsInput struct {
 	Empty     *string `json:"empty"`
 	Discard   *bool   `json:"discard"`
 	Slip      *bool   `json:"slip"`
+	Peek      *bool   `json:"peek"`
+	ShowAll   *bool   `json:"showAll"`
 	Notice    *string `json:"notice"`
 	FightDeal *int    `json:"fightDeal"`
 }
@@ -155,6 +163,12 @@ func applySettings(cur Settings, in *SettingsInput) (Settings, error) {
 		}
 		if in.Slip != nil {
 			out.Slip = *in.Slip
+		}
+		if in.Peek != nil {
+			out.Peek = *in.Peek
+		}
+		if in.ShowAll != nil {
+			out.ShowAll = *in.ShowAll
 		}
 		if in.FightDeal != nil {
 			if *in.FightDeal < 0 || *in.FightDeal > MaxFightDeal {

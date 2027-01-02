@@ -119,6 +119,10 @@ type ScreenView struct {
 	Mine []ScreenMine
 	Asks []ScreenAsk
 	Out  []ScreenOut
+	// Peeks says some deck lets players peek, and SameRoom that none offers it
+	// now because everyone is in one room.
+	Peeks    bool
+	SameRoom bool
 }
 
 // ScreenHero is a hero a card can go to. Player says somebody plays them, so
@@ -237,6 +241,12 @@ func (s *service) Screen(ctx context.Context, campaignID string, v Viewer) (*Scr
 		return nil, apperrorInternal(err)
 	}
 	out := &ScreenView{CampaignID: campaignID, Total: len(all)}
+	for _, d := range all {
+		out.Peeks = out.Peeks || d.Settings.Peek
+	}
+	if out.SameRoom, err = s.screen.SameRoom(ctx, campaignID); err != nil {
+		return nil, apperrorInternal(err)
+	}
 	heroes, err := s.heroes.Party(ctx, campaignID, v)
 	if err != nil {
 		return nil, apperrorInternal(err)
@@ -402,6 +412,8 @@ func outStatus(d Deck, c Copy, h *ScreenHero) string {
 		return h.Name + " has shown it"
 	case c.FaceUp:
 		return h.Name + " has read it"
+	case c.PeekedAt != nil:
+		return h.Name + " peeked and left it face down"
 	}
 	return h.Name + " has not turned it over"
 }

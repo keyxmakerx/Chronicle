@@ -526,18 +526,18 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		if !mine {
 			return nil, errForbidden("you can only show a card in your own hero's hand")
 		}
-		if !v.Director && d.Settings.OthersSee != "face" {
+		if !v.Director && d.Settings.OthersSee != "face" && !d.Settings.ShowAll {
 			return nil, errForbidden("cards from this deck can't be shown to the others")
 		}
 		if !c.FaceUp {
 			return nil, conflict("turn the card over before showing it")
 		}
-		if c.Open {
+		if everyoneSees(c) || (c.Open && !d.Settings.ShowAll) {
 			// A repeat is refused before anything is written, so it cannot fill
 			// the log or the notices.
 			return nil, conflict("that card is already shown to everyone")
 		}
-		m.To.Open, action = true, ActShow
+		m.To.Open, m.To.Everyone, action = true, d.Settings.ShowAll, ActShow
 
 	case verbReveal:
 		if err := requireDirector(v); err != nil {

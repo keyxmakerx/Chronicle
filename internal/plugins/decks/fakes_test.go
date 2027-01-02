@@ -390,6 +390,16 @@ func (m *memRepo) GetCopy(_ context.Context, _, deckID, id string) (Copy, bool, 
 	return Copy{}, false, nil
 }
 
+func (m *memRepo) MarkPeeked(_ context.Context, c Copy) (bool, error) {
+	i := m.index(c.ID)
+	if i < 0 || m.copies[i].Zone != ZoneHand || m.copies[i].HolderEntityID != c.HolderEntityID || m.copies[i].FaceUp {
+		return false, nil
+	}
+	now := time.Now()
+	m.copies[i].PeekedAt = &now
+	return true, nil
+}
+
 func (m *memRepo) ListHeldBy(_ context.Context, _ string, holders []string) ([]Copy, error) {
 	want := map[string]bool{}
 	for _, h := range holders {
@@ -529,6 +539,7 @@ func (m *memRepo) Move(_ context.Context, mv Move) error {
 	c.Everyone = c.Open && mv.To.Everyone
 	if mv.From.Zone != mv.To.Zone || mv.From.HolderEntityID != mv.To.HolderEntityID {
 		c.MovedAt = m.tick()
+		c.PeekedAt = nil
 	}
 	if mv.To.Zone == ZonePile {
 		c.ID = m.id("cp")

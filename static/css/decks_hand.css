@@ -62,6 +62,10 @@
 .dkh-chip-new { border-color: var(--color-accent); color: var(--color-accent-link, var(--color-accent)); }
 .dkh-chip-wait { border-color: var(--color-warn, var(--color-border)); }
 
+/* A quiet word under a face-down card its holder may look at. */
+.dkh-peek { display: flex; justify-content: center; width: 100%; }
+@media (pointer: coarse) { .dkh-peek { min-height: 44px; } }
+
 /* What a refused move or a stale view says, beside the thing, until dismissed. */
 .dkh-notes { margin: 4px 0 0; }
 .dkh-note { margin: 4px 0 0; font-size: 0.875rem; color: var(--color-text-secondary); }

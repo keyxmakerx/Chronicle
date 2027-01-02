@@ -55,6 +55,11 @@ func (f *fakeDecks) DealCard(_ context.Context, _, _ string, v BoardViewer, _, _
 	return map[string]any{"copyIds": []string{}}, nil
 }
 
+func (f *fakeDecks) SetSameRoom(_ context.Context, _ string, v BoardViewer, _ bool) error {
+	f.called, f.viewer = "room", v
+	return nil
+}
+
 func (f *fakeDecks) Gather(_ context.Context, _, _ string, v BoardViewer) (any, error) {
 	f.called, f.viewer = "gather", v
 	return map[string]any{"copyIds": []string{}}, nil
@@ -104,6 +109,10 @@ func TestDecksAPI(t *testing.T) {
 		{name: "a player's key cannot read a whole deck", keyUser: "pk", call: "chooser", want: http.StatusForbidden},
 		{name: "the GM gives a chosen card", keyUser: "user-1", call: "deal-card", body: `{"cardId":"k1","to":"me"}`, want: 200, reach: "deal-card", asUser: "user-1"},
 		{name: "a chosen card is never given as a player", keyUser: "user-1", call: "deal-card", query: "user=jo", want: http.StatusBadRequest},
+		{name: "a player peeks at their own card", keyUser: "user-1", call: "act", query: "user=jo", verb: "peek", want: 200, reach: "act", asUser: "jo"},
+		{name: "the GM does not peek", keyUser: "user-1", call: "act", verb: "peek", want: http.StatusNotFound},
+		{name: "the GM says everyone is in one room", keyUser: "user-1", call: "room", body: `{"sameRoom":true}`, want: http.StatusNoContent, reach: "room", asUser: "user-1"},
+		{name: "a player does not", keyUser: "user-1", call: "room", query: "user=jo", want: http.StatusBadRequest},
 		{name: "the GM takes them all back", keyUser: "user-1", call: "gather", want: 200, reach: "gather", asUser: "user-1"},
 		{name: "never as a player", keyUser: "user-1", call: "gather", query: "user=jo", want: http.StatusBadRequest},
 		{name: "the GM draws three", keyUser: "user-1", call: "draw", body: `{"count":3}`, want: 200, reach: "draw", asUser: "user-1", count: 3},
@@ -139,6 +148,8 @@ func TestDecksAPI(t *testing.T) {
 				err = h.Chooser(c)
 			case "deal-card":
 				err = h.DealCard(c)
+			case "room":
+				err = h.SetSameRoom(c)
 			case "gather":
 				err = h.Gather(c)
 			default:

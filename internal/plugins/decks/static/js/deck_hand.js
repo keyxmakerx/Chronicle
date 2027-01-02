@@ -12,8 +12,9 @@
  *              changed" (the Table dispatches chronicle:decks-changed; the
  *              message carries nothing).
  *
- * A face is requested only by a tap on a face-down card, and only through the
- * one request that both turns the copy and returns its face; no card's name,
+ * A face is requested only by a tap on a face-down card, through the one
+ * request that both turns the copy and returns its face, or by Peek where the
+ * deck offers it, which shows the card and leaves it face down; no card's name,
  * words, kind or picture is in the page, an attribute or a template before
  * that. A refused move changes nothing on screen, says why in plain words and
  * puts focus back where it was. Text from the server reaches the DOM only as
@@ -39,6 +40,7 @@
     var d = base + '/' + encodeURIComponent(deckID);
     return {
       turn: base + '/hand/' + encodeURIComponent(deckID) + '/copies/' + encodeURIComponent(copyID) + '/turn',
+      peek: base + '/hand/' + encodeURIComponent(deckID) + '/copies/' + encodeURIComponent(copyID) + '/peek',
       open: base + '/hand/' + encodeURIComponent(deckID) + '/copies/' + encodeURIComponent(copyID),
       verb: function (v) { return d + '/copies/' + encodeURIComponent(copyID) + '/' + v; },
       draw: d + '/draw'
@@ -344,7 +346,7 @@
         gone.style.pointerEvents = 'none';
         // Put back, the card goes home to its place in the hand. A card that was
         // moved has already left, so only the dark fades.
-        var back = toOpener !== false && home && !gone.__left ? travel(card, home, true) : null;
+        var back = toOpener !== false && home && !gone.__left && !gone.hasAttribute('data-dkh-peeked') ? travel(card, home, true) : null;
         fadeOver(gone, back).then(function () { gone.remove(); });
         if (toOpener !== false && o && o.isConnected && o.focus) o.focus({ preventScroll: true });
       }
@@ -464,25 +466,25 @@
         if (!had) {
           document.documentElement.classList.add('dkh-locked');
           window.addEventListener('resize', fitBig);
-          if (opener) travel($('[data-dkh-front] .dk-card', fresh), opener.getBoundingClientRect(), false);
+          if (opener && !fresh.hasAttribute('data-dkh-peeked')) travel($('[data-dkh-front] .dk-card', fresh), opener.getBoundingClientRect(), false);
         } else if (had.__story) {
           var sb = $('[data-dkh-storyb]', fresh);
           if (sb) { $('[data-dkh-front]', fresh).hidden = true; $('[data-dkh-rev]', fresh).hidden = false; $('[data-dkh-read]', fresh).hidden = true; $('[data-dkh-story]', fresh).hidden = false; sb.textContent = 'Back to its words'; sb.setAttribute('aria-expanded', 'true'); fresh.__story = true; }
         }
         if (focusIt) {
-          var first = $('[data-dkh-act]', fresh) || $('[data-dkh-close]', fresh);
+          var first = $('[data-dkh-act], [data-dkh-peekturn]', fresh) || $('[data-dkh-close]', fresh);
           if (first) first.focus({ preventScroll: true });
         }
       }
 
-      function openCard(btn) {
+      function openCard(btn, peek) {
         var slot = slotOf(btn);
         if (!slot) return;
         var u = urls(base, slot.getAttribute('data-deck'), slot.getAttribute('data-copy'));
         opener = btn;
         working(btn, true);
         clearErr();
-        fetch(u.open, { credentials: 'same-origin', headers: HEADERS }).then(function (r) {
+        (peek ? send('POST', u.peek) : fetch(u.open, { credentials: 'same-origin', headers: HEADERS })).then(function (r) {
           return r.ok ? r.text() : refusal(r);
         }).then(function (html) {
           working(btn, false);
@@ -496,7 +498,8 @@
 
       /** reopen: the open card read again after the hand changed; gone means closed. */
       function reopen() {
-        if (!overlay) return Promise.resolve();
+        // A peeked card is still face down, so there is nothing to read again.
+        if (!overlay || overlay.hasAttribute('data-dkh-peeked')) return Promise.resolve();
         var mine = overlay;
         var u = urls(base, overlay.getAttribute('data-deck'), overlay.getAttribute('data-copy'));
         var hadFocus = overlay.contains(document.activeElement);
@@ -768,6 +771,13 @@
         if (!t.closest) return;
         var b;
         if ((b = t.closest('[data-dkh-open]')) && el.contains(b)) return openCard(b);
+        if ((b = t.closest('[data-dkh-peek]')) && el.contains(b)) return openCard(b, true);
+        if (t.closest('[data-dkh-peekturn]') && overlay && overlay.contains(t)) {
+          var face = slotFor(overlay.getAttribute('data-copy')), tb = face && $('.dk-turn', face);
+          close(true);
+          if (tb) turn(tb); else later();
+          return;
+        }
         if ((b = t.closest('[data-dkh-act]')) && overlay && overlay.contains(b)) return act(b);
         if ((b = t.closest('[data-dkh-storyb]')) && overlay && overlay.contains(b)) return story(b);
         if ((b = t.closest('[data-dkh-slip]')) && overlay && overlay.contains(b)) return slipList(b);

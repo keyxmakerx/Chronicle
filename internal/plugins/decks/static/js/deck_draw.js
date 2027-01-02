@@ -1717,6 +1717,21 @@
       });
     }
 
+    // ---- We're in the same room: no deck offers a peek ----
+    root.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t.hasAttribute || !t.hasAttribute('data-dkd-room')) return;
+      var want = t.checked;
+      t.disabled = true;
+      send('PUT', base + '/screen/room', { sameRoom: want }).then(function () {
+        return resync().then(function () { var n = $('[data-dkd-room]', root); if (n) n.focus({ preventScroll: true }); });
+      }, function (er) {
+        t.disabled = false; t.checked = !want;
+        var n = $('[data-dkd-err]', root);
+        if (n) { n.textContent = er.offline ? OFFLINE : er.words; n.hidden = false; }
+      });
+    });
+
     root.addEventListener('click', function (e) {
       var t = e.target, b;
       if (!t.closest || root.__dragged) return;

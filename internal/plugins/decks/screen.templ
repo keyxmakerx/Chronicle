@@ -47,6 +47,16 @@ templ ScreenBody(v *ScreenView) {
 				<button type="button" class="btn-primary dkd-btn" data-dkd-gathergo>Take them back</button>
 				<button type="button" class="dkd-word" data-dkd-gatherno>Leave them out</button>
 			</div>
+			if v.Peeks {
+				<label class="dkd-pick"><input type="checkbox" data-dkd-room checked?={ v.SameRoom }/> We're in the same room</label>
+				<p class="dkd-quiet">
+					if v.SameRoom {
+						Nobody is offered a peek at a face-down card.
+					} else {
+						Players may peek at a face-down card where the deck lets them, and you see who did.
+					}
+				</p>
+			}
 			<p class="dkd-news" data-dkd-news role="status" aria-live="polite"></p>
 			if len(v.Mine) > 0 {
 				@screenMine(v)

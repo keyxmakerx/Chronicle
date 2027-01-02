@@ -104,6 +104,10 @@ type syncDeckInfo struct {
 	Look decks.Look `json:"look"`
 	// Discard is whether the deck lets a player discard from their own hand.
 	Discard bool `json:"discard"`
+	// CanPeek is whether the viewer may look at the deck's face-down cards in
+	// their own hands, and ShowAll whether Show reaches every player.
+	CanPeek bool `json:"canPeek,omitempty"`
+	ShowAll bool `json:"showAll,omitempty"`
 }
 
 type syncHandView struct {
@@ -211,18 +215,18 @@ func handJSON(hv *decks.HandView) syncHandView {
 			out.Decks[id] = syncDeckInfo{Name: n, Kind: kind, Kinds: deckKinds(l), Look: deckLook(l)}
 		}
 	}
-	// Only a held card says whether its deck allows a discard.
-	discards := func(id string, on bool) {
-		if d, ok := out.Decks[id]; ok && on && !d.Discard {
-			d.Discard = true
-			out.Decks[id] = d
+	// Only a held card says what its deck lets its holder do.
+	allows := func(c decks.HandCard) {
+		if d, ok := out.Decks[c.DeckID]; ok {
+			d.Discard, d.CanPeek, d.ShowAll = d.Discard || c.Discard, d.CanPeek || c.Peek, d.ShowAll || c.ShowAll
+			out.Decks[c.DeckID] = d
 		}
 	}
 	cards := func(list []decks.HandCard) []syncDeckCard {
 		r := make([]syncDeckCard, 0, len(list))
 		for _, c := range list {
 			name(c.DeckID, c.DeckName, "", c.Look)
-			discards(c.DeckID, c.Discard)
+			allows(c)
 			r = append(r, syncDeckCard{DeckID: c.DeckID, Copy: c.Copy})
 		}
 		return r
@@ -304,6 +308,9 @@ type syncScreenView struct {
 	// hero, the party or everyone has.
 	Asks []syncScreenAsk `json:"asks"`
 	Out  []syncScreenOut `json:"out"`
+	// Peeks says some deck lets players peek; SameRoom that none does now.
+	Peeks    bool `json:"peeks"`
+	SameRoom bool `json:"sameRoom"`
 }
 
 // syncScreenHero is a hero a card can go to; Player says somebody plays them,
@@ -398,7 +405,7 @@ func screenJSON(sv *decks.ScreenView) syncScreenView {
 		}
 		out.Out = append(out.Out, so)
 	}
-	out.Total = sv.Total
+	out.Total, out.Peeks, out.SameRoom = sv.Total, sv.Peeks, sv.SameRoom
 	return out
 }
 
@@ -407,6 +414,21 @@ func screenJSON(sv *decks.ScreenView) syncScreenView {
 // deck view never travels on a path that also serves players.
 type syncDeckMoved struct {
 	CopyIDs []string `json:"copyIds"`
+}
+
+// syncDeckPeek is a face-down card read by its holder, which nothing else the
+// module reads ever carries.
+type syncDeckPeek struct {
+	CopyIDs []string    `json:"copyIds"`
+	Face    *decks.Face `json:"face"`
+	Look    decks.Look  `json:"look"`
+}
+
+func (a *syncDecksAdapter) SetSameRoom(ctx context.Context, campaignID string, v syncapi.BoardViewer, same bool) error {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return err
+	}
+	return a.svc.SetSameRoom(ctx, campaignID, deckViewer(v), same)
 }
 
 func (a *syncDecksAdapter) Draw(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, in syncapi.DeckDraw) (any, error) {
@@ -427,6 +449,13 @@ func (a *syncDecksAdapter) Draw(ctx context.Context, campaignID, deckID string, 
 func (a *syncDecksAdapter) Act(ctx context.Context, campaignID string, v syncapi.BoardViewer, m syncapi.DeckMove) (any, error) {
 	if err := a.ready(ctx, campaignID); err != nil {
 		return nil, err
+	}
+	if m.Verb == "peek" {
+		card, err := a.svc.Peek(ctx, campaignID, m.DeckID, m.CopyID, deckViewer(v))
+		if err != nil {
+			return nil, err
+		}
+		return syncDeckPeek{CopyIDs: []string{m.CopyID}, Face: card.Copy.Face, Look: deckLook(card.Look)}, nil
 	}
 	res, err := a.svc.Act(ctx, campaignID, m.DeckID, m.CopyID, m.Verb, deckViewer(v), decks.ActInput{To: m.To, HeroID: m.HeroID})
 	if err != nil {
