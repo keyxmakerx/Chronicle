@@ -890,7 +890,8 @@ Chronicle.register('notes', {
     }
 
     function fromPlayerNote(n) {
-      var vis = Object.keys(AUDIENCE).filter(function (k) { return AUDIENCE[k] === n.audience; })[0] || 'private';
+      // An audience not known here must never read as "Only you".
+      var vis = Object.keys(AUDIENCE).filter(function (k) { return AUDIENCE[k] === n.audience; })[0] || 'unknown';
       var text = n.bodyHtml ? '' : jsonText(n.body);
       return {
         id: n.id, store: 'player', entityId: n.entityId, userId: n.authorUserId,
@@ -1474,7 +1475,8 @@ Chronicle.register('notes', {
         case 'gm': return mine ? 'You and ' + gm : writer + ', for ' + gm;
         case 'gm_scribe': return mine ? 'You, ' + gm + ' and Scribes' : writer + ', for ' + gm + ' and Scribes';
         case 'custom': return mine ? 'You and ' + peopleWords(note.sharedWith || []) : writer + ', shared with you';
-        default: return mine ? 'Only you' : writer;
+        case 'private': return mine ? 'Only you' : writer;
+        default: return mine ? 'Shared' : writer + ', shared';
       }
     }
 

@@ -2612,6 +2612,7 @@
     font-size: var(--notes-font);
   }
   .note-entry-html p { @apply mb-1; }
+  .note-entry-html > :last-child { margin-bottom: 0; }
   .note-entry-html ul { @apply list-disc pl-4 mb-1; }
   .note-entry-html ol { @apply list-decimal pl-4 mb-1; }
   .note-entry-html strong { @apply font-semibold; }
@@ -2639,8 +2640,19 @@
   .note-share-opt {
     @apply flex items-center gap-1.5 cursor-pointer hover:text-fg transition-colors;
   }
-  .note-share-opt input[type="radio"] {
-    accent-color: var(--color-accent, #6366f1);
+  /* The forms reset draws these itself: a picked one fills with its color. */
+  .notes-panel .note-share-popover input {
+    color: var(--color-accent, #6366f1); background-color: transparent;
+    border-color: var(--color-text-muted);
+  }
+  .notes-panel .note-share-popover input:checked { background-color: currentColor; border-color: transparent; }
+  .notes-panel .note-share-popover input:focus { box-shadow: none; }
+  .notes-panel .note-share-popover input:focus-visible { outline: 2px solid var(--color-accent, #6366f1); outline-offset: 2px; }
+  @media (hover: none) {
+    .note-share-opts, .note-share-members { gap: 0; }
+    .note-share-opt, .note-share-member { min-height: 44px; font-size: 14px; }
+    .note-share-popover .note-share-members { max-height: 176px; }
+    .notes-header .note-btn { width: 44px; height: 44px; }
   }
   .note-share-members {
     @apply mt-2 pt-2 border-t border-edge flex flex-col gap-1 max-h-[120px] overflow-y-auto;
@@ -2648,9 +2660,6 @@
   .note-share-member {
     @apply flex items-center gap-1.5 text-xs text-fg-secondary cursor-pointer
            hover:text-fg transition-colors;
-  }
-  .note-share-member input[type="checkbox"] {
-    accent-color: var(--color-accent, #6366f1);
   }
   .note-share-no-members {
     @apply text-[10px] text-fg-muted italic;
