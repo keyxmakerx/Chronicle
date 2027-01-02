@@ -3417,6 +3417,7 @@ func (a *App) RegisterRoutes() {
 	// are the campaign's own setting (customize_effectlooks.go).
 	effectLooksNotifier := &effectLooksLive{}
 	campaignHandler.RegisterCustomizeSection(newEffectLooksSection(campaignService, effectLooksNotifier))
+	campaignHandler.SetTableRulesChanged(effectLooksNotifier.TableRulesChanged)
 	campaignHandler.RegisterCustomizeTab(entities.EffectLooksTabFactory(func(ctx context.Context, campaignID string) ([]entities.Entity, error) {
 		return entityService.ListClaimed(ctx, campaignID, int(campaigns.RoleOwner), "")
 	}))

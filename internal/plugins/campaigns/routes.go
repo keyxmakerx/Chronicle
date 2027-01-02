@@ -110,6 +110,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, svc CampaignService, authSvc auth.
 	// Mints a Foundry connect line (a new API key) and swaps the Foundry
 	// page's connection row. Owner only: it issues a credential.
 	cg.POST("/extensions/foundry/connect-line", h.NewFoundryConnectLine, RequireRole(RoleOwner))
+	cg.POST("/extensions/table-rules", h.SaveTableRules, RequireRole(RoleOwner))
 	// The owner's Foundry page: checks, connection, module version, install.
 	cg.GET("/foundry", h.FoundryPage, RequireRole(RoleOwner))
 

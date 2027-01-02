@@ -865,6 +865,10 @@ type CampaignSettings struct {
 	// means every condition shows its own look.
 	EffectLooks *EffectLooks `json:"effect_looks,omitempty"`
 
+	// TableRules are the Director's house rules that Foundry follows and the
+	// campaign AI reads; nil means the book's rules throughout.
+	TableRules *TableRules `json:"table_rules,omitempty"`
+
 	// LevelUpSelfServe lets players level their own hero up without a
 	// level-up night the Director started. Off by default: the Director
 	// opts in, from the DM Screen's level-up fold.
@@ -1376,4 +1380,18 @@ func (l *DashboardLayout) firstTitle() ([3]int, bool) {
 		}
 	}
 	return [3]int{}, false
+}
+
+// TableRules are house rules a table may play differently from the book.
+// Each field's zero value is the book's rule, so an empty struct and nil
+// mean the same thing.
+type TableRules struct {
+	// RideSameSize lets a mount carry a rider of its own size. The book's
+	// rule, and the default, is that a mount must be bigger than its rider.
+	RideSameSize bool `json:"ride_same_size,omitempty"`
+}
+
+// IsBook reports whether every rule is the book's; nil counts as the book.
+func (r *TableRules) IsBook() bool {
+	return r == nil || *r == TableRules{}
 }
