@@ -124,6 +124,34 @@
       },
       "description": "Extra panels one of this manifest's widgets adds to entity pages."
     },
+    "fight_practice": {
+      "type": "object",
+      "properties": {
+        "private_rolls": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "description": "entity_panels widgets that, mounted inside an element carrying data-practice, roll only for the person looking and write nothing. Only these stat blocks open in a practice fight."
+        },
+        "hero_view": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "A widget that draws one hero's numbers and abilities in a practice fight's line, under the same promise."
+        },
+        "hero_stamina": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The hero page field holding the hero's most Stamina, which fills a practice hero line."
+        },
+        "hero_stamina_now": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The hero page field holding what the hero's Stamina stands at."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What this system's widgets may do in a practice fight, where nothing reaches the table. Absent: a practice shows creatures' numbers without their stat block, and heroes without abilities."
+    },
     "director_data": {
       "type": "array",
       "items": {
@@ -453,10 +481,47 @@
       },
       "additionalProperties": false,
       "description": "The data file that lists class and subclass features by level."
+    },
+    "hero_pictures": {
+      "type": "object",
+      "required": ["field", "pictures"],
+      "properties": {
+        "field": {"type": "string", "description": "The character field whose value picks the picture, such as \"class\"."},
+        "pictures": {"type": "object", "maxProperties": 40, "additionalProperties": {"$ref": "#/$defs/HeroPicture"}, "description": "The picture for each value of the field."},
+        "none": {"$ref": "#/$defs/HeroPicture", "description": "The picture for a hero whose field is still empty."}
+      },
+      "additionalProperties": false,
+      "description": "Pictures a hero without one of their own shows. A bad one is left out at load. See docs/system-hero-pictures.md."
     }
   },
   "additionalProperties": false,
   "$defs": {
+    "HeroPicture": {
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^pictures/[a-z0-9][a-z0-9-]{0,63}\\.webp$", "description": "The large picture."},
+        "small": {"type": "string", "pattern": "^pictures/[a-z0-9][a-z0-9-]{0,63}\\.webp$", "description": "A closer, brighter still for lists and chat."},
+        "motion": {
+          "type": "object",
+          "properties": {
+            "drift": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/HeroPictureSpot"}, "description": "Where smoke and fire move: across, down, reach, strength."},
+            "glow": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/HeroPictureSpot"}, "description": "Where light flickers: across, down, reach, strength."},
+            "fog": {"$ref": "#/$defs/HeroPictureSpot", "description": "Red, green, blue and strength."},
+            "spark": {"$ref": "#/$defs/HeroPictureColour"},
+            "spark2": {"$ref": "#/$defs/HeroPictureColour", "description": "The sparks' colour on the right half."},
+            "sparks": {"type": "number", "minimum": 0, "maximum": 2, "description": "How many sparks rise."},
+            "rings": {"type": "boolean"},
+            "rain": {"type": "boolean"}
+          },
+          "additionalProperties": false,
+          "description": "What moves inside the large picture."
+        }
+      },
+      "additionalProperties": false
+    },
+    "HeroPictureSpot": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number", "minimum": 0, "maximum": 2}},
+    "HeroPictureColour": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": 0, "maximum": 2}},
     "PairDie": {
       "type": "object",
       "required": ["key", "label", "outcome"],
@@ -873,6 +938,24 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Entry properties the hero creator never prints, because only its sums read them."
+        },
+        "creator_build": {
+          "type": "object",
+          "properties": {
+            "sheet": {"type": "string", "description": "The package widget drawn under the hero, given its fields in data-fields-data."},
+            "suggest": {
+              "type": "object",
+              "description": "What an entry brings along: step, entry name, then the step or grant kind (skill, language, perk, ability) it fills, and the names.",
+              "additionalProperties": {"type": "object", "maxProperties": 200, "additionalProperties": {"type": "object", "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 24, "items": {"type": "string", "minLength": 1, "maxLength": 120}}}}
+            },
+            "icons": {
+              "type": "object",
+              "description": "A Font Awesome solid icon for an entry without a picture, by step and entry name.",
+              "additionalProperties": {"type": "object", "maxProperties": 200, "additionalProperties": {"type": "string", "maxLength": 40, "pattern": "^[a-z0-9]+(-[a-z0-9]+){0,5}$"}}
+            }
+          },
+          "additionalProperties": false,
+          "description": "Asks the hero creator for its hands-on look: the hero in the middle, pieces dragged onto it. See docs/system-hero-builder.md."
         },
         "foundry_pull_fields": {
           "type": "array",

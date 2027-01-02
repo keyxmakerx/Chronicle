@@ -198,9 +198,9 @@
     return !(e.ctrlKey || e.metaKey || e.altKey);
   }
 
-  /** nightPageURL: the game night's page; a series with no night opens its own page. */
+  /** nightPageURL: the night's chapter in the logbook. */
   function nightPageURL(campaignId, it) {
-    var base = '/campaigns/' + encodeURIComponent(campaignId) + '/game-nights?session=' + encodeURIComponent(it.sessionId);
+    var base = '/campaigns/' + encodeURIComponent(campaignId) + '/logbook?night=' + encodeURIComponent(it.sessionId);
     return it.date ? base + '&date=' + encodeURIComponent(it.date) : base;
   }
 

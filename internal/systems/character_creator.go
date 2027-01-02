@@ -98,6 +98,8 @@ type CreatorPlan struct {
 	Numbers *CreatorNumbers `json:"numbers,omitempty"`
 	// Hides names entry properties the creator never prints.
 	Hides []string `json:"hides,omitempty"`
+	// Build is the preset's creator_build; nil keeps the creator's steps.
+	Build *CreatorBuildDef `json:"build,omitempty"`
 }
 
 // CreatorNumbers is CreatorNumbersDef checked against the preset's fields.
@@ -146,6 +148,7 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 	}
 	plan.Numbers = creatorNumbers(preset)
 	plan.Hides = preset.CreatorHides
+	plan.Build = preset.CreatorBuild
 	for _, f := range creatorOrdered(preset) {
 		// A key ending in the creator's options suffix would collide with the
 		// field that keeps another step's bought options.

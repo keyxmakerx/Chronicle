@@ -49,22 +49,23 @@ func TestSinceReader_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Name = "Renamed"
-	if err := repo.Update(ctx, s); err != nil {
+	if err := repo.Update(ctx, s, nil); err != nil {
 		t.Fatal(err)
 	}
 	if again := posted(night); again == nil || !again.Equal(*first) {
 		t.Errorf("renaming a night moved its posted time: %v -> %v", first, again)
 	}
 
-	// A night first written through the full update is stamped too.
+	// The full update never writes a recap, so a copy of the row read before a
+	// recap was saved cannot undo it.
 	viaUpdate := seedSession(t, db, camp, user, "Via Update")
 	s2, _ := repo.FindByID(ctx, viaUpdate)
 	s2.RecapHTML = str("<p>Hello</p>")
-	if err := repo.Update(ctx, s2); err != nil {
+	if err := repo.Update(ctx, s2, nil); err != nil {
 		t.Fatal(err)
 	}
-	if posted(viaUpdate) == nil {
-		t.Error("a recap written through Update is stamped")
+	if posted(viaUpdate) != nil {
+		t.Error("Update wrote a recap")
 	}
 
 	// A recap that is only GM-only text posts a time but a player cannot read it.
@@ -90,11 +91,11 @@ func TestSinceReader_Integration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := names(player); !n["Renamed"] || !n["Via Update"] || n["Secret Night"] || n["Foreign Night"] || len(n) != 2 {
+	if n := names(player); !n["Renamed"] || n["Secret Night"] || n["Foreign Night"] || len(n) != 1 {
 		t.Errorf("player recaps = %v", n)
 	}
 	dm, _ := r.RecapsSince(ctx, camp, cutoff, SinceViewer{DMTeam: true})
-	if n := names(dm); !n["Secret Night"] || len(n) != 3 {
+	if n := names(dm); !n["Secret Night"] || len(n) != 2 {
 		t.Errorf("DM recaps = %v", n)
 	}
 	if later, _ := r.RecapsSince(ctx, camp, time.Now().UTC().Add(time.Hour), SinceViewer{}); len(later) != 0 {

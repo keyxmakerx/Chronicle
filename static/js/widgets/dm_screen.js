@@ -46,6 +46,10 @@
   document.addEventListener('htmx:load', function (e) {
     var root = e.detail && e.detail.elt;
     if (!root || !root.querySelectorAll) return;
+    // Telling the players is chosen for one reveal, never left on for the next.
+    if (root.matches && root.matches('.dms-row') && root.querySelector('[data-dms-done]')) {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dms-tell]'), function (t) { t.checked = false; });
+    }
     var undos = root.matches && root.matches('[data-dms-undo]') ? [root] : root.querySelectorAll('[data-dms-undo]');
     Array.prototype.forEach.call(undos, function (btn) {
       setTimeout(function () {

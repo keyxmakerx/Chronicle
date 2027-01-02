@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -107,9 +108,19 @@ type SessionService interface {
 	// PurgeTrashedSessions removes for good sessions deleted before cutoff.
 	PurgeTrashedSessions(ctx context.Context, cutoff time.Time) (int, error)
 	UpdateSessionRecap(ctx context.Context, id string, recap, recapHTML *string) error
+	// ResolveNight, UpdateNightRecap and RestoreNightRecap read and write the
+	// recap of one date of a game night; see night_recaps.go.
+	ResolveNight(ctx context.Context, session *Session, date string) (NightRecap, error)
+	UpdateNightRecap(ctx context.Context, id, date string, recap, recapHTML *string) error
+	// SaveRecap is UpdateNightRecap that refuses to replace a newer version.
+	SaveRecap(ctx context.Context, id, date string, recap, recapHTML *string, base *int64) (RecapSaved, error)
+	RestoreNightRecap(ctx context.Context, id, date string, recap, recapHTML *string) error
 	// LastNightToWriteUp is the latest one-off night of the past week that
 	// has no recap, for home's "Last night: write it up"; nil when none.
 	LastNightToWriteUp(ctx context.Context, campaignID, today string) (*Session, error)
+	// UnwrittenNights lists past nights with no recap, oldest first; see
+	// unwritten_nights.go.
+	UnwrittenNights(ctx context.Context, campaignID string, written map[string]bool, from, today string) ([]UnwrittenNight, error)
 	// LastGameNight is the latest planned night dated before today, recap or
 	// not, for the campaign home's "At a glance"; nil when there is none.
 	LastGameNight(ctx context.Context, campaignID, today string) (*Session, error)
@@ -289,6 +300,7 @@ type SessionService interface {
 	// the bell; for the banner it also drops date-poll asks whose poll is
 	// closed or already answered. today is the reader's own date for a campaign's nights; nil
 	// means the day where the date ends last, so no night is closed early.
+	// A series' ask comes back worded and linked for its next night.
 	OpenAsks(ctx context.Context, notes []Notification, today func(campaignID string) string) []Notification
 	// ListMyUnreadAsks returns the member's unread "are you coming?" asks.
 	ListMyUnreadAsks(ctx context.Context, userID string) ([]Notification, error)
@@ -308,6 +320,9 @@ type sessionService struct {
 	// recipients drops people who switched a kind of message off. Nil
 	// delivers to everyone, as in tests.
 	recipients RecipientFilter
+	// ringer tells a reader's open pages about a new bell row. Nil leaves it
+	// to the bell's minute check.
+	ringer BellRinger
 	// clock tells the time for "is this night over"; nil is the real clock.
 	clock func() time.Time
 	// follower keeps members' game-night entries with a night that moves;
@@ -375,7 +390,7 @@ func (s *sessionService) bellRecipients(ctx context.Context, ids []string, ntype
 // preventing cross-campaign IDOR attacks. The EntityVisibilityFilter is used
 // to keep a session's linked-entity list from naming an entity a Player
 // could not otherwise see (ADR-055 rule 3); both may be nil in tests that
-// never touch entity linking or the session detail page.
+// never touch entity linking or the logbook.
 func NewSessionService(repo SessionRepository, ec EntityCampaignChecker, ev EntityVisibilityFilter) SessionService {
 	return &sessionService{repo: repo, entityChecker: ec, entityVisibility: ev}
 }
@@ -525,6 +540,10 @@ func (s *sessionService) GetSession(ctx context.Context, id string) (*Session, e
 	}
 	session.Entities = entities
 
+	if session.NightRecaps, err = s.repo.ListNightRecaps(ctx, id); err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("loading night recaps: %w", err))
+	}
+
 	return session, nil
 }
 
@@ -622,43 +641,43 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 		return nil, err
 	}
 
-	// Track whether this is a planned→completed transition for recurring logic.
-	wasPlanned := session.Status == StatusPlanned
-	wasRecurring := session.IsRecurring
-	beforeDate, beforeType := derefStr(session.ScheduledDate), derefStr(session.RecurrenceType)
-	beforeName := session.Name
-
-	// Load-merge-write. `session` is the row as stored, so every merge below
-	// defaults to the stored value and only a key the caller actually sent
-	// can change it.
-	session.Name = input.Name.Val(session.Name)
-	session.Summary = input.Summary.Ptr(session.Summary)
-	session.ScheduledDate = input.ScheduledDate.Ptr(session.ScheduledDate)
-	session.ScheduledTime = input.ScheduledTime.Ptr(session.ScheduledTime)
-	session.CalendarYear = input.CalendarYear.Ptr(session.CalendarYear)
-	session.CalendarMonth = input.CalendarMonth.Ptr(session.CalendarMonth)
-	session.CalendarDay = input.CalendarDay.Ptr(session.CalendarDay)
-	session.Status = input.Status.Val(session.Status)
-	session.IsRecurring = input.IsRecurring.Val(session.IsRecurring)
-	session.RecurrenceType = input.RecurrenceType.Ptr(session.RecurrenceType)
-	session.RecurrenceInterval = input.RecurrenceInterval.Val(session.RecurrenceInterval)
-	if session.RecurrenceInterval < 1 {
-		session.RecurrenceInterval = 1
-	}
-	session.RecurrenceDayOfWeek = input.RecurrenceDayOfWeek.Ptr(session.RecurrenceDayOfWeek)
-	session.RecurrenceEndDate = input.RecurrenceEndDate.Ptr(session.RecurrenceEndDate)
-	session.ScheduledTZ = input.ScheduledTZ.Ptr(session.ScheduledTZ)
-	// A changed date or repeat sets the series' day afresh; an edit that
-	// leaves both alone keeps the day, which a clamped night (the 31st on
-	// Feb 28) would otherwise lose. A series saved before the day was kept
-	// gets one now.
-	if derefStr(session.ScheduledDate) != beforeDate || derefStr(session.RecurrenceType) != beforeType ||
-		!session.IsRecurring || session.RecurrenceDayOfMonth == nil {
-		stampSeriesDay(session)
-	}
+	before := *session
+	applyUpdate(session, input)
+	// Looked up here so that no other service is called under the row lock.
 	s.stampWorldDateCalendar(ctx, session)
 
-	if err := s.repo.Update(ctx, session); err != nil {
+	// What the row said just before the write, read again under its lock.
+	wasPlanned, wasRecurring := before.Status == StatusPlanned, before.IsRecurring
+	beforeDate, beforeName := derefStr(before.ScheduledDate), before.Name
+	merge := func(stored Session) *RecapRekey {
+		wasPlanned, wasRecurring = stored.Status == StatusPlanned, stored.IsRecurring
+		beforeDate, beforeName = derefStr(stored.ScheduledDate), stored.Name
+
+		// The edit is applied again to the row as it is now, so what another
+		// request changed meanwhile is kept unless this one sends it too.
+		next := stored
+		next.ID, next.CampaignID, next.CreatedBy = session.ID, session.CampaignID, session.CreatedBy
+		applyUpdate(&next, input)
+		switch {
+		case !next.HasCalendarDate():
+			next.CalendarID = nil
+		case next.CalendarID == nil:
+			next.CalendarID = session.CalendarID
+		}
+		*session = next
+
+		after := derefStr(next.ScheduledDate)
+		if after == beforeDate {
+			return nil
+		}
+		return &RecapRekey{
+			Was: beforeDate, Now: after,
+			// A played row is one night, so its recap moves with it.
+			KeepOnDate: stored.Status != StatusCompleted && (stored.IsRecurring || next.IsRecurring),
+			Begun:      beforeDate <= s.today(),
+		}
+	}
+	if err := s.repo.Update(ctx, session, merge); err != nil {
 		return nil, err
 	}
 
@@ -672,11 +691,19 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 			NightRef{SessionID: id, Date: afterDate, Name: session.Name})
 	}
 
+	// A night played before and set back to planned has made its next one.
+	if wasPlanned && wasRecurring && session.Status == StatusCompleted && s.seriesGoesOn(ctx, session) {
+		return nil, nil
+	}
+
 	// Auto-generate next occurrence when a recurring session is completed.
 	// Read the MERGED status, not the raw input: "Mark Complete" sends only
 	// {status}, and the generator must fire on that.
 	if wasPlanned && wasRecurring && session.Status == StatusCompleted {
-		nextSession := s.generateNextOccurrence(ctx, session)
+		nextSession, err := s.generateNextOccurrence(ctx, session)
+		if err != nil {
+			return nil, err
+		}
 		if nextSession != nil {
 			return nextSession, nil
 		}
@@ -691,12 +718,48 @@ func (s *sessionService) DeleteSession(ctx context.Context, id string) ([]string
 	return s.cancelOrDeleteSession(ctx, id)
 }
 
+// applyUpdate merges an edit onto s: only a key the caller sent changes it.
+func applyUpdate(s *Session, input UpdateSessionInput) {
+	beforeDate, beforeType := derefStr(s.ScheduledDate), derefStr(s.RecurrenceType)
+	s.Name = input.Name.Val(s.Name)
+	s.Summary = input.Summary.Ptr(s.Summary)
+	s.ScheduledDate = input.ScheduledDate.Ptr(s.ScheduledDate)
+	s.ScheduledTime = input.ScheduledTime.Ptr(s.ScheduledTime)
+	s.CalendarYear = input.CalendarYear.Ptr(s.CalendarYear)
+	s.CalendarMonth = input.CalendarMonth.Ptr(s.CalendarMonth)
+	s.CalendarDay = input.CalendarDay.Ptr(s.CalendarDay)
+	s.Status = input.Status.Val(s.Status)
+	s.IsRecurring = input.IsRecurring.Val(s.IsRecurring)
+	s.RecurrenceType = input.RecurrenceType.Ptr(s.RecurrenceType)
+	s.RecurrenceInterval = input.RecurrenceInterval.Val(s.RecurrenceInterval)
+	if s.RecurrenceInterval < 1 {
+		s.RecurrenceInterval = 1
+	}
+	s.RecurrenceDayOfWeek = input.RecurrenceDayOfWeek.Ptr(s.RecurrenceDayOfWeek)
+	s.RecurrenceEndDate = input.RecurrenceEndDate.Ptr(s.RecurrenceEndDate)
+	s.ScheduledTZ = input.ScheduledTZ.Ptr(s.ScheduledTZ)
+	// A changed date or repeat sets the series' day afresh; an edit that
+	// leaves both alone keeps the day, which a clamped night (the 31st on
+	// Feb 28) would otherwise lose. A series saved before the day was kept
+	// gets one now.
+	if derefStr(s.ScheduledDate) != beforeDate || derefStr(s.RecurrenceType) != beforeType ||
+		!s.IsRecurring || s.RecurrenceDayOfMonth == nil {
+		stampSeriesDay(s)
+	}
+}
+
 // UpdateSessionRecap saves the post-session recap (visible to all members).
 // Sanitizes HTML before storage to prevent stored XSS. Every member reads
 // the recap as stored, so GM-only text, pictures and rollers are dropped
 // here rather than per reader: the recap editor offers none, and one pasted
 // or sent through the API must not reach players.
 func (s *sessionService) UpdateSessionRecap(ctx context.Context, id string, recap, recapHTML *string) error {
+	recap, recapHTML = cleanRecap(recap, recapHTML)
+	return s.repo.UpdateRecap(ctx, id, recap, recapHTML)
+}
+
+// cleanRecap makes a recap safe to store and show to every member.
+func cleanRecap(recap, recapHTML *string) (*string, *string) {
 	if recapHTML != nil && *recapHTML != "" {
 		clean := sanitize.StripSecretsHTML(sanitize.HTML(*recapHTML))
 		recapHTML = &clean
@@ -705,71 +768,75 @@ func (s *sessionService) UpdateSessionRecap(ctx context.Context, id string, reca
 		clean := sanitize.StripSecretsJSON(*recap)
 		recap = &clean
 	}
-	return s.repo.UpdateRecap(ctx, id, recap, recapHTML)
+	return recap, recapHTML
 }
 
 // lastNightLookback is how far back home still offers to write up a night.
 const lastNightLookback = 7
 
-// LastNightToWriteUp is the latest one-off night dated in the week before
-// today, when it has no recap yet; nil otherwise. Only the latest counts:
-// an older night nobody wrote up is not "last night". Repeating series
-// share one recap across their nights, so they are left out.
+// LastNightToWriteUp is the latest night dated in the week before today, when
+// it has no recap yet; nil otherwise. Only the latest counts: an older night
+// nobody wrote up is not "last night". The returned session stands for that
+// night, so its date and recap are the night's.
 func (s *sessionService) LastNightToWriteUp(ctx context.Context, campaignID, today string) (*Session, error) {
 	t, err := time.Parse("2006-01-02", today)
 	if err != nil {
 		return nil, apperror.NewBadRequest("today must be YYYY-MM-DD")
 	}
 	from := t.AddDate(0, 0, -lastNightLookback).Format("2006-01-02")
-	list, err := s.repo.ListByCampaign(ctx, campaignID)
-	if err != nil {
-		return nil, apperror.NewInternal(fmt.Errorf("listing sessions for last night: %w", err))
-	}
-	var latest *Session
-	for i := range list {
-		n := &list[i]
-		if n.IsRecurring || n.Status == StatusCancelled || n.ScheduledDate == nil {
-			continue
-		}
-		if d := *n.ScheduledDate; d >= from && d < today && (latest == nil || d > *latest.ScheduledDate) {
-			latest = n
-		}
-	}
-	if latest == nil {
-		return nil, nil
+	latest, date, err := s.latestNight(ctx, campaignID, from, t.AddDate(0, 0, -1).Format("2006-01-02"))
+	if err != nil || latest == nil {
+		return nil, err
 	}
 	full, err := s.repo.FindByID(ctx, latest.ID)
 	if err != nil {
 		return nil, apperror.NewInternal(fmt.Errorf("reading last night: %w", err))
 	}
-	if hasRecap(full) {
+	night, err := s.ResolveNight(ctx, full, date)
+	if err != nil {
+		return nil, err
+	}
+	view := night.On(full)
+	if hasRecap(view) {
 		return nil, nil
 	}
-	return full, nil
+	return view, nil
 }
 
-// LastGameNight finds the latest one-off, not cancelled night dated before
-// today. Recurring nights are left out as LastNightToWriteUp leaves them out:
-// a series has no single night that was "the last session".
+// LastGameNight finds the latest not cancelled night dated before today. The
+// returned session's ScheduledDate is that night's, for a series too.
 func (s *sessionService) LastGameNight(ctx context.Context, campaignID, today string) (*Session, error) {
-	if _, err := time.Parse("2006-01-02", today); err != nil {
+	t, err := time.Parse("2006-01-02", today)
+	if err != nil {
 		return nil, apperror.NewBadRequest("today must be YYYY-MM-DD")
 	}
+	latest, date, err := s.latestNight(ctx, campaignID, "0000-01-01", t.AddDate(0, 0, -1).Format("2006-01-02"))
+	if err != nil || latest == nil {
+		return nil, err
+	}
+	latest.ScheduledDate = &date
+	return latest, nil
+}
+
+// latestNight is the not cancelled game night with the latest date inside
+// [from, to], and that date.
+func (s *sessionService) latestNight(ctx context.Context, campaignID, from, to string) (*Session, string, error) {
 	list, err := s.repo.ListByCampaign(ctx, campaignID)
 	if err != nil {
-		return nil, apperror.NewInternal(fmt.Errorf("listing sessions for the last night: %w", err))
+		return nil, "", apperror.NewInternal(fmt.Errorf("listing sessions for the last night: %w", err))
 	}
 	var latest *Session
+	var date string
 	for i := range list {
 		n := &list[i]
-		if n.IsRecurring || n.Status == StatusCancelled || n.ScheduledDate == nil {
+		if n.Status == StatusCancelled {
 			continue
 		}
-		if d := *n.ScheduledDate; d < today && (latest == nil || d > *latest.ScheduledDate) {
-			latest = n
+		if d := latestNightIn(*n, from, to); d > date {
+			latest, date = n, d
 		}
 	}
-	return latest, nil
+	return latest, date, nil
 }
 
 // --- Attendees / RSVP ---
@@ -815,7 +882,7 @@ func (s *sessionService) RespondRSVP(ctx context.Context, session *Session, user
 		}
 	}
 	if err == nil {
-		s.clearScheduledAsk(ctx, userID, session.CampaignID, session.ID)
+		s.clearScheduledAsk(ctx, userID, session)
 	}
 	return err
 }
@@ -931,7 +998,7 @@ func (s *sessionService) SearchSessions(ctx context.Context, campaignID, query s
 			"type_name":  "Session",
 			"type_icon":  "fa-dice-d20",
 			"type_color": "#8b5cf6",
-			"url":        fmt.Sprintf("/campaigns/%s/sessions/%s", campaignID, sess.ID),
+			"url":        nightlink.Href(campaignID, sess.ID, "", false),
 		})
 	}
 	return results, nil
@@ -1061,7 +1128,7 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	}
 	// The series' own row stands for its next night, so an answer about a later
 	// one must not change it.
-	later := sess != nil && sess.IsRecurring && token.Night != "" && token.Night != nextUpcomingOccurrenceDate(sess, s.today())
+	later := sess != nil && sess.IsRecurring && token.Night != "" && token.Night != s.nextNightToAnswer(sess)
 	if !later {
 		if err := s.repo.UpdateAttendeeStatus(ctx, token.SessionID, token.UserID, token.Action); err != nil {
 			return nil, err
@@ -1072,33 +1139,64 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 	}
 	// A series' answers are read per night, so the one the email asked about
 	// needs its own.
-	if date, ok := mailedNight(sess, token); ok && date != "" {
+	date, ok := mailedNight(sess, token)
+	if ok && date != "" {
 		if err := s.repo.UpsertOccurrenceRSVP(ctx, sess.ID, token.UserID, date, token.Action, nil); err != nil {
 			return nil, err
 		}
 	}
-	s.clearScheduledAsk(ctx, token.UserID, sess.CampaignID, sess.ID)
+	s.clearScheduledAsk(ctx, token.UserID, sess)
 	return token, nil
 }
 
 // --- Recurring Session Auto-Generation ---
 
+// seriesGoesOn reports whether the night after a played one already has its own
+// row, as when the night was played, set back to planned and is played again.
+// A cancelled row counts, so a night called off is not brought back; one in the
+// Trash does not, or a series could end without anyone being told. Rows carry no
+// series id, so the next night is known by what generateNextOccurrence copies,
+// allowing for a new name or a new time on it, but not both.
+func (s *sessionService) seriesGoesOn(ctx context.Context, played *Session) bool {
+	nextDate := computeNextOccurrence(played)
+	if nextDate == "" {
+		return false
+	}
+	rows, err := s.repo.ListByCampaign(ctx, played.CampaignID)
+	if err != nil {
+		slog.Warn("looking for a series' next night", slog.String("session_id", played.ID), slog.Any("error", err))
+		return false
+	}
+	for i := range rows {
+		r := &rows[i]
+		if r.ID == played.ID || !r.IsRecurring || r.CreatedBy != played.CreatedBy ||
+			derefStr(r.ScheduledDate) != nextDate ||
+			derefStr(r.RecurrenceType) != derefStr(played.RecurrenceType) || r.RecurrenceInterval != played.RecurrenceInterval {
+			continue
+		}
+		if at := derefStr(played.ScheduledTime); r.Name == played.Name || (at != "" && derefStr(r.ScheduledTime) == at) {
+			return true
+		}
+	}
+	return false
+}
+
 // generateNextOccurrence creates the next session in a recurring series.
 // Returns nil if no next occurrence should be created (past end date, etc.).
-func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *Session) *Session {
+func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *Session) (*Session, error) {
 	if completed.ScheduledDate == nil || *completed.ScheduledDate == "" {
-		return nil
+		return nil, nil
 	}
 
 	nextDate := computeNextOccurrence(completed)
 	if nextDate == "" {
-		return nil
+		return nil, nil
 	}
 
 	// Check if past the recurrence end date.
 	if completed.RecurrenceEndDate != nil && *completed.RecurrenceEndDate != "" {
 		if nextDate > *completed.RecurrenceEndDate {
-			return nil
+			return nil, nil
 		}
 	}
 
@@ -1129,7 +1227,7 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	}
 
 	if err := s.repo.Create(ctx, completed.CampaignID, next); err != nil {
-		return nil
+		return nil, nil
 	}
 
 	// Nights moved off the series stay off on the row that continues it;
@@ -1151,6 +1249,25 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		}
 	}
 
+	// An ask still unread follows the series, or it would settle with the
+	// played row and the next date would never be asked about.
+	if err := s.repo.MoveUnreadNotificationLink(ctx, NotifSessionScheduled,
+		sessionLink(completed.CampaignID, completed.ID), sessionLink(next.CampaignID, next.ID)); err != nil {
+		slog.Warn("handing game-night asks to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
+	}
+
+	// Recaps written ahead for later nights belong to the continuing row. A
+	// failure leaves them readable on the played row, on their own dates, and
+	// must not stop what follows marking a night played.
+	err := s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
+	if err != nil {
+		// Most failures here are a lock conflict that clears at once.
+		err = s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
+	}
+	if err != nil {
+		slog.Error("handing night recaps to the next row", slog.String("session_id", completed.ID), slog.Any("error", err))
+	}
+
 	// Copy attendees from the completed session (all reset to "invited").
 	attendees, err := s.repo.ListAttendees(ctx, completed.ID)
 	if err == nil {
@@ -1159,7 +1276,7 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		}
 	}
 
-	return next
+	return next, nil
 }
 
 // computeNextOccurrence calculates the date one step after the session's own

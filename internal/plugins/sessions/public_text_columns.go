@@ -9,5 +9,7 @@ func PublicTextColumns() []database.PublicTextColumn {
 	return []database.PublicTextColumn{
 		{Table: "sessions", Column: "recap", JSON: true},
 		{Table: "sessions", Column: "recap_html"},
+		{Table: "session_night_recaps", Column: "recap", JSON: true},
+		{Table: "session_night_recaps", Column: "recap_html"},
 	}
 }

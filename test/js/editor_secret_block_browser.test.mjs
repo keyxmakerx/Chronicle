@@ -24,6 +24,7 @@ async function mount(t, content, attrs = { local: true }) {
   await p.setContent('<!doctype html><html><body><div id="ed"></div></body></html>');
   await p.evaluate(() => {
     window.said = [];
+    document.addEventListener('selectionchange', () => { const s = document.getSelection(); window.told = [s.focusNode, s.focusOffset]; });
     window.Chronicle = {
       register(n, w) { this[n] = w; }, drawn() {}, markDirty() {}, markClean() {}, gmTerm: () => 'DM',
       notify: (m) => window.said.push(m), firstPaint: () => window.seed, escapeHtml: (s) => s, placeAtCaret() {},
@@ -47,9 +48,10 @@ const paste = (p, type, data) => p.evaluate(([type, data]) => {
   document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
 }, [type, data]);
 
-/** Waits until the editor and the browser agree where the caret is, offset letters into its line: whichever moved it, the other hears of it a moment later. */
+/** Waits until the editor and the browser agree where the caret is, offset letters into its line: whichever moved it, the other hears of it a moment later. A key pressed before the browser has announced the last move can have its own move undone. */
 const settled = (p, offset) => p.waitForFunction((offset) => {
   const v = el.querySelector('.ProseMirror').editor.view, s = document.getSelection(), sel = v.state.selection;
+  if (!window.told || window.told[0] !== s.focusNode || window.told[1] !== s.focusOffset) return false;
   return (offset === undefined || sel.$head.parentOffset === offset) && v.hasFocus() && s.anchorNode && v.posAtDOM(s.anchorNode, s.anchorOffset) === sel.anchor && v.posAtDOM(s.focusNode, s.focusOffset) === sel.head;
 }, offset);
 

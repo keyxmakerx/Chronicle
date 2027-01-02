@@ -4,8 +4,12 @@
  * The bell button + unread badge are server-rendered in the app topbar; the
  * badge count is refreshed by an HTMX poll (hx-get /notifications/badge). This
  * widget owns the interactive dropdown: open/close, fetching the list, marking
- * one item read (clicking it, or its row-end check icon), and mark-all. Live
- * "pops" reuse the existing Chronicle.notify toast.
+ * one item read (clicking it, or its row-end check icon), and mark-all.
+ *
+ * `bell.rang` on the campaign's socket says a row of this person's is new; it
+ * holds the row's id and no words. The row is then read through the bell's own
+ * list and slides out by the bell (Chronicle.arrive). With the socket down the
+ * minute's poll still brings the count.
  *
  * Registered via Chronicle.register and auto-mounted by boot.js on
  * [data-widget="notification-bell"].
@@ -87,6 +91,8 @@
       box._wfyWatched = true;
       list.addEventListener('wfy:drawn', function (e) { box.hidden = !e.detail.count; });
     }
+    // Its script may still be on the way; without this mark it loads on arrival.
+    list.removeAttribute('data-lazy');
     list.dispatchEvent(new CustomEvent('wfy:load'));
   }
 
@@ -225,6 +231,65 @@
       .catch(function () { renderList(el, []); });
   }
 
+  // readRung reads the rows that just rang and lets each slide out. One
+  // already read (on another screen) or gone says nothing.
+  function readRung(el) {
+    var ids = el._rung || {};
+    el._rung = {};
+    refreshBadge(el);
+    Chronicle.apiFetch('/notifications')
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (items) {
+        var panel = $('[data-notif-panel]', el);
+        if (panel && !panel.hidden) { renderList(el, items); return; }
+        (items || []).filter(function (n) { return ids[n.id] && !n.read && n.message; }).reverse().forEach(function (n) {
+          Chronicle.arrive({
+            text: n.message,
+            icon: TYPE_ICON[n.type],
+            href: n.link || '',
+            action: n.link ? (n.action || 'See it') : '',
+            dm: !!DM_TYPES[n.type],
+            onOpen: function () { markRead(el, n.id).catch(function () { /* it stays unread in the bell */ }); }
+          });
+        });
+      })
+      .catch(function () { /* the count and the list still have it */ });
+  }
+
+  function rang(el, id) {
+    if (!id) return;
+    (el._rung = el._rung || {})[id] = true;
+    clearTimeout(el._rungWait);
+    el._rungWait = setTimeout(function () { readRung(el); }, 200);
+  }
+
+  // listen hears the ring: from the Table's socket where the page has the
+  // Table, else from one of its own.
+  function listen(el) {
+    el._onRang = function (e) { rang(el, e.detail && e.detail.id); };
+    window.addEventListener('chronicle:bell-rang', el._onRang);
+    var cid = el.getAttribute('data-campaign-id');
+    if (!cid || document.querySelector('#app-topbar [data-widget="table"]') || typeof window.WebSocket !== 'function') return;
+    var delay = 1000;
+    (function connect() {
+      if (el._notifGone) return;
+      var ws;
+      try { ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws?campaign=' + encodeURIComponent(cid)); } catch (e) { return; }
+      el._notifWs = ws;
+      ws.addEventListener('open', function () { delay = 1000; });
+      ws.addEventListener('message', function (ev) {
+        var msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        if (msg && msg.type === 'bell.rang') rang(el, msg.resourceId);
+      });
+      ws.addEventListener('close', function () {
+        if (el._notifGone) return;
+        delay = Math.min(30000, delay * 2);
+        el._notifRetry = setTimeout(connect, delay);
+      });
+    })();
+  }
+
   Chronicle.register('notification-bell', {
     init: function (el) {
       var toggle = $('[data-notif-toggle]', el);
@@ -306,10 +371,17 @@
       el._notifClose = close;
       el._waitChanged = function () { refreshWaiting(el); };
       document.addEventListener('chronicle:waiting-changed', el._waitChanged);
+      listen(el);
     },
     destroy: function (el) {
-      if (el && el._notifClose) el._notifClose();
-      if (el && el._waitChanged) document.removeEventListener('chronicle:waiting-changed', el._waitChanged);
+      if (!el) return;
+      if (el._notifClose) el._notifClose();
+      el._notifGone = true;
+      document.removeEventListener('chronicle:waiting-changed', el._waitChanged);
+      window.removeEventListener('chronicle:bell-rang', el._onRang);
+      clearTimeout(el._rungWait);
+      clearTimeout(el._notifRetry);
+      if (el._notifWs) el._notifWs.close();
     }
   });
 })();

@@ -45,7 +45,7 @@ Each has an `.ai.md`: purpose, files, routes, rules, footguns.
 - **Widget scripts** (`static/js/widgets/<name>.ai.md`): `craft_bench`,
   `craft_paint`, `craft_rules`, `dynamic_surface`, `entity_posts`,
   `entity_tooltip`, `entity_type_editor`, `groups`, `header_motion`,
-  `header_sky`, `image_upload`, `permissions`, `put_on_page`, `relation_graph`,
+  `discover_sky`, `header_sky`, `image_upload`, `permissions`, `put_on_page`, `relation_graph`,
   `shop_inventory`, `shop_stock_fill`, `topbar_tools`.
 - **A plugin's own scripts** (`internal/plugins/<slug>/static/js/<name>.ai.md`):
   maps `map_widget`; quests `quest_board`; timeline `timeline_river`,

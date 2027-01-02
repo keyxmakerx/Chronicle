@@ -1,0 +1,517 @@
+package sessions
+
+import (
+	"fmt"
+	"net/url"
+
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// logbookPage is the campaign's story in one place: a rail of nights, each
+// night's chapter, and the coming night below the last. The rail's rows are
+// plain links to the chapters, so it works before static/js/logbook.js
+// arrives; that file moves the marker, folds the rail on a phone and runs
+// what an open chapter offers.
+templ logbookPage(v logbookView) {
+	@layouts.App("The logbook - " + v.CampaignName) {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/logbook.css") }/>
+		@layouts.AppFrame() {
+			@components.Breadcrumbs([]components.BreadcrumbItem{
+				{Label: v.CampaignName, Href: "/campaigns/" + v.CampaignID},
+				{Label: "Game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"},
+				{Label: "The logbook"},
+			})
+			if !hasStory(v.Nights) {
+				{{ action := &layouts.AppAction{Label: "See the game nights", Href: "/campaigns/" + v.CampaignID + "/game-nights"} }}
+				if v.WriteUp != "" {
+					{{ action = &layouts.AppAction{Label: "Write it up", Href: v.WriteUp} }}
+				}
+				@layouts.AppOpening(layouts.AppOpeningData{
+					Name:  "The logbook",
+					Empty: true,
+					Intros: layouts.AppIntros{
+						Player: "Every game night's recap, in order, will be here to read. " + layouts.GMTerm(ctx) + " or a Scribe writes each one here.",
+						CoDM:   "Every game night's recap, in order, will be here to read. The owner or a Scribe writes each one here.",
+						Owner:  "Every game night's recap, in order, will be here to read. After a night you have played, write what happened and it stays here.",
+					},
+					Action: action,
+				})
+				if len(v.Nights) > 0 {
+					<div class="lb lb-solo" data-widget="logbook" data-campaign={ v.CampaignID }>
+						<div class="lb-nights">
+							for _, n := range v.Nights {
+								@logbookNight(v, n)
+							}
+						</div>
+					</div>
+				}
+			} else {
+				@layouts.AppOpening(layouts.AppOpeningData{Name: "The logbook"})
+				<div class="lb" data-widget="logbook" data-campaign={ v.CampaignID }>
+					<button type="button" class="lb-now" data-lb-now aria-expanded="false" aria-controls="lb-rail">
+						<span class="lb-now-n" data-lb-now-name>
+							if v.Nights[0].ByDate != "" {
+								@components.Day(v.Nights[0].Date, v.Nights[0].Form)
+							} else {
+								{ v.Nights[0].Name }
+							}
+						</span>
+						<span class="lb-now-d" data-lb-now-day>
+							if v.Nights[0].ByDate == "" {
+								@components.Day(v.Nights[0].Date, v.Nights[0].Form)
+							}
+						</span>
+						<i class="fa-solid fa-chevron-down lb-now-i" aria-hidden="true"></i>
+						<i class="fa-solid fa-xmark lb-now-i" aria-hidden="true"></i>
+						<span class="sr-only">Every night</span>
+					</button>
+					<nav class="lb-rail" id="lb-rail" aria-label="Game nights">
+						<div class="lb-panel">
+							<div class="lb-line">
+								<span class="lb-fill" data-lb-fill aria-hidden="true"></span>
+								for _, n := range v.Nights {
+									<a class={ "lb-stop", templ.KV("is-bare", n.Unwritten), templ.KV("lb-next", n.Ahead) } href={ templ.SafeURL("#" + n.Anchor) } data-lb-stop>
+										if n.ByDate != "" {
+											<span class="lb-name">
+												@components.Day(n.Date, n.Form)
+											</span>
+										} else {
+											<span class="lb-day" data-lb-day>
+												@components.Day(n.Date, n.Form)
+											</span>
+											<span class="lb-name">{ n.Name }</span>
+										}
+										if n.Away {
+											<span class="lb-away">you were away</span>
+										}
+										if n.Cancelled {
+											<span class="lb-wait">cancelled</span>
+										} else if (n.Ahead || n.Ongoing) && n.Wait != "" {
+											<span class="lb-wait">{ n.Wait }</span>
+										}
+									</a>
+								}
+								<span class="lb-mark" data-lb-mark aria-hidden="true"></span>
+							</div>
+						</div>
+					</nav>
+					<div class="lb-nights">
+						for _, n := range v.Nights {
+							@logbookNight(v, n)
+						}
+					</div>
+				</div>
+			}
+		}
+	}
+}
+
+// logbookNight is one night's chapter, on the page and as its own fragment.
+templ logbookNight(v logbookView, n logbookEntry) {
+	<section
+		class={ "lb-night", templ.KV("is-bare", n.Unwritten && !n.Open), templ.KV("is-open", n.Open), templ.KV("is-ahead", n.Ahead), templ.KV("has-margin", showsMargin(n)) }
+		id={ n.Anchor }
+		data-lb-night
+		data-lb-opened?={ n.Open }
+		data-lb-asked?={ n.Asked }
+		data-lb-writing?={ n.Writing }
+		data-session={ n.ID }
+		data-date={ n.Date }
+		data-url={ "/campaigns/" + v.CampaignID + "/logbook/night?session=" + url.QueryEscape(n.ID) + "&date=" + url.QueryEscape(n.Date) }
+		aria-labelledby={ logbookHeadingID(n.Anchor) }
+	>
+		if n.Picture != "" {
+			<figure class="lb-open">
+				<div class="lb-pic">
+					<img src={ layouts.MediaURL(ctx, n.Picture) } alt="" loading="lazy" decoding="async"/>
+				</div>
+				<figcaption>
+					@logbookHead(v, n)
+				</figcaption>
+			</figure>
+		}
+		<div class="lb-text">
+			if n.Picture == "" {
+				@logbookHead(v, n)
+			}
+			if n.Detail != nil {
+				@logbookFacts(v, n, n.Detail)
+			}
+			if n.Writing {
+				@logbookEditor(v, n, n.Detail.Tools)
+			} else if n.HTML != "" {
+				<div
+					class="prose lb-prose"
+					if n.Asked {
+						id="session-recap"
+					}
+				>
+					@templ.Raw(n.HTML)
+				</div>
+			} else if n.Unwritten && !n.Ahead {
+				<p
+					class="lb-bare"
+					if n.Asked {
+						id="session-recap"
+					}
+				>
+					<span>Not written up yet</span>
+					if n.WriteHref != "" && !n.Open {
+						<a class="quiet-word lb-write" href={ templ.SafeURL(n.WriteHref) } data-lb-write aria-describedby={ logbookHeadingID(n.Anchor) }>Write it up</a>
+					}
+				</p>
+			}
+			if n.Detail != nil && n.Detail.AnswersOpen && n.Coming != nil {
+				@logbookAnswer(v, n)
+			}
+			if n.Detail != nil {
+				@logbookToolsRow(v, n)
+			}
+		</div>
+		if len(n.Margin) > 0 || len(n.Pages) > 0 || (n.Detail != nil && n.Detail.LineDate != "") {
+			<div class="lb-side">
+				if len(n.Margin) > 0 || (n.Detail != nil && n.Detail.LineDate != "") {
+					@logbookMargin(v, n)
+				}
+				if len(n.Pages) > 0 {
+					<aside class="lb-who" aria-label={ "In " + n.label() }>
+						<p class="lb-cap cb-group">In this night</p>
+						<ul>
+							for _, p := range n.Pages {
+								<li>
+									<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, p.ID)) } class="lb-page cb-link" data-entity-preview={ fmt.Sprintf("/campaigns/%s/entities/%s/preview", v.CampaignID, p.ID) }>
+										<span class="lb-page-w">
+											<span class="lb-page-n">{ p.Name }</span>
+											<span class="lb-page-k">{ p.Kind }</span>
+										</span>
+										if p.Image != "" {
+											<img src={ layouts.MediaThumbURL(ctx, p.Image, "300") } alt="" loading="lazy" width="40" height="40"/>
+										}
+									</a>
+								</li>
+							}
+						</ul>
+					</aside>
+				}
+			</div>
+		}
+	</section>
+}
+
+// logbookHead is a night's name and the sentence under it, over its text or
+// under its picture; a night headed by its date does not say it twice.
+templ logbookHead(v logbookView, n logbookEntry) {
+	<div class="lb-head">
+		<h2 class={ "lb-h", templ.KV("is-date", n.ByDate != "") } id={ logbookHeadingID(n.Anchor) }>
+			<a
+				href={ templ.SafeURL(n.Href) }
+				if !n.Open {
+					data-lb-open
+				}
+			>
+				if n.ByDate != "" {
+					@components.Day(n.Date, n.ByDate)
+				} else {
+					{ n.Name }
+				}
+			</a>
+		</h2>
+		if !saysMore(n, v.ViewerID) {
+			// The place a sentence goes once there is one.
+			<span data-lb-sub hidden></span>
+		} else {
+		<p class="lb-date" data-lb-sub>
+			if n.Date == "" && n.Ahead && !n.Cancelled {
+				<span data-testid="no-real-date">{ undatedWords(n.Detail) }</span>
+				{ " " + comingWords(n.Coming, v.ViewerID) }
+			} else {
+				// A night headed by its date does not say it twice.
+				if n.Date != "" && n.ByDate == "" {
+					@dayThen(n.Date, dayForm(n), afterDay(n))
+				}
+				{ afterWords(n, v.ViewerID) }
+			}
+		</p>
+		}
+	</div>
+}
+
+// logbookFacts is the quiet line of an open night: its time, how it repeats,
+// where it came from and who planned it, then its summary.
+templ logbookFacts(v logbookView, n logbookEntry, d *logbookDetail) {
+	<p class="lb-facts" data-testid="night-meta">
+		if d.When != "" {
+			<span>{ d.When }</span>
+		}
+		if d.Repeats != "" {
+			<span>{ d.Repeats }</span>
+		}
+		if d.DateNote.EventName != "" {
+			<a class="quiet-word" href={ templ.SafeURL(d.DateNote.EventHref) }>On the calendar: { d.DateNote.EventName }</a>
+		}
+		if d.CreatorName != "" {
+			<span>Planned by { d.CreatorName }</span>
+		}
+		if d.Status == StatusCompleted {
+			<span>Completed</span>
+		}
+	</p>
+	if d.Summary != "" {
+		<p class="lb-summary">{ d.Summary }</p>
+	}
+	if d.LevelUp {
+		<p class="lb-note" data-testid="level-up-notice">
+			Played. Level up the party?
+			<button
+				type="button"
+				class="quiet-word"
+				data-dms-levelup
+				onclick="(function(){if(window.Chronicle&&Chronicle.dmsLevelUp&&Chronicle.dmsLevelUp.fromNight())return;if(window.Chronicle&&Chronicle.notify)Chronicle.notify('The screen is not ready on this page. Open it from the top bar.','error');})()"
+			>Level up</button>
+		</p>
+	}
+	if d.LookBackCount > 0 {
+		<p class="lb-note" data-testid="look-back-notice">
+			if d.LookBackCount == 1 {
+				One event with a bell went by.
+			} else {
+				{ fmt.Sprintf("%d events with a bell went by.", d.LookBackCount) }
+			}
+			<a class="quiet-word" href={ templ.SafeURL(d.LookBackURL) }>Look back on what passed</a>
+		</p>
+	}
+}
+
+// logbookAnswer is Going, Maybe and Can't, answered where the night stands.
+templ logbookAnswer(v logbookView, n logbookEntry) {
+	<div class="lb-ask" data-widget="coming-up">
+		if n.Coming.Mine != nil && n.Coming.Mine.Recheck {
+			<p class="lb-note" data-cu-moved>Moved since you answered.</p>
+		}
+		<span class="lb-ask-q">Are you?</span>
+		@AnswerButtons(
+			fmt.Sprintf("/campaigns/%s/sessions/%s/rsvp", url.PathEscape(v.CampaignID), url.PathEscape(n.ID)),
+			n.Detail.AnswerDate,
+			fmt.Sprintf("Your answer for %s on %s", n.Name, dayName(n.Date)),
+			myAnswer(n.Coming),
+		)
+		<span class="sr-only" role="status" data-cu-live></span>
+	</div>
+}
+
+// AnswerButtons is Going, Maybe and Can't for one night, saved in place by
+// static/js/widgets/coming_up.js inside a data-widget="coming-up" mount. date
+// is sent for a night of a series, "" otherwise; pressed is a Night* answer.
+templ AnswerButtons(saveURL, date, label, pressed string) {
+	<div
+		class="cu-ans"
+		role="group"
+		aria-label={ label }
+		data-cu-url={ saveURL }
+		if date != "" {
+			data-cu-date={ date }
+		}
+	>
+		<button type="button" data-cu-status={ RSVPAccepted } aria-pressed={ fmt.Sprint(pressed == NightYes) }>Going</button>
+		<button type="button" data-cu-status={ RSVPTentative } aria-pressed={ fmt.Sprint(pressed == NightMaybe) }>Maybe</button>
+		<button type="button" data-cu-status={ RSVPDeclined } aria-pressed={ fmt.Sprint(pressed == NightNo) }>{ "Can’t" }</button>
+	</div>
+}
+
+// logbookEditor is the chapter's writing state: the page editor on the recap,
+// dressed by logbook.css as the page itself.
+templ logbookEditor(v logbookView, n logbookEntry, t *logbookTools) {
+	<div
+		class="lb-editor"
+		if n.Asked {
+			id="session-recap"
+		}
+	>
+		<div
+			data-widget="editor"
+			data-endpoint={ t.RecapURL }
+			data-campaign-id={ v.CampaignID }
+			if sys, ok := layouts.GetEnabledSystem(ctx); ok {
+				data-system-id={ sys.Slug }
+			}
+			data-editable="true"
+			data-autosave="5"
+			data-label="Recap"
+			data-placeholder="What happened?"
+			data-secrets="false"
+			data-open-to-players="true"
+			data-start-editing="true"
+			data-csrf-token={ v.CSRFToken }
+		></div>
+	</div>
+}
+
+// logbookToolsRow is the quiet words under an open night's text, and what they
+// fold open.
+templ logbookToolsRow(v logbookView, n logbookEntry) {
+	{{ t := n.Detail.Tools }}
+	{{ id := "lb-" + n.Anchor }}
+	if t != nil && t.CanWrite && t.Locked {
+		<p class="lb-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> { recapLockedMessage }</p>
+	}
+	if t != nil || n.Detail.LineDate != "" {
+		<div class="lb-tools">
+			if n.Writing {
+				<button type="button" class="quiet-word" data-lb-done>Done writing</button>
+			} else if t != nil && t.CanWrite && !t.Locked {
+				<a class="quiet-word" href={ templ.SafeURL(nightlink.Href(v.CampaignID, n.ID, n.Date, true)) } data-lb-write>
+					if n.HTML != "" {
+						Edit the recap
+					} else {
+						Write it up
+					}
+				</a>
+			}
+			if t != nil && t.CanWrite {
+				<button type="button" class="quiet-word" aria-expanded="false" aria-controls={ id + "-pic" } data-lb-fold>
+					if t.Picture.ID != "" {
+						Change the picture
+					} else {
+						Add a picture
+					}
+				</button>
+			}
+			if n.Writing {
+				<button type="button" class="quiet-word" aria-expanded="false" aria-controls={ id + "-link" } data-lb-fold>How linking works</button>
+			} else {
+				if t != nil && t.CanSetPresence {
+					<button type="button" class="quiet-word" aria-expanded="false" aria-controls={ id + "-came" } data-lb-fold>Change who came</button>
+				}
+				if t != nil && t.CanSetRealDate {
+					<button type="button" class="quiet-word" aria-expanded="false" aria-controls={ id + "-date" } data-lb-fold>Set the date</button>
+				}
+				if t != nil && t.CanEdit {
+					<button type="button" class="quiet-word" data-dialog={ id + "-edit" } onclick="(function(b){var d=document.getElementById(b.getAttribute('data-dialog'));if(d)d.showModal();})(this)">Edit night</button>
+				}
+				if t != nil && t.CanComplete {
+					// Sends only {status}: every other field keeps its value.
+					<button
+						type="button"
+						class="quiet-word"
+						data-url={ t.SessionURL }
+						onclick="(function(b){b.disabled=true;Chronicle.apiFetch(b.getAttribute('data-url'),{method:'PUT',body:{status:'completed'}}).then(function(r){if(r.ok){location.reload();return;}b.disabled=false;Chronicle.notify('Failed to complete session','error');}).catch(function(){b.disabled=false;Chronicle.notify('Failed to complete session','error');});})(this)"
+					>
+						if t.Completes != "" {
+							Mark { t.Completes } complete
+						} else {
+							Mark complete
+						}
+					</button>
+				}
+				if n.Detail.LineDate != "" {
+					<button type="button" class="quiet-word" data-lb-note={ n.Detail.LineDate }>Write a longer note</button>
+				}
+				if t != nil && t.CanTrash {
+					<button
+						type="button"
+						class="quiet-word lb-danger"
+						hx-delete={ t.SessionURL }
+						if t.TrashAsk != "" {
+							hx-confirm={ t.TrashAsk }
+							hx-confirm-yes="Move the whole game"
+						}
+						hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, v.CSRFToken) }
+						hx-swap="none"
+					>Move to the Trash</button>
+				}
+			}
+		</div>
+	}
+	if n.Writing {
+		<p class="lb-fold lb-note" id={ id + "-link" } hidden>{ "Type @ and the start of a page's name, then pick the page to link it." }</p>
+	}
+	if t != nil && t.CanWrite {
+		<div class="lb-fold" id={ id + "-pic" } hidden>
+			@nightPictureBox(v.CC, n.ID, t.Picture, v.CSRFToken)
+		</div>
+	}
+	if t != nil && !n.Writing && t.CanSetPresence {
+		<div class="lb-fold" id={ id + "-came" } data-lb-came-list data-url={ t.PresenceURL } data-date={ n.Date } role="group" aria-label="Who came" hidden>
+			for _, m := range n.There {
+				<button type="button" class="lb-came" data-lb-came={ m.UserID } aria-pressed={ fmt.Sprint(m.There) }>{ m.Name }</button>
+			}
+		</div>
+	}
+	if t != nil && !n.Writing && t.CanSetRealDate {
+		<div class="lb-fold lb-setdate" id={ id + "-date" } data-testid="set-real-date" data-widget="night-date" data-url={ t.SessionURL } hidden>
+			<label for={ id + "-real-date" }>Real date</label>
+			<input type="date" id={ id + "-real-date" } class="input" data-night-date-input/>
+			<button type="button" class="quiet-word" data-night-date-save>Save the date</button>
+		</div>
+	}
+	if t != nil && !n.Writing && t.CanEdit {
+		@editSessionModal(t.Session, t.SessionURL, id+"-edit")
+	}
+}
+
+// logbookMargin is what the party wrote on the night, and where an open night's
+// reader adds theirs.
+templ logbookMargin(v logbookView, n logbookEntry) {
+	<div class="lb-margin" data-lb-margin>
+		if len(n.Margin) > 0 {
+			<p class="lb-cap cb-group">The party’s margin</p>
+			<ul>
+				for _, it := range n.Margin {
+					<li class="lb-say" data-lb-say={ it.ID } data-kind={ it.Kind } data-audience={ it.Audience }>
+						if it.Kind == "note" {
+							<p class="lb-words">
+								<a href={ templ.SafeURL(it.NoteURL) }>
+									if it.Title != "" {
+										{ it.Title }
+									} else {
+										Untitled note
+									}
+								</a>
+							</p>
+						} else {
+							<div class="lb-words" data-lb-words>
+								@templ.Raw(it.HTML)
+							</div>
+						}
+						<div class="lb-by">
+							<span>
+								{ itemWriter(it) }
+								if it.CharacterName != "" {
+									{ " · " + it.CharacterName }
+								}
+								if audienceWords(it, layouts.GMTerm(ctx)) != "" {
+									{ " · " + audienceWords(it, layouts.GMTerm(ctx)) }
+								}
+							</span>
+							if n.Writing && it.Kind == "line" && it.Audience == AudienceParty {
+								<button type="button" class="quiet-word lb-use" data-lb-use>Use</button>
+							}
+							if n.Open && it.Mine && it.Kind == "line" && n.Detail != nil && n.Detail.LineDate != "" {
+								<div class="lb-own">
+									<button type="button" class="quiet-word" data-lb-edit>Edit</button>
+									if it.Audience == AudienceParty {
+										<button type="button" class="quiet-word" data-lb-aud={ AudienceMe }>Make it only you</button>
+									} else if it.Audience == AudienceMe {
+										<button type="button" class="quiet-word" data-lb-aud={ AudienceParty }>Share with the party</button>
+									}
+									<button type="button" class="quiet-word" data-lb-remove>Remove</button>
+								</div>
+							}
+						</div>
+					</li>
+				}
+			</ul>
+		}
+		if n.Detail != nil && n.Detail.LineDate != "" {
+			<div class="lb-add" data-lb-add={ n.Detail.LineDate }>
+				<input type="text" class="lb-add-in" maxlength="500" enterkeyhint="send" autocomplete="off" placeholder="Add yours…" aria-label="Add a line to the party’s margin"/>
+				<select class="lb-add-aud" aria-label="Who can read your line">
+					<option value={ AudienceParty }>The party</option>
+					<option value={ AudienceMe }>Only you</option>
+				</select>
+			</div>
+		}
+	</div>
+}

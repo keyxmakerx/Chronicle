@@ -1,27 +1,23 @@
 /**
- * calendar_outcome.js — changing what became of events: the sheet that asks
- * about the events on the days the Director has just moved today past, and
- * the change form in an event's card. Kept out of calendar_view.js since
- * both are wanted only now and then.
+ * calendar_outcome.js — changing what became of events: the list of rung
+ * events waiting to be looked back on, and the change form in an event's
+ * card. Kept out of calendar_view.js since both are wanted only now and then.
  *
- * calendar_view.js fetches this the first time today moves forward over
- * events (only the owner moves today, and Calendar settings can switch the
- * question off), then calls Chronicle.calendarOutcome.open(view, from, to,
- * kit); or the first time a button in a card's outcome part is pressed, then
- * calls cardClick(view, box, target, kit). The sheet reads GET .../events/passed?from&to, which lists each
- * one-off event still planned whose last day is now behind and each date of
- * a repeating event, as this viewer may see them. Nothing to ask, no sheet.
+ * calendar_view.js fetches this the first time either is wanted, then calls
+ * Chronicle.calendarOutcome.open(view, waiting, kit) with what GET
+ * .../look-back answered, or cardClick(view, box, target, kit) for a button
+ * in a card's outcome part.
  *
- * Each row offers Happened (picked to start with, since an unanswered event
- * reads as happened), Didn't and Moved, which asks for the new day. A
+ * Every row starts as Happened, which is how an unanswered event reads, and
+ * folds open to Happened, Didn't and Moved, which asks for the new day. A
  * one-off event also takes a line on what happened. Done keeps every one-off
- * answer in one POST .../events/batch (all or nothing, and Undo is the same
- * route the other way); a repeating date is answered with that date's skip
- * or move override, which Undo takes back. Not now, Escape or the close mark
- * leave everything unanswered.
+ * answer in one POST .../events/batch (all or nothing), answers a repeating
+ * date with that date's skip or move override, then records the day looked
+ * back up to with PUT .../look-back; Undo sends the same routes the other
+ * way. Not now, Escape or the close mark leave everything waiting.
  *
- * On a computer the sheet grows out of the today pill, where the date was
- * moved; on a phone it slides up from the bottom edge. Calm fades it, Off
+ * On a computer the sheet grows out of that count, under today's
+ * date; on a phone it slides up from the bottom edge. Calm fades it, Off
  * and a key show it at once.
  *
  * The card's form offers the four states, a new day for Moved and the line,
@@ -39,17 +35,6 @@
     var mo = (cal.months || [])[d.m - 1], col = CalDate.weekdayCol(cal, d.y, d.m, d.d);
     var wd = col >= 0 ? (cal.weekdays || [])[col] : null;
     return (wd && wd.name ? wd.name + ', ' : '') + (mo ? mo.name : 'Month ' + d.m) + ' ' + d.d + (d.y !== cal.current_year ? ', ' + d.y : '');
-  }
-
-  // "Firstfrost 11 has passed" for one day, "Firstfrost 9 to 11 have
-  // passed" for several; to is the new today, so the last passed day is
-  // the one before it.
-  function heading(cal, CalDate, from, to) {
-    var last = CalDate.addDays(cal, to, -1), name = function (d) { var mo = (cal.months || [])[d.m - 1]; return mo ? mo.name : 'Month ' + d.m; };
-    if (dkey(from) === dkey(last)) return name(last) + ' ' + last.d + ' has passed';
-    var a = name(from) + ' ' + from.d + (from.y !== last.y ? ', ' + from.y : '');
-    var b = from.m === last.m && from.y === last.y ? String(last.d) : name(last) + ' ' + last.d;
-    return a + ' to ' + b + ' have passed';
   }
 
   // answers holds, per row key, {choice: 'happened'|'didnt'|'moved', to:
@@ -100,21 +85,18 @@
   var seq = 0;
 
   // The sheet itself. Returns the handle calendar_view.js keeps.
-  function open(view, from, to, kit) {
+  function open(view, got, kit) {
     var cal = view.cal, CalDate = kit.CalDate, esc = kit.esc, uid = 'dp' + (++seq);
-    var url = view.apiBase + '/events/passed?from=' + dkey(from) + '&to=' + dkey(to);
-    var state = { open: false, gone: false, items: [], moves: [], el: null, scrim: null, opener: null };
+    var to = { y: cal.current_year, m: cal.current_month, d: cal.current_day };
+    var state = { open: false, gone: false, items: [], moves: [], el: null, scrim: null };
     var handle = {
       isOpen: function () { return state.open; },
       notNow: function () { close(); },
       destroy: function () { state.gone = true; close(true); }
     };
-    Chronicle.apiFetch(url).then(function (resp) { return resp.ok ? resp.json() : null; }).then(function (got) {
-      if (state.gone || !got || !Array.isArray(got.events) || !got.events.length || !view.el.isConnected) return;
-      state.items = got.events.map(function (ev) { return { key: rowKey(ev), ev: ev, date: { y: ev.year, m: ev.month, d: ev.day } }; });
-      state.truncated = !!got.truncated;
-      build();
-    }).catch(function () { /* nothing asked; the events stay as they are */ });
+    state.items = got.events.map(function (ev) { return { key: rowKey(ev), ev: ev, date: { y: ev.year, m: ev.month, d: ev.day } }; });
+    state.truncated = !!got.truncated;
+    build();
 
     // Moved offers the month after the event's day, the new today first
     // picked when it falls in it; "Another day…" takes any date.
@@ -129,14 +111,17 @@
     }
 
     function rowHTML(it, i) {
-      var ev = it.ev, dm = ev.visibility === 'dm_only', mv = state.moves[i], nid = uid + 'n' + i, had = !!ev.outcome;
+      var ev = it.ev, dm = ev.visibility === 'dm_only', mv = state.moves[i], nid = uid + 'n' + i, had = !!ev.outcome, one = state.items.length === 1;
       var months = (cal.months || []).map(function (mo, k) {
         return '<option value="' + (k + 1) + '"' + (k + 1 === it.date.m ? ' selected' : '') + '>' + esc(mo.name || 'Month ' + (k + 1)) + '</option>';
       }).join('');
       return '<li class="dprow' + (dm ? ' dm' : '') + '" data-dp-row="' + i + '">' +
-        '<div class="dphd"><b id="' + nid + '">' + esc(ev.name) + '</b>' +
-          (dm ? '<span class="dponly"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i>Only you</span>' : '') + '</div>' +
-        '<p class="dpwhen">' + esc(spanWords(cal, ev)) + (ev.repeating ? ' · one date of a repeating event' : '') + '</p>' +
+        '<button type="button" class="dpsum" data-dp-fold aria-expanded="' + one + '" aria-controls="' + nid + 'b">' +
+          '<span class="dpname"><b id="' + nid + '">' + esc(ev.name) + '</b>' +
+            '<span class="dpwhen">' + esc(spanWords(cal, ev)) + (ev.repeating ? ' · one date of a repeating event' : '') + '</span></span>' +
+          (dm ? '<span class="dponly"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i>Only you</span>' : '') +
+          '<span class="dpst" data-dp-st><i class="fa-solid fa-check" aria-hidden="true"></i><span>Happened</span></span></button>' +
+        '<div class="dpbody" id="' + nid + 'b" data-dp-body' + (one ? '' : ' hidden') + '>' +
         '<div class="dpch" role="group" aria-labelledby="' + nid + '">' + CHOICES.map(function (c) {
           return '<button type="button" class="dpchip" data-dp-ch="' + c[0] + '" aria-pressed="' + (c[0] === 'happened') + '">' + c[1] + '</button>';
         }).join('') + '</div>' +
@@ -153,7 +138,7 @@
           '<button type="button" class="qword dpwhy" data-dp-why' + (had ? ' hidden' : '') + '>What happened, if you like</button>' +
           '<label class="fld dpln"' + (had ? '' : ' hidden') + '><span>What happened, if you like</span>' +
             '<input type="text" data-dp-line maxlength="1000" value="' + esc(ev.outcome || '') + '"></label>') +
-        '</li>';
+        '</div></li>';
     }
 
     function build() {
@@ -167,14 +152,13 @@
       el.setAttribute('aria-modal', 'true');
       el.setAttribute('aria-labelledby', hid);
       el.innerHTML = '<div class="dpgrip" aria-hidden="true"></div>' +
-        '<div class="dphead"><div><h2 id="' + hid + '" tabindex="-1">' + esc(heading(cal, CalDate, from, to)) + '</h2>' +
-          '<p>What became of ' + (state.items.length === 1 ? 'this?' : 'these?') + '</p></div>' +
+        '<div class="dphead"><div><h2 id="' + hid + '" tabindex="-1">' + (cal.ask_at_night_end ? 'Before the night closes' : 'Looking back') + '</h2>' +
+          '<p>' + (state.items.length === 1 ? 'This counts as happened. Say so if it went differently.' : 'These count as happened. Tap only what went differently.') + '</p></div>' +
           '<button type="button" class="x" data-dp-later aria-label="Not now">✕</button></div>' +
         '<ol class="dprows">' + state.items.map(rowHTML).join('') + '</ol>' +
-        (state.truncated ? '<p class="dpmore">More passed than one sheet holds. The rest stay unanswered and read as happened; change any of them from its card.</p>' : '') +
+        (state.truncated ? '<p class="dpmore">This is only the latest stretch. Anything older counts as happened; change any event from its card.</p>' : '') +
         '<p class="sterr dperr" role="alert" hidden></p>' +
         '<div class="dpacts"><button type="button" class="btn quiet" data-dp-later>Not now</button><button type="button" class="btn primary" data-dp-done>Done</button></div>';
-      state.opener = view.el.querySelector('#cal5-todaypill .tdset') || (document.activeElement !== document.body ? document.activeElement : null);
       view.calEl.appendChild(scrim);
       view.calEl.appendChild(el);
       state.el = el; state.scrim = scrim; state.open = true;
@@ -190,10 +174,10 @@
       setTimeout(function () { if (state.el === el && !el.contains(document.activeElement)) head.focus({ preventScroll: true }); }, kit.closeMs() + 40);
     }
 
-    // On a computer the sheet hangs under the today pill, inside the
-    // calendar, and grows out of the pill.
+    // On a computer the sheet hangs under the count it opened from, inside
+    // the calendar, and grows out of it.
     function place(el) {
-      var box = view.calEl.getBoundingClientRect(), pill = view.el.querySelector('#cal5-todaypill');
+      var box = view.calEl.getBoundingClientRect(), pill = view.el.querySelector('#cal5-lookback:not([hidden])') || view.el.querySelector('#cal5-todaypill');
       var pr = pill ? pill.getBoundingClientRect() : { left: box.left + box.width / 2, width: 0, bottom: box.top + 56, top: box.top + 56, height: 0 };
       var w = Math.min(440, box.width - 32);
       var x = Math.max(16, Math.min(box.width - w - 16, pr.left + pr.width / 2 - box.left - w / 2));
@@ -206,7 +190,7 @@
     }
 
     // Motion: Off and a key show it at once, Calm fades, otherwise it
-    // grows from the pill (a drawer from the bottom edge on a phone).
+    // grows from the count (a drawer from the bottom edge on a phone).
     function show(el, scrim, phone) {
       el.classList.add('on'); scrim.classList.add('on');
       if (kit.motionOff() || kit.byKey()) return;
@@ -219,11 +203,13 @@
 
     function close(instant) {
       if (!state.el) return;
-      var el = state.el, scrim = state.scrim, had = el.contains(document.activeElement), opener = state.opener;
+      var el = state.el, scrim = state.scrim, had = el.contains(document.activeElement);
       state.el = state.scrim = null; state.open = false;
       var finish = function () {
         el.remove(); scrim.remove();
-        if (had && opener && opener.isConnected) opener.focus({ preventScroll: true });
+        // Back to the count, or to today's date once nothing waits.
+        var back = view.el.querySelector('#cal5-lookback:not([hidden])') || view.el.querySelector('#cal5-todaypill .tdset');
+        if (had && back) back.focus({ preventScroll: true });
       };
       if (instant || kit.motionOff() || kit.byKey()) { finish(); return; }
       var ms = kit.closeMs() * 2, ease = 'cubic-bezier(0.4, 0, 1, 1)', phone = el.classList.contains('phone');
@@ -243,13 +229,21 @@
       if ((b = t.closest('[data-dp-ch]'))) {
         r.el.querySelectorAll('[data-dp-ch]').forEach(function (c) { c.setAttribute('aria-pressed', String(c === b)); });
         r.el.querySelector('[data-dp-mv]').hidden = b.dataset.dpCh !== 'moved';
+        r.el.querySelector('[data-dp-st] span').textContent = b.textContent;
+        r.el.querySelector('[data-dp-st]').classList.toggle('other', b.dataset.dpCh !== 'happened');
         return;
       }
+      if ((b = t.closest('[data-dp-fold]'))) { fold(r.el, b.getAttribute('aria-expanded') !== 'true'); return; }
       if ((b = t.closest('[data-dp-why]'))) {
         var ln = r.el.querySelector('.dpln');
         b.hidden = true; ln.hidden = false;
         ln.querySelector('input').focus();
       }
+    }
+
+    function fold(row, on) {
+      row.querySelector('[data-dp-fold]').setAttribute('aria-expanded', String(on));
+      row.querySelector('[data-dp-body]').hidden = !on;
     }
 
     function onChange(e) {
@@ -307,12 +301,12 @@
       err.hidden = true;
       if (r.bad) {
         err.textContent = r.bad.msg; err.hidden = false;
+        fold(r.bad.row, true);
         var f = r.bad.row.querySelector('[data-dp-other] input, [data-dp-other] select');
         if (f) f.focus();
         return;
       }
       var w = requests(state.items, r.answers, cal, CalDate);
-      if (!w.update.length && !w.occ.length) { close(); return; }
       btn.disabled = true;
       var nothing = 'Nothing was saved. Try again.';
       var batch = w.update.length
@@ -324,23 +318,30 @@
         return Promise.all(w.occ.map(function (o) {
           return Chronicle.apiFetch(occURL(o), { method: 'PUT', body: o.body }).then(function (resp) { return resp.ok; }, function () { return false; });
         })).then(function (oks) {
-          var kept = w.occ.filter(function (o, i) { return oks[i]; }), missed = w.occ.length - kept.length, n = w.update.length + kept.length;
+          return lookedBack(got.to).then(function (ok) { return { oks: oks, noted: ok }; });
+        }).then(function (res) {
+          var oks = res.oks, kept = w.occ.filter(function (o, i) { return oks[i]; }), missed = w.occ.length - kept.length, n = state.items.length;
           close();
           if (state.gone) return;
           view.eventsByMonth = {};
           view.renderMonth();
-          var said = missed
+          view._loadLookBack();
+          var said = !res.noted ? 'Saved, but this list could not be put away. Open it again to finish.' : missed
             ? 'Saved, but ' + missed + (missed === 1 ? ' date' : ' dates') + ' of repeating events did not change. Change them from the calendar.'
-            : 'Saved what became of ' + (n === 1 ? 'that event.' : n + ' events.');
-          view.say(said, n ? { label: 'Undo', run: function () { undo(w.undo, kept); } } : null);
+            : 'Looked back on ' + (n === 1 ? 'one event.' : n + ' events.');
+          view.say(said, { label: 'Undo', run: function () { undo(w.undo, kept); } });
         });
       });
+    }
+
+    function lookedBack(day) {
+      return Chronicle.apiFetch(view.apiBase + '/look-back', { method: 'PUT', body: day }).then(function (resp) { return resp.ok; }, function () { return false; });
     }
 
     // Undo sends the same routes the other way: the batch puts the events
     // back to planned (and their days back), each override is taken off.
     function undo(back, occs) {
-      var steps = [];
+      var steps = [lookedBack(got.from)];
       if (back.length) steps.push(Chronicle.apiFetch(view.apiBase + '/events/batch', { method: 'POST', body: { update: back } }).then(function (resp) { return resp.ok; }, function () { return false; }));
       occs.forEach(function (o) {
         steps.push(Chronicle.apiFetch(occURL(o), { method: 'DELETE' }).then(function (resp) { return resp.ok; }, function () { return false; }));
@@ -349,7 +350,8 @@
         if (state.gone || !view.el.isConnected) return;
         view.eventsByMonth = {};
         view.renderMonth();
-        view.say(oks.every(Boolean) ? 'Undone. Those events are unanswered again.' : 'Some of that could not be undone. Change those events from their cards.');
+        view._loadLookBack();
+        view.say(oks.every(Boolean) ? 'Undone. Those events are waiting again.' : 'Some of that could not be undone. Change those events from their cards.');
       });
     }
 
@@ -439,6 +441,7 @@
       view.eventsByMonth = {};
       view.closeEventDetail();
       view.renderMonth();
+      view._loadLookBack();
       view.say(ev.name + ': ' + SAID[st] + '.');
       return '';
     }, function () { return 'Could not reach Chronicle. Try again.'; }).then(function (msg) {
@@ -451,5 +454,5 @@
     return resp.json().then(function (j) { return (j && j.message) || fallback; }, function () { return fallback; });
   }
 
-  Chronicle.calendarOutcome = { open: open, cardClick: cardClick, requests: requests, heading: heading, longDate: longDate, spanWords: spanWords };
+  Chronicle.calendarOutcome = { open: open, cardClick: cardClick, requests: requests, longDate: longDate, spanWords: spanWords };
 })();

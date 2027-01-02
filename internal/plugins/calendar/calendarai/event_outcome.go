@@ -8,7 +8,7 @@ import (
 )
 
 // outcomeDoc is the event kind's paragraph on what became of an event.
-const outcomeDoc = "What became of an event: `status` is `planned`, `happened`, `moved` or `called_off` (the calendar's own four words; an event nobody answers stays planned and reads as happened once its day has passed). `moved` goes with `move_to_year`/`move_to_month`/`move_to_day` on `action: update`, and the calendar keeps a mark on the day it was planned for. `what_happened` is a line on what happened, plain text; `what_happened: none` clears it. Both are for one-off events: a repeating event's dates are skipped or moved one at a time on the calendar. Players see them only on events they can already see."
+const outcomeDoc = "What became of an event: `status` is `planned`, `happened`, `moved` or `called_off` (the calendar's own four words; an event nobody answers stays planned and reads as happened once its day has passed). `moved` goes with `move_to_year`/`move_to_month`/`move_to_day` on `action: update`, and the calendar keeps a mark on the day it was planned for. `what_happened` is a line on what happened, plain text; `what_happened: none` clears it. Both are for one-off events: a repeating event's dates are skipped or moved one at a time on the calendar. Players see them only on events they can already see. `ask_after: true` rings the event's bell (the owner or a co-DM may): once its day passes, the calendar asks the owner what became of it. Every other event is silent and simply reads as happened, so ring it only for the few whose outcome matters; `ask_after: false` silences it again. Players never see it. A journey over several days is one event with an end date, not one event a day."
 
 // outcomeSpec is a row's status and line, as read.
 type outcomeSpec struct {
@@ -16,9 +16,10 @@ type outcomeSpec struct {
 	line        string
 	lineSet     bool
 	lineCleared bool
+	ask         *bool // the bell; nil when the row leaves it out
 }
 
-func (o outcomeSpec) set() bool { return o.status != "" || o.lineSet }
+func (o outcomeSpec) set() bool { return o.status != "" || o.lineSet || o.ask != nil }
 
 // statusWords are what a summary says each status does.
 var statusWords = map[string]string{
@@ -55,17 +56,27 @@ func readOutcome(r Record) (outcomeSpec, error) {
 			return o, badRequestf("what_happened can be up to %d characters", calendar.MaxOutcomeChars)
 		}
 	}
+	ask, ok, err := readBool(r, "ask_after")
+	if err != nil {
+		return o, err
+	}
+	if ok {
+		o.ask = &ask
+	}
 	return o, nil
 }
 
 // check refuses what the calendar would: a status on a repeating event, a
 // move on a new event, and a move with no new date.
-func (o outcomeSpec) check(r Record, repeating, moving bool) error {
+func (o outcomeSpec) check(a Actor, r Record, repeating, moving bool) error {
 	if !o.set() {
 		return nil
 	}
 	if r.Action == ActionDelete {
-		return badRequestf("status and what_happened don't go with action: delete")
+		return badRequestf("status, what_happened and ask_after don't go with action: delete")
+	}
+	if o.ask != nil && !a.CanAuthorDmOnly() {
+		return badRequestf("only the owner or a co-DM chooses which events ask what became of them")
 	}
 	if repeating && (o.status != "" && o.status != calendar.EventStatusPlanned || o.lineSet && !o.lineCleared) {
 		return badRequestf("status and what_happened are for one-off events; a repeating event's dates are skipped or moved one at a time on the calendar")
@@ -93,6 +104,9 @@ func (o outcomeSpec) summary() string {
 	case o.lineSet:
 		parts = append(parts, "notes what happened: "+quote(o.line))
 	}
+	if o.ask != nil {
+		parts = append(parts, yesNo(*o.ask, "asks you afterwards what became of it", "makes it silent"))
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -109,6 +123,7 @@ func (o outcomeSpec) toCreate(in *calendar.CreateEventInput) {
 		line := o.line
 		in.Outcome = &line
 	}
+	in.AskAfter = o.ask != nil && *o.ask
 }
 
 func (o outcomeSpec) toUpdate(in *calendar.UpdateEventInput) {
@@ -120,6 +135,9 @@ func (o outcomeSpec) toUpdate(in *calendar.UpdateEventInput) {
 		in.Outcome = patch.Null[string]()
 	case o.lineSet:
 		in.Outcome = patch.Of(o.line)
+	}
+	if o.ask != nil {
+		in.AskAfter = patch.Of(*o.ask)
 	}
 }
 

@@ -410,16 +410,15 @@
 
       again = function () { schedule(RETRY); };
 
-      var dropped = false;
+      var dropped = false, ever = false;
       function connect() {
         if (destroyed) return;
         try {
           var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
           var sock = new WebSocket(proto + '//' + location.host + '/ws?campaign=' + encodeURIComponent(campaignId));
-          var opened = false;
           ws = sock;
           sock.addEventListener('open', function () {
-            opened = true;
+            ever = true;
             wsDelay = 2000;
             // A save while the connection was down sent its nudge to nobody
             // (the server drops a reader's sockets when their access is lowered),
@@ -435,8 +434,10 @@
           sock.addEventListener('close', function () {
             if (ws !== sock) return;
             ws = null;
-            // Never opened: the reader is not signed in, nothing to follow.
-            if (destroyed || !opened) return;
+            // The first socket never opening means not signed in: nothing to
+            // follow. Once one has opened, a retry that fails (the server
+            // restarting, the network gone) keeps retrying with the backoff.
+            if (destroyed || !ever) return;
             dropped = true;
             wsTimer = setTimeout(connect, wsDelay);
             wsDelay = Math.min(wsDelay * 2, 60000);

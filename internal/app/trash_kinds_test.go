@@ -22,7 +22,7 @@ func TestGameNightTrash_RestoreEmailsBackOn(t *testing.T) {
 		got <- campaignID + "/" + s.ID
 	}}
 	link, err := g.RestoreTrashed(context.Background(), "c1", "s1")
-	if err != nil || link != "/campaigns/c1/sessions/s1" {
+	if err != nil || link != "/campaigns/c1/logbook?night=s1" {
 		t.Fatalf("RestoreTrashed = %q, %v", link, err)
 	}
 	select {

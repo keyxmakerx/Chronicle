@@ -843,8 +843,8 @@ test('a recap with formatting is never edited as plain text in the calendar', ()
   assert.match(v._gnExtraHTML('plain', '2026-10-08'), /data-gn-recap="edit"><i class="fa-solid fa-pen"><\/i> Edit the recap/);
   const rich = v._gnExtraHTML('rich', '2026-10-08');
   assert.doesNotMatch(rich, /data-gn-recap="edit"/, 'no plain-text editor for a formatted recap');
-  assert.match(rich, /<a class="lnk" href="\/campaigns\/c1\/sessions\/rich">.*Edit on the page/);
-  v._gnRecapFor = 'rich';
+  assert.match(rich, /<a class="lnk" href="\/campaigns\/c1\/logbook\?night=rich&date=2026-10-08&write=1">.*Edit on the page/);
+  v._gnRecapFor = 'rich|2026-10-08';
   assert.doesNotMatch(v._gnExtraHTML('rich', '2026-10-08'), /data-gn-recap-input/, 'even when asked, the textarea never opens on it');
   const doc = v._gnExtraHTML('doc', '2026-10-08');
   assert.doesNotMatch(doc, /data-gn-recap="edit"/, 'a recap from the page editor is its JSON, never put in the textarea');

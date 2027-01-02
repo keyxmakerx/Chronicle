@@ -176,7 +176,7 @@ func TestMarkCompleteCarriesSkippedNights(t *testing.T) {
 	svc := newTestSessionService(repo).(*sessionService)
 	done := weeklySeries("2026-12-10")
 	done.Status = StatusCompleted
-	next := svc.generateNextOccurrence(context.Background(), &done)
+	next, _ := svc.generateNextOccurrence(context.Background(), &done)
 	if next == nil {
 		t.Fatal("want the next night")
 	}

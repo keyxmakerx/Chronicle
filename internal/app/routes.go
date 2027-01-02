@@ -1503,6 +1503,7 @@ type navAppDef struct {
 	pinned  bool   // starts in Pinned for a campaign that never arranged its sidebar
 	system  bool   // the enabled game system's reference; label, icon and path come from it
 	group   string // the app drawer's group (navDrawerGroups)
+	part    bool   // switched with another app's addons, so its drawer tile offers no Turn off
 	line    string // the app drawer's one line on what the app is for
 }
 
@@ -1516,6 +1517,9 @@ var navAppCatalog = []navAppDef{
 	{slug: "notes", label: "Journal", icon: "fa-book-open", path: "/journal", addons: []string{"notes"}, access: campaigns.NavAccessMember, pinned: true, group: "world", line: "Notes for you and for the party"},
 	{slug: "calendar", label: "Calendar", icon: "fa-calendar-days", path: "/apps/calendar", addons: []string{calendar.PluginSlug}, access: campaigns.NavAccessMemberOrAdmin, pinned: true, group: "table", line: "Days, moons, weather and what is coming"},
 	{slug: "sessions", label: "Game nights", icon: "fa-dice-d20", path: "/game-nights", addons: []string{"sessions"}, needs: []string{calendar.PluginSlug}, access: campaigns.NavAccessMember, group: "table", line: "When you play, and who can come"},
+	// A second page of Game nights: turning it off from its own tile would
+	// turn game nights off, so only Game nights carries that switch.
+	{slug: "logbook", label: "Logbook", icon: "fa-book-bookmark", path: "/logbook", addons: []string{"sessions"}, needs: []string{calendar.PluginSlug}, access: campaigns.NavAccessMember, group: "table", line: "Every game night's story, in order", part: true},
 	{slug: "maps", label: "Maps", icon: "fa-map", path: "/maps", addons: []string{"maps"}, access: campaigns.NavAccessAnyone, group: "world", line: "Your world, with pins to pages"},
 	{slug: "characters", label: "Characters", icon: "fa-masks-theater", path: "/characters", caption: "Party & NPCs", addons: []string{entities.AddonPlayerCharacterClaiming, "npcs"}, access: campaigns.NavAccessAnyone, group: "table", line: "The party and the people they meet"},
 	{slug: "armory", label: "Armory", icon: "fa-shield-halved", path: "/armory", addons: []string{"armory"}, access: campaigns.NavAccessAnyone, group: "goods", line: "Every item, and who carries it"},
@@ -3414,6 +3418,7 @@ func (a *App) RegisterRoutes() {
 	// are the campaign's own setting (customize_effectlooks.go).
 	effectLooksNotifier := &effectLooksLive{}
 	campaignHandler.RegisterCustomizeSection(newEffectLooksSection(campaignService, effectLooksNotifier))
+	campaignHandler.SetTableRulesChanged(effectLooksNotifier.TableRulesChanged)
 	campaignHandler.RegisterCustomizeTab(entities.EffectLooksTabFactory(func(ctx context.Context, campaignID string) ([]entities.Entity, error) {
 		return entityService.ListClaimed(ctx, campaignID, int(campaigns.RoleOwner), "")
 	}))
@@ -3490,8 +3495,13 @@ func (a *App) RegisterRoutes() {
 	// authenticated users get the App layout with sidebar, while guests
 	// see a standalone page with signup CTA.
 	discoverPages := discoverPagesAdapter{pages: entities.NewVisitorPages(a.DB, entityHandler)}
+	// The calendar is built further down, so its answer is filled in there.
+	frontSky := func(context.Context, string) string { return "" }
 	e.GET("/", func(c *echo.Context) error {
 		worlds := campaigns.BuildDiscover(c.Request().Context(), campaignService, discoverPages)
+		if worlds.WantsSky() {
+			worlds.SkyCalendarID = frontSky(c.Request().Context(), worlds.Lead.ID)
+		}
 		if auth.GetSession(c) != nil {
 			return middleware.Render(c, http.StatusOK, pages.DiscoverAuthPage(worlds))
 		}
@@ -3507,6 +3517,7 @@ func (a *App) RegisterRoutes() {
 		practiceRepo = entities.NewPracticeRepository(a.DB)
 	}
 	entityHandler.SetSidebarNodeRepo(sidebarNodeRepo)
+	entityHandler.SetMenuRows(entities.NewMenuRowRepository(a.DB))
 	folderService := entities.NewFolderService(sidebarNodeRepo, entityRepo, entityTypeRepo, entities.NewChildOrderRepository(a.DB), entities.NewSidebarPinRepository(a.DB))
 	entityHandler.SetFolderService(folderService)
 	entityHandler.SetFavoriteRepo(favoriteRepo)
@@ -3532,7 +3543,8 @@ func (a *App) RegisterRoutes() {
 			{Name: "standing", Scripts: []string{"js/standing.js"}},
 			{Name: entities.FamilyTreeWidgetName, Scripts: []string{"js/family_tree.js"}},
 			{Name: "hero-builder", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_builder.js"}},
-			{Name: "hero-creator", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_stage.js", "js/hero_creator.js"}},
+			{Name: "hero-creator", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_stage.js", "js/hero_portrait.js", "js/hero_burst.js", "js/hero_hands_drag.js", "js/hero_hands.js", "js/hero_creator.js"}},
+			{Name: "hero-portrait", Scripts: []string{"js/hero_portrait.js"}},
 			{Name: "hero-tryout", Scripts: []string{"js/hero_tryout.js"}},
 			{Name: "hero-looks", Scripts: []string{"js/hero_borders.js", "js/hero_border_picker.js", "js/hero_workshop.js", "js/hero_looks.js"}},
 			{Name: "effect-looks", Scripts: []string{"js/effect_looks.js"}},
@@ -3723,6 +3735,7 @@ func (a *App) RegisterRoutes() {
 	// Reuses the same entityVisibilityFilterAdapter sessions, npcs and
 	// armory wire above/below — never a second copy of the predicate.
 	mediaHandler.SetEntityVisibilityFilter(&entityVisibilityFilterAdapter{svc: entityService})
+	mediaHandler.SetPagePictures(entities.NewPagePictures(a.DB, entityService))
 	mediaHandler.AddHiddenPictureUses(media.NewDirectorPictureUses(a.DB))
 	// A degraded plugin has no tables to ask, and its failure must not take
 	// the whole picture list down.
@@ -4514,6 +4527,16 @@ func (a *App) RegisterRoutes() {
 	calendarKindRepo := calendar.NewEventKindRepository(a.DB)
 	calendarWeatherRepo := calendar.NewWeatherRepository(a.DB)
 	calendarService := calendar.NewCalendarService(calendarRepo, calendarEventRepo, calendarKindRepo, calendarWeatherRepo)
+	// The front page's sky, read as a visitor with no account sees it, whoever
+	// is looking: it is the same page for everyone.
+	if a.PluginHealth == nil || a.PluginHealth.IsHealthy(calendar.PluginSlug) {
+		frontSky = func(ctx context.Context, campaignID string) string {
+			if on, err := addonService.IsEnabledForCampaign(ctx, campaignID, calendar.PluginSlug); err != nil || !on {
+				return ""
+			}
+			return headerSkyCalendarID(ctx, calendarService, campaignID, permissions.RequestViewer(permissions.RoleNone, ""))
+		}
+	}
 	// The players' weather forecast is blurred under a key from the site
 	// secret, so the blur cannot be replayed and stays put across restarts.
 	if keyed, ok := calendarService.(interface{ SetForecastSecret(string) }); ok {
@@ -4798,6 +4821,12 @@ func (a *App) RegisterRoutes() {
 	syncService.SetPendingDeviceBell(pendingDeviceBell{camps: campaignService, bell: sessionsService})
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
+	sessionsHandler.SetLogbook(sessions.NewLogbookReader(a.DB), &logbookPagesAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
+	nightPictures := sessions.NewNightPictures(a.DB)
+	nightPresence := sessions.NewNightPresence(a.DB)
+	sessionsHandler.SetNightPresence(nightPresence)
+	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler, pages: entityService}
+	sessionsHandler.SetNightPictures(nightPictures, nightPicturesFor)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
 	sessionsHandler.SetMailSender(smtpService, a.Config.BaseURL)
 	// People's notification choices (Account settings) filter the bell and
@@ -4809,7 +4838,7 @@ func (a *App) RegisterRoutes() {
 	sightingService := sessions.NewSightingService(sessions.NewSightingRepository(a.DB), sessionsRepo,
 		&entityCampaignCheckerAdapter{svc: entityService}, &entityVisibilityFilterAdapter{svc: entityService})
 	sessionsHandler.SetSightingService(sightingService)
-	// The Last seen block's, the session edit dialog's and the night's Real date card's scripts load on
+	// The Last seen block's, the logbook's, the session edit dialog's and the night's Real date card's scripts load on
 	// sight (ADR-063); the block itself is
 	// registered with the other page blocks below.
 	a.registerPlugin(PluginRegistration{
@@ -4817,9 +4846,12 @@ func (a *App) RegisterRoutes() {
 		StaticFS: echo.MustSubFS(sessions.StaticAssetsFS, "static"),
 		Widgets: []PluginWidget{
 			{Name: "availability", Scripts: []string{"/static/js/availability.js"}},
+			{Name: "coming-up", Scripts: []string{"/static/js/widgets/coming_up.js"}},
 			{Name: "last-seen", Scripts: []string{"js/last_seen.js"}},
+			{Name: "logbook", Scripts: []string{"js/logbook.js"}},
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},
 			{Name: "night-date", Scripts: []string{"js/night_date.js"}},
+			{Name: "night-picture", Scripts: []string{"js/night_picture.js"}},
 		},
 	})
 	// Game-night links open the real-world calendar; with the calendar plugin
@@ -4828,6 +4860,7 @@ func (a *App) RegisterRoutes() {
 		sessionsHandler.SetCalendarFinder(&realWorldCalendarFinderAdapter{svc: calendarService})
 		sessionsHandler.SetSessionEventSource(&sessionEventSourceAdapter{svc: calendarService})
 		sessionsHandler.SetWorldDateWorder(&worldDateWorderAdapter{svc: calendarService})
+		sessionsHandler.SetLookBackFinder(&nightLookBack{svc: calendarService})
 	}
 
 	if a.PluginHealth.IsHealthy("sessions") {
@@ -5471,13 +5504,17 @@ func (a *App) RegisterRoutes() {
 	notePages := &notesPagesAdapter{svc: entityService}
 	noteHandler.SetPageNamer(notePages)
 	noteHandler.SetPageLinker(notePages)
-	// Each game night gives every member a Journal entry; the night's page
+	// Each game night gives every member a Journal entry; the night's log
 	// reads the ones the DM can read for the check-in.
 	nightEntries := sessions.NewNightEntryService(sessionsRepo, sessions.NewNightEntryRepository(a.DB),
 		&nightJournalAdapter{svc: noteSvc}, notePages, sessions.NewSightingRepository(a.DB))
 	nightJournal := &nightJournalAdapter{svc: noteSvc}
 	nightEntries.SetLines(sessions.NewNightLineRepository(a.DB), &nightPageResolver{svc: entityService}, nightJournal)
 	sessionsHandler.SetNightEntryService(nightEntries)
+	// The hero's log shares its written lines with the night's.
+	if a.PluginHealth.IsHealthy(sessions.PluginSlug) {
+		stashSvc.SetHeroNights(&armoryHeroNightAdapter{lines: nightEntries, addons: addonService})
+	}
 	journalNights := &journalNightsAdapter{svc: nightEntries, sessions: sessionsService, addons: addonService}
 	noteSvc.SetNightEntries(journalNights)
 	noteHandler.SetNightEntries(journalNights)
@@ -5527,17 +5564,24 @@ func (a *App) RegisterRoutes() {
 	// the rest of what other plugins hold about the person goes.
 	auth.ConfigureAccountDeletion(authService, &accountDeletionAdapter{campaigns: campaignService})
 	auth.OnAccountDeleted(authService, func(ctx context.Context, userID string) {
-		forgetDeletedAccount(ctx, userID, entityRepo, entityNotesRepo, noteRepo, syncService)
+		forgetDeletedAccount(ctx, userID, entityRepo, entityNotesRepo, noteRepo, sessionsRepo, syncService)
 		if practiceRepo != nil {
 			if _, err := practiceRepo.DeleteForUserEverywhere(ctx, userID); err != nil {
 				slog.Error("clearing deleted account's practice heroes failed", slog.String("user_id", userID), slog.Any("error", err))
 			}
 		}
 	})
+	// A night's question is not asked of someone who has left its campaign.
+	campaigns.OnMemberRemoved(campaignService, func(ctx context.Context, campaignID, userID string) {
+		if err := sessionsRepo.ReadCampaignAsks(ctx, campaignID, userID); err != nil {
+			slog.Error("clearing a former member's game-night asks failed",
+				slog.String("campaign_id", campaignID), slog.String("user_id", userID), slog.Any("error", err))
+		}
+	})
 	// Merging a guest: their characters and notes in the campaign go to the
 	// account they merged into, before the guest account is emptied.
 	auth.OnGuestMerged(authService, func(ctx context.Context, campaignID, guestID, targetID string) error {
-		if err := moveGuestThings(ctx, campaignID, guestID, targetID, entityRepo, entityNotesRepo, noteRepo); err != nil {
+		if err := moveGuestThings(ctx, campaignID, guestID, targetID, entityRepo, entityNotesRepo, noteRepo, sessionsRepo); err != nil {
 			return err
 		}
 		if practiceRepo == nil {
@@ -6051,6 +6095,11 @@ func (a *App) RegisterRoutes() {
 
 	registerWhereItIsBlock(blockRegistry, mapsService)
 	registerLastSeenBlock(blockRegistry, sightingService)
+	entityHandler.SetTieSource(&pageTiesAdapter{
+		addons: addonService, pages: entityService, rels: relHandler, maps: mapsService,
+		sightings: sightingService, nights: sessionsService, answers: sessions.NewLogbookReader(a.DB),
+	})
+	registerFitsInBlock(blockRegistry, entityHandler)
 
 	// NPC gallery block — embeds a compact NPC grid on entity pages/dashboards.
 	blockRegistry.Register(entities.BlockMeta{
@@ -6345,7 +6394,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetEntityExporter(&entityExportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
 	exportSvc.SetCalendarExporter(&calendarExportAdapter{svc: calendarService, versions: eraVersionService})
 	exportSvc.SetTimelineExporter(&timelineExportAdapter{svc: timelineSvc})
-	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService})
+	exportSvc.SetSessionExporter(&sessionExportAdapter{svc: sessionsService, pictures: nightPictures, presence: nightPresence})
 	exportSvc.SetMapExporter(&mapExportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService})
 	exportSvc.SetNoteExporter(&noteExportAdapter{svc: noteSvc})
 	exportSvc.SetAddonExporter(&addonExportAdapter{svc: addonService})
@@ -6354,7 +6403,7 @@ func (a *App) RegisterRoutes() {
 	exportSvc.SetEntityImporter(&entityImportAdapter{entitySvc: entityService, tagSvc: tagService, relationSvc: relService, placeSvc: placeService, layouts: pageLayoutService, fieldSwitch: fieldSwitchService})
 	exportSvc.SetCalendarImporter(&calendarImportAdapter{svc: calendarService, versions: eraVersionService, users: authService})
 	exportSvc.SetTimelineImporter(&timelineImportAdapter{svc: timelineSvc, users: authService})
-	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService})
+	exportSvc.SetSessionImporter(&sessionImportAdapter{svc: sessionsService, pictures: nightPictures, presence: nightPresence})
 	exportSvc.SetMapImporter(&mapImportAdapter{mapSvc: mapsService, drawingSvc: drawingService, hexSvc: hexService, users: authService})
 	exportSvc.SetNoteImporter(&noteImportAdapter{svc: noteSvc})
 	exportSvc.SetAddonImporter(&addonImportAdapter{svc: addonService})
@@ -6690,6 +6739,7 @@ func (a *App) RegisterRoutes() {
 	// AI Import's review warns about hero values the creator would refuse.
 	aiWorkspaceHandler.SetHeroPicks(heroPickChecker{planner: heroPlannerAdapter{choices: characterChoiceSvc}})
 	entityHandler.SetVisitorPlanner(heroPlannerAdapter{choices: characterChoiceSvc})
+	entityHandler.SetHeroPictures(heroPicturesAdapter{manifest: manifestFor})
 	entityHandler.SetHeroTerms(heroTermsAdapter{choices: characterChoiceSvc})
 	// A player's Foundry edit is judged with the same plan the web door uses.
 	syncAPIHandler.SetHeroPlanner(heroPlannerAdapter{choices: characterChoiceSvc})
@@ -7435,14 +7485,15 @@ func (a *App) RegisterRoutes() {
 
 	// Game-system widget panels under NPC page titles (manifest entity_panels).
 	// Crafting adds the Drops panel on the same NPC and creature pages.
-	entityHandler.SetSystemPanelResolver(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
+	// Encounters puts "Try it in a fight" first on the same pages.
+	entityHandler.SetSystemPanelResolver(withTryPanel(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
 		func(ctx context.Context, campaignID string) bool {
 			if !a.PluginHealth.IsHealthy(crafting.PluginSlug) {
 				return false
 			}
 			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, crafting.AddonSlug)
 			return err == nil && on
-		}))
+		}), characterListService, func() bool { return a.PluginHealth.IsHealthy(encounters.PluginSlug) }))
 
 	// Per-page game-system state. system_state.updated is not a change-feed
 	// type, so the recording wrapper passes it straight to the hub. Kept for
@@ -7735,17 +7786,23 @@ func (a *App) RegisterRoutes() {
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			worldturn.RegisterAppRoutes(notesApp, turnHandler, addonService)
 		}
-		if n, ok := sessionsService.(interface {
-			SetNightPlayedListener(sessions.NightPlayedListener)
-		}); ok {
-			n.SetNightPlayedListener(turnSrc)
-		} else {
-			slog.Error("world turn: the sessions service cannot be heard, so a played night offers no turn")
-		}
 		exportSvc.SetWorldTurnExporter(&worldTurnExport{svc: turnSvc})
 		exportSvc.SetWorldTurnImporter(&worldTurnImport{svc: turnSvc})
 	} else {
 		slog.Warn("worldturn plugin degraded — the World turn card and its news block are not available")
+	}
+	// A played night offers the world turn (which does nothing until its own
+	// service is wired) and lets a calendar ask what became of its events.
+	nightHeard := nightPlayedListeners{turnSrc}
+	if a.PluginHealth.IsHealthy(calendar.PluginSlug) {
+		nightHeard = append(nightHeard, calendarService)
+	}
+	if n, ok := sessionsService.(interface {
+		SetNightPlayedListener(sessions.NightPlayedListener)
+	}); ok {
+		n.SetNightPlayedListener(nightHeard)
+	} else {
+		slog.Error("the sessions service cannot be heard, so a played night offers no world turn and no looking back")
 	}
 	// Mysteries: what the party must work out and the pages that give it away,
 	// as a DM Screen card and a Director-only page block, with the answers
@@ -8065,6 +8122,7 @@ func (a *App) RegisterRoutes() {
 		if rollsPower != nil {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
+		encounterPages.layers, encounterPages.addons = layersSvc, addonService
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
 		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
 		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {
@@ -8212,6 +8270,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "encounters", Scripts: []string{"js/creature_fold.js", "js/encounters.js"}},
 			{Name: "encounter-run", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js"}},
+			{Name: "encounter-try", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js", "js/encounter_try.js"}},
 		},
 	})
 	// The log of played fights; nil while the plugin is degraded.
@@ -8230,6 +8289,7 @@ func (a *App) RegisterRoutes() {
 		scenes := &encountersSceneAdapter{
 			members: campaignService, svc: entityService, cards: entities.NewPageCards(a.DB),
 			reveal: &dmHiddenAdapter{entities: entityService, lists: characterListService},
+			hub:    wsHub,
 		}
 		if d, ok := encounterSvc.(interface {
 			SetSceneDirectory(encounters.SceneDirectory)
@@ -8265,9 +8325,16 @@ func (a *App) RegisterRoutes() {
 		}
 		runHandler := encounters.NewRunHandler(runSvc)
 		encounters.RegisterRunRoutes(e, runHandler, campaignService, authService)
+		// Practice fights: their own table and service, wired to no listener,
+		// change hook or publisher, so a practice reaches no one else. The
+		// run repository is passed only to read the pools a fight starts from.
+		practiceSvc := encounters.NewPracticeService(encounters.NewPracticeRepository(a.DB),
+			encounters.NewRunRepository(a.DB), encounterSvc, encounterPages)
+		encounters.RegisterPracticeRoutes(e, encounters.NewPracticeHandler(practiceSvc), campaignService, authService)
 		// The Fight tab of the Foundry frame's DM Screen.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			encounters.RegisterRunAppRoutes(notesApp, runHandler)
+			dmScreenHandler.SetPageTeller(dmPageTeller{run: runSvc})
 		}
 	} else {
 		slog.Warn("encounters plugin degraded — routes not registered")
@@ -8408,6 +8475,7 @@ func (a *App) RegisterRoutes() {
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
 	levelUpLive.bus = wsEventBus
+	sessions.ConfigureBellRinger(sessionsService, &bellRinger{bus: wsEventBus})
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)
@@ -8516,6 +8584,7 @@ var editorScripts = []string{
 	"/static/js/widgets/editor_image.js",
 	"/static/js/widgets/editor_rolltable.js",
 	"/static/js/widgets/editor_diagram.js",
+	"/static/js/widgets/editor_phone.js",
 }
 
 // withEditor lists the editor's parts, then a widget's own scripts.
@@ -8559,6 +8628,7 @@ var coreWidgets = []PluginWidget{
 	// The calendar and the look page ask for these two when they show a sky.
 	{Name: "sky-pane", Scripts: skyScripts},
 	{Name: "header-sky", Scripts: withSky(headerSkyScript)},
+	{Name: "discover-sky", Scripts: []string{"/static/js/widgets/discover_sky.js"}},
 	{Name: "campaign-leave", Scripts: []string{"/static/js/widgets/campaign_leave.js"}},
 	{Name: "account-campaign", Scripts: []string{"/static/js/widgets/account_campaign.js"}},
 	{Name: "invitation-time", Scripts: []string{"/static/js/widgets/invitation_time.js"}},
@@ -8570,6 +8640,11 @@ var coreWidgets = []PluginWidget{
 	{Name: "relation-graph", Scripts: []string{"/static/js/widgets/relation_graph.js"}},
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
+	// The bell slides out what it rings for through arrivals.js.
+	{Name: "notification-bell", Scripts: []string{"/static/js/arrivals.js", "/static/js/widgets/notification_bell.js"}},
+	// "Waiting for you": on the bell, the DM Screen and its own page.
+	{Name: "waiting-list", Scripts: []string{"/static/js/widgets/waiting_list.js"}},
+	{Name: "empty-parts", Scripts: []string{"/static/js/widgets/empty_parts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},
@@ -8625,6 +8700,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "shop_good_note", Scripts: []string{"/static/js/widgets/shop_good_note.js"}},
 	{Name: "shop_inventory", Scripts: []string{"/static/js/widgets/shop_stock_gen.js", "/static/js/widgets/shop_stock_fill.js", "/static/js/widgets/shop_inventory.js"}},
 	{Name: "hero-pack", Scripts: []string{"/static/js/widgets/craft_pictures.js", "/static/js/widgets/made_items.js", "/static/js/widgets/craft_results.js", "/static/js/widgets/craft_results_real.js", "/static/js/widgets/hero_pack.js"}},
+	{Name: "hero-log", Scripts: []string{"/static/js/widgets/hero_log.js"}},
 	// The street reads the calendar's hour and weather with the sky's own code.
 	{Name: "shop_street", Scripts: withSky("/static/js/widgets/shop_facades.js", "/static/js/widgets/shop_storefront_architecture.js", "/static/js/widgets/shop_storefront.js", "/static/js/widgets/shop_front_painted.js", "/static/js/widgets/shop_room_live.js", "/static/js/widgets/shop_street.js")},
 	{Name: "item_look", Scripts: []string{"/static/js/widgets/item_look_fx.js", "/static/js/widgets/item_look.js"}},
@@ -8749,16 +8825,18 @@ func (a *nightJournalAdapter) DeleteBlankEntry(ctx context.Context, campaignID, 
 }
 
 func (a *nightJournalAdapter) ReadableEntries(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) ([]sessions.NightNote, error) {
+	found, err := a.svc.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]*notes.Note, len(found))
+	for i := range found {
+		byID[found[i].ID] = &found[i]
+	}
 	out := make([]sessions.NightNote, 0, len(ids))
 	for _, id := range ids {
-		n, err := a.svc.GetByID(ctx, id)
-		if err != nil {
-			if isNotFound(err) {
-				continue // deleted by its writer
-			}
-			return nil, err
-		}
-		// The same predicate the notes routes apply before showing a note.
+		// Absent when its writer deleted it. The same predicate the notes routes apply before showing a note.
+		n := byID[id]
 		if n == nil || n.IsFolder || n.EntityID != nil || !n.CanView(v, campaignID) {
 			continue
 		}
@@ -8846,37 +8924,24 @@ func (a *nightPageResolver) ResolvePage(ctx context.Context, campaignID string, 
 	return hit, true, nil
 }
 
-// maxVisiblePageChecks bounds one batch visibility question.
+// maxVisiblePageChecks bounds one batch of a visibility question.
 const maxVisiblePageChecks = 100
 
 // VisiblePages reports which of ids v may view in the campaign, using the
 // entity service's own access check. A page of another campaign, a missing
 // one or one the check refuses is false.
 func (a *nightPageResolver) VisiblePages(ctx context.Context, campaignID string, v permissions.Viewer, ids []string) (map[string]bool, error) {
+	// Asked in batches, so no one statement grows without bound and no page is
+	// left unanswered, which would read as hidden.
 	out := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		if _, done := out[id]; done {
-			continue
-		}
-		if len(out) >= maxVisiblePageChecks {
-			break
-		}
-		out[id] = false
-		e, err := a.svc.GetByID(ctx, id)
+	for chunk := range slices.Chunk(ids, maxVisiblePageChecks) {
+		seen, err := a.svc.FilterViewableEntityIDs(ctx, campaignID, chunk, v.Role(), v.UserID())
 		if err != nil {
-			if isNotFound(err) {
-				continue
-			}
 			return nil, err
 		}
-		if e == nil || e.CampaignID != campaignID {
-			continue
+		for id, ok := range seen {
+			out[id] = ok
 		}
-		perm, err := a.svc.CheckEntityAccess(ctx, id, v.Role(), v.UserID())
-		if err != nil || perm == nil {
-			continue
-		}
-		out[id] = perm.CanView
 	}
 	return out, nil
 }
@@ -9761,11 +9826,11 @@ func (a *accountDeletionAdapter) LeaveAllCampaigns(ctx context.Context, userID s
 	return a.campaigns.LeaveAllForDeletedAccount(ctx, userID)
 }
 
-// moveGuestThings hands a merged guest's characters, notes and page notes
-// in their campaign to the account they merged into. A store that can't
+// moveGuestThings hands a merged guest's characters, notes, page notes and
+// game-night records in their campaign to the account they merged into. A store that can't
 // move is an error, never a skip: the guest's private notes are deleted
 // once the merge finishes, so anything left behind would be lost.
-func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, entityRepo, entityNotesRepo, noteRepo any) error {
+func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, entityRepo, entityNotesRepo, noteRepo, nightRepo any) error {
 	type mover func(context.Context, string, string, string) (int64, error)
 	var steps []mover
 	if r, ok := entityRepo.(interface {
@@ -9783,7 +9848,12 @@ func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, 
 	}); ok {
 		steps = append(steps, r.ReassignAuthor)
 	}
-	if len(steps) != 3 {
+	if r, ok := nightRepo.(interface {
+		ReassignNightRecords(context.Context, string, string, string) (int64, error)
+	}); ok {
+		steps = append(steps, r.ReassignNightRecords)
+	}
+	if len(steps) != 4 {
 		return fmt.Errorf("a store can't move a guest's things")
 	}
 	for _, fn := range steps {
@@ -9795,10 +9865,10 @@ func moveGuestThings(ctx context.Context, campaignID, guestID, targetID string, 
 }
 
 // forgetDeletedAccount clears what other plugins hold about a deleted
-// account: its characters' link to it, its private notes and its sync API
-// keys. Each repository is type-asserted so a test double without the
+// account: its characters' link to it, its private notes and night lines and
+// its sync API keys. Each repository is type-asserted so a test double without the
 // method just skips that step; a failure is logged and the rest still run.
-func forgetDeletedAccount(ctx context.Context, userID string, entityRepo, entityNotesRepo, noteRepo any, syncSvc syncapi.SyncAPIService) {
+func forgetDeletedAccount(ctx context.Context, userID string, entityRepo, entityNotesRepo, noteRepo, nightRepo any, syncSvc syncapi.SyncAPIService) {
 	type cleaner func(context.Context, string) (int64, error)
 	steps := map[string]cleaner{}
 	if r, ok := entityRepo.(interface {
@@ -9815,6 +9885,11 @@ func forgetDeletedAccount(ctx context.Context, userID string, entityRepo, entity
 		DeletePrivateByUser(context.Context, string) (int64, error)
 	}); ok {
 		steps["private notes"] = r.DeletePrivateByUser
+	}
+	if r, ok := nightRepo.(interface {
+		DeletePrivateNightLines(context.Context, string) (int64, error)
+	}); ok {
+		steps["private night lines"] = r.DeletePrivateNightLines
 	}
 	for name, fn := range steps {
 		if _, err := fn(ctx, userID); err != nil {

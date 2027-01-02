@@ -206,6 +206,17 @@ func (r *sessionRepository) MarkNotificationsReadForLink(ctx context.Context, us
 	return nil
 }
 
+// MoveUnreadNotificationLink points every member's unread notifications of one
+// type at a new address. A read one is left as the record it is.
+func (r *sessionRepository) MoveUnreadNotificationLink(ctx context.Context, ntype, from, to string) error {
+	if _, err := r.db.ExecContext(ctx,
+		`UPDATE notifications SET link = ? WHERE type = ? AND link = ? AND read_at IS NULL`,
+		to, ntype, from); err != nil {
+		return fmt.Errorf("moving notifications to a new link: %w", err)
+	}
+	return nil
+}
+
 // MarkAllNotificationsRead marks every unread notification for a user read.
 func (r *sessionRepository) MarkAllNotificationsRead(ctx context.Context, userID string) error {
 	_, err := r.db.ExecContext(ctx,

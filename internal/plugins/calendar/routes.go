@@ -82,7 +82,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/calendars/:calid/structure/preview", h.StructureEditPreview, campaigns.RequireRole(campaigns.RoleOwner))
 	cg.POST("/calendars/:calid/structure", h.StructureEditApply, campaigns.RequireRole(campaigns.RoleOwner))
 	// Calendar settings' "When a day passes" switch, saved as it changes.
-	cg.PUT("/calendars/:calid/day-passes", h.SetAskWhenDayPassesAPI, campaigns.RequireRole(campaigns.RoleOwner))
+	cg.PUT("/calendars/:calid/day-passes", h.SetLookBackSettingsAPI, campaigns.RequireRole(campaigns.RoleOwner))
 
 	// Calendar reads (Player) — re-registered under the public-capable group
 	// below, whose registration wins for the same path (see maps/routes.go's
@@ -156,7 +156,8 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	g.GET("/calendars/:calid/events/index", h.ListEventIndexAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// What the calendar asks about after today moves past events: Owner,
 	// like setting today.
-	g.GET("/calendars/:calid/events/passed", h.ListPassedEventsAPI, campaigns.RequireRole(campaigns.RoleOwner))
+	g.GET("/calendars/:calid/look-back", h.LookBackAPI, campaigns.RequireRole(campaigns.RoleOwner))
+	g.PUT("/calendars/:calid/look-back", h.SetLookedBackAPI, campaigns.RequireRole(campaigns.RoleOwner))
 	// Setting today: Owner, like the settings save. Served to an allowed app
 	// too; the rest of PUT /calendars/:calid stays on the site.
 	g.PUT("/calendars/:calid/today", h.SetTodayAPI, campaigns.RequireRole(campaigns.RoleOwner))

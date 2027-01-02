@@ -72,3 +72,46 @@ func TestNPCStandInAdapter(t *testing.T) {
 		})
 	}
 }
+
+// standInRepo lists one creature, whose keywords are Undead.
+type standInRepo struct{ npcs.NPCRepository }
+
+func (standInRepo) FindCharacterTypeIDs(context.Context, string) ([]int, error) { return []int{2}, nil }
+func (standInRepo) ListRevealedIDs(context.Context, string, []int, npcs.NPCListOptions) ([]string, error) {
+	return []string{"c"}, nil
+}
+func (standInRepo) GetNPCCardsByIDs(context.Context, string, []string) ([]npcs.NPCCard, error) {
+	return []npcs.NPCCard{{ID: "c", Name: "The pale one", TypeID: 2, Fields: map[string]any{"keywords": "Undead"}}}, nil
+}
+
+func (standInRepo) FilterViewableEntityIDs(context.Context, string, []string, int, string) (map[string]bool, error) {
+	return map[string]bool{"c": true}, nil
+}
+
+type keptStandInTypes struct{ fakeStandInTypes }
+
+func (keptStandInTypes) KeptFromPlayers(_ context.Context, _ string, pages ...*entities.Entity) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range pages {
+		out[p.ID] = true
+	}
+	return out
+}
+
+// Fields a page's layout keeps for the Director pick no figure for a player's
+// card, the way the list makes it: hidden fields out first, then stand-ins.
+func TestNPCStandInAdapter_KeptFields(t *testing.T) {
+	types := keptStandInTypes{fakeStandInTypes{{ID: 2, Slug: "creature", Fields: []entities.FieldDefinition{{Key: "keywords"}}}}}
+	svc := npcs.NewNPCService(standInRepo{}, standInRepo{}, standInRepo{})
+	svc.SetStandInPicker(&npcStandInAdapter{tags: fakeStandInTags{}, types: types})
+	svc.SetFieldHider(npcFieldHider{types: types})
+	for role, want := range map[int]string{1: "monstrous", 2: "monstrous", 3: "undead"} {
+		cards, _, err := svc.ListNPCs(context.Background(), "camp", role, "u1", npcs.NPCListOptions{PerPage: 5, IncludeDmOnlyTags: role == 3})
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("role %d: %v, %v", role, cards, err)
+		}
+		if got := cards[0].StandIn.StaticPath; got != "/static/img/standins/"+want+".svg" {
+			t.Errorf("role %d: figure %s, want %s", role, got, want)
+		}
+	}
+}

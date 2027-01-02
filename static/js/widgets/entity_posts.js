@@ -168,7 +168,13 @@
 
       function render() {
         if (state.loading) {
-          el.innerHTML = '<div class="text-sm text-fg-muted py-4">Loading posts...</div>';
+          el.innerHTML = editable ? '<div class="text-sm text-fg-muted py-4">Loading posts...</div>' : '';
+          return;
+        }
+
+        // Only the people who could add a post are told there are none.
+        if (state.posts.length === 0 && !editable) {
+          el.innerHTML = '';
           return;
         }
 
@@ -183,7 +189,7 @@
         }
         html += '</h2>';
         if (editable) {
-          html += '<button class="btn-secondary text-sm" data-action="create-post">';
+          html += '<button class="btn-secondary text-sm" data-action="create-post" data-part-start="focus">';
           html += '<i class="fa-solid fa-plus word-ic"></i>Add post';
           html += '</button>';
         }
@@ -192,11 +198,7 @@
         // Post list.
         if (state.posts.length === 0) {
           html += '<div class="card p-6 text-center">';
-          html += '<p class="text-sm text-fg-muted">No posts yet.';
-          if (editable) {
-            html += ' Add a post for anything that needs its own section on this page.';
-          }
-          html += '</p></div>';
+          html += '<p class="text-sm text-fg-muted">No posts yet. Add a post for anything that needs its own section on this page.</p></div>';
         } else {
           html += '<div class="space-y-2">';
           for (var i = 0; i < state.posts.length; i++) {
@@ -208,6 +210,9 @@
         // Taken out first: clearing the list would empty an editor left in it.
         Object.keys(editors).forEach(function (id) { if (editors[id].parentNode) editors[id].parentNode.removeChild(editors[id]); });
         el.innerHTML = html;
+        el.toggleAttribute('data-empty-box', state.posts.length === 0);
+        if (state.posts.length === 0) el.setAttribute('data-part-empty', 'a post');
+        else el.removeAttribute('data-part-empty');
         placeEditor();
         if (Chronicle.EditorDiagram && Chronicle.EditorDiagram.hydrate) Chronicle.EditorDiagram.hydrate(el);
         // [[links]] to notes in a post's HTML are labelled for this reader.

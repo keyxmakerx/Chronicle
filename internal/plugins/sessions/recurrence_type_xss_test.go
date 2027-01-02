@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/patch"
-	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
 // TestUpdateSession_RefusesUnknownRecurrenceType pins the write-path validation:
@@ -95,11 +94,10 @@ func TestUpdateSession_AcceptsValidAndNilRecurrenceType(t *testing.T) {
 // render it escaped so it cannot break out of the recType JS string literal.
 func TestEditSessionModal_EscapesHostileRecurrenceType(t *testing.T) {
 	payload := `');alert(1)//`
-	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1", Name: "Test"}}
 	session := &Session{ID: "sess-1", CampaignID: "camp-1", Name: "Game", Status: StatusPlanned, RecurrenceType: &payload}
 
 	var buf bytes.Buffer
-	if err := editSessionModal(cc, session, "csrf").Render(context.Background(), &buf); err != nil {
+	if err := editSessionModal(session, "/campaigns/camp-1/sessions/sess-1", "edit").Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
 	html := buf.String()

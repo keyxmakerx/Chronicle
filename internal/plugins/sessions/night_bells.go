@@ -258,7 +258,7 @@ func (s *nightEntryService) ownEntry(ctx context.Context, campaignID string, v p
 
 // bellsBefore tells each member the night is coming. It makes no entry: one
 // is started on request, so the bell opens the member's entry only when they
-// already have one, and the night's page otherwise.
+// already have one, and the night's chapter otherwise.
 func (s *nightEntryService) bellsBefore(ctx context.Context, sess Session, date string, start, now time.Time, members []NightBellMember) error {
 	rows, err := s.entries.ListNightEntries(ctx, sess.ID, date)
 	if err != nil {

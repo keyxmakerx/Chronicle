@@ -78,11 +78,20 @@ var calloutNotifTypes = map[string]bool{
 func BuildCallout(unread []Notification, zoneSet bool, now time.Time) Callout {
 	pending := 0
 	link := ""
+	// Two asks about one night are one thing to answer. OpenAsks gives a
+	// series' asks the same link, so the link names what is asked.
+	asked := map[string]bool{}
 	for _, n := range unread {
 		// ReadAt is the truth, not a derived flag: the store records WHEN a row
 		// was read and leaves it nil otherwise, so nil is unread.
 		if n.ReadAt != nil || !calloutNotifTypes[n.Type] {
 			continue
+		}
+		if n.Type == NotifSessionScheduled && n.Link != nil && *n.Link != "" {
+			if asked[*n.Link] {
+				continue
+			}
+			asked[*n.Link] = true
 		}
 		pending++
 		// The FIRST unanswered one wins the link, and the list arrives newest

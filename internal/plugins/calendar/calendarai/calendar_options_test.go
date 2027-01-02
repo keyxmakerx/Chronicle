@@ -199,6 +199,19 @@ func TestCalendarKind_Options(t *testing.T) {
 		}, ""},
 		{"era look out of range", nil, map[string]any{"era_look": map[string]any{"intensity": 9}}, "", nil, "intensity must be between"},
 		{"era look unchanged", nil, map[string]any{"era_look": map[string]any{"feel": "subtle", "intensity": 1, "speed": 1, "colors_on": true}}, "", nil, "changes nothing"},
+		{"look back at a night's end", func(c *calendar.Calendar) { c.AskWhenDayPasses = true }, map[string]any{"look_back": "night"}, "once, when a game night ends", func(t *testing.T, f *fakeStructure) {
+			if len(f.lookBacks) != 1 || f.lookBacks[0] != [2]bool{true, true} {
+				t.Errorf("settings %v", f.lookBacks)
+			}
+		}, ""},
+		{"look back off, as YAML reads it", func(c *calendar.Calendar) { c.AskWhenDayPasses = true }, map[string]any{"look_back": false}, "stops asking", func(t *testing.T, f *fakeStructure) {
+			if len(f.lookBacks) != 1 || f.lookBacks[0] != [2]bool{false, false} {
+				t.Errorf("settings %v", f.lookBacks)
+			}
+		}, ""},
+		{"look back unchanged", nil, map[string]any{"look_back": "off"}, "", nil, "changes nothing"},
+		{"look back typo", nil, map[string]any{"look_back": "weekly"}, "", nil, "look_back must be days, night or off"},
+		{"look back on a real-world calendar", func(c *calendar.Calendar) { c.Mode, c.TracksRealTime = calendar.ModeRealLife, true }, map[string]any{"look_back": "days"}, "", nil, "real-world date"},
 		{"era look bad key", nil, map[string]any{"era_look": map[string]any{"tint": 1}}, "", nil, `"tint" is not a key`},
 	}
 	for _, tt := range tests {
@@ -230,13 +243,15 @@ func TestCalendarKind_Options(t *testing.T) {
 }
 
 func TestCalendarKind_OptionsRefusedOnCreate(t *testing.T) {
-	for _, key := range []string{"hemisphere", "forecasts", "month_starts_new_week", "era_look", "tiers"} {
+	for _, key := range []string{"hemisphere", "forecasts", "month_starts_new_week", "era_look", "look_back", "tiers"} {
 		fields := newCalendarFields()
 		switch key {
 		case "era_look":
 			fields[key] = map[string]any{"feel": "still"}
 		case "tiers":
 			fields[key] = tierEntries()
+		case "look_back":
+			fields[key] = "night"
 		case "hemisphere":
 			fields[key] = "north"
 		default:

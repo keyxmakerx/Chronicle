@@ -111,7 +111,15 @@
   // The facts a system's own entries share: scalar properties present on at
   // least half of them, budget keys and display twins aside, most common
   // first, at most four. A new entry starts with these lines.
-  function suggestedFacts(pkg) {
+  // What an entry says about another step: how many kits a class uses. Keyed
+  // by the property, for the form to ask it in plain words.
+  function countedBy(steps, key) {
+    var out = {};
+    (steps || []).forEach(function (st) { (st.countFrom || []).forEach(function (c) { if (c.step === key) out[c.property] = true; }); });
+    return out;
+  }
+  function suggestedFacts(pkg, counted) {
+    counted = counted || {};
     var count = {};
     pkg.forEach(function (c) {
       Object.keys(c.properties || {}).forEach(function (k) {
@@ -120,8 +128,9 @@
       });
     });
     return Object.keys(count).filter(function (k) { return count[k] * 2 >= pkg.length; })
-      .sort(function (a, b) { return count[b] - count[a] || (a < b ? -1 : 1); }).slice(0, 4);
+      .sort(function (a, b) { return !!counted[b] - !!counted[a] || count[b] - count[a] || (a < b ? -1 : 1); }).slice(0, 4);
   }
+  function valueHint(f, p) { return f.counted && f.counted[p.key || keyOf(p.label)] ? '0 for none' : 'Value'; }
   // A list of named items, as the creator reads one.
   function namedList(v) {
     return Array.isArray(v) && v.length > 0 && v.every(function (it) { return it && typeof it === 'object' && typeof it.name === 'string'; });
@@ -141,7 +150,7 @@
   // half of them have (a list whose items cost points is one a hero buys
   // from), and the points budget, read as the creator does from a "*_points"
   // number.
-  function shapeOf(pkg) {
+  function shapeOf(pkg, counted) {
     var lists = {}, budgets = {};
     pkg.forEach(function (c) {
       var p = c.properties || {};
@@ -158,7 +167,7 @@
     });
     var keys = Object.keys(lists).filter(function (k) { return lists[k].n * 2 >= pkg.length; }).sort();
     // What every hero gets comes before what they buy, as in the creator.
-    var shape = { facts: suggestedFacts(pkg), lists: keys.map(function (k) {
+    var shape = { counted: counted || {}, facts: suggestedFacts(pkg, counted), lists: keys.map(function (k) {
       return { key: k, label: words(k), buy: lists[k].buy * 2 >= lists[k].n };
     }).sort(function (a, b) { return a.buy - b.buy; }), abilities: abilityShapes(pkg), budgetKey: '', budget: 0 };
     var bk = Object.keys(budgets).sort()[0];
@@ -1131,7 +1140,7 @@
     this.csrf = opts.csrf || '';
     var st = opts.step || {};
     var pkg = (st.choices || []).filter(function (c) { return c.source !== 'campaign'; });
-    this.f = shapeOf(pkg);
+    this.f = shapeOf(pkg, countedBy(opts.steps, st.fieldKey));
     this.f.key = st.fieldKey;
     this.f.label = st.label;
     this.grant = null;
@@ -1359,7 +1368,7 @@
     var rows = d.facts.map(function (p, i) {
       var val = p.long
         ? '<textarea class="oed-fact-long" rows="4" aria-label="' + esc(p.label || 'Fact') + '" data-fact="' + i + '" data-part="value" maxlength="2000">' + esc(p.value) + '</textarea>'
-        : '<input aria-label="Fact value" data-fact="' + i + '" data-part="value" maxlength="200" value="' + esc(p.value) + '" placeholder="Value">';
+        : '<input aria-label="Fact value" data-fact="' + i + '" data-part="value" maxlength="200" value="' + esc(p.value) + '" placeholder="' + valueHint(this.f, p) + '">';
       return '<div class="oed-fact' + (this.fresh === 'f' + i ? ' is-new' : '') + '"><input aria-label="Fact name" data-fact="' + i + '" data-part="label" maxlength="40" value="' + esc(p.label) + '" placeholder="Name, e.g. Size">' + val +
         '<button type="button" class="oed-rm" data-oed="rmfact" data-i="' + i + '" aria-label="Remove ' + esc(p.label || 'this fact') + '">×</button></div>';
     }, this).join('');
@@ -1682,7 +1691,7 @@
   Editor.choiceOf = choiceOf;
 
   window.ChronicleOwnEntry = {
-    shapeOf: shapeOf, draftOf: draftOf, propsOf: propsOf, problems: problems, tidy: tidy, listsOf: listsOf, keptLine: keptLine,
+    shapeOf: shapeOf, countedBy: countedBy, valueHint: valueHint, draftOf: draftOf, propsOf: propsOf, problems: problems, tidy: tidy, listsOf: listsOf, keptLine: keptLine,
     isDraft: isDraft, itemOf: itemOf, extraKeys: extraKeys, suggestedFacts: suggestedFacts, namedList: namedList, wordList: wordList,
     longFact: longFact, creditKey: creditKey, factValue: factValue, keyOf: keyOf, words: words, sing: sing, motion: motion,
     ensureCss: ensureCss, ensureCardCss: ensureCardCss, cardMap: cardMap, cardLib: cardLib, makeRow: makeRow, lookFromProps: lookFromProps,

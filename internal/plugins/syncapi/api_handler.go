@@ -284,6 +284,15 @@ type apiCampaignResponse struct {
 	// EffectLooks is how conditions look on tokens; absent when the campaign
 	// chose nothing. It holds only look names, nothing a player may not see.
 	EffectLooks *campaigns.EffectLooks `json:"effect_looks,omitempty"`
+	// TableRules are the table's house rules, always present so Foundry can
+	// tell "the book's rules" from an older Chronicle that sends none.
+	TableRules apiTableRules `json:"table_rules"`
+}
+
+// apiTableRules is the house rules Foundry follows; each false is the book.
+type apiTableRules struct {
+	// RideSameSize lets a mount carry a rider of its own size.
+	RideSameSize bool `json:"ride_same_size"`
 }
 
 // GetCampaign returns campaign details for the API key's campaign.
@@ -294,6 +303,7 @@ func (h *APIHandler) GetCampaign(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewNotFound("campaign not found")
 	}
+	settings := campaign.ParseSettings()
 	return c.JSON(http.StatusOK, apiCampaignResponse{
 		ID:          campaign.ID,
 		Name:        campaign.Name,
@@ -302,8 +312,44 @@ func (h *APIHandler) GetCampaign(c *echo.Context) error {
 		IsPublic:    campaign.IsPublic,
 		CreatedAt:   campaign.CreatedAt,
 		UpdatedAt:   campaign.UpdatedAt,
-		EffectLooks: campaign.ParseSettings().EffectLooks,
+		EffectLooks: settings.EffectLooks,
+		TableRules:  tableRulesOf(settings.TableRules),
 	})
+}
+
+// tableRulesOf is the wire form of the stored rules; nil is the book's.
+func tableRulesOf(r *campaigns.TableRules) apiTableRules {
+	if r == nil {
+		return apiTableRules{}
+	}
+	return apiTableRules{RideSameSize: r.RideSameSize}
+}
+
+// apiTableRulesRequest is a change to the table rules from Foundry. A field
+// left out is refused rather than read as the book, so a stray empty body
+// can never switch a house rule off.
+type apiTableRulesRequest struct {
+	RideSameSize *bool `json:"ride_same_size"`
+}
+
+// PutTableRules stores the table rules from the Foundry module's settings,
+// so the rule can be changed on either side. Owner only: a stored key is
+// the owner's, and a session caller must be the owner now.
+// PUT /api/v1/campaigns/:id/table-rules
+func (h *APIHandler) PutTableRules(c *echo.Context) error {
+	if h.resolveRole(c) < int(campaigns.RoleOwner) {
+		return apperror.NewForbidden("only the campaign owner can change the table rules")
+	}
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1024)
+	var req apiTableRulesRequest
+	if err := c.Bind(&req); err != nil || req.RideSameSize == nil {
+		return apperror.NewBadRequest("send ride_same_size as true or false")
+	}
+	rules := campaigns.TableRules{RideSameSize: *req.RideSameSize}
+	if err := h.campaignSvc.UpdateTableRules(c.Request().Context(), c.Param("id"), rules); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, tableRulesOf(&rules))
 }
 
 // ListMembers returns all members of the campaign.

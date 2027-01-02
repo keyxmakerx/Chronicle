@@ -181,11 +181,12 @@ func (h *Handler) NewHero(c *echo.Context) error {
 		return apperror.NewForbidden(access.refusalMessage())
 	}
 	return middleware.Render(c, http.StatusOK, HeroCreatorPage(cc, HeroCreatorView{
-		TypeName:  target.Name,
-		ForSelf:   access.ForSelf,
-		CSRFToken: middleware.GetCSRFToken(c),
-		TermsURL:  h.termsURLIf(c.Request().Context(), cc.Campaign.ID, "/campaigns/"+cc.Campaign.ID+"/characters/new/terms"),
-		Look:      heroLookFrom(c.QueryParam("look")),
+		TypeName:   target.Name,
+		PreviewURL: "/campaigns/" + cc.Campaign.ID + "/characters/new/preview",
+		ForSelf:    access.ForSelf,
+		CSRFToken:  middleware.GetCSRFToken(c),
+		TermsURL:   h.termsURLIf(c.Request().Context(), cc.Campaign.ID, "/campaigns/"+cc.Campaign.ID+"/characters/new/terms"),
+		Look:       heroLookFrom(c.QueryParam("look")),
 	}))
 }
 
@@ -232,6 +233,7 @@ func (h *Handler) HeroPlanAPI(c *echo.Context) error {
 			return err
 		}
 		h.addHeroAbout(c, cc, plan)
+		h.fillBuildPictures(c, cc.Campaign.ID, plan)
 		return c.JSON(http.StatusOK, plan)
 	}
 	plan, err := h.heroPlan(c, cc)
@@ -239,6 +241,7 @@ func (h *Handler) HeroPlanAPI(c *echo.Context) error {
 		return err
 	}
 	h.addHeroAbout(c, cc, plan)
+	h.fillBuildPictures(c, cc.Campaign.ID, plan)
 	plan.LevelAsks = heroLevelAsks(c.Request().Context(), h.heroStart, cc.Campaign.ID, auth.GetUserID(c), plan)
 	plan.CanPin = cc.CanAuthorDmOnly() && !plan.Practice && !plan.Tryout
 	return c.JSON(http.StatusOK, plan)

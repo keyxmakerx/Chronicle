@@ -23,3 +23,18 @@ func TestDateRendersTimeWithFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestDayIsOneDayForEveryReader(t *testing.T) {
+	for _, tc := range []struct{ date, want string }{
+		{"2026-12-05", `<time datetime="2026-12-05" data-date="day-long">5 December</time>`},
+		{"soon", ""},
+	} {
+		var b bytes.Buffer
+		if err := Day(tc.date, timeutil.DateDayLong).Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.String(); got != tc.want {
+			t.Errorf("Day(%q) = %q, want %q", tc.date, got, tc.want)
+		}
+	}
+}

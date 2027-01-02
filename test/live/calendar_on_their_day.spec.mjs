@@ -389,7 +389,7 @@ test('a public campaign shows no recap box to a signed-out visitor, but does to 
   const sid = await owner.page.evaluate(async (cid) => {
     const body = new FormData(); body.append('name', 'The Drowned Gate'); body.append('scheduled_date', '2026-01-10');
     const r = await Chronicle.apiFetch(`/campaigns/${cid}/sessions`, { method: 'POST', body, headers: { 'HX-Request': 'true' } });
-    const m = (r.headers.get('HX-Redirect') || '').match(/sessions\/([0-9a-f-]{36})/); return m && m[1];
+    const m = (r.headers.get('HX-Redirect') || '').match(/night=([0-9a-f-]{36})/); return m && m[1];
   }, cid);
   assert.ok(sid, 'could not find the game night id');
   const done_ = await owner.api(`/campaigns/${cid}/sessions/${sid}`, { method: 'PUT', body: { status: 'completed' } });
