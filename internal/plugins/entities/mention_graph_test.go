@@ -105,7 +105,7 @@ func TestGetMentionGraph(t *testing.T) {
 
 	t.Run("a player gets the plain link, named at both ends", func(t *testing.T) {
 		var asked []string
-		svc := NewEntityService(mentionGraphRepo(sources, visible, &asked), nil, nil)
+		svc := NewEntityService(mentionGraphRepo(sources, visible, &asked), plainTypes(), nil)
 		g, err := svc.GetMentionGraph(context.Background(), "camp", permissions.RolePlayer, "u1", false)
 		if err != nil {
 			t.Fatalf("GetMentionGraph: %v", err)
@@ -128,7 +128,7 @@ func TestGetMentionGraph(t *testing.T) {
 
 	t.Run("the DM also gets the link that sits in DM-only text", func(t *testing.T) {
 		var asked []string
-		svc := NewEntityService(mentionGraphRepo(sources, visible, &asked), nil, nil)
+		svc := NewEntityService(mentionGraphRepo(sources, visible, &asked), plainTypes(), nil)
 		g, err := svc.GetMentionGraph(context.Background(), "camp", permissions.RoleOwner, "dm", true)
 		if err != nil {
 			t.Fatalf("GetMentionGraph: %v", err)
@@ -144,7 +144,7 @@ func TestGetMentionGraph(t *testing.T) {
 	t.Run("a link from a page that cannot be named is left out", func(t *testing.T) {
 		var asked []string
 		onlyKeep := map[string]MentionPage{idKeep: visible[idKeep]}
-		svc := NewEntityService(mentionGraphRepo(sources, onlyKeep, &asked), nil, nil)
+		svc := NewEntityService(mentionGraphRepo(sources, onlyKeep, &asked), plainTypes(), nil)
 		g, err := svc.GetMentionGraph(context.Background(), "camp", permissions.RolePlayer, "u1", false)
 		if err != nil {
 			t.Fatalf("GetMentionGraph: %v", err)
@@ -156,7 +156,7 @@ func TestGetMentionGraph(t *testing.T) {
 
 	t.Run("a campaign with no names in its text asks for no pages", func(t *testing.T) {
 		var asked []string
-		svc := NewEntityService(mentionGraphRepo(nil, visible, &asked), nil, nil)
+		svc := NewEntityService(mentionGraphRepo(nil, visible, &asked), plainTypes(), nil)
 		g, err := svc.GetMentionGraph(context.Background(), "camp", permissions.RolePlayer, "u1", false)
 		if err != nil {
 			t.Fatalf("GetMentionGraph: %v", err)

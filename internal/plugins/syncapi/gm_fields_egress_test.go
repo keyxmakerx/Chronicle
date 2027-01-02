@@ -23,6 +23,10 @@ type stubEntityServiceForGM struct {
 	etype                  *entities.EntityType
 }
 
+func (*stubEntityServiceForGM) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func gmCloneMap(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {

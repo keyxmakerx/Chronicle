@@ -416,7 +416,13 @@ func isNPCPageCtx(ctx context.Context) bool {
 // page in place of the layout, by the same slug-then-category lookup
 // lookupEntityShowRenderer uses, NPC pages included.
 func hasEntityShowRenderer(ctx context.Context, et *EntityType) bool {
-	if et == nil || wearsNamedLayout(ctx) {
+	return !wearsNamedLayout(ctx) && systemDraws(ctx, et, isNPCPageCtx(ctx))
+}
+
+// systemDraws is hasEntityShowRenderer for any page on the category's main
+// layout, whatever page is being drawn.
+func systemDraws(ctx context.Context, et *EntityType, npc bool) bool {
+	if et == nil {
 		return false
 	}
 	reg := globalEntityShowRendererRegistry.Load()
@@ -426,7 +432,7 @@ func hasEntityShowRenderer(ctx context.Context, et *EntityType) bool {
 	if _, ok := reg.Lookup(et.Slug); ok {
 		return true
 	}
-	if et.PresetCategory != nil && !isNPCPageCtx(ctx) {
+	if et.PresetCategory != nil && !npc {
 		_, ok := reg.LookupByPresetCategoryFor(systemFor(ctx, et), *et.PresetCategory)
 		return ok
 	}

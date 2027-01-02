@@ -20,6 +20,7 @@ import (
 // Mirrors the calendar_api_handler_test pattern (interface-fill stubs
 // rather than mock-library noise).
 type stubEntityLister struct {
+	kept map[string]bool // pages whose layout keeps their text for the Director
 	ents  []entities.Entity
 	types []entities.EntityType
 }
@@ -231,4 +232,8 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func (s *stubEntityLister) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return s.kept
 }

@@ -42,6 +42,10 @@ type hiddenPartsSvc struct {
 	merged   map[string]any
 }
 
+func (*hiddenPartsSvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *hiddenPartsSvc) GetByID(_ context.Context, _ string) (*Entity, error) {
 	e := *s.entity
 	return &e, nil

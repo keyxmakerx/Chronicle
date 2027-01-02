@@ -295,6 +295,12 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			return nil, nil, err
 		}
 	}
+	var keptPictures map[string]bool
+	if !v.IsDM && len(entIDs) > 0 {
+		if keptPictures, err = s.entities.KeptPictures(ctx, campaignID, entIDs, v.UserID); err != nil {
+			return nil, nil, apperrorInternal(err)
+		}
+	}
 	// Which pages a plain player may open, so the DM can see at a glance
 	// what is still hidden from the table.
 	var playerOK map[string]bool
@@ -397,6 +403,9 @@ func (s *boardService) buildViews(ctx context.Context, campaignID string, v View
 			iv = base(it)
 			if viewable[it.RefID] {
 				iv.EntityID, iv.Name, iv.TypeName, iv.ImagePath = e.ID, e.Name, e.TypeName, e.ImagePath
+				if keptPictures[it.RefID] {
+					iv.ImagePath = ""
+				}
 				iv.URL = fmt.Sprintf("/campaigns/%s/entities/%s", campaignID, e.ID)
 				if v.IsDM && !playerOK[it.RefID] {
 					iv.Unseen = "page"

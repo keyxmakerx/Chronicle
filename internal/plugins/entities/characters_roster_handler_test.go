@@ -36,6 +36,10 @@ type rosterSvc struct {
 	readOnly bool // the caller may open the page but not edit it
 }
 
+func (*rosterSvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *rosterSvc) GetByID(_ context.Context, id string) (*Entity, error) {
 	if id != s.ent.ID {
 		return nil, apperror.NewNotFound("entity not found")

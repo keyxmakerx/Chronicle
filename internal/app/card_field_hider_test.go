@@ -83,3 +83,46 @@ func TestCraftingRollLog_HiddenHero(t *testing.T) {
 		}
 	}
 }
+
+// keepingTypes is a category whose layout keeps everything on these pages.
+type keepingTypes struct {
+	fakeStandInTypes
+	kept map[string]bool
+}
+
+func (k keepingTypes) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return k.kept
+}
+
+// A gallery card shows no field and no picture its page keeps for the
+// Director's team, except to the player who claimed the page.
+func TestCardFieldHiders_KeptParts(t *testing.T) {
+	types := keepingTypes{fakeStandInTypes{{ID: 1, Fields: []entities.FieldDefinition{{Key: "race"}}}}, map[string]bool{"kept": true, "mine": true}}
+	me, picture := "u", "pic"
+	want := map[string]bool{"kept": false, "mine": true, "open": true}
+	var people []npcs.NPCCard
+	var items []armory.ItemCard
+	for id := range want {
+		var owner *string
+		if id == "mine" {
+			owner = &me
+		}
+		people = append(people, npcs.NPCCard{ID: id, TypeID: 1, OwnerUserID: owner, ImagePath: &picture, Fields: map[string]any{"race": "Elf"}})
+		items = append(items, armory.ItemCard{ID: id, TypeID: 1, OwnerUserID: owner, ImagePath: &picture, Fields: map[string]any{"race": "Elf"}})
+	}
+	if err := (npcFieldHider{types: types}).HideFields(context.Background(), "camp", people, "u"); err != nil {
+		t.Fatal(err)
+	}
+	if err := (armoryFieldHider{types: types}).HideFields(context.Background(), "camp", items, "u"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range people {
+		p, it := people[i], items[i]
+		if (p.Fields["race"] != nil) != want[p.ID] || (p.ImagePath != nil) != want[p.ID] {
+			t.Errorf("character %s: %+v", p.ID, p)
+		}
+		if (it.Fields["race"] != nil) != want[it.ID] || (it.ImagePath != nil) != want[it.ID] {
+			t.Errorf("item %s: %+v", it.ID, it)
+		}
+	}
+}

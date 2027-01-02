@@ -250,7 +250,7 @@ func aiLookups(d *aiDeps, reg *records.Registry) *records.Lookups {
 		l.Tables = d.Tables.Svc
 	}
 	if d.Notes != nil {
-		l.Journal = aiJournalAdapter{notes: d.Notes, members: d.Campaigns, players: d.PlayerNotes, addons: d.Addons}
+		l.Journal = aiJournalAdapter{notes: d.Notes, members: d.Campaigns, players: d.PlayerNotes, addons: d.Addons, pages: d.Entities}
 		l.NoteAccess = d.NoteAccess
 	}
 	if d.PageLayouts != nil {

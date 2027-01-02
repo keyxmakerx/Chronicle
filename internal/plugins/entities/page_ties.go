@@ -213,7 +213,8 @@ func (h *Handler) TiesAPI(c *echo.Context) error {
 
 // firstLines answers a page's first paragraph as this viewer may read it: the
 // version for the calendar's era, with secrets and hidden names left out, and
-// nothing for a page that keeps its text out of its hover card.
+// nothing for a page that keeps its text out of its hover card or whose layout
+// keeps it for the Director's team.
 func (h *Handler) firstLines(ctx context.Context, cc *campaigns.CampaignContext, userID string) func(id string) string {
 	era := sync.OnceValue(func() int { return h.currentEraID(ctx, cc, userID) })
 	return func(id string) string {
@@ -225,6 +226,9 @@ func (h *Handler) firstLines(ctx context.Context, cc *campaigns.CampaignContext,
 			e = h.inEra(ctx, e, era())
 		}
 		if e.EntryHTML == nil || !e.EffectivePopupConfig().ShowEntry {
+			return ""
+		}
+		if !cc.CanAuthorDmOnly() && h.service.KeptFromPlayers(ctx, entryBlock, e)[e.ID] {
 			return ""
 		}
 		_, served, _ := serveText(ctx, h.service, cc.Campaign.ID, cc.VisibilityRole(), userID, nil, e.EntryHTML)

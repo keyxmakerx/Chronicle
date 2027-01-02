@@ -41,7 +41,7 @@ func TestGetBacklinksWithSnippets_HidesUnviewableMentions(t *testing.T) {
 					return out, nil
 				},
 			}
-			svc := newTestService(repo, &mockEntityTypeRepo{})
+			svc := newTestService(repo, plainTypes())
 			entries, err := svc.GetBacklinksWithSnippets(context.Background(), "camp-1", "target-1", tt.role, "user-1", tt.canSeeGM)
 			if err != nil {
 				t.Fatal(err)
