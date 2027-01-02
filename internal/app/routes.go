@@ -4814,7 +4814,7 @@ func (a *App) RegisterRoutes() {
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetLogbook(sessions.NewLogbookReader(a.DB), &logbookPagesAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
 	nightPictures := sessions.NewNightPictures(a.DB)
-	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler}
+	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler, pages: entityService}
 	sessionsHandler.SetNightPictures(nightPictures, nightPicturesFor)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
 	sessionsHandler.SetMailSender(smtpService, a.Config.BaseURL)
