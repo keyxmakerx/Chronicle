@@ -119,6 +119,44 @@ func TestFoldUnreadNotification(t *testing.T) {
 	}
 }
 
+// ringLog records who was rung about which row.
+type ringLog struct{ got []string }
+
+func (l *ringLog) RingBell(campaignID, userID, notificationID string) {
+	l.got = append(l.got, campaignID+"/"+userID+"/"+notificationID)
+}
+
+// Every row written rings its own reader and nobody else: a new row, a folded
+// one by the id it keeps, and never someone who switched the kind off.
+func TestBellRingsItsReader(t *testing.T) {
+	repo := &foldRepo{mockSessionRepo: &mockSessionRepo{}}
+	svc := &sessionService{repo: repo}
+	log := &ringLog{}
+	ConfigureBellRinger(svc, log)
+	ConfigureRecipientFilter(svc, muteFilter{muted: map[string]bool{"muted": true}})
+	ctx := context.Background()
+
+	if err := svc.NotifyUsers(ctx, []string{"a", "", "muted", "b"}, "c1", NotifSessionMoved, "Moved", "/n"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"c1/a/" + repo.of("a")[0].ID, "c1/b/" + repo.of("b")[0].ID}
+	if strings.Join(log.got, " ") != strings.Join(want, " ") {
+		t.Fatalf("rang %v, want %v", log.got, want)
+	}
+
+	log.got = nil
+	same := func(string) (string, string, string) { return "m", "", "s" }
+	for range 2 {
+		if err := svc.FoldUnreadNotification(ctx, []string{"a"}, "c1", "hero_changed", "/h", same); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := repo.of("a")[1].ID
+	if len(log.got) != 2 || log.got[0] != "c1/a/"+id || log.got[1] != "c1/a/"+id {
+		t.Fatalf("a folded row rang %v, want its id %s twice", log.got, id)
+	}
+}
+
 // The kept state is the writer's own: the bell list gives out the message,
 // detail and action and nothing of it.
 func TestNotificationState_NeverServed(t *testing.T) {

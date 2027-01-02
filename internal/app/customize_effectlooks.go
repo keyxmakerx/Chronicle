@@ -36,6 +36,18 @@ func (l *effectLooksLive) Changed(campaignID string) {
 	l.bus.Publish(msg)
 }
 
+// TableRulesChanged publishes the campaign id alone, to Directors only, when
+// the table rules are saved on Game & features: the module reads them again
+// through its own campaign request. Same bus and timing as the looks.
+func (l *effectLooksLive) TableRulesChanged(campaignID string) {
+	if l == nil || l.bus == nil || campaignID == "" {
+		return
+	}
+	msg := ws.NewMessage(ws.MsgTableRulesChanged, campaignID, "", map[string]string{"campaignId": campaignID})
+	msg.RequiresDM = true
+	l.bus.Publish(msg)
+}
+
 // newEffectLooksSection builds the "effectlooks" Customize section. The draft
 // holds the whole setting as the owner left it (keys starting "_" are the
 // save bar's and ignored), so saving replaces what was there; the service

@@ -17,6 +17,8 @@ import { pw, chromePath, skip } from './_browser_env.mjs';
 const js = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'static/js');
 const engine = createRequire(import.meta.url)(join(js, 'cutscene_engine.js'));
 const FILMS = engine.looks.film.map((f) => f.id);
+// Films with paper carry the words themselves, and are tested apart.
+const PAPER = engine.looks.film.filter((f) => f.paper).map((f) => f.id);
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"></head><body style="background:#fff"><p>The page.</p>
 <script src="/fx/core.js"></script><script src="/fx/cutscene_fx.js"></script><script src="/cutscene_engine.js?v=t1"></script></body></html>`;
@@ -35,7 +37,7 @@ async function open(t, { viewport = { width: 1280, height: 720 }, reduced = fals
     if (u.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
     if (!existsSync(file)) return route.fulfill({ status: 404, body: '' });
     if (u.pathname.startsWith('/cut_film/')) asked.push(u.pathname.slice(10) + u.search);
-    if (!u.pathname.endsWith('.webm')) return route.fulfill({ contentType: u.pathname.endsWith('.js') ? 'text/javascript' : 'image/webp', body: readFileSync(file) });
+    if (!u.pathname.endsWith('.webm')) return route.fulfill({ contentType: u.pathname.endsWith('.js') ? 'text/javascript' : u.pathname.endsWith('.woff2') ? 'font/woff2' : 'image/webp', body: readFileSync(file) });
     if (film === 'never') return undefined;
     if (film === 'broken') return route.fulfill({ status: 200, contentType: 'video/webm', body: 'not a film' });
     const all = readFileSync(file), m = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range || '');
@@ -115,13 +117,15 @@ for (const [why, opts, play] of [
 for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
   test(`upright at ${viewport.width}, every film keeps to the upper part and its words wrap under it`, { skip }, async (t) => {
     const { pg, errors } = await open(t, { viewport });
-    for (const look of FILMS) {
+    for (const look of FILMS.filter((id) => !PAPER.includes(id))) {
       await start(pg, scene(look, { text: [{ say: 'The house is still there, but the world around it is not.', at: 0, seconds: 0, style: 'whisper' }] }));
       await pg.waitForSelector('.cs-cut-film.cs-cut-on', { timeout: 15000 });
       await pg.waitForSelector('.cs-cut-line');
       const r = await pg.evaluate(() => { const v = document.querySelector('.cs-cut-film video').getBoundingClientRect(), l = document.querySelector('.cs-cut-line'), w = l.getBoundingClientRect(); return { v: [v.left, v.top, v.width, v.height], w: [w.left, w.top, w.right, w.bottom], fits: l.scrollWidth <= l.clientWidth, W: innerWidth, H: innerHeight, ink: getComputedStyle(l).color }; });
       const at = look + ' ' + JSON.stringify(r);
-      assert.ok(Math.abs(r.v[3] / r.H - 0.71) < 0.01 && r.v[2] === r.W, at);
+      // One that names how much of its width must show gets shorter to show it.
+      const { fit } = engine.looks.film.find((f) => f.id === look), tall = Math.min(0.71, fit ? r.W / fit * 9 / 16 / r.H : 1);
+      assert.ok(Math.abs(r.v[3] / r.H - tall) < 0.01 && r.v[2] === r.W, at);
       assert.ok(r.fits && r.w[0] >= 0 && r.w[2] <= r.W && r.w[3] < r.H - 40 && r.w[1] > r.v[1] + r.v[3] * 0.75, at);
       // Dark words on a bright film, light ones on every other.
       assert.equal(r.ink, look === 'glass' ? 'rgb(28, 24, 34)' : 'rgb(236, 231, 220)', at);
@@ -193,3 +197,46 @@ test('sparks fall in front of a film, and a scene change ends before it starts',
   assert.deepEqual(order, ['cs-cut-canvas', 'cs-cut-film', 'cs-cut-canvas cs-cut-gl', 'cs-cut-canvas']);
   assert.deepEqual(errors, []);
 });
+
+const LINES = [{ say: 'To those who would still answer,', at: 0.5, seconds: 0, style: 'plain' }, { say: 'The hidden line.', at: 3.5, seconds: 0, style: 'plain', in: 'burn' },
+  { say: 'The bell at the old tower rang last night, though no hand has touched it in nine years.', at: 1, seconds: 0, style: 'whisper' }, { say: 'Its keeper', at: 2, seconds: 0, style: 'caption' }];
+
+test('words on a letter wait until it is open, keeping the gaps between them', () => {
+  const at = (s) => engine._pure.normalise(s).text.map((l) => l.at);
+  const open = engine.looks.film.find((f) => f.id === 'letter').paper.open;
+  assert.deepEqual(at(scene('letter', { text: LINES })), [open, open + 3, open + 0.5, open + 1.5]);
+  assert.deepEqual(at(engine._pure.normalise(scene('letter', { text: LINES }))), [open, open + 3, open + 0.5, open + 1.5], 'and are moved only once');
+  assert.deepEqual(at(scene('tear', { text: LINES })), [0.5, 3.5, 1, 2]);
+  assert.deepEqual(at(scene('letter', { text: LINES.map((l) => ({ ...l, layout: 'corner' })) })), [0.5, 3.5, 1, 2], 'a corner card is not on the paper');
+  const eye = { kind: 'eye', at: 0 }, film = { kind: 'film', at: 0, params: { look: 'letter' } };
+  assert.deepEqual(at(scene('letter', { overlays: [film, eye], text: LINES })), [0.5, 3.5, 1, 2], 'nor are words with an eye over it');
+});
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 1720, height: 720 }]) {
+  for (const reduced of [false, true]) {
+    test(`a letter's words stay on its paper at ${viewport.width} by ${viewport.height}${reduced ? ', under Calm' : ''}, however many`, { skip }, async (t) => {
+      const { pg, errors, asked } = await open(t, { viewport, reduced });
+      for (const text of [LINES, Array.from({ length: 12 }, (_, i) => ({ say: 'A long letter goes on and on and on. '.repeat(7), at: i * 0.1, seconds: 0, style: 'plain' }))]) {
+        await start(pg, scene('letter', { text }));
+        await pg.waitForFunction(() => document.querySelector('.cs-cut-line'), null, { timeout: 15000 });
+        const first = await pg.evaluate(() => Array.from(document.querySelectorAll('.cs-cut-line')).map((l) => l.offsetTop));
+        await pg.waitForFunction((n) => document.querySelectorAll('.cs-cut-line:not(.cs-cut-gap)').length === n, text.length, { timeout: 20000 });
+        const r = await pg.evaluate(async () => {
+          await document.fonts.ready;
+          const m = document.querySelector('.cs-cut-film video, .cs-cut-film img').getBoundingClientRect(), box = document.querySelector('.cs-cut-paper');
+          const wide = Math.max(m.width, m.height * 16 / 9), tall = wide * 9 / 16, left = m.left + (m.width - wide) / 2, top = m.top + (m.height - tall) / 2, x = [], y = [];
+          for (const l of box.children) { const r = l.getBoundingClientRect(); x.push(r.left, r.right); y.push(r.top, r.bottom); }
+          return { x: [(Math.min(...x) - left) / wide, (Math.max(...x) - left) / wide], y: [(Math.min(...y) - top) / tall, (Math.max(...y) - top) / tall],
+            seen: [Math.min(...x), innerWidth - Math.max(...x)], font: document.fonts.check('20px cs-cut-hand'), inner: box.scrollHeight <= box.clientHeight, tops: Array.from(box.children).map((l) => l.offsetTop) };
+        });
+        const at = JSON.stringify(r);
+        assert.ok(r.x[0] > 0.28 && r.x[1] < 0.73 && r.y[0] > 0.14 && r.y[1] < 0.94, at);
+        assert.ok(r.seen[0] >= 0 && r.seen[1] >= 0 && r.inner && r.font, at);
+        if (r.tops.length === LINES.length) assert.ok(first.length === r.tops.length, 'every line has its place from the start');
+        await pg.evaluate(() => { window.run.stop(); document.querySelector('.cs-cut').remove(); });
+      }
+      assert.ok(asked.some((a) => a.startsWith('hand.woff2')));
+      assert.deepEqual(errors, []);
+    });
+  }
+}

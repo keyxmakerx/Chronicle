@@ -39,6 +39,13 @@ test('an unreadable instant or form leaves the fallback text', () => {
   assert.equal(D.format(ISO, 'nope'), null);
 });
 
+test('a date with no time is that day in every zone', () => {
+  for (const timeZone of ['America/Chicago', 'Pacific/Auckland', undefined]) {
+    assert.equal(D.format('2026-12-05', 'day', { locale: 'en-US', timeZone }), 'Dec 5');
+    assert.equal(D.format('2026-12-05', 'day-long', { locale: 'en-GB', timeZone }), '5 December');
+  }
+});
+
 test('an unknown saved zone falls back to the device zone', () => {
   assert.equal(D.format(ISO, 'long', { locale: 'en-GB', timeZone: 'Mars/Olympus' }) !== null, true);
 });

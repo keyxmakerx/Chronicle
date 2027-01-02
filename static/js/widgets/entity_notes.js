@@ -180,7 +180,6 @@
       var comp = null;      // the open composer, see openComposer
       var lastCount = -1;
       var ws = null, wsDelay = 2000, wsTimer = null, pollTimer = null, agoTimer = null;
-      var toastTimer = null;
       var destroyed = false;
       var carryKey = endpoint + '|' + me;
       var carry = takeCarried(carryKey, me);
@@ -502,35 +501,20 @@
         });
       }
 
-      // --- Toast (Undo, Saved) ---
+      // --- Notices (Undo, Saved) ---
 
-      // One toast at a time. A delete whose Undo is pushed off by a newer
-      // toast is carried out then, so a note never goes later without an
+      // One Undo at a time. A delete whose Undo is pushed off by a newer
+      // notice is carried out then, so a note never goes later without an
       // Undo on screen.
-      var onToastGone = null;
+      var onToastGone = null, shown = null;
       function toast(message, undo, onGone) {
-        var old = block.querySelector('.en-toast');
-        if (old) old.parentNode.removeChild(old);
-        if (toastTimer) clearTimeout(toastTimer);
+        if (shown) shown.dismiss();
         if (onToastGone) { var gone = onToastGone; onToastGone = null; gone(); }
         onToastGone = onGone || null;
-        var t = document.createElement('div');
-        t.className = 'en-toast';
-        t.setAttribute('role', 'status');
-        t.innerHTML = (undo ? '' : '<i class="fa-solid fa-check" aria-hidden="true"></i>') + '<span>' + esc(message) + '</span>' +
-          (undo ? '<button type="button">Undo</button>' : '');
-        block.appendChild(t);
-        if (undo) {
-          t.querySelector('button').addEventListener('click', function () {
-            onToastGone = null;
-            undo();
-            if (t.parentNode) t.parentNode.removeChild(t);
-          });
-        }
-        toastTimer = setTimeout(function () {
-          if (t.parentNode) t.parentNode.removeChild(t);
-          if (onToastGone === onGone) onToastGone = null;
-        }, undo ? UNDO_MS : 1800);
+        shown = Chronicle.notify(message, undo ? 'info' : 'success', undo ? {
+          duration: UNDO_MS,
+          undo: function () { onToastGone = null; undo(); }
+        } : undefined);
       }
 
       // --- Writes ---
@@ -632,7 +616,7 @@
           if (comp.id === id) { focusComposer(); return; }
           if (composerDirty()) {
             focusComposer();
-            toast('Save or cancel the note you are writing first', null);
+            Chronicle.notify('Save or cancel the note you are writing first', 'info');
             return;
           }
           closeComposer(true);
@@ -1013,7 +997,6 @@
         clearInterval(agoTimer);
         if (sized) sized.disconnect();
         clearTimeout(wsTimer);
-        clearTimeout(toastTimer);
         if (ws) { try { ws.close(); } catch (e) {} ws = null; }
         document.removeEventListener('visibilitychange', onVisible);
         window.removeEventListener('pagehide', onPageHide);

@@ -29,6 +29,10 @@ const inputCSS = read('static/css/input.css');
 const ctaStart = inputCSS.indexOf('  .cta-host:empty');
 const ctaEnd = inputCSS.indexOf('@media (prefers-reduced-motion: reduce) {\n  .cta-bar');
 assert.ok(ctaStart > 0 && ctaEnd > ctaStart, 'the .cta-* block moved in input.css');
+// The answer buttons' rules, and what they get from the base styles.
+const answerRules = inputCSS.match(/^\.cu-ans[^\n]*\{[^}]*\}|^@media \(pointer: coarse\) \{\n  \.cu-ans button[^}]*\}\n\}/gm) || [];
+assert.ok(answerRules.length >= 5, 'the .cu-ans rules moved in input.css');
+const answerCSS = 'button { box-sizing: border-box; font-family: inherit; margin: 0; }' + answerRules.join('\n');
 const ctaCSS = inputCSS.slice(ctaStart, ctaEnd).replace(/\}\s*$/, '');
 
 const UTILITIES = `
@@ -54,7 +58,6 @@ const UTILITIES = `
   h3 { margin: 0; font-size: .875rem; }
   .flex-wrap { flex-wrap: wrap; } .inline-flex { display: inline-flex; } .text-sm { font-size: .875rem; line-height: 1.25rem; }
   .rounded-md { border-radius: .375rem; }
-  button.rsvp-answer { border: 0; font-family: inherit; }
   @media (min-width: 768px) { .md\\:hidden { display: none; } }
 `;
 
@@ -105,14 +108,14 @@ const nightBanner = (count) => `
   </div></div>`;
 
 const answers = `
-  <div style="padding:16px"><div class="flex flex-wrap gap-2" id="answers">
-    ${['Going', 'Maybe', "Can't"].map((w) => `<button class="rsvp-answer text-sm px-3 py-1.5 rounded-md inline-flex items-center gap-1"><span class="ico" style="width:14px;height:14px"></span> ${w}</button>`).join('')}
+  <div style="padding:16px"><div class="cu-ans" id="answers">
+    ${['Going', 'Maybe', "Can't"].map((w) => `<button type="button" aria-pressed="${w === 'Going'}">${w}</button>`).join('')}
   </div></div>`;
 
 function page(body) {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>${UTILITIES}</style><style>${ctaCSS}</style><style>${shellCSS}</style></head>
+<style>${UTILITIES}</style><style>${ctaCSS}</style><style>${answerCSS}</style><style>${shellCSS}</style></head>
 <body>${body}</body></html>`;
 }
 
@@ -143,8 +146,10 @@ test('the harness classes are the ones the templates use', () => {
   for (const c of ['data-cta="rsvp"', 'cta-count', 'class="cta-go" href=', 'Answer now']) {
     assert.ok(callout.includes(c), `callout_handler.go no longer has ${c}`);
   }
-  const night = read('internal/plugins/sessions/sessions.templ');
-  assert.equal(night.split('"rsvp-answer ').length - 1, 3, 'sessions.templ should mark its three answer buttons rsvp-answer');
+  const night = read('internal/plugins/sessions/logbook.templ');
+  const answer = night.slice(night.indexOf('templ AnswerButtons('));
+  assert.ok(answer.includes('class="cu-ans"'), 'logbook.templ no longer draws the answers in .cu-ans');
+  assert.equal(answer.slice(0, answer.indexOf('\n}')).split('<button type="button" data-cu-status=').length - 1, 3, 'a night should have three answer buttons');
   assert.ok(read('internal/templates/layouts/base.templ').includes('/static/css/phone_shell.css'));
 });
 
@@ -295,7 +300,7 @@ test('Going, Maybe and Can\'t are 44 tall on touch and fit a small phone', async
   for (const width of [390, 360, 320]) {
     const { p, close } = await open(page(answers), { width });
     const m = await p.evaluate(() => ({
-      boxes: [...document.querySelectorAll('.rsvp-answer')].map((b) => b.getBoundingClientRect().toJSON()),
+      boxes: [...document.querySelectorAll('.cu-ans button')].map((b) => b.getBoundingClientRect().toJSON()),
       sideways: document.documentElement.scrollWidth - innerWidth,
     }));
     await close();
@@ -310,7 +315,7 @@ test('Going, Maybe and Can\'t are 44 tall on touch and fit a small phone', async
 
 test('with a mouse the answer buttons keep their smaller size', async () => {
   const { p, close } = await open(page(answers), { width: 1280, touch: false });
-  const hs = await p.$$eval('.rsvp-answer', (bs) => bs.map((b) => b.getBoundingClientRect().height));
+  const hs = await p.$$eval('.cu-ans button', (bs) => bs.map((b) => b.getBoundingClientRect().height));
   await close();
   for (const h of hs) assert.ok(h < 40, `a mouse answer button grew to ${h}`);
 });

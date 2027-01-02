@@ -14,6 +14,7 @@ type fakeScenes struct {
 	players  []Player
 	hidden   map[string]bool
 	revealed []string
+	here     int
 	names    map[string]string
 }
 
@@ -36,6 +37,8 @@ func (f *fakeScenes) Reveal(_ context.Context, _ string, entityID string) (strin
 	f.revealed = append(f.revealed, entityID)
 	return f.names[entityID], nil
 }
+
+func (f *fakeScenes) PlayersHere(_ context.Context, _ string) (int, error) { return f.here, nil }
 
 // memShown is an in-memory ShownRepository.
 type memShown struct{ rows []ShownItem }

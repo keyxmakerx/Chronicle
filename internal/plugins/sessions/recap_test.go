@@ -146,10 +146,14 @@ func TestLastGameNight(t *testing.T) {
 			{ID: "oct9", Status: StatusPlanned, ScheduledDate: d("2026-10-09")},
 			{ID: "oct20", Status: StatusCompleted, ScheduledDate: d("2026-10-20")},
 			{ID: "tonight", Status: StatusPlanned, ScheduledDate: d("2026-10-24")},
-			{ID: "weekly", Status: StatusPlanned, ScheduledDate: d("2026-10-22"), IsRecurring: true},
+			{ID: "weekly-ahead", Status: StatusPlanned, ScheduledDate: d("2026-10-27"), IsRecurring: true, RecurrenceType: d(RecurrenceWeekly)},
 			{ID: "off", Status: StatusCancelled, ScheduledDate: d("2026-10-23")},
 			{ID: "undated", Status: StatusPlanned},
 		}, "oct20"},
+		{"a series' latest night counts", []Session{
+			{ID: "oct20", Status: StatusCompleted, ScheduledDate: d("2026-10-20")},
+			{ID: "weekly", Status: StatusPlanned, ScheduledDate: d("2026-10-02"), IsRecurring: true, RecurrenceType: d(RecurrenceWeekly)},
+		}, "weekly"},
 		{"a night from long ago still counts", []Session{
 			{ID: "2024", Status: StatusCompleted, ScheduledDate: d("2024-01-05")},
 		}, "2024"},

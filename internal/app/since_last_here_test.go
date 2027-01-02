@@ -126,7 +126,7 @@ func TestSinceBuild(t *testing.T) {
 		if rows[0].Bold != "5 new pages" || rows[0].Sub != "Harrowgate, The Iron Pact, Brindle and 2 more" || rows[0].Day != "Sat" {
 			t.Errorf("pages row = %+v", rows[0])
 		}
-		if rows[1].Bold != "Recap posted" || rows[1].Sub != "The Drowned Archive" || rows[1].Href != "/campaigns/c1/sessions/s1" || rows[1].Day != "Fri" {
+		if rows[1].Bold != "Recap posted" || rows[1].Sub != "The Drowned Archive" || rows[1].Href != "/campaigns/c1/logbook?night=s1" || rows[1].Day != "Fri" {
 			t.Errorf("recap row = %+v", rows[1])
 		}
 	})

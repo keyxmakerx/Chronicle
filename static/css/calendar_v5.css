@@ -285,6 +285,8 @@ html[data-theme="dark"] .calv5 {
 /* Calendar settings' "When a day passes" switch saves the moment it changes,
    so its confirmation sits beside it rather than under a Save button. */
 .calv5-daypass-form .calv5-toggle-row input[type="checkbox"] { width: 18px; height: 18px; }
+.calv5-daypass-when { margin: 4px 0 0 26px; padding: 0; border: 0; }
+.calv5-daypass-when input[type="radio"] { width: 16px; height: 16px; accent-color: var(--ink); }
 .calv5-saved { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; font: 600 12px/1 var(--sans, sans-serif); color: var(--free, var(--ink2)); }
 .calv5-saved i { font-size: 11px; }
 

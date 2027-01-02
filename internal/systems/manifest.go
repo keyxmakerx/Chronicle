@@ -32,6 +32,14 @@ type SystemManifest struct {
 	// (entry_fields.go), kept for the diagnostics report. Never serialized.
 	EntryFieldWarnings []string `json:"-"`
 
+	// HeroPictureWarnings lists hero_pictures entries dropped at load
+	// (hero_pictures.go), kept for the diagnostics report. Never serialized.
+	HeroPictureWarnings []string `json:"-"`
+
+	// CreatorBuildWarnings lists creator_build parts dropped at load
+	// (creator_build.go), kept for the diagnostics report. Never serialized.
+	CreatorBuildWarnings []string `json:"-"`
+
 	// ID is the unique machine-readable identifier (e.g., "dnd5e").
 	ID string `json:"id"`
 
@@ -128,6 +136,12 @@ type SystemManifest struct {
 	// replacing it, and it is not tied to an entity type of this manifest.
 	EntityPanels []EntityPanelDef `json:"entity_panels,omitempty"`
 
+	// FightPractice says which of this manifest's widgets can run inside a
+	// practice fight, where nothing may reach the table. Nil means none can,
+	// so a practice shows a creature's numbers without its stat block and a
+	// hero without abilities. An older Chronicle ignores the key.
+	FightPractice *FightPracticeDef `json:"fight_practice,omitempty"`
+
 	// Terms are the words the system uses for Chronicle's own roles, so a
 	// campaign reads in its game's language.
 	Terms *ManifestTerms `json:"terms,omitempty"`
@@ -135,6 +149,10 @@ type SystemManifest struct {
 	// CreatorFeatures names the package file that lists class and subclass
 	// features by level (creator_features.go). Nil means the system has none.
 	CreatorFeatures *CreatorFeatures `json:"creator_features,omitempty"`
+
+	// HeroPictures are the pictures a hero without one of their own shows,
+	// by class or the like (hero_pictures.go). Nil means the system has none.
+	HeroPictures *HeroPicturesDef `json:"hero_pictures,omitempty"`
 
 	// Rules is the single home of the system's core roll numbers (dice,
 	// tiers, crit, edge and bane, characteristics; rules_block.go). Crafting
@@ -215,6 +233,23 @@ const (
 
 // EntityPanelDef mounts one of this manifest's widgets on matching pages of
 // campaigns that have the system enabled.
+// FightPracticeDef is the manifest's fight_practice block. A widget listed
+// here promises that, mounted inside an element carrying data-practice, it
+// rolls only for the person looking and writes nothing: no roll log, chat,
+// sheet or used ability. Chronicle trusts that promise only for widgets the
+// manifest lists; every other stat block stays out of a practice.
+type FightPracticeDef struct {
+	// PrivateRolls are entity_panels widgets that keep to the promise.
+	PrivateRolls []string `json:"private_rolls,omitempty"`
+	// HeroView is a widget that draws one hero's numbers and abilities in a
+	// practice fight's line. It keeps the same promise.
+	HeroView string `json:"hero_view,omitempty"`
+	// HeroStamina and HeroStaminaNow are the hero page fields that fill a
+	// practice hero line's Stamina: its most, and what it stands at.
+	HeroStamina    string `json:"hero_stamina,omitempty"`
+	HeroStaminaNow string `json:"hero_stamina_now,omitempty"`
+}
+
 type EntityPanelDef struct {
 	// Widget is the slug of a widget declared in this manifest's widgets list.
 	Widget string `json:"widget"`
@@ -778,6 +813,10 @@ type EntityPresetDef struct {
 	// nothing secret belongs here.
 	CreatorHides []string `json:"creator_hides,omitempty"`
 
+	// CreatorBuild asks the hero creator for its hands-on look, with what each
+	// piece brings along (creator_build.go). Absent: the creator keeps its steps.
+	CreatorBuild *CreatorBuildDef `json:"creator_build,omitempty"`
+
 	// CreatorNumbers lets the hero creator fill in a new hero's starting
 	// numbers from the entries picked at its steps. Absent: the creator
 	// leaves every number for the sheet.
@@ -1264,6 +1303,8 @@ func (m *SystemManifest) BuildValidationReport() *ValidationReport {
 	r.Warnings = append(r.Warnings, m.PlayWarnings...)
 	r.Warnings = append(r.Warnings, m.DesignWarnings...)
 	r.Warnings = append(r.Warnings, m.EntryFieldWarnings...)
+	r.Warnings = append(r.Warnings, m.HeroPictureWarnings...)
+	r.Warnings = append(r.Warnings, m.CreatorBuildWarnings...)
 
 	// Generate warnings.
 	if r.CategoryCount == 0 {
@@ -1441,7 +1482,9 @@ func ValidateManifest(m *SystemManifest) error {
 
 	m.sanitizePlayBlocks()
 	m.sanitizeCreatorBlocks()
+	m.sanitizeCreatorBuild()
 	m.sanitizeEntryFields()
+	m.sanitizeHeroPictures()
 	m.sanitizeEntryEffects()
 	m.sanitizeEntryItems()
 	m.sanitizeAddedItems()
@@ -1566,6 +1609,10 @@ func ValidateManifest(m *SystemManifest) error {
 		return fmt.Errorf("entity_panels: %w", err)
 	}
 
+	if err := validateFightPractice(m); err != nil {
+		return fmt.Errorf("fight_practice: %w", err)
+	}
+
 	if err := validateTerms(m.Terms); err != nil {
 		return fmt.Errorf("terms: %w", err)
 	}
@@ -1621,6 +1668,36 @@ func validateEntityPanels(m *SystemManifest) error {
 		}
 		if p.AppliesTo != EntityPanelAppliesNPC && p.AppliesTo != EntityPanelAppliesCreature {
 			return fmt.Errorf("panel %d: applies_to %q is not supported (only %q or %q)", i, p.AppliesTo, EntityPanelAppliesNPC, EntityPanelAppliesCreature)
+		}
+	}
+	return nil
+}
+
+// validateFightPractice checks that fight_practice names only widgets this
+// manifest ships and field keys shaped like keys.
+func validateFightPractice(m *SystemManifest) error {
+	fp := m.FightPractice
+	if fp == nil {
+		return nil
+	}
+	shipped := map[string]bool{}
+	for _, w := range m.Widgets {
+		shipped[w.Slug] = true
+	}
+	if len(fp.PrivateRolls) > maxEntityPanels {
+		return fmt.Errorf("private_rolls: at most %d widgets", maxEntityPanels)
+	}
+	for i, w := range fp.PrivateRolls {
+		if !shipped[w] {
+			return fmt.Errorf("private_rolls %d: widget %q must match a widgets[].slug declared in this manifest", i, w)
+		}
+	}
+	if fp.HeroView != "" && !shipped[fp.HeroView] {
+		return fmt.Errorf("hero_view: widget %q must match a widgets[].slug declared in this manifest", fp.HeroView)
+	}
+	for name, k := range map[string]string{"hero_stamina": fp.HeroStamina, "hero_stamina_now": fp.HeroStaminaNow} {
+		if k != "" && !slugPattern.MatchString(k) {
+			return fmt.Errorf("%s: %q must contain only lowercase letters, numbers, hyphens, and underscores", name, k)
 		}
 	}
 	return nil

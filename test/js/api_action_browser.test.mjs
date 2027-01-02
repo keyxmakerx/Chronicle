@@ -88,3 +88,23 @@ test('cancelling the prompt rejects', { skip }, async () => {
     assert.equal(got, 'password not confirmed');
   } finally { await browser.close(); }
 });
+
+// fetch follows a site route's redirect to the login page and answers 200;
+// apiFetch hands that on as the failure it is, and leaves other redirects be.
+test('a request redirected to the login page fails as 401', { skip }, async () => {
+  const { browser, page } = await open();
+  try {
+    const got = await page.evaluate(async () => {
+      const landed = (path) => () => Promise.resolve({ ok: true, status: 200, redirected: true, url: location.origin + path });
+      window.fetch = landed('/login?next=%2Fx');
+      const gone = await Chronicle.apiFetch('/campaigns/c/x', { method: 'PUT' });
+      const out = await Chronicle.apiFetch('/logout', { method: 'POST' });
+      window.fetch = landed('/campaigns/c/new');
+      const moved = await Chronicle.apiFetch('/campaigns/c/x', { method: 'POST' });
+      return [gone.ok, gone.status, out.status, moved.status];
+    });
+    assert.deepEqual(got, [false, 401, 200, 200]);
+  } finally {
+    await browser.close();
+  }
+});

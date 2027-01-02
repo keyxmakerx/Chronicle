@@ -1253,6 +1253,22 @@
     if (freshVisit() && (reader || window.location.pathname === '/login')) localStorage.setItem(SIGNED_IN_KEY, reader);
   } catch (e) { /* storage refused: each tab stands alone */ }
   window.addEventListener('storage', function (e) { if (e.key === SIGNED_IN_KEY) checkReader(); });
+
+  // Signing out takes the unsaved words kept in this tab with it, and nothing
+  // more is put by until someone types again. An expired session never comes
+  // through here, so its words are still there after signing back in.
+  Chronicle.signingOut = false;
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.getAttribute || form.getAttribute('action') !== '/logout') return;
+    Chronicle.signingOut = true;
+    document.addEventListener('input', function () { Chronicle.signingOut = false; }, { once: true });
+    try {
+      Object.keys(sessionStorage).forEach(function (key) {
+        if (key.indexOf('chronicle-draft:') === 0) sessionStorage.removeItem(key);
+      });
+    } catch (err) { /* storage refused: nothing was kept */ }
+  });
   // The back button can bring this page back from memory after a logout.
   window.addEventListener('pageshow', function (e) { if (e.persisted) checkReader(); });
 
@@ -1578,8 +1594,21 @@
       fetchOpts.credentials = 'omit';
     }
 
-    return fetch(url, fetchOpts);
+    return fetch(url, fetchOpts).then(function (res) { return signedOutAsFailure(url, res); });
   };
+
+  // A session that has ended answers a site route with a redirect to the login
+  // page, which fetch follows to a 200. Left so, every caller would read it as
+  // success, so it is handed on as the 401 it stands for. Signing in and out
+  // lead there on purpose.
+  function signedOutAsFailure(url, res) {
+    if (!res.redirected || /^\/(login|logout)(\?|$)/.test(url)) return res;
+    if (new URL(res.url, window.location.href).pathname !== '/login') return res;
+    return new Response(JSON.stringify({
+      error: 'unauthorized',
+      message: 'Your session has ended. Please reload the page and sign in again.'
+    }), { status: 401, headers: { 'Content-Type': 'application/json' } });
+  }
 
   /**
    * apiAction sends a write through apiFetch and settles on its outcome, for

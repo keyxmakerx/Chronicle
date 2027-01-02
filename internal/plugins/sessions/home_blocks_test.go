@@ -1,7 +1,6 @@
 package sessions
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -137,18 +136,17 @@ func TestRecapExcerpt(t *testing.T) {
 }
 
 func lastTimeHandler(recapHTML *string) *Handler {
-	date := "2000-01-01"
-	night := Session{ID: "s1", CampaignID: "camp-1", Name: "Session 13", ScheduledDate: &date, Status: StatusCompleted}
-	repo := &mockSessionRepo{
-		listByCampaignFn: func(context.Context, string) ([]Session, error) { return []Session{night}, nil },
-		findByIDFn: func(_ context.Context, id string) (*Session, error) {
-			s := night
-			s.RecapHTML = recapHTML
-			return &s, nil
-		},
+	n := LogbookNight{ID: "s1", Name: "Session 13", Date: "2000-01-01"}
+	if recapHTML != nil {
+		n.RecapHTML = *recapHTML
 	}
-	h := NewHandler(NewSessionService(repo, nil, &stubEntityVisibility{}))
+	return lastTimeFrom(n)
+}
+
+func lastTimeFrom(nights ...LogbookNight) *Handler {
+	h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, &stubEntityVisibility{}))
 	h.SetMentionHider(recapSeesOnly{})
+	h.SetLogbook(stubLogbook(nights), &stubLogbookPages{})
 	return h
 }
 
@@ -171,7 +169,7 @@ func TestLastTimeBlock(t *testing.T) {
 	h := lastTimeHandler(&recap)
 
 	player := call(h, campaigns.RolePlayer, false)
-	for _, want := range []string{"Session 13", "We rested.", "Read the whole recap", "/campaigns/camp-1/sessions/s1"} {
+	for _, want := range []string{"Session 13", "We rested.", "Read the whole recap", "/campaigns/camp-1/logbook#night-s1"} {
 		if !strings.Contains(player, want) {
 			t.Errorf("player's block missing %q:\n%s", want, player)
 		}
@@ -194,5 +192,22 @@ func TestLastTimeBlock(t *testing.T) {
 	}
 	if body := call(lastTimeHandler(nil), campaigns.RolePlayer, false); body != "" {
 		t.Errorf("no recap should remove the block, got:\n%s", body)
+	}
+
+	// The block falls back past nights this reader can read nothing of.
+	older := LogbookNight{ID: "old", Name: "Low tide", Date: "2000-01-01", RecapHTML: "<p>The bell rang.</p>"}
+	hidden := LogbookNight{ID: "new", Name: "Behind the screen", Date: "2000-01-08", RecapHTML: `<p><span data-secret="true">The keeper lied.</span></p>`}
+	h = lastTimeFrom(older, hidden)
+	got := call(h, campaigns.RolePlayer, false)
+	if !strings.Contains(got, "The bell rang.") || !strings.Contains(got, "logbook#night-old") {
+		t.Errorf("a player should get the newest readable recap, got:\n%s", got)
+	}
+	for _, not := range []string{"keeper lied", "Behind the screen"} {
+		if strings.Contains(got, not) {
+			t.Errorf("the hidden night shows %q:\n%s", not, got)
+		}
+	}
+	if own := call(h, campaigns.RoleOwner, false); !strings.Contains(own, "keeper lied") {
+		t.Errorf("the owner gets the newest recap, got:\n%s", own)
 	}
 }

@@ -31,6 +31,9 @@
   // The server's limits, mirrored so the tab stops short of a refusal.
   var LIM = { conds: 12, cond: 40, hp: 99999, initLo: -99, initHi: 999, round: 9999, pool: 9999, villain: 9, creatures: 40 };
   var SAVE_DELAY = 500;
+  // A practice uses Foundry's practice words, so the two read the same.
+  var PRACTICE_ON = 'Practice \u00b7 nothing is kept.';
+  var PRACTICE_OVER = 'Practice over. Everyone is back as they were.';
 
   // A save still in flight when the tab is torn down (a refresh of the
   // screen) is waited on by the next mount, so it never shows the fight from
@@ -439,9 +442,16 @@
       if (!cid) return;
       var conds = [];
       try { conds = JSON.parse(el.getAttribute('data-conditions') || '[]') || []; } catch (e) { conds = []; }
-      var url = '/campaigns/' + encodeURIComponent(cid) + '/encounter-run';
+      var base = '/campaigns/' + encodeURIComponent(cid);
+      // A practice mount (a monster's "Try it in a fight") shows only the
+      // viewer's practice; the Fight tab shows the real fight, or the
+      // viewer's practice while no real fight is on.
+      var only = el.getAttribute('data-practice-only') === '1';
       var S = {
-        el: el, cid: cid, url: url, conds: conds, run: null, version: 0, ready: [], planned: [], plannedTotal: 0, blocks: [], leaves: {},
+        el: el, cid: cid, rurl: base + '/encounter-run', purl: base + '/encounter-practice',
+        url: only ? base + '/encounter-practice' : base + '/encounter-run', only: only, practice: only,
+        creature: el.getAttribute('data-practice-creature') || '', askReplace: null, over: false, heroView: null,
+        conds: conds, run: null, version: 0, ready: [], planned: [], plannedTotal: 0, blocks: [], leaves: {},
         showAll: false, plan: null,
         nodes: {}, open: {}, folds: {}, timer: 0, base: null, lost: [], dirty: false, saving: null, again: false,
         confirmEnd: false, loaded: false, gone: false, report: null, award: null
@@ -457,7 +467,7 @@
       S.onLive = function () { follow(S, 200); };
       window.addEventListener('chronicle:fight-changed', S.onLive);
       draw(S);
-      load(S, '');
+      if (only) practise(S, { creatureId: S.creature }, null); else load(S, '');
     },
     destroy: function (el) {
       var S = el._erun;
@@ -480,17 +490,43 @@
   // load reads the fight. Only a fresh mount waits for a save left in
   // flight by the tab before it; a save that lost a race reloads at once,
   // since it is the save in flight.
-  function load(S, note, now) {
-    var wait = (!now && inflight[S.cid]) || Promise.resolve();
-    return wait.catch(function () {}).then(function () {
-      return C.apiFetch(S.url, { method: 'GET' });
-    }).then(function (res) {
+  function getJSON(url) {
+    return C.apiFetch(url, { method: 'GET' }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
-    }).then(function (v) {
+    });
+  }
+
+  // flightKey keeps the real fight's save and a practice's apart.
+  function flightKey(S, url) { return url === S.purl ? S.cid + '~practice' : S.cid; }
+
+  function setPractice(S, on) {
+    S.practice = on;
+    S.url = on ? S.purl : S.rurl;
+  }
+
+  // load reads what this mount shows. The Fight tab shows the real fight
+  // when one is on; otherwise the viewer's practice if they have one open,
+  // else the list of fights.
+  function load(S, note, now) {
+    var wait = now ? Promise.resolve() :
+      Promise.all([inflight[S.cid], inflight[S.cid + '~practice']].map(function (p) { return (p || Promise.resolve()).catch(function () {}); }));
+    return wait.then(function () {
+      if (S.only) return getJSON(S.purl).then(function (v) { return { v: v, p: true }; });
+      return getJSON(S.rurl).then(function (v) {
+        if (v && v.run) return { v: v, p: false };
+        // The real fight's report and award show before an open practice
+        // comes back; Done brings it back.
+        if (S.report || S.award) { S.held = true; return { v: v, p: false }; }
+        return getJSON(S.purl).then(function (pv) {
+          return pv && pv.run ? { v: pv, p: true } : { v: v, p: false };
+        }, function () { return { v: v, p: false }; });
+      });
+    }).then(function (got) {
       if (S.gone) return;
       S.confirmEnd = false;
-      take(S, v);
+      setPractice(S, got.p);
+      take(S, got.v);
       status(S, note);
     }).catch(function () {
       if (S.gone) return;
@@ -503,6 +539,9 @@
   // take puts a read of the fight on the screen.
   function take(S, v) {
     S.loaded = true;
+    // runFrom is where this run was read, and the only address its saves
+    // go to: a practice's run can never be written over the real fight.
+    S.runFrom = S.url;
     S.run = normaliseRun(v && v.run);
     S.version = (v && v.version) || 0;
     S.ready = (v && v.ready) || [];
@@ -511,6 +550,12 @@
     S.blocks = (v && v.statBlocks) || [];
     S.leaves = (v && v.leaves) || {};
     S.players = (v && v.players) || [];
+    S.heroView = (v && v.practice && v.heroView) || null;
+    // A mount with no list of its own (a monster's Try drawer) takes the
+    // game system's conditions from the practice.
+    if (!S.conds.length && v && Array.isArray(v.conditions)) {
+      S.conds = v.conditions.filter(function (c) { return typeof c === 'string' && c; }).slice(0, 60);
+    }
     S.dirty = false;
     S.base = S.run && clone(S.run);
     draw(S);
@@ -523,17 +568,37 @@
     S.follow = setTimeout(function () {
       if (S.gone || !S.loaded) return;
       if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
-      C.apiFetch(S.url, { method: 'GET' }).then(function (res) {
+      // An answer for an address the tab has since left (a practice's, after
+      // "Go to the fight") is dropped, or its run would be saved there.
+      var asked = S.url;
+      C.apiFetch(asked, { method: 'GET' }).then(function (res) {
         return res.ok ? res.json() : null;
       }).then(function (v) {
-        if (!v || S.gone) return;
+        if (!v || S.gone || S.url !== asked) return;
         if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
+        if (S.practice && !S.only) { followReal(S, v); return; }
         var was = S.run && S.run.encounterId, is = v.run && v.run.encounterId;
         if ((v.version || 0) === S.version && !!S.run === !!v.run && was === (is || was)) return;
         if (!v.run) S.confirmEnd = false;
+        // A fight ended elsewhere: load again, which brings back the
+        // viewer's practice if one is still open.
+        if (!v.run && S.run && !S.only) { load(S, '', true); return; }
         take(S, v);
       }).catch(function () { /* the next change tries again */ });
     }, delay);
+  }
+
+  // followReal keeps a practice on the Fight tab in step with the table: a
+  // real fight someone else starts gets one line and a way to it (the
+  // practice stays), and a practice gone elsewhere hands the tab back.
+  function followReal(S, v) {
+    if (!v.run) { setPractice(S, false); load(S, '', true); return; }
+    getJSON(S.rurl).then(function (rv) {
+      if (S.gone || !S.practice) return;
+      var on = !!(rv && rv.run);
+      if (on !== !!S.realOn) { S.realOn = on; draw(S); }
+    }, function () { /* the next change tries again */ });
+    if ((v.version || 0) !== S.version) take(S, v);
   }
 
   function change(S, next) {
@@ -546,11 +611,18 @@
 
   // clash reads the newest fight after a save was refused, and puts this
   // screen's changes on top of it.
-  function clash(S) {
-    return C.apiFetch(S.url, { method: 'GET' }).then(function (res) {
+  function clash(S, url, sent) {
+    return C.apiFetch(url, { method: 'GET' }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function (v) {
+      if (S.runFrom !== url) {
+        // The screen has moved to another fight: put this change on top of
+        // its own fight there and leave the screen alone.
+        var away = merge(S.base, sent, normaliseRun(v && v.run));
+        if (!away.run || !v.run) return null;
+        return C.apiFetch(url, { method: 'PUT', body: { version: v.version || 0, run: away.run } }).then(function () { return null; });
+      }
       var m = merge(S.base, S.run, normaliseRun(v && v.run));
       var lost = m.lost;
       S.lost = S.lost.concat(lost);
@@ -595,27 +667,33 @@
     if (S.saving) { if (S.dirty) S.again = true; return S.saving; }
     if (!S.dirty || !S.run) return Promise.resolve();
     S.dirty = false;
-    status(S, 'Saving\u2026');
+    // A practice keeps its one line: nothing in it is kept anywhere else.
+    if (!S.practice) status(S, 'Saving\u2026');
     var sent = clone(S.run);
-    var p = C.apiFetch(S.url, { method: 'PUT', body: { version: S.version, run: sent } }).then(function (res) {
-      if (res.status === 409) return clash(S);
+    var url = S.runFrom;
+    if (url !== S.purl && url !== S.rurl) return Promise.resolve();
+    var key = flightKey(S, url);
+    var p = C.apiFetch(url, { method: 'PUT', body: { version: S.version, run: sent } }).then(function (res) {
+      if (res.status === 409) return clash(S, url, sent);
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json().then(function (v) {
+        if (S.runFrom !== url) return;
         S.version = (v && v.version) || S.version;
         S.base = sent;
-        status(S, 'Saved');
+        status(S, S.practice ? PRACTICE_ON : 'Saved');
       });
     }).catch(function () {
+      if (S.runFrom !== url) return;
       S.dirty = true;
       status(S, 'Couldn\u2019t save. It tries again with your next change.');
     }).then(function () {
       S.saving = null;
-      if (inflight[S.cid] === p) delete inflight[S.cid];
+      if (inflight[key] === p) delete inflight[key];
       if (S.again) { S.again = false; return save(S); }
       return null;
     });
     S.saving = p;
-    inflight[S.cid] = p;
+    inflight[key] = p;
     return p;
   }
 
@@ -632,7 +710,10 @@
 
   function draw(S) {
     var m = mode(S);
-    if (S.mode !== m) {
+    // A practice and the real fight never share a skeleton: its words differ.
+    var mk = m + (S.practice ? ':practice' : '');
+    if (S.modeKey !== mk) {
+      S.modeKey = mk;
       Object.keys(S.folds).forEach(function (id) { C.CreatureFold.dispose(S.folds[id]); });
       S.folds = {}; S.nodes = {}; S.open = {};
       // The adventure chooser belongs to the list of fights; a started or
@@ -650,7 +731,9 @@
       if (m === 'sides') sidesSkeleton(S);
       if (m === 'scene') sceneSkeleton(S);
       if (m !== 'loading' && m !== 'failed') S.el.appendChild(foot());
+      if (S.practice && (m === 'run' || m === 'sides')) S.el.insertBefore(practiceStrip(), S.el.firstChild);
     }
+    if (S.practice && (m === 'run' || m === 'sides')) drawStrip(S);
     if (m === 'none') drawReady(S);
     if (m === 'run') drawRun(S);
     if (m === 'sides') drawSides(S);
@@ -755,11 +838,59 @@
     });
   }
 
+  // practiceStrip marks a practice in the DM-only colour, in Foundry's words.
+  function practiceStrip() {
+    var st = h('div', 'erun-pstrip');
+    st.setAttribute('role', 'note');
+    st.appendChild(h('b', '', 'Practice'));
+    st.appendChild(h('span', 'erun-pstrip-t', 'Only you see it, and nothing is kept.'));
+    st.appendChild(h('span', 'erun-pstrip-n'));
+    st.appendChild(h('span', 'erun-pstrip-real'));
+    return st;
+  }
+
+  // drawStrip says why there is no Roll when the game system can't roll
+  // privately yet, rather than leaving the buttons silently missing.
+  function drawStrip(S) {
+    var n = S.el.querySelector('.erun-pstrip-n');
+    if (!n) return;
+    n.textContent = S.blocks.length || S.heroView ? '' :
+      'This game system can\u2019t roll in a practice yet, so there are no Roll buttons here.';
+    var real = S.el.querySelector('.erun-pstrip-real');
+    if (!real) return;
+    var want = !!(S.realOn && !S.only);
+    if (want === !!real.firstChild) return;
+    real.textContent = '';
+    if (!want) return;
+    real.appendChild(document.createTextNode('A fight has started at the table. Your practice stays open. '));
+    real.appendChild(btn('erun-prac', 'Go to the fight', 'to-real'));
+  }
+
+  // replaceBox asks before a new practice replaces one already open.
+  function replaceBox() {
+    var box = h('div', 'erun-ask');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Replace your open practice');
+    box.appendChild(h('p', '', 'You already have a practice open. Replace it with this one?'));
+    box.appendChild(btn('erun-go', 'Replace it', 'practice-replace'));
+    box.appendChild(btn('', 'Keep the open one', 'practice-keep'));
+    return box;
+  }
+
   function drawReady(S) {
     var box = S.el.querySelector('.erun-none');
     box.textContent = '';
+    if (S.askReplace) box.appendChild(replaceBox());
+    if (S.only) {
+      if (S.askReplace) return;
+      box.appendChild(h('p', 'erun-note', S.over ? PRACTICE_OVER : 'Setting up the practice\u2026'));
+      if (S.over) box.appendChild(btn('erun-go', 'Try again', 'again'));
+      return;
+    }
+    if (S.over) box.appendChild(h('p', 'erun-note erun-over', PRACTICE_OVER));
     if (S.report) box.appendChild(ended(S));
     if (S.award) box.appendChild(awardBox(S));
+    if (S.held && (S.report || S.award)) box.appendChild(h('p', 'erun-note', 'Your practice is still open. It comes back after Done.'));
     var g = groupFights(S.ready, S.planned, S.plannedTotal, S.showAll);
     if (!g.total) {
       box.appendChild(h('p', 'erun-lbl', 'Ready to run'));
@@ -802,12 +933,24 @@
       open.appendChild(h('span', 'erun-sub', fightLine(e)));
       open.setAttribute('aria-label', 'Open ' + (e.name || 'this encounter') + ' on its page');
       li.appendChild(open);
+      var acts = h('div', 'erun-acts');
       if (withStart) {
         var b = btn('erun-go', 'Start', 'start');
         b.setAttribute('data-id', e.id);
         b.setAttribute('aria-label', 'Start ' + (e.name || 'this encounter'));
-        li.appendChild(b);
+        acts.appendChild(b);
       }
+      // Any fight can be practised, planned ones too; a scene shows things
+      // to players, so it can't.
+      if (e.kind !== 'scene') {
+        var pr = h('button', 'erun-prac', 'Practice');
+        pr.type = 'button';
+        pr.setAttribute('data-act', 'practice');
+        pr.setAttribute('data-id', e.id);
+        pr.setAttribute('aria-label', 'Practise ' + (e.name || 'this encounter') + ' on your own');
+        acts.appendChild(pr);
+      }
+      if (acts.firstChild) li.appendChild(acts);
       ul.appendChild(li);
     });
     return ul;
@@ -922,11 +1065,14 @@
     S.el.appendChild(dl);
     S.listId = dl.id;
     var end = h('div', 'erun-endbox');
-    end.appendChild(btn('erun-end', 'End the fight', 'end'));
+    var word = S.practice ? 'End practice' : 'End the fight';
+    end.appendChild(btn('erun-end', word, 'end'));
     var ask = h('div', 'erun-confirm');
     ask.setAttribute('role', 'group');
-    ask.setAttribute('aria-label', 'End the fight');
-    ask.appendChild(h('p', '', 'End this fight? Its turn order, hit points and conditions are cleared. The encounter itself stays as it is.'));
+    ask.setAttribute('aria-label', word);
+    ask.appendChild(h('p', '', S.practice
+      ? 'End the practice? Everyone\u2019s Stamina, Recoveries, resources, hero tokens and Malice go back to how they were.'
+      : 'End this fight? Its turn order, hit points and conditions are cleared. The encounter itself stays as it is.'));
     ask.appendChild(btn('erun-end erun-armed', 'End it', 'end-yes'));
     ask.appendChild(btn('', 'Keep going', 'end-no'));
     end.appendChild(ask);
@@ -1279,7 +1425,8 @@
 
   function drawWho(S, who, l, fold, drop) {
     who.textContent = '';
-    if (l.kind === 'creature' && l.entityId) {
+    // A hero folds only in a practice whose game system can draw one.
+    if (l.entityId && (l.kind === 'creature' || (S.practice && S.heroView))) {
       who.appendChild(C.CreatureFold.nameButton(l.name, !!fold, fold && fold.id, function () { toggleFold(S, l.id); }));
     } else {
       who.appendChild(h('b', 'erun-nm', l.name));
@@ -1399,7 +1546,12 @@
       C.CreatureFold.dispose(S.folds[id]);
       delete S.folds[id];
     } else {
-      S.folds[id] = C.CreatureFold.build({ campaignId: S.cid, entityId: l.entityId, name: l.name, statBlocks: S.blocks });
+      var hero = l.kind === 'hero';
+      S.folds[id] = C.CreatureFold.build({
+        campaignId: S.cid, entityId: l.entityId, name: l.name,
+        statBlocks: hero ? (S.heroView ? [S.heroView] : []) : S.blocks,
+        practice: S.practice
+      });
     }
     draw(S);
     var li = S.nodes[id], b = li && li.querySelector('.cf-name');
@@ -1482,11 +1634,43 @@
     var act = b.getAttribute('data-act'), id = lineId(b);
     if (act === 'retry') { S.loaded = false; S.failed = false; draw(S); load(S, ''); return; }
     if (act === 'start') { start(S, b.getAttribute('data-id'), b); return; }
+    if (act === 'practice') { practise(S, { encounterId: b.getAttribute('data-id') }, b); return; }
+    if (act === 'again') { practise(S, { creatureId: S.creature }, b); return; }
+    if (act === 'practice-replace' && S.askReplace) {
+      var body = S.askReplace.body;
+      body.replace = true;
+      practise(S, body, b);
+      return;
+    }
+    if (act === 'to-real') {
+      // The practice's last change is saved to the practice first; load then
+      // moves the tab to the fight. The practice stays, and the Fight tab
+      // comes back to it after the fight.
+      b.disabled = true;
+      save(S).then(function () {
+        if (S.gone) return null;
+        if (S.dirty) { b.disabled = false; return null; }
+        S.realOn = false;
+        return load(S, '', true);
+      });
+      return;
+    }
+    if (act === 'practice-keep') {
+      S.askReplace = null;
+      S.mine = false;
+      // The open practice may be another fight's; a practice mount shows it.
+      if (S.only) { S.over = false; load(S, PRACTICE_ON, true); } else { load(S, '', true); }
+      return;
+    }
     if (act === 'open-fight') { openFight(S, b, b.getAttribute('data-page'), false); return; }
     if (act === 'plan') { togglePlan(S); return; }
     if (act === 'plan-on') { openFight(S, b, b.getAttribute('data-page'), true); return; }
     if (act === 'fights-all') { S.showAll = !S.showAll; draw(S); focusSel(S, '[data-act="fights-all"]'); return; }
-    if (act === 'report-done') { S.report = null; S.award = null; draw(S); return; }
+    if (act === 'report-done') {
+      S.report = null; S.award = null;
+      if (S.held) { S.held = false; load(S, '', true); return; }
+      draw(S); return;
+    }
     if (act === 'award') { award(S); return; }
     if (!S.run) return;
     if (act === 'show') { show(S, b.getAttribute('data-id'), b); return; }
@@ -1560,10 +1744,49 @@
     }
   }
 
-  function start(S, encounterId, b) {
-    b.disabled = true;
+  // practise starts the viewer's practice of a fight or a creature. One is
+  // open per person, so a second asks before it replaces the first.
+  function practise(S, body, b) {
+    if (b) b.disabled = true;
     S.report = null;
     S.award = null;
+    S.held = false;
+    // starting lets the drawer wait for this before it ends what it began;
+    // mine says this mount began the open practice, and only then may it end it.
+    S.starting = C.apiFetch(S.purl, { method: 'POST', body: body }).then(function (res) {
+      if (res.status === 409 && !body.replace) {
+        S.askReplace = { body: body };
+        // A practice-only mount asks before it has read anything.
+        S.loaded = true;
+        if (b) b.disabled = false;
+        draw(S);
+        focusSel(S, '[data-act="practice-replace"]');
+        return null;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      S.mine = true;
+      return res.json().then(function (v) {
+        if (S.gone) return;
+        S.askReplace = null;
+        S.over = false;
+        S.confirmEnd = false;
+        setPractice(S, true);
+        take(S, v);
+        status(S, PRACTICE_ON);
+      });
+    }).catch(function () {
+      if (b) b.disabled = false;
+      if (S.only && !S.run) { S.loaded = true; S.failed = true; draw(S); return; }
+      status(S, 'Couldn\u2019t start the practice. Try again.');
+    });
+  }
+
+  function start(S, encounterId, b) {
+    b.disabled = true;
+    S.over = false;
+    S.report = null;
+    S.award = null;
+    S.held = false;
     C.apiFetch(S.url, { method: 'POST', body: { encounterId: encounterId } }).then(function (res) {
       if (res.status === 409) return load(S, 'A fight was already on, so this is that one.', true);
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1578,6 +1801,7 @@
   // what makes that creature drop its spoils; a save that fails stops the
   // end, so the fight isn't over on numbers the server never got.
   function end(S, b) {
+    if (S.practice) { endPractice(S, b); return; }
     var scene = !!(S.run && S.run.kind === 'scene');
     var won = awardFor(S.run);
     b.disabled = true;
@@ -1594,6 +1818,36 @@
     }).catch(function () {
       b.disabled = false;
       status(S, 'Couldn\u2019t end the fight. Try again.');
+    });
+  }
+  // endPractice drops the practice. Nothing it did is kept, so there is no
+  // report and no award; the Fight tab goes back to the list of fights.
+  function endPractice(S, b) {
+    b.disabled = true;
+    clearTimeout(S.timer);
+    S.timer = 0;
+    S.dirty = false;
+    var wait = (S.saving || Promise.resolve()).catch(function () {});
+    wait.then(function () {
+      return C.apiFetch(S.purl, { method: 'DELETE' });
+    }).then(function (res) {
+      if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);
+      S.lost = [];
+      S.over = true;
+      S.mine = false;
+      if (S.only) {
+        S.run = null;
+        S.confirmEnd = false;
+        draw(S);
+        status(S, '');
+        focusSel(S, '[data-act="again"]');
+        return null;
+      }
+      setPractice(S, false);
+      return load(S, '', true);
+    }).catch(function () {
+      b.disabled = false;
+      status(S, 'Couldn\u2019t end the practice. Try again.');
     });
   }
 })();

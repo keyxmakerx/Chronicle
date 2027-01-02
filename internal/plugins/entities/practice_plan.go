@@ -22,7 +22,7 @@ func practicePlan(plan *HeroPlan) *HeroPlan {
 	if plan == nil {
 		return out
 	}
-	out.SystemID, out.SystemName = plan.SystemID, plan.SystemName
+	out.SystemID, out.SystemName, out.Build = plan.SystemID, plan.SystemName, plan.Build
 	for _, st := range plan.Steps {
 		step := HeroStep{FieldKey: st.FieldKey, Label: st.Label, CanMake: st.CanMake, Needed: st.Needed, Parent: st.Parent, CountFrom: st.CountFrom, Multi: st.Multi}
 		step.Choices = make([]HeroChoice, 0, len(st.Choices)+len(st.Held))
@@ -151,6 +151,12 @@ func practiceCopyFields(plan *HeroPlan, data map[string]any, hidden map[string]b
 		if name == "" {
 			continue
 		}
+		if st.Multi {
+			if kept := offeredNames(st, name); len(kept) > 0 {
+				picks[st.FieldKey] = HeroPick{Name: strings.Join(kept, ", ")}
+			}
+			continue
+		}
 		var choice *HeroChoice
 		for i := range st.Choices {
 			if strings.EqualFold(st.Choices[i].Name, name) {
@@ -183,6 +189,30 @@ func practiceCopyFields(plan *HeroPlan, data map[string]any, hidden map[string]b
 		}
 	}
 	return picks, level
+}
+
+// offeredNames splits a step's joined picks and keeps the ones it still offers.
+func offeredNames(st HeroStep, joined string) []string {
+	var out []string
+	for _, n := range heroMultiNames(joined) {
+		for i := range st.Choices {
+			if strings.EqualFold(st.Choices[i].Name, n) {
+				out = append(out, st.Choices[i].Name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// firstHeroName is the pick other steps read: a multi step's first.
+func firstHeroName(st *HeroStep, name string) string {
+	if st.Multi {
+		if all := heroMultiNames(name); len(all) > 0 {
+			return all[0]
+		}
+	}
+	return name
 }
 
 // practiceBoughtNames reads the options a hero bought, keeping only those
@@ -226,7 +256,7 @@ func dropUnfitPicks(plan *HeroPlan, picks map[string]HeroPick) {
 				continue
 			}
 			for i := range st.Choices {
-				if !strings.EqualFold(st.Choices[i].Name, pick.Name) {
+				if !strings.EqualFold(st.Choices[i].Name, firstHeroName(st, pick.Name)) {
 					continue
 				}
 				if found[key] == nil {

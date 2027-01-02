@@ -1,0 +1,24 @@
+// page_fit.templ draws the "How it fits in" block; page_fit.go writes its words.
+package entities
+
+import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
+
+templ blockFitsIn(open, hidden []fitPart, writer bool) {
+	if len(open) > 0 || len(hidden) > 0 || writer {
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/page_fit.css") }/>
+	}
+	if len(open) > 0 {
+		<p class="pf-line">
+			@fitWordsOf(open)
+		</p>
+	}
+	if len(hidden) > 0 {
+		<p class="pf-line pf-dm" data-dm-only>
+			<i class="cb-dm fa-solid fa-eye-slash" role="img" aria-label={ "Only the " + layouts.GMTerm(ctx) + " sees this" } title={ "Only the " + layouts.GMTerm(ctx) + " sees this" }></i>
+			@fitWordsOf(hidden)
+		</p>
+	}
+	if len(open) == 0 && len(hidden) == 0 && writer {
+		<p class="pf-none" data-empty-box>This page isn't tied to anything yet. Link it with a page, pin it on a map or mention it in a quest, and a sentence saying so writes itself here.</p>
+	}
+}

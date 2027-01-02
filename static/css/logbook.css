@@ -1,0 +1,327 @@
+/*
+ * logbook.css: the campaign's story, every recap in order
+ * (internal/plugins/sessions/logbook.templ, behaviour in
+ * internal/plugins/sessions/static/js/logbook.js).
+ *
+ * Three columns: the rail of nights, the text, the pages a night names. They
+ * fold by the width of the page area, not the window's, because the sidebar
+ * and a docked panel take from it: first the pages go under each night's text,
+ * then the rail folds into one line at the top. That last fold waits for the
+ * script (.is-on), so without it the rail is a plain list above the story.
+ */
+.lb {
+  --lb-ink: var(--color-text-primary);
+  /* The page's own ground: a kit's, else the site's. */
+  --lb-page: var(--k-page, var(--color-bg-secondary));
+  --lb-muted: var(--color-text-muted);
+  --lb-line: var(--color-border);
+  --lb-acc: var(--annals-acc, var(--color-accent));
+  --lb-dot: 10px;
+  --lb-mark: 18px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 32px;
+}
+/* Focus is put on a night's name when a link opens the page at it, which the
+   reader did not ask to see. */
+.lb-h:focus, .lb-h:focus-visible { outline: none; }
+.lb :focus-visible:not(:where(.lb-h, .lb-add-in)) { outline: 2px solid var(--lb-acc); outline-offset: 3px; border-radius: var(--shape-r-tag, 4px); }
+
+/* ---------- The rail ---------- */
+.lb-rail {
+  position: sticky; top: 8px; align-self: start;
+  max-height: calc(100dvh - 9rem);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  /* Room for the marker's halo, which reaches left of the line. */
+  margin-left: -8px; padding: 6px 0 8px 8px;
+}
+.lb-line { position: relative; display: flex; flex-direction: column; }
+.lb-line::before, .lb-fill {
+  content: ""; position: absolute; left: 7px; top: 10px; width: 2px; border-radius: 1px;
+}
+.lb-line::before { bottom: 0; background: var(--lb-line); }
+.lb-fill { height: 100%; background: var(--lb-acc); transform: scaleY(0); transform-origin: top; }
+.lb-stop {
+  position: relative; display: block; min-height: 104px; padding: 0 0 16px 30px;
+  font-size: 14px; line-height: 1.3; color: var(--lb-muted); text-decoration: none;
+  transition: color var(--dur-micro) var(--ease-out);
+}
+.lb-stop::before {
+  content: ""; position: absolute; left: 3px; top: 4px; width: var(--lb-dot); height: var(--lb-dot); border-radius: 50%;
+  background: var(--lb-page); border: 2px solid var(--color-text-faint);
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+.lb-stop.is-read::before { background: var(--lb-acc); border-color: var(--lb-acc); }
+.lb-stop > span { display: block; overflow-wrap: anywhere; }
+.lb-day { font-size: 12.5px; min-height: 1.3em; }
+.lb-stop:hover .lb-name, .lb-stop[aria-current] .lb-name { color: var(--lb-ink); }
+.lb-stop[aria-current] .lb-name { font-weight: 600; }
+.lb-away, .lb-wait { margin-top: 3px; font-size: 12.5px; }
+.lb-away { font-style: italic; }
+.lb-next::before { border-style: dashed; }
+/* A night nobody wrote up: a smaller dot and less room, in the story's place. */
+.lb-stop.is-bare { min-height: 64px; }
+.lb-stop.is-bare::before { left: 5px; top: 6px; width: 6px; height: 6px; }
+/* The marker rests on the night being read and slides along the line. */
+.lb-mark {
+  position: absolute; left: -1px; top: 0; width: var(--lb-mark); height: var(--lb-mark); border-radius: 50%;
+  background: var(--lb-acc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lb-acc) 18%, transparent);
+  pointer-events: none; visibility: hidden;
+}
+.lb.is-on .lb-mark { visibility: visible; }
+
+/* ---------- A night ---------- */
+.lb-night {
+  display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 32px;
+  padding-bottom: 64px; scroll-margin-top: 8px;
+}
+/* What stands between two nights: space, or the mark a style kit draws there
+   (--kit-div-*, style_kits.css). */
+.lb-night + .lb-night::before {
+  content: var(--kit-div, none); grid-column: 1 / -1; height: var(--kit-div-h); margin-bottom: 8px;
+  background: var(--kit-div-fill); box-shadow: var(--kit-div-glow, none);
+  -webkit-mask: var(--kit-div-mask, none); mask: var(--kit-div-mask, none);
+}
+.lb-text { max-width: 70ch; min-width: 0; }
+.lb-h {
+  margin: 0;
+  font-family: var(--kit-hf, var(--annals-head, var(--font-heading, inherit)));
+  text-transform: var(--annals-hcase, none);
+  font-weight: var(--kit-hw, var(--annals-hw, var(--cz-hw, 600)));
+  letter-spacing: var(--annals-hls, var(--cz-hls, 0));
+  /* The heading size for long reading (.ai/ui-standard.md, Type). */
+  font-size: clamp(1.375rem, 1.2rem + 0.6vw, 1.5rem); line-height: 1.25;
+  color: var(--lb-ink); overflow-wrap: anywhere;
+}
+.lb-h a { color: inherit; text-decoration: none; }
+.lb-h a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.lb-date { margin: 2px 0 16px; font-size: 14px; color: var(--lb-muted); }
+.lb-prose { max-width: none; font-size: 17.5px; line-height: 1.75; color: var(--color-text-body); }
+.lb-prose > :first-child { margin-top: 0; }
+.lb-prose > :last-child { margin-bottom: 0; }
+
+.lb-h.is-date { margin-bottom: 16px; }
+.lb-open .lb-h.is-date { margin-bottom: 0; }
+.lb-night.is-bare { padding-bottom: 40px; }
+.lb-night.is-bare .lb-h { font-size: 1.25rem; color: var(--lb-muted); }
+.lb-night.is-bare .lb-h.is-date, .lb-night.is-bare .lb-date { margin-bottom: 4px; }
+.lb-bare { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; font-size: 14px; color: var(--lb-muted); }
+
+/* A night with a picture opens with it: the foot of the picture fades into the
+   page itself, and the name follows in the page's own ink. It wears no frame,
+   since a kit's edge would stop partway down the fade. */
+.lb-open { grid-column: 1 / -1; position: relative; margin: 0; }
+.lb-pic {
+  overflow: hidden; border-radius: var(--shape-r-panel, 12px);
+  -webkit-mask-image: var(--lb-melt); mask-image: var(--lb-melt);
+  --lb-melt: linear-gradient(to top, transparent 74px, rgb(0 0 0 / .05) 86px, rgb(0 0 0 / .24) 108px, rgb(0 0 0 / .7) 142px, #000 176px);
+}
+/* The picture's own shape, held to 1.86 until it loads so the page doesn't jump.
+   A tall one is cropped, not left to push the story off the screen; faces sit
+   high in most pictures, so the crop keeps the upper part. */
+.lb-pic img {
+  display: block; width: 100%; height: auto; min-height: 220px; max-height: min(60dvh, 560px);
+  aspect-ratio: auto 1.86; object-fit: cover; object-position: 50% 24%;
+}
+/* The name starts where the picture has faded out and grows down from there, so
+   one that wraps never climbs onto the picture. */
+.lb-open figcaption { position: relative; margin-top: -62px; }
+.lb-open .lb-date { margin-bottom: 0; }
+.lb-night:has(> .lb-open) { row-gap: 12px; }
+
+/* ---------- In this night ---------- */
+.lb-night.has-margin { grid-template-columns: minmax(0, 1fr) 270px; }
+.lb-side { display: flex; flex-direction: column; gap: 32px; min-width: 0; padding-top: 8px; }
+/* A margin can be taller than the screen, so only the pages alone follow. */
+.lb-night:not(.has-margin) > .lb-side { position: sticky; top: 8px; align-self: start; }
+/* A group label, as cb-group draws one in the Material look and its kits. */
+.lb-cap { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-accent-link); }
+.lb-who ul { list-style: none; margin: 0; padding: 0; }
+.lb-page { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -8px; padding: 8px; text-decoration: none; }
+.lb-page-w { min-width: 0; }
+.lb-page-n { display: block; font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.lb-page-k { display: block; font-size: 12.5px; color: var(--color-text-muted); }
+.lb-page img { flex: none; width: 40px; height: 40px; border-radius: var(--shape-r-ctl, 8px); object-fit: cover; }
+
+/* ---------- An open night ---------- */
+.lb-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: -8px 0 16px; font-size: 14px; color: var(--lb-muted); }
+.lb-facts:not(:has(*)) { display: none; }
+.lb-facts .quiet-word { min-height: 0; }
+.lb-summary { margin: -4px 0 16px; font-size: 15px; line-height: 1.6; color: var(--color-text-body); overflow-wrap: anywhere; }
+.lb-note { margin: 12px 0 0; font-size: 14px; color: var(--lb-muted); }
+.lb-tools { display: flex; flex-wrap: wrap; align-items: center; column-gap: 28px; row-gap: 4px; margin-top: 16px; }
+.lb-tools .lb-danger { color: var(--lb-muted); }
+.lb-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 16px; }
+.lb-ask > .lb-note { flex-basis: 100%; margin: 0; }
+.lb-ask-q { font-size: 16px; color: var(--color-text-body); }
+.lb-ask .cu-ans button { min-height: 44px; min-width: 64px; padding: 8px 26px; font-size: 0.9375rem; }
+.lb-ask .cu-ans button[aria-pressed="true"]::before { left: 9px; }
+.lb-bare + .lb-ask, .lb-date + .lb-ask { margin-top: 0; }
+.lb-fold { margin-top: 12px; }
+.lb-fold[hidden] { display: none; }
+.lb-came-list, .lb-fold[data-lb-came-list]:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
+.lb-came {
+  min-height: 36px; padding: 6px 12px; font-size: 14px; color: var(--lb-muted);
+  background: transparent; border: var(--shape-rule, 1px) solid var(--lb-line); border-radius: var(--shape-r-ctl, 8px);
+}
+.lb-came[aria-pressed="true"] { color: var(--lb-ink); font-weight: 600; border-color: var(--lb-acc); }
+/* The tick says it without colour. */
+.lb-came[aria-pressed="true"]::before { content: "\2713\00a0"; }
+.lb-setdate:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.lb-setdate label { font-size: 14px; color: var(--lb-muted); }
+.lb-setdate .input { width: auto; }
+
+/* The editor wears the page's own face: a toolbar over a rule, then the words. */
+.lb-editor { position: relative; }
+.lb-editor .chronicle-editor {
+  position: relative; display: flex; flex-direction: column; overflow: visible;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+}
+.lb-editor .chronicle-editor__header:not([data-locked]) { display: none; }
+.lb-editor .chronicle-editor__toolbar {
+  order: 0; min-height: 44px; padding: 4px 118px 4px 0;
+  background: transparent; border-bottom: var(--shape-rule, 1px) solid var(--lb-line);
+}
+.lb-editor .chronicle-editor__status { position: absolute; top: 0; right: 0; padding: 0; border: 0; line-height: 44px; font-size: 13px; color: var(--lb-muted); }
+.lb-editor .chronicle-editor__status--error { color: var(--color-danger, #dc2626); }
+/* Under a mouse the marks sit close enough to keep one row; touch keeps its
+   room. */
+@media (hover: hover) and (pointer: fine) {
+  .lb-editor .chronicle-editor__toolbar { column-gap: 0; }
+}
+/* The few marks a recap needs; the rest keep their keys, and saving is its own. */
+.lb-editor .chronicle-editor__btn:is([data-cmd="strike"], [data-cmd="code"], [data-cmd="horizontalRule"], [data-cmd="heading1"], [data-cmd="heading3"], [data-cmd="taskList"], [data-cmd="redo"], [data-cmd="save"]),
+.lb-editor .chronicle-editor__separator { display: none; }
+.lb-editor .chronicle-editor__insert-trigger { color: var(--lb-acc); }
+.lb-editor .chronicle-editor__conflict { order: 1; }
+.lb-editor .chronicle-editor__content { order: 2; }
+.lb-editor .chronicle-editor__content .tiptap {
+  min-height: 8em; max-width: none; padding: 16px 0 0;
+  font-size: 17.5px; line-height: 1.75; color: var(--color-text-body);
+}
+.lb-editor .chronicle-editor__content .tiptap > :first-child { margin-top: 0; }
+.lb-editor .chronicle-editor__content .tiptap > :last-child { margin-bottom: 0; }
+/* Beside a paragraph that came from the margin. */
+.lb-usedrule { position: absolute; left: -16px; width: 2px; background: var(--lb-acc); pointer-events: none; }
+
+/* ---------- The party's margin ---------- */
+.lb-margin .lb-cap { margin: 0; padding-bottom: 10px; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); }
+.lb-margin ul { list-style: none; margin: 0; padding: 0; }
+.lb-say { padding: 12px 0; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); }
+.lb-words { margin: 0; font-size: 15px; line-height: 1.6; color: var(--color-text-body); overflow-wrap: anywhere; }
+.lb-words p { margin: 0; }
+.lb-words a { color: var(--color-accent-link, var(--color-accent)); text-decoration: none; }
+.lb-words a:hover { text-decoration: underline; }
+.lb-by { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 4px; font-size: 13px; color: var(--lb-muted); }
+.lb-by > span { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
+.lb-by .quiet-word { flex: none; min-height: 0; }
+.lb-use[aria-disabled="true"] { color: var(--lb-muted); cursor: default; text-decoration: none; }
+.lb-own { display: flex; flex-wrap: wrap; gap: 0 12px; opacity: 0; transition: opacity var(--dur-micro) var(--ease-out); }
+.lb-say:hover .lb-own, .lb-say:focus-within .lb-own { opacity: 1; }
+/* Controls hidden until wanted take no row of their own: they stand where the
+   writer's name is, which on the reader's own line says nothing they need
+   while acting on it. */
+@media (hover: hover) and (pointer: fine) {
+  .lb-own { position: absolute; left: 0; top: 50%; translate: 0 -50%; flex-wrap: nowrap; white-space: nowrap; }
+  .lb-by > span { transition: opacity var(--dur-micro) var(--ease-out); }
+  .lb-say:is(:hover, :focus-within) .lb-by:has(.lb-own) > span { opacity: 0; }
+}
+.lb-own .quiet-word, .lb-editline .quiet-word, .lb-sure .quiet-word { min-height: 24px; font-size: 13px; }
+.lb-say:has(.lb-editline) > .lb-words, .lb-say:has(.lb-editline, .lb-sure) .lb-own { display: none; }
+.lb-editline, .lb-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; font-size: 13px; }
+.lb-edit-in {
+  flex-basis: 100%; min-width: 0; padding: 6px 8px; font: inherit; font-size: 15px; resize: vertical;
+  color: var(--lb-ink); background: transparent;
+  border: var(--shape-rule, 1px) solid var(--lb-line); border-radius: var(--shape-r-ctl, 8px);
+}
+.lb-add { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 8px; }
+.lb-add-in {
+  width: 100%; min-width: 0; min-height: 40px; padding: 6px 2px; font-size: 15px;
+  color: var(--lb-ink); background: transparent;
+  border: 0; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); border-radius: 0;
+}
+/* The form default's own ring and blue edge would be a second mark. */
+.lb-edit-in:focus, .lb-add-in:focus { border-color: var(--lb-acc); box-shadow: none; }
+.lb-add-in:focus, .lb-add-in:focus-visible { outline: none; }
+.lb-add-in::placeholder { color: var(--lb-muted); }
+.lb-add-aud {
+  display: none; max-width: 100%; min-height: 32px; font-size: 13px; color: var(--lb-muted);
+  background: var(--lb-page); border: 0; border-radius: var(--shape-r-ctl, 8px);
+}
+.lb-add:focus-within .lb-add-aud, .lb-add:has(.lb-add-in:not(:placeholder-shown)) .lb-add-aud { display: block; }
+
+/* ---------- Folding ---------- */
+.lb-now { display: none; }
+[data-app-frame]:has(> .lb) { container: logbook / inline-size; }
+@container logbook (max-width: 900px) {
+  .lb-night, .lb-night.has-margin { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .lb-night:not(.has-margin) > .lb-side { position: static; }
+  .lb-side { padding-top: 0; gap: 24px; }
+  .lb-who ul { display: flex; flex-wrap: wrap; gap: 4px 32px; }
+}
+@container logbook (max-width: 640px) {
+  .lb { display: block; }
+  .lb-rail { position: static; max-height: none; margin-bottom: 24px; }
+  .lb-stop, .lb-stop.is-bare { min-height: 52px; }
+  .lb-night { padding-bottom: 48px; scroll-margin-top: 60px; }
+  .lb-prose { font-size: 16.5px; }
+  /* Too narrow to fade: the whole picture, then the name under it. */
+  .lb-pic { --lb-melt: none; }
+  .lb-pic img { min-height: 0; max-height: 70dvh; }
+  .lb-open figcaption { margin-top: 12px; }
+
+  .lb.is-on .lb-now {
+    position: sticky; top: -12px; z-index: 6;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; min-height: 44px; margin: 0 0 16px; padding: 8px 0;
+    background: var(--lb-page); border: 0; border-bottom: var(--shape-rule, 1px) solid var(--lb-line);
+    text-align: left; cursor: pointer;
+  }
+  .lb.is-on .lb-nights { padding-top: 16px; }
+  .lb-now-n { min-width: 0; font-size: 14px; font-weight: 600; color: var(--lb-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Under a heading that already names the night, the line counts it instead. */
+  .lb-now[data-counting] > .lb-now-d { display: none; }
+  .lb-now-d { flex: none; margin-left: auto; font-size: 12.5px; color: var(--lb-muted); }
+  /* The arrow says the line opens; the cross says how to shut it. */
+  .lb-now-i { flex: none; width: 16px; font-size: 12.5px; text-align: center; color: var(--lb-muted); }
+  .lb-now[aria-expanded="false"] > .fa-xmark, .lb-now[aria-expanded="true"] > .fa-chevron-down { display: none; }
+  /* The list drapes from the line, over the story. */
+  .lb.is-on .lb-rail {
+    position: sticky; top: 32px; z-index: 5; height: 0; margin: 0 0 0 -8px; padding: 0; overflow: visible;
+  }
+  .lb.is-on .lb-panel {
+    margin-top: -16px; max-height: min(60dvh, 420px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 12px 8px 0; background: var(--lb-page);
+    border-bottom: var(--shape-rule, 1px) solid var(--lb-line); box-shadow: var(--elev-hover);
+    clip-path: inset(0 0 100% 0); visibility: hidden;
+    /* Rolls back up quicker than it unrolls. */
+    --lb-up: calc(var(--dur-standard) * .75);
+    transition: clip-path var(--lb-up) var(--ease-out), visibility 0s linear var(--lb-up);
+  }
+  .lb.is-on .lb-rail.is-open .lb-panel {
+    clip-path: inset(0 -20px -40px -20px); visibility: visible;
+    transition: clip-path var(--dur-standard) var(--ease-out), visibility 0s;
+  }
+}
+@container logbook (max-width: 640px) {
+  .lb-editor .chronicle-editor__toolbar { padding-right: 0; }
+  .lb-editor .chronicle-editor__btn:is([data-cmd="underline"], [data-cmd="undo"]) { display: none; }
+  .lb-editor .chronicle-editor__status { position: static; order: 1; line-height: 1.6; text-align: right; }
+  .lb-editor .chronicle-editor__content .tiptap { font-size: 16.5px; }
+}
+@media (pointer: coarse) {
+  .lb-page, .lb-write, .lb-tools .quiet-word, .lb-by .quiet-word, .lb-own .quiet-word, .lb-editline .quiet-word,
+  .lb-sure .quiet-word, .lb-setdate .quiet-word, .lb-setdate .input, .lb-note .quiet-word, .lb-came, .lb-add-in, .lb-add-aud { min-height: 44px; }
+  .lb-editor .chronicle-editor__btn:not(.chronicle-editor__btn--word, .chronicle-editor__btn--save) { width: 44px; height: 44px; }
+  .lb-own { opacity: 1; }
+  .lb-add-aud { display: block; }
+  /* A 16px field doesn't make a phone zoom in. */
+  .lb-add-in, .lb-edit-in { font-size: 16px; }
+}
+@media print {
+  .lb-rail, .lb-now, .lb-tools, .lb-add, .lb-own, .lb-use, .lb-fold, .lb-ask, .lb-usedrule,
+  .lb-editor .chronicle-editor__toolbar, .lb-editor .chronicle-editor__status { display: none !important; }
+  .lb { display: block; }
+}
+:root:is([data-motion="calm"], [data-motion="off"]) .lb.is-on .lb-panel { transition: none; }

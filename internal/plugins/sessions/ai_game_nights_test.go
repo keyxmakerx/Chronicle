@@ -21,6 +21,8 @@ type fakeNights struct {
 	recaps  map[string]string
 	deleted []string
 	stored  map[string]string // the recaps already written, by night
+	later   map[string]bool   // later nights of a series, by id and date
+	written []string
 }
 
 func (f *fakeNights) List(context.Context, string) ([]aiNight, error) { return f.list, nil }
@@ -32,12 +34,16 @@ func (f *fakeNights) Update(_ context.Context, _, id string, in aiNightInput) er
 	f.updates[id] = in
 	return nil
 }
-func (f *fakeNights) SetRecap(_ context.Context, id string, _, h *string) error {
-	f.recaps[id] = *h
+func (f *fakeNights) SetRecap(_ context.Context, id, date string, _, h *string) error {
+	f.recaps[id+date] = *h
 	return nil
 }
-func (f *fakeNights) Recap(_ context.Context, id string) (*string, error) {
-	if h, ok := f.stored[id]; ok {
+func (f *fakeNights) LaterNight(_ context.Context, id, date string) (bool, error) {
+	return f.later[id+date], nil
+}
+func (f *fakeNights) WrittenNights(context.Context, string) ([]string, error) { return f.written, nil }
+func (f *fakeNights) Recap(_ context.Context, id, date string) (*string, error) {
+	if h, ok := f.stored[id+date]; ok {
 		return &h, nil
 	}
 	return nil, nil
@@ -296,5 +302,66 @@ func TestServiceNights_RingsWhoAnswered(t *testing.T) {
 				t.Errorf("bells = %q, want %q", svc.bells, tt.want)
 			}
 		})
+	}
+}
+
+// On a repeating game night, `date` picks which night's recap a body writes,
+// and nothing else can be changed by that date.
+func TestAIGameNights_SeriesDates(t *testing.T) {
+	series := func() *fakeNights {
+		return &fakeNights{
+			list:    []aiNight{{ID: "s1", Name: "Friday", Date: "2026-10-02", Status: "planned", Repeats: "repeats every week"}},
+			updates: map[string]aiNightInput{}, recaps: map[string]string{},
+			later:  map[string]bool{"s12026-10-09": true},
+			stored: map[string]string{"s1": "<p>first</p>", "s12026-10-09": "<p>second</p>"},
+		}
+	}
+	later := map[string]any{"date": "2026-10-09"}
+	for _, tt := range []struct {
+		name    string
+		r       aiplug.Record
+		wrote   string
+		wantErr bool
+		moved   bool
+	}{
+		{"a later night's recap", night(aiplug.ActionUpdate, "Friday", later, "Text."), "s12026-10-09", false, false},
+		{"no date is the series' own", night(aiplug.ActionUpdate, "Friday", nil, "Text."), "s1", false, false},
+		// The unchanged date is saved as given, which moves nothing.
+		{"its own date", night(aiplug.ActionUpdate, "Friday", map[string]any{"date": "2026-10-02"}, "Text."), "s1", false, true},
+		{"a date with no body still moves the series", night(aiplug.ActionUpdate, "Friday", later, ""), "", false, true},
+		{"other keys by a later date are refused", night(aiplug.ActionUpdate, "Friday", map[string]any{"date": "2026-10-09", "status": "played"}, "Text."), "", true, false},
+		{"removing by a later date is refused", night(aiplug.ActionDelete, "Friday", later, ""), "", true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			store := series()
+			k := &AIGameNights{store: store}
+			err := k.Apply(context.Background(), "c1", aiOwner, tt.r)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v", err)
+			}
+			if tt.wrote != "" && store.recaps[tt.wrote] == "" || tt.wrote == "" && len(store.recaps) > 0 {
+				t.Errorf("wrote %v, want %q", store.recaps, tt.wrote)
+			}
+			if _, ok := store.updates["s1"]; ok != tt.moved {
+				t.Errorf("series changed = %v", store.updates)
+			}
+			if len(store.deleted) > 0 {
+				t.Errorf("deleted %v", store.deleted)
+			}
+		})
+	}
+
+	store := series()
+	store.written = []string{"2026-10-09"}
+	k := &AIGameNights{store: store, recapText: func(h *string) (string, error) { return strPtrVal(h), nil }}
+	for _, tt := range []struct{ date, want string }{{"2026-10-09", "second"}, {"", "first"}} {
+		r := aiplug.Record{Name: "Friday", Fields: map[string]any{}}
+		if tt.date != "" {
+			r.Fields["date"] = tt.date
+		}
+		_, out, err := k.Answer(context.Background(), "c1", aiOwner, r)
+		if err != nil || !strings.Contains(out, tt.want) || !strings.Contains(out, "2026-10-09") {
+			t.Errorf("read %q = %q, %v", tt.date, out, err)
+		}
 	}
 }

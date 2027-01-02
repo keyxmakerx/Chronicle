@@ -212,6 +212,7 @@
     page_checklist: function () { return exHead('fa-circle-half-stroke', 'Checklist') + '<div class="cpe-ex-sub"><b>Smugglers’ ledgers</b><span>Party 3 · The Watch 2</span></div>'; },
     page_encounters: function () { return exHead('fa-dragon', 'Encounters') + exList([['Watch patrol', 'Medium · 4 foes', '#dc2626'], ['Dock rats', 'Easy · swarm', '#64748b']]); },
     where_it_is: function () { return exHead('fa-map-location-dot', 'Where it is') + exList([['Common room', 'you are here', '#6366f1'], ['The Gilded Flagon', 'one step out', '#0d9488'], ['Port Varrow', 'the city', '#b45309']]); },
+    fits_in: function () { return '<div class="cpe-ex-fit">Ruled by <b>The Tide Guild</b> and marked on the <b>Port Varrow map</b>. Two quests lead here: <b>The Drowned Bell</b> and <b>The toll riots</b>.</div>'; },
     last_seen: function () { return exHead('fa-eye', 'Last seen') + '<div class="cpe-ex-sub"><b>The Drowned Bell</b><span>5 weeks ago</span><span class="cpe-ex-chip">6 nights</span></div>'; },
     contents: function () { return exHead('fa-list-ul', 'Contents') + '<div class="cpe-ex-sub"><b>History</b><span>The Docks</span><span>Who rules</span><span class="cpe-ex-chip">+4</span></div>'; },
     standing: function () { return exHead('fa-scale-balanced', 'Standing') + '<div class="cpe-ex-sub"><b>Wary</b><span>Why: Brawled in the guildhall and 2 more</span></div>'; },

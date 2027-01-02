@@ -158,13 +158,17 @@ func TestDB_NightLines(t *testing.T) {
 	})
 }
 
-// TestDB_NightLinesMigrationIsRepeatable applies migration 016 again on top
-// of itself: nothing errors and nothing is lost.
+// TestDB_NightLinesMigrationIsRepeatable applies the night lines'
+// migrations again on top of themselves: nothing errors and nothing is lost.
 func TestDB_NightLinesMigrationIsRepeatable(t *testing.T) {
 	db := newScratchDB(t)
-	up, err := MigrationsFS.ReadFile("migrations/016_night_lines.up.sql")
-	if err != nil {
-		t.Fatal(err)
+	var up []byte
+	for _, f := range []string{"016_night_lines", "021_night_line_hero"} {
+		b, err := MigrationsFS.ReadFile("migrations/" + f + ".up.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		up = append(up, b...)
 	}
 	campID, userID := seedCampaign(t, db)
 	sid := seedSession(t, db, campID, userID, "Weekly")

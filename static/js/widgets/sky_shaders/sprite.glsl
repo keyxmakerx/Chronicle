@@ -1,6 +1,6 @@
 /* What a sprite is, by its kind: 0 a picture, 1 a soft glow, 2 a streak (its head at the right), 3 a glint with a
    cross of light, 4 a bubble, 5 a thread, 6 a grain, 7 smoke lit from below, 8 a funnel that sways, 9 a swimming
-   body, 10 blood sinking from the moon (its colour's red is the moon's radius), 11 a doorway of light, 12 a lit mass of cloud, 13 a mountain with lava on it. */
+   body, 10 blood sinking from the moon (its colour's red is the moon's radius), 12 a lit mass of cloud, 13 a mountain with lava on it. */
 uniform sampler2D uTex;
 in vec2 vQ, vU;
 in vec4 vC;
@@ -46,18 +46,6 @@ void main(){
        a dark red, deepest where it is thickest. */
     c = mix(vec3(.075, .004, .004) * (.4 + g), mix(vec3(.30, .013, .010), vec3(.075, .0035, .0036), smoothstep(.15, .9, g)), smoothstep(.45, .95, near)) * (.45 + .6 * near);
     a = 1.0 - (1.0 - a) * (1.0 - a * .8);
-  }
-  else if (k == 11){
-    /* An arch: its light pours out of it and along the ground. */
-    vec2 p = vec2(vQ.x * vS.x / vS.y, vQ.y); float w = .24 * vK.w + .004, wob = (n2(p * .3 + uT * .003) - .5) * .05 + (n2(p * 1.1 - uT * .004) - .5) * .02;
-    float y = max(-.2 - p.y, 0.0), d = length(vec2(p.x, y)) - w + wob, foot = 1.0 - smoothstep(.45, .74, p.y + wob * 2.0);
-    float g = textureLod(uTex, vec2(p.x * .1 + .37, .5 + p.y * .42 + p.x * .1), 1.0).r, g2 = textureLod(uTex, vec2(p.x * .06 - p.y * .03 + .72 + uT * .0006, .5 + p.y * .3), 1.0).r;
-    /* What is seen through it: mist with a light far back in it. */
-    float in1 = 1.0 - smoothstep(-.02, .015, d), deep = exp(-dot(p * vec2(4.5, 2.6) - vec2(0.0, .35), p * vec2(4.5, 2.6) - vec2(0.0, .35)));
-    float rim = exp(-abs(d) * 40.0) * (.03 + 1.9 * g * g2 + .5 * g * g) + exp(-abs(d) * 110.0) * (.04 + 1.7 * g2 * g2);
-    float wisp = exp(-max(d, 0.0) * 6.5) * (1.0 - in1) * (.05 + 1.5 * g * g2 + .35 * g2 * g2);
-    a = (in1 * (.05 + .55 * g2 + .5 * g * g + .8 * deep) + rim + wisp) * foot * smoothstep(1.0, .7, abs(vQ.x)) * smoothstep(-1.0, -.8, p.y);
-    a += .22 * exp(-pow((p.y - .66) * 11.0, 2.0)) * exp(-pow(p.x * 2.4, 2.0)) * vK.w * (.5 + g);
   }
   else {
     vec2 u = vU; float h = vQ.y * .5 + .5;

@@ -437,3 +437,47 @@ test('a line with quotes, an ampersand and angle brackets edits as it was typed'
   assert.match(html, /value="He said &quot;hi&quot; &amp; &lt;b&gt; to @Old Vey&#39;s"/);
   assert.doesNotMatch(html, /&amp;#34;|&amp;quot;/, 'no entity shows in the box');
 });
+
+test('a repeating night saves the recap of the date shown, and edits only that date', async () => {
+  const { def, calls } = load();
+  const v = Object.assign(Object.create(def), { campaignId: 'c1', role: 2, say() {}, _gnLoadPage: () => Promise.resolve(), _gnRedrawExtra() {}, _gnPages: {} });
+  const p = page({ recap: 'Two', recapHtml: '<p>Two</p>' });
+  v._gnRecapFor = 's1|2026-10-08';
+  assert.match(v._gnRecapHTML('s1', '2026-10-08', p, true, 'c1'), /data-gn-recap-input/);
+  assert.doesNotMatch(v._gnRecapHTML('s1', '2026-10-15', p, true, 'c1'), /data-gn-recap-input/);
+
+  const box = {
+    dataset: { gnExtra: 's1', gnDate: '2026-10-08' },
+    querySelector: () => ({ value: 'What happened' }),
+    querySelectorAll: () => [],
+  };
+  const button = { dataset: { gnRecap: 'save' }, hasAttribute: () => false };
+  v._gnLogClick = () => false;
+  v._gnExtraClick({ target: { closest: (sel) => (sel === '[data-gn-extra]' ? box : button) } });
+  await Promise.resolve();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/campaigns/c1/sessions/s1/recap?date=2026-10-08');
+});
+
+test('a line for the GM is said in words, never switched, and never counted as shared', () => {
+  const { def } = load();
+  const p = page({
+    items: [
+      Object.assign(line('g1', '2026-10-08T21:00:00Z', 'my worry', 'gm', true), { characterName: 'Orrin Vale' }),
+      Object.assign(line('g2', '2026-10-08T21:05:00Z', 'their worry', 'gm', false, 'Devin'), { characterName: '<b>Vey</b>' }),
+    ],
+  });
+  const v = view(def, p);
+  const party = v._gnExtraHTML('s1', '2026-10-08');
+  assert.match(party, /data-gn-tab="party"[^>]*aria-selected="true"[^>]*>Party<small>0<\/small>/, 'opened, and not counted');
+  assert.match(party, /their worry/);
+  assert.match(party, /Devin<small> · &lt;b&gt;Vey&lt;\/b&gt;<\/small><small> · GM only<\/small>/);
+  assert.doesNotMatch(party, /my worry/);
+
+  v._gnTab[KEY] = 'mine';
+  const mine = v._gnExtraHTML('s1', '2026-10-08');
+  assert.match(mine, /You and GM/);
+  assert.doesNotMatch(mine, /data-gn-aud=/, 'one press must not widen it');
+  v.canAuthorDmOnly = true;
+  assert.match(v._gnExtraHTML('s1', '2026-10-08'), /GM only/);
+});

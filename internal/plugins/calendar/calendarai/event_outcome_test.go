@@ -65,6 +65,29 @@ func TestEventKind_Outcome(t *testing.T) {
 					t.Errorf("day = %d", d)
 				}
 			}},
+		{name: "rings the bell", action: ActionUpdate, title: "Arrival",
+			fields:      map[string]any{"year": 1492, "month": 1, "day": 11, "ask_after": true},
+			wantSummary: []string{"asks you afterwards what became of it"},
+			check: func(t *testing.T, c *fakeCal) {
+				if ask, ok := c.updates[0].AskAfter.Get(); !ok || !ask || c.updates[0].Status.Present() {
+					t.Errorf("update %+v, want the bell alone", c.updates[0])
+				}
+			}},
+		{name: "silences a repeating event", action: ActionUpdate, title: "Market",
+			fields:      map[string]any{"year": 1492, "month": 1, "day": 4, "ask_after": false},
+			wantSummary: []string{"makes it silent"},
+			check: func(t *testing.T, c *fakeCal) {
+				if ask, ok := c.updates[0].AskAfter.Get(); !ok || ask {
+					t.Errorf("update %+v, want the bell off", c.updates[0])
+				}
+			}},
+		{name: "a new event is silent unless rung", action: ActionCreate, title: "Ambush",
+			fields: map[string]any{"year": 1492, "month": 1, "day": 2, "ask_after": true},
+			check: func(t *testing.T, c *fakeCal) {
+				if !c.events[0].AskAfter {
+					t.Errorf("created %+v", c.events[0])
+				}
+			}},
 		{name: "a new event that already happened", action: ActionCreate, title: "Feast",
 			fields: map[string]any{"year": 1492, "month": 1, "day": 2, "status": "happened", "what_happened": "Everyone came"},
 			check: func(t *testing.T, c *fakeCal) {

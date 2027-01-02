@@ -39,6 +39,8 @@ type fakeStructure struct {
 	// deleted is the calendars taken back; deleteErr makes that fail.
 	deleted   []string
 	deleteErr error
+	// lookBacks is each SetLookBackSettings as ask, atNightEnd.
+	lookBacks [][2]bool
 }
 
 type moonPhase struct {
@@ -123,6 +125,11 @@ func (f *fakeStructure) CreateEra(_ context.Context, _, _ string, in calendar.Er
 }
 func (f *fakeStructure) UpdateEra(_ context.Context, _ int, _, _ string, in calendar.UpdateEraInput) error {
 	f.eraUps = append(f.eraUps, in)
+	return nil
+}
+
+func (f *fakeStructure) SetLookBackSettings(_ context.Context, _, _ string, ask, atNightEnd bool) error {
+	f.lookBacks = append(f.lookBacks, [2]bool{ask, atNightEnd})
 	return nil
 }
 

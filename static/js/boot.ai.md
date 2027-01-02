@@ -66,6 +66,7 @@ the file explain each part; this is the map.
 | `go(url)` | Goes to a Chronicle address; in an outside app's frame `Chronicle.embed.go` decides |
 | `backCloses(name, close)` | On phones and touch tablets, makes Back close an open sheet. Returns `release()`, to call when it closes by itself |
 | `cameFrom()` | The page this one was reached from. Boosted links leave `document.referrer` behind |
+| `signingOut` | True from pressing Log out until someone types again. Log out also clears the unsaved recap words this tab keeps, so nothing puts more by meanwhile |
 | `sameReader()` | Whether the browser is still signed in as the page's reader. `chronicle:reader-changed` fires on `document` when not |
 | `localWords(campaignId, entityId)`, `localName(words, text)` | A page's local names for words |
 

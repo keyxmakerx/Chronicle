@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,7 +79,7 @@ func TestNavAppsFor(t *testing.T) {
 	}
 	// Every other app in the catalog has none of its addons on, so it is off.
 	wantOn := map[string]bool{
-		"notes": true, calendar.PluginSlug: true, "sessions": true, "maps": true,
+		"notes": true, calendar.PluginSlug: true, "sessions": true, "logbook": true, "maps": true,
 		"characters": true, "rulebook": true,
 	}
 	for _, a := range apps {
@@ -210,7 +211,7 @@ func TestBuildNavSections_AppsFollowAccess(t *testing.T) {
 		{
 			name: "a public visitor",
 			cc:   navTestContext(nil, campaigns.RoleNone, false, true),
-			want: map[string]bool{"app:notes": false, "app:" + calendar.PluginSlug: false, "app:maps": true, "app:characters": true, "app:rulebook": false, "app:sessions": false},
+			want: map[string]bool{"app:notes": false, "app:" + calendar.PluginSlug: false, "app:maps": true, "app:characters": true, "app:rulebook": false, "app:sessions": false, "app:logbook": false},
 		},
 		{
 			// /apps/calendar and /systems/:mod sit behind RequireCampaignAccess,
@@ -232,7 +233,7 @@ func TestBuildNavSections_AppsFollowAccess(t *testing.T) {
 		{
 			name: "a player",
 			cc:   navTestContext(nil, campaigns.RolePlayer, true, false),
-			want: map[string]bool{"app:notes": true, "app:" + calendar.PluginSlug: true, "app:maps": true, "app:characters": true, "app:rulebook": true},
+			want: map[string]bool{"app:notes": true, "app:" + calendar.PluginSlug: true, "app:maps": true, "app:characters": true, "app:rulebook": true, "app:logbook": true},
 		},
 	}
 	for _, tt := range tests {
@@ -259,7 +260,7 @@ func TestBuildNavSections_DefaultsForANewCampaign(t *testing.T) {
 	if got := strings.Join(keys["pinned"], ","); got != "app:notes,app:"+calendar.PluginSlug {
 		t.Errorf("pinned = %s", got)
 	}
-	if got := strings.Join(keys["apps"], ","); got != "app:sessions,app:maps,app:characters,app:rulebook" {
+	if got := strings.Join(keys["apps"], ","); got != "app:sessions,app:logbook,app:maps,app:characters,app:rulebook" {
 		t.Errorf("apps = %s", got)
 	}
 	if got := strings.Join(keys["categories"], ","); got != "cat:1,cat:2" {
@@ -756,4 +757,41 @@ func rowsByKeyFor(cc *campaigns.CampaignContext, enabled map[string]bool) map[st
 	in := navInputsFor(cc, navTestTypes(), nil, enabled, navTestSystem)
 	viewer := campaigns.NavViewer{Owner: true, Access: navAccessFor(cc)}
 	return rowsByKey(navSectionViews(campaigns.ViewNav(in.layout, in.apps, in.cats, viewer)))
+}
+
+// The logbook is Game nights' second page: a sidebar arranged before it
+// existed gains it at the end of Apps, its page lights its row, and only Game
+// nights' own tile carries the switch both share.
+func TestSidebar_LogbookRow(t *testing.T) {
+	items := []campaigns.SidebarItem{
+		{Type: "app", Slug: "sessions", Section: "pinned", Visible: true},
+		{Type: "app", Slug: "maps", Section: "apps", Visible: true},
+	}
+	cc := navTestContext(items, campaigns.RoleOwner, true, false)
+	in := navInputsFor(cc, navTestTypes(), nil, navTestEnabled(), navTestSystem)
+	var apps []string
+	for _, s := range in.layout.Sections {
+		if s.ID == campaigns.NavSectionApps {
+			for _, it := range s.Items {
+				apps = append(apps, it.Key)
+			}
+		}
+	}
+	if len(apps) < 2 || apps[0] != "app:maps" || !slices.Contains(apps, "app:logbook") {
+		t.Errorf("an arranged sidebar's Apps = %v", apps)
+	}
+
+	ctx := navTestLayoutCtx(viewNavSections(cc, in, true, nil), int(campaigns.RoleOwner))
+	ctx = layouts.SetActivePath(ctx, "/campaigns/camp-1/logbook")
+	ctx = layouts.ResolveNavState(ctx)
+	if !layouts.NavIsCurrent(ctx, "app:logbook") || layouts.NavIsCurrent(ctx, "app:sessions") {
+		t.Errorf("the logbook page must light its own row and no other")
+	}
+
+	viewer := campaigns.NavViewer{Owner: true, Access: navAccessFor(cc)}
+	secs := campaigns.ViewNav(in.layout, in.apps, in.cats, viewer)
+	tiles := drawerTiles(buildNavDrawer(in, secs, campaigns.NavDrawerRows(in.layout, in.apps, viewer), true, navTestAddonIDs()))
+	if len(tiles["app:logbook"].TurnOff) != 0 || len(tiles["app:sessions"].TurnOff) == 0 {
+		t.Errorf("TurnOff: logbook %v, game nights %v", tiles["app:logbook"].TurnOff, tiles["app:sessions"].TurnOff)
+	}
 }

@@ -328,6 +328,7 @@ type CharacterPanelView struct {
 	CanCraft bool
 	// HasLog turns the hero's log on; CanDirect lets the viewer mark a line
 	// Director only.
+	Write       HeroWrite
 	HasLog      bool
 	CanDirect   bool
 	Log         []LogNight
