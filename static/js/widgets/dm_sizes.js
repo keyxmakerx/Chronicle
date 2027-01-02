@@ -156,6 +156,8 @@
       return t ? t.textContent.trim() : id;
     }
     function summary(id) {
+      var f = id === 'fight' && fight();
+      if (f) return 'Round ' + f.round + ', ' + f.name;
       var s = api.sectionEl(id), t = s && s.querySelector('.dms-sec-sum');
       return t ? t.textContent.trim() : '';
     }
