@@ -1116,7 +1116,7 @@ func (s *service) deliver(ctx context.Context, e, helper *EntityInfo, p *Project
 	if err != nil {
 		slog.Error("crafting: PROJECT MADE BUT THE ITEM WAS NOT GIVEN",
 			slog.String("project_id", p.ID), slog.String("character_id", e.ID), slog.Any("error", err))
-		res.Notes = append(res.Notes, "The item couldn’t be put in "+e.Name+"’s pack. Your Director can give it from the Projects tab.")
+		res.Notes = append(res.Notes, "The item couldn’t be put in "+e.Name+"’s pack. Your Director can give it with Give an item on their page.")
 		return
 	}
 	res.Made = makesText(qty, p.ResultItemID, names)
