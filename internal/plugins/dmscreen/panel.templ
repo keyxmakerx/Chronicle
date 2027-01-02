@@ -20,6 +20,7 @@ templ Panel(v *View, csrf string) {
 		hx-get={ fmt.Sprintf("/campaigns/%s/dm-screen", v.CampaignID) }
 		hx-trigger="armory-moved from:body, dms-refresh from:body"
 		hx-swap="outerHTML"
+		{ worldAttrs(v.CampaignID, v.World)... }
 	>
 		<h2 id="dms-title" class="sr-only">{ layouts.GMTerm(ctx) } Screen</h2>
 		<nav class="dms-rail" aria-label={ layouts.GMTerm(ctx) + " Screen sections" }>
@@ -52,6 +53,7 @@ templ Panel(v *View, csrf string) {
 			</div>
 			<div class="dms-colhead">
 				<span class="dms-count" data-dms-count></span>
+				@trySizes(v.Framed)
 				<button type="button" class="dms-quiet" data-dms-closeall>Close all</button>
 			</div>
 			<div class="dms-strip">
@@ -80,6 +82,27 @@ templ Panel(v *View, csrf string) {
 			</div>
 		</div>
 	</div>
+}
+
+// trySizes turns the new screen on: the bar, the side and the full screen
+// (dm_sizes.js). It is each person's own choice in their browser, and the new
+// screen has its own way back. A frame has one size, so it has no button.
+templ trySizes(framed bool) {
+	if !framed {
+		<button type="button" class="dms-quiet dms-try" data-dms-try>Try the new screen</button>
+	}
+}
+
+// worldAttrs carries the date for the new screen's faces, which the world card
+// says in markup of its own.
+func worldAttrs(campaignID string, w *WorldView) templ.Attributes {
+	if w == nil {
+		return templ.Attributes{}
+	}
+	return templ.Attributes{
+		"data-campaign": campaignID, "data-calendar": w.CalendarID,
+		"data-date": w.DateLabel, "data-time": w.TimeLabel, "data-weather": w.Weather,
+	}
 }
 
 // section is one card in the column or on a leaf. Its header folds it to the
@@ -158,6 +181,14 @@ templ sectionBody(v *View, id string, csrf string) {
 							{ plural(v.Downtime.Pending, "request", "requests") } waiting on you
 						</a>
 					}
+				</div>
+			}
+			if v.CampaignID != "" {
+				// The rest of "Waiting for you"; the armory's requests stand below
+				// with their own Allow and Refuse.
+				<div class="dms-blk dms-wfy" data-dms-wfy>
+					<span class="dms-lbl">Waiting for you</span>
+					<div data-widget="waiting-list" data-url={ "/campaigns/" + v.CampaignID + "/waiting/list?without=buying,asks" }></div>
 				</div>
 			}
 			if v.Requests != nil || len(v.LevelUpPicks) > 0 {
@@ -404,7 +435,7 @@ templ adventuresPane(campaignID string, a *AdventuresView) {
 // themselves.
 templ waitingBlock(campaignID string, r *RequestsView, picks []LevelUpWaitingView, csrf string) {
 	<div class="dms-blk" data-dms-waiting>
-		<span class="dms-lbl">Waiting on you</span>
+		<span class="dms-lbl">Waiting for you</span>
 		for _, w := range picks {
 			<div class="dms-lu-wait" data-dms-lu-wait>
 				<div class="dms-row dms-req">
@@ -465,7 +496,7 @@ func plural(n int, one, many string) string {
 // folds the player's name and the remaining meters open below.
 templ heroRow(campaignID string, hero HeroView, canLevelUp bool) {
 	{{ bar, chips, rest := hero.Folded() }}
-	<div class="dms-hero" data-dms-hero={ hero.ID }>
+	<div class="dms-hero" data-dms-hero={ hero.ID } data-portrait={ hero.Portrait }>
 		<button type="button" class="dms-hrow" aria-expanded="false" data-dms-hrow>
 			<span class="dms-hero-name">
 				{ hero.Name }

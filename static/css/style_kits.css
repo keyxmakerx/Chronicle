@@ -119,9 +119,10 @@
 }
 /* A given answer is drawn inside the page, where the fill alone keeps the
    site's own colour. */
-[data-cz-page="annals"][data-cz-kit] .cu-ans {
+[data-cz-page="annals"][data-cz-kit] :is(.cu-ans, .evn) {
   --color-accent-fill: var(--kit-acc);
   --color-accent-on-fill: var(--k-page);
+  --color-accent-fill-hover: color-mix(in srgb, var(--kit-acc) 85%, #000);
 }
 /* Under a kit with no band of its own the box is a shade of the kit's page.
    A header with light words keeps the see-through box those words read on. */

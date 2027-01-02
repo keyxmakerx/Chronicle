@@ -251,6 +251,12 @@ const MsgTrackersChanged MessageType = "trackers.changed"
 // nothing and goes only to those who can see the tracker that changed.
 const MsgTrackersStale MessageType = "trackers.stale"
 
+// MsgWorkedOutChanged tells the GM client that what players have worked out may
+// read differently. The payload is {"campaignId"} and never a mystery's words:
+// the module reads each player's block again. Always published RequiresDM, and
+// not a change-feed type: an open panel reads the block when it connects.
+const MsgWorkedOutChanged MessageType = "worked_out.changed"
+
 // MsgFightChanged tells a DM's other screens to read the running fight again.
 // It carries nothing and goes to DMs only.
 const MsgFightChanged MessageType = "fight.changed"
@@ -289,6 +295,13 @@ const MsgLevelUpReady MessageType = "levelup.ready"
 // /notifications, which answers for the signed-in person only. Not a
 // change-feed type; the bell's own minute check covers a closed socket.
 const MsgBellRang MessageType = "bell.rang"
+
+// MsgHandChanged says a player's hand went up or came down. Payload
+// {userId, up, go}: go is the Director answering "Go ahead". AllowedUsers is
+// that one player, without StrictAudience, so it reaches them, the Directors
+// and the GM's Foundry module, which raises the same hand there. Not a
+// change-feed type: a page or module that connects late reads the hands.
+const MsgHandChanged MessageType = "hand.changed"
 
 // MsgTalkChanged tells open pages that the talk with an NPC moved, so each
 // asks GET /campaigns/:id/talk for what its own viewer may see. It carries

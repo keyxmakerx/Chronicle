@@ -41,14 +41,15 @@ func TestLogActionNamesArePinned(t *testing.T) {
 		ActDraw: "drawn", ActDeal: "dealt", ActTurn: "turned", ActShow: "shown", ActPlay: "played", ActAsk: "asked",
 		ActApprove: "approved", ActTurnDown: "turned-down", ActTakeOff: "taken-off", ActDiscard: "discarded",
 		ActTakeBack: "taken-back", ActPutBack: "put-back", ActKeep: "kept", ActShuffle: "shuffled", ActGather: "gathered",
+		ActSlip: "slipped",
 	}
 	for got, name := range want {
 		if got != name {
 			t.Errorf("log action %q, want %q", got, name)
 		}
 	}
-	if len(want) != 15 {
-		t.Errorf("%d log actions pinned, want 15", len(want))
+	if len(want) != 16 {
+		t.Errorf("%d log actions pinned, want 16", len(want))
 	}
 }
 

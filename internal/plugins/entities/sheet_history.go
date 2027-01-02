@@ -395,6 +395,9 @@ func historyValueText(v any) string {
 	return "changed"
 }
 
+// SheetValueText is a kept value in words, for a screen outside this package.
+func SheetValueText(v any) string { return historyValueText(v) }
+
 // sheetChangeIsLong reports whether either side is a long text, which a row
 // shows as "rewritten" instead of printing it.
 func sheetChangeIsLong(c SheetFieldChange) bool {

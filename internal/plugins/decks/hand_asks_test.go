@@ -29,7 +29,7 @@ func TestTheDirectorsTableShowsAsksAndHowCopiesAreHeld(t *testing.T) {
 		_, err := fx.svc.Act(bg, camp, w.deck, w.tamCopy, "show", fx.tam, ActInput{})
 		return err
 	}())
-	if body := w.tableBody(); !strings.Contains(body, "turned over and shown to the table") {
+	if body := w.tableBody(); !strings.Contains(body, "turned over and shown to the others with this deck") {
 		t.Errorf("a shown copy is not marked: %.400s", body)
 	}
 

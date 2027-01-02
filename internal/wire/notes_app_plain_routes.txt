@@ -285,3 +285,4 @@ GET /api/notes-app/campaigns/:id/entities/:eid/notes/:nid
 PUT /api/notes-app/campaigns/:id/entities/:eid/notes/:nid
 GET /api/notes-app/campaigns/:id/notes/on-pages
 GET /api/notes-app/campaigns/:id/player-notes/own
+GET /api/notes-app/campaigns/:id/decks/:did/chooser

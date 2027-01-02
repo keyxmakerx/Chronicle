@@ -28,6 +28,8 @@ const (
 	CalloutRSVP CalloutKind = "rsvp"
 	// CalloutTimezone is "we do not know your timezone and are about to guess".
 	CalloutTimezone CalloutKind = "timezone"
+	// CalloutHero is the player's own hero, not ready to play.
+	CalloutHero CalloutKind = "hero"
 )
 
 // Callout is what the banner should say, already decided.
@@ -38,6 +40,11 @@ type Callout struct {
 	// Link is where the primary action goes, for CalloutRSVP. Empty otherwise —
 	// the timezone callout acts in place rather than navigating.
 	Link string
+	// Action labels Link, for CalloutHero.
+	Action string
+	// DismissURL and DismissKey put a CalloutHero away for good rather than
+	// for this tab.
+	DismissURL, DismissKey string
 	// Count is how many unanswered requests there are, for CalloutRSVP.
 	Count int
 	// NoAccountPage drops the timezone banner's "Choose" link, for a guest

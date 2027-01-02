@@ -122,7 +122,18 @@ type syncHandAsk struct {
 	DeckID   string `json:"deckId"`
 	DeckName string `json:"deckName"`
 	HeroID   string `json:"heroId"`
-	Key      string `json:"key"`
+	// Offer is how many cards they pick from; 0 is a blind draw.
+	Offer int    `json:"offer"`
+	Key   string `json:"key"`
+	// Cards are the cards to pick one of, face up, each named by its place. A
+	// card whose last copy has left the pile since is gone and carries no face.
+	Cards []syncOffered `json:"cards"`
+}
+
+type syncOffered struct {
+	Place int         `json:"place"`
+	Gone  bool        `json:"gone"`
+	Face  *decks.Face `json:"face"`
 }
 
 func deckKinds(l decks.Look) []syncDeckKind {
@@ -164,7 +175,25 @@ func (a *syncDecksAdapter) Hand(ctx context.Context, campaignID string, v syncap
 	}
 	out := handJSON(hv)
 	for _, k := range asks {
-		out.Asks = append(out.Asks, syncHandAsk(k))
+		ask := syncHandAsk{DeckID: k.DeckID, DeckName: k.DeckName, HeroID: k.HeroID, Offer: k.Offer, Key: k.Key, Cards: []syncOffered{}}
+		if k.Offer > 0 {
+			dv, err := a.svc.DrawView(ctx, campaignID, k.DeckID, deckViewer(v))
+			if err != nil {
+				return nil, err
+			}
+			for _, o := range dv.Offer {
+				c := syncOffered{Place: o.Place, Gone: o.Gone}
+				if !o.Gone {
+					f := o.Face
+					c.Face = &f
+				}
+				ask.Cards = append(ask.Cards, c)
+			}
+			if _, ok := out.Decks[k.DeckID]; !ok {
+				out.Decks[k.DeckID] = syncDeckInfo{Name: k.DeckName, Kinds: deckKinds(dv.Look), Look: deckLook(dv.Look)}
+			}
+		}
+		out.Asks = append(out.Asks, ask)
 	}
 	return out, nil
 }
@@ -269,8 +298,45 @@ type syncAsked struct {
 
 type syncScreenView struct {
 	Decks  []syncScreenDeck `json:"decks"`
-	Heroes []syncDeckHero   `json:"heroes"`
+	Heroes []syncScreenHero `json:"heroes"`
 	Total  int              `json:"total"`
+	// Asks are the open asks with the cards behind them, and Out every card a
+	// hero, the party or everyone has.
+	Asks []syncScreenAsk `json:"asks"`
+	Out  []syncScreenOut `json:"out"`
+}
+
+// syncScreenHero is a hero a card can go to; Player says somebody plays them,
+// so they can be asked to draw.
+type syncScreenHero struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Player bool   `json:"player"`
+}
+
+type syncScreenAsk struct {
+	DeckID string       `json:"deckId"`
+	UserID string       `json:"userId"`
+	HeroID string       `json:"heroId"`
+	Words  string       `json:"words"`
+	Cards  []decks.Face `json:"cards"`
+}
+
+// syncScreenOut is what one hero holds; an empty heroId is the party's hand
+// and the cards in front of everyone.
+type syncScreenOut struct {
+	HeroID string              `json:"heroId"`
+	Name   string              `json:"name"`
+	Cards  []syncScreenOutCard `json:"cards"`
+}
+
+type syncScreenOutCard struct {
+	DeckID string     `json:"deckId"`
+	CopyID string     `json:"copyId"`
+	Face   decks.Face `json:"face"`
+	// Status says who has seen the card; CanReveal is one not everyone sees.
+	Status    string `json:"status"`
+	CanReveal bool   `json:"canReveal"`
 }
 
 func (a *syncDecksAdapter) Screen(ctx context.Context, campaignID string, v syncapi.BoardViewer) (any, error) {
@@ -288,7 +354,7 @@ func (a *syncDecksAdapter) Screen(ctx context.Context, campaignID string, v sync
 }
 
 func screenJSON(sv *decks.ScreenView) syncScreenView {
-	out := syncScreenView{Decks: []syncScreenDeck{}, Heroes: []syncDeckHero{}}
+	out := syncScreenView{Decks: []syncScreenDeck{}, Heroes: []syncScreenHero{}, Asks: []syncScreenAsk{}, Out: []syncScreenOut{}}
 	if sv == nil {
 		return out
 	}
@@ -312,7 +378,26 @@ func screenJSON(sv *decks.ScreenView) syncScreenView {
 	}
 	add(sv.Shown, true)
 	add(sv.Rest, false)
-	out.Heroes = deckHeroes(sv.Heroes)
+	for _, h := range sv.Heroes {
+		out.Heroes = append(out.Heroes, syncScreenHero{ID: h.ID, Name: h.Name, Player: h.Player})
+	}
+	for _, k := range sv.Asks {
+		sa := syncScreenAsk{DeckID: k.Deck.ID, UserID: k.UserID, HeroID: k.Hero.ID, Words: k.Words, Cards: k.Cards}
+		if sa.Cards == nil {
+			sa.Cards = []decks.Face{}
+		}
+		out.Asks = append(out.Asks, sa)
+	}
+	for _, o := range sv.Out {
+		so := syncScreenOut{Cards: make([]syncScreenOutCard, 0, len(o.Cards))}
+		if o.Hero != nil {
+			so.HeroID, so.Name = o.Hero.ID, o.Hero.Name
+		}
+		for _, c := range o.Cards {
+			so.Cards = append(so.Cards, syncScreenOutCard{DeckID: c.Deck.ID, CopyID: c.CopyID, Face: c.Face, Status: c.Status, CanReveal: c.CanReveal})
+		}
+		out.Out = append(out.Out, so)
+	}
 	out.Total = sv.Total
 	return out
 }
@@ -324,11 +409,11 @@ type syncDeckMoved struct {
 	CopyIDs []string `json:"copyIds"`
 }
 
-func (a *syncDecksAdapter) Draw(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, heroID string, count int) (any, error) {
+func (a *syncDecksAdapter) Draw(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, in syncapi.DeckDraw) (any, error) {
 	if err := a.ready(ctx, campaignID); err != nil {
 		return nil, err
 	}
-	res, err := a.svc.Draw(ctx, campaignID, deckID, deckViewer(v), decks.DrawInput{HeroID: heroID, Count: count})
+	res, err := a.svc.Draw(ctx, campaignID, deckID, deckViewer(v), decks.DrawInput{HeroID: in.HeroID, Count: in.Count, Pick: in.Pick, AskKey: in.AskKey})
 	if err != nil {
 		return nil, err
 	}
@@ -354,11 +439,11 @@ func (a *syncDecksAdapter) Act(ctx context.Context, campaignID string, v syncapi
 	return syncDeckMoved{CopyIDs: ids}, nil
 }
 
-func (a *syncDecksAdapter) Ask(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, heroID, cardID string) (any, error) {
+func (a *syncDecksAdapter) Ask(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, heroID, cardID string, offer int) (any, error) {
 	if err := a.ready(ctx, campaignID); err != nil {
 		return nil, err
 	}
-	if _, err := a.svc.AskToDraw(ctx, campaignID, deckID, deckViewer(v), decks.AskDrawInput{HeroID: heroID, CardID: cardID}); err != nil {
+	if _, err := a.svc.AskToDraw(ctx, campaignID, deckID, deckViewer(v), decks.AskDrawInput{HeroID: heroID, CardID: cardID, Offer: offer}); err != nil {
 		return nil, err
 	}
 	return syncDeckMoved{CopyIDs: []string{}}, nil
@@ -369,6 +454,57 @@ func (a *syncDecksAdapter) TakeBackAsk(ctx context.Context, campaignID, deckID s
 		return nil, err
 	}
 	if _, err := a.svc.TakeBackAsk(ctx, campaignID, deckID, deckViewer(v), userID); err != nil {
+		return nil, err
+	}
+	return syncDeckMoved{CopyIDs: []string{}}, nil
+}
+
+// syncChooserCard is one card of a deck read face up, for a Director to
+// choose from. Where says where its copies are when none is left to draw.
+type syncChooserCard struct {
+	CardID string     `json:"cardId"`
+	Face   decks.Face `json:"face"`
+	Left   int        `json:"left"`
+	Where  string     `json:"where"`
+}
+
+func (a *syncDecksAdapter) Chooser(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	cv, err := a.svc.Chooser(ctx, campaignID, deckID, deckViewer(v))
+	if err != nil {
+		return nil, err
+	}
+	out := struct {
+		Cards []syncChooserCard `json:"cards"`
+	}{Cards: make([]syncChooserCard, 0, len(cv.Cards))}
+	for _, c := range cv.Cards {
+		out.Cards = append(out.Cards, syncChooserCard{CardID: c.ID, Face: c.Face, Left: c.Left, Where: c.Where})
+	}
+	return out, nil
+}
+
+func (a *syncDecksAdapter) DealCard(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer, cardID, to, heroID string) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	res, err := a.svc.DealCard(ctx, campaignID, deckID, deckViewer(v), decks.DealCardInput{CardID: cardID, To: to, HeroID: heroID})
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	if res != nil && res.CopyID != "" {
+		ids = []string{res.CopyID}
+	}
+	return syncDeckMoved{CopyIDs: ids}, nil
+}
+
+func (a *syncDecksAdapter) Gather(ctx context.Context, campaignID, deckID string, v syncapi.BoardViewer) (any, error) {
+	if err := a.ready(ctx, campaignID); err != nil {
+		return nil, err
+	}
+	if _, err := a.svc.Gather(ctx, campaignID, deckID, deckViewer(v)); err != nil {
 		return nil, err
 	}
 	return syncDeckMoved{CopyIDs: []string{}}, nil

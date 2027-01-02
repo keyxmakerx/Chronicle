@@ -61,31 +61,35 @@ type APIHandler struct {
 	levelUpHold          LevelUpHoldAPIService
 	levelUpGuard         LevelUpGuard
 	dmScreen             DMScreenProvider
-	layers               LayersReader
-	rolls                RollsProvider
-	rollPlayers          FoundryPlayerRepository
-	folders              FolderLister
-	systemState          SystemStateReader
-	systemStateWriter    SystemStateWriter
-	systemEntries        SystemEntryLister
-	history              *SyncHistoryHandler
-	quests               *QuestAPIHandler
-	encounters           *EncounterAPIHandler
-	crafting             *CraftingAPIHandler
-	cutscenes            *CutsceneAPIHandler
-	vendoredAssets       *VendoredAssetsHandler
-	homebrewAsks         *HomebrewAskAPIHandler
-	heroRequests         *HeroRequestAPIHandler
-	trackersBoard        *TrackersBoardAPIHandler
-	rollTables           *RollTablesAPIHandler
-	decks                *DecksAPIHandler
-	tests                *TestsAPIHandler
-	signer               *media.URLSigner
-	heroPlanner          entities.HeroPlanner
-	heroChanges          *entities.HeroChangeService
-	sheetReview          SheetReviewer
-	itemFieldsGate       ItemFieldsGate
-	buildPages           BuildPages
+	// waiting serves "Waiting for you" to the module. Nil-safe.
+	waiting           WaitingProvider
+	layers            LayersReader
+	rolls             RollsProvider
+	rollPlayers       FoundryPlayerRepository
+	folders           FolderLister
+	systemState       SystemStateReader
+	systemStateWriter SystemStateWriter
+	systemEntries     SystemEntryLister
+	history           *SyncHistoryHandler
+	quests            *QuestAPIHandler
+	encounters        *EncounterAPIHandler
+	crafting          *CraftingAPIHandler
+	cutscenes         *CutsceneAPIHandler
+	vendoredAssets    *VendoredAssetsHandler
+	homebrewAsks      *HomebrewAskAPIHandler
+	trackersBoard     *TrackersBoardAPIHandler
+	workedOut         *WorkedOutAPIHandler
+	rollTables        *RollTablesAPIHandler
+	decks             *DecksAPIHandler
+	tests             *TestsAPIHandler
+	evening           *EveningAPIHandler
+	signer            *media.URLSigner
+	heroPlanner       entities.HeroPlanner
+	heroChanges       *entities.HeroChangeService
+	sheetReview       SheetReviewer
+	itemFieldsGate    ItemFieldsGate
+	heroRequests      *HeroRequestAPIHandler
+	buildPages        BuildPages
 }
 
 // ItemFieldsGate reports whether a campaign's items use a system's item

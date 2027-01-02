@@ -49,6 +49,17 @@ func nightLineRoutes(cg *echo.Group, h *Handler, gates ...echo.MiddlewareFunc) {
 	cg.DELETE("/sessions/:sid/lines/:lid", h.RemoveNightLineAPI, gates...)
 }
 
+// eveningRoutes end a night. The static "evening" path is never read as a
+// session id.
+func eveningRoutes(cg *echo.Group, h *Handler, gates ...echo.MiddlewareFunc) {
+	cg.GET("/sessions/evening", h.TonightEveningAPI, gates...)
+	cg.GET("/sessions/:sid/evening", h.EveningAPI, gates...)
+	cg.PUT("/sessions/:sid/evening", h.SaveEveningAPI, gates...)
+	cg.POST("/sessions/:sid/evening/answer", h.AnswerEveningAPI, gates...)
+	cg.POST("/sessions/:sid/evening/end", h.EndEveningAPI, gates...)
+	cg.POST("/sessions/:sid/evening/keep-playing", h.KeepPlayingAPI, gates...)
+}
+
 // RegisterRoutes sets up all session-related routes.
 // Game nights have their own addon switch (slug "sessions") and also need the
 // calendar addon, since nights and hours are shown in the calendar.
@@ -123,6 +134,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 	// A night's log: short lines a member jots down, and Journal notes they
 	// add to the night. Each is the writer's own to change or remove.
 	nightLineRoutes(cg, h, campaigns.RequireRole(campaigns.RolePlayer))
+	eveningRoutes(cg, h, ownerOrCoDirector())
 	cg.POST("/sessions/:sid/night-notes", h.AddNightNoteAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.DELETE("/sessions/:sid/night-notes/:noteId", h.RemoveNightNoteAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// Who the party saw on which night. Any member may read a page's

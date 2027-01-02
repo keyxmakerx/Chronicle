@@ -15,7 +15,7 @@
   'use strict';
 
   // The server's limits, mirrored so a form can stop short of a refusal.
-  var LIM = { name: 80, text: 300, note: 200, steps: 20, bands: 12, segMin: 2, segMax: 24 };
+  var LIM = { name: 80, text: 300, note: 200, steps: 20, bands: 12, segMin: 2, segMax: 24, pulls: 12 };
 
   // ---------- Pure helpers ----------
 
@@ -55,6 +55,11 @@
   // change describes one log line in words: "+1", "−2", "set to 3", or a
   // step's name for a steps tracker.
   function change(t, e) {
+    if (t.shape === 'pull') {
+      if (e.op === 'set') return 'set to ' + pullAt(t, e.amount);
+      var n = Math.abs(e.amount);
+      return t.steps[e.amount > 0 ? 1 : 0].name + (n === 1 ? ': 1 pull' : ': ' + n + ' pulls');
+    }
     if (e.op === 'set') {
       if (t.shape === 'steps' && t.steps[e.amount]) return 'set to ' + t.steps[e.amount].name;
       return 'set to ' + e.amount;
@@ -63,16 +68,22 @@
     return (e.amount > 0 ? '+' : '−') + Math.abs(e.amount);
   }
 
+  // pullAt says where a tug of war's marker stands: a side and its lead.
+  function pullAt(t, v) {
+    return v ? t.steps[v > 0 ? 1 : 0].name + ' by ' + Math.abs(v) : 'even';
+  }
+
   // valueLabel is the tracker's value in words.
   function valueLabel(t) {
     if (t.shape === 'steps') return t.steps[t.value] ? t.steps[t.value].name : '';
     if (t.shape === 'clock') return t.value + ' of ' + t.max;
+    if (t.shape === 'pull') return pullAt(t, t.value);
     return String(t.value);
   }
 
   // canStep says whether a step of dir (+1/-1) would change anything.
   function canStep(t, dir) {
-    var lo = t.shape === 'count' ? (t.min == null ? null : t.min) : 0;
+    var lo = t.shape === 'count' || t.shape === 'pull' ? (t.min == null ? null : t.min) : 0;
     var hi = t.shape === 'steps' ? t.steps.length - 1 : (t.max == null ? null : t.max);
     if (dir < 0) return lo === null || t.value > lo;
     return hi === null || t.value < hi;
@@ -100,6 +111,13 @@
       body.steps = parseSteps(f.steps);
       if (body.steps.length < 2) return { error: 'Write at least two steps, one per line.' };
       if (body.steps.length > LIM.steps) return { error: 'At most ' + LIM.steps + ' steps.' };
+      return body;
+    }
+    if (f.shape === 'pull') {
+      body.steps = [parseSteps(f.left)[0], parseSteps(f.right)[0]];
+      if (!body.steps[0] || !body.steps[1] || !body.steps[0].name || !body.steps[1].name) return { error: 'Name both sides.' };
+      body.max = parseInt(f.pulls, 10);
+      if (!(body.max >= 1 && body.max <= LIM.pulls)) return { error: 'Choose 1 to ' + LIM.pulls + ' pulls to win.' };
       return body;
     }
     if (f.shape === 'clock') {
@@ -187,7 +205,7 @@
 
   var H = {
     LIM: LIM, parseSteps: parseSteps, parseBands: parseBands, bandIndex: bandIndex,
-    change: change, valueLabel: valueLabel, canStep: canStep, segments: segments, kindBody: kindBody,
+    change: change, pullAt: pullAt, valueLabel: valueLabel, canStep: canStep, segments: segments, kindBody: kindBody,
     namesOf: namesOf, whoLabel: whoLabel, seenByLine: seenByLine, keptLine: keptLine, lineText: lineText,
     withPlayer: withPlayer, withCan: withCan, whoBody: whoBody
   };
@@ -338,6 +356,7 @@
   // ---------- One tracker ----------
   function row(S, t) {
     var key = keyOf(t), edit = S.view.canEdit, may = !!t.canChange, hidden = t.visibility !== 'everyone';
+    var pulls = t.shape === 'pull';
     var r = h('section', 'tk-row', '', { 'aria-label': t.name });
     // The amber edge is the Director's mark; a chosen player's own copy is
     // not "hidden" from them.
@@ -348,9 +367,10 @@
       h('span', 'tk-name', t.name),
       edit ? whoWord(S, t, key, hidden) : null,
       h('span', 'tk-sp'),
-      may ? icon('fa-minus', t.shape === 'steps' ? 'Step back' : 'Take one off', function () { step(S, t, -1); }, S.busy || !canStep(t, -1)) : null,
-      h('span', 'tk-val', valueLabel(t), { 'aria-live': 'polite' }),
-      may ? icon('fa-plus', t.shape === 'steps' ? 'Step forward' : (t.shape === 'clock' ? 'Tick the clock' : 'Add one'),
+      may && !pulls ? icon('fa-minus', t.shape === 'steps' ? 'Step back' : 'Take one off', function () { step(S, t, -1); }, S.busy || !canStep(t, -1)) : null,
+      // A tug of war says its value under the rope, where both sides are named.
+      h('span', 'tk-val' + (pulls ? ' sr-only' : ''), valueLabel(t), { 'aria-live': 'polite' }),
+      may && !pulls ? icon('fa-plus', t.shape === 'steps' ? 'Step forward' : (t.shape === 'clock' ? 'Tick the clock' : 'Add one'),
         function () { step(S, t, 1); }, S.busy || !canStep(t, 1)) : null,
       edit && t.id ? icon('fa-ellipsis', 'More for ' + t.name, function () { S.menu = S.menu === key ? null : key; draw(S); }) : null
     ]);
@@ -362,6 +382,7 @@
 
     if (t.shape === 'steps') r.appendChild(stepsView(S, t));
     else if (t.shape === 'clock') r.appendChild(clockView(S, t));
+    else if (pulls) r.appendChild(pullView(S, t, may));
     else if (t.bands && t.bands.length) r.appendChild(bandsView(t));
     if (t.now) r.appendChild(h('p', 'tk-now', t.now));
     // A player's changes carry this note; a Director writes notes in the log form.
@@ -489,6 +510,38 @@
     return wrap;
   }
 
+  // pullView is a tug of war: both sides and what each gets, and a rope with a
+  // notch for each pull between the two controls that pull it.
+  function pullView(S, t, may) {
+    var box = h('div', 'tk-pull');
+    var names = h('div', 'tk-sides');
+    t.steps.forEach(function (s) {
+      var side = h('div', 'tk-side');
+      append(side, [h('span', 'tk-side-n', s.name), s.text ? h('span', 'tk-side-t', s.text) : null]);
+      names.appendChild(side);
+    });
+    var rope = h('div', 'tk-rope', '', { 'aria-hidden': 'true' });
+    var at = function (v) { return (v + t.max) / (2 * t.max) * 100; };
+    for (var v = -t.max; v <= t.max; v++) {
+      var notch = h('i', v ? '' : 'mid');
+      notch.style.left = at(v) + '%';
+      rope.appendChild(notch);
+    }
+    var lead = h('span', 'tk-lead'), mark = h('span', 'tk-mark');
+    lead.style.left = Math.min(50, at(t.value)) + '%';
+    lead.style.width = Math.abs(at(t.value) - 50) + '%';
+    mark.style.left = at(t.value) + '%';
+    append(rope, [lead, mark]);
+    var line = h('div', 'tk-ropeline');
+    append(line, [
+      may ? icon('fa-arrow-left', 'Pull for ' + t.steps[0].name, function () { step(S, t, -1); }, S.busy || !canStep(t, -1)) : null,
+      rope,
+      may ? icon('fa-arrow-right', 'Pull for ' + t.steps[1].name, function () { step(S, t, 1); }, S.busy || !canStep(t, 1)) : null
+    ]);
+    append(box, [names, line]);
+    return box;
+  }
+
   // bandsView is one mark per band, lit up to the band in force.
   function bandsView(t) {
     var cur = bandIndex(t.bands, t.value);
@@ -513,7 +566,7 @@
       words.textContent = lineText(t, e);
       append(li, [
         words,
-        h('span', 'tk-after', e.struck ? 'struck' : '→ ' + (t.shape === 'steps' && t.steps[e.after] ? t.steps[e.after].name : e.after)),
+        h('span', 'tk-after', e.struck ? 'struck' : '→ ' + (t.shape === 'pull' ? pullAt(t, e.after) : t.shape === 'steps' && t.steps[e.after] ? t.steps[e.after].name : e.after)),
         S.view.canEdit ? icon(e.struck ? 'fa-rotate-left' : 'fa-strikethrough', e.struck ? 'Bring this line back' : 'Strike this line',
           function () { strike(S, t, e); }, S.busy) : null
       ]);
@@ -534,6 +587,9 @@
     if (t.shape === 'steps') {
       input = h('select', 'tk-field', '', { id: id + 'v' });
       t.steps.forEach(function (s, i) { input.appendChild(h('option', '', s.name, { value: String(i), selected: i === t.value })); });
+    } else if (t.shape === 'pull') {
+      input = h('select', 'tk-field', '', { id: id + 'v' });
+      for (var at = -t.max; at <= t.max; at++) input.appendChild(h('option', '', at ? pullAt(t, at) : 'Even', { value: String(at), selected: at === t.value }));
     } else {
       input = h('input', 'tk-field tk-num', '', { id: id + 'v', type: 'number', value: String(t.value), step: '1',
         min: t.shape === 'clock' ? '0' : (t.min == null ? null : String(t.min)), max: t.max == null ? null : String(t.max) });
@@ -685,7 +741,7 @@
     var name = h('input', 'tk-field', '', { id: id + 'n', type: 'text', maxlength: String(LIM.name), required: true });
     var shapes = h('fieldset', 'tk-shapes');
     shapes.appendChild(h('legend', 'tk-l', 'What it tracks'));
-    [['count', 'A number'], ['steps', 'Named steps'], ['clock', 'A clock']].forEach(function (o) {
+    [['count', 'A number'], ['steps', 'Named steps'], ['clock', 'A clock'], ['pull', 'A tug of war']].forEach(function (o) {
       var lab = h('label', 'tk-radio');
       append(lab, [
         h('input', '', '', { type: 'radio', name: id + 'shape', value: o[0], checked: o[0] === shape },
@@ -697,7 +753,7 @@
     var d = S.addDraft || {};
     if (d.name) name.value = d.name;
     var kids = [h('label', 'tk-l', 'Name', { for: id + 'n' }), name, shapes];
-    var min, max, steps, seg, bands;
+    var min, max, steps, seg, bands, left, right, pulls;
     if (shape === 'count') {
       min = h('input', 'tk-field tk-num', '', { id: id + 'lo', type: 'number', step: '1', value: d.min != null ? d.min : '0' });
       max = h('input', 'tk-field tk-num', '', { id: id + 'hi', type: 'number', step: '1', value: d.max || '', placeholder: 'No limit' });
@@ -706,11 +762,17 @@
       steps = h('textarea', 'tk-field', '', { id: id + 'st', rows: '4', placeholder: 'One per line, like\nCalm: nothing yet\nStirring: the ink moves' });
       if (d.steps) steps.value = d.steps;
       kids.push(h('label', 'tk-l', 'Steps', { for: id + 'st' }), steps);
+    } else if (shape === 'pull') {
+      left = h('input', 'tk-field', '', { id: id + 'lf', type: 'text', placeholder: 'The wardens: the gate stays shut', value: d.left || '' });
+      right = h('input', 'tk-field', '', { id: id + 'rt', type: 'text', placeholder: 'The smugglers: anyone may pass', value: d.right || '' });
+      pulls = h('input', 'tk-field tk-num', '', { id: id + 'pl', type: 'number', step: '1', min: '1', max: String(LIM.pulls), value: d.pulls || '5' });
+      kids.push(h('label', 'tk-l', 'One side', { for: id + 'lf' }), left, h('label', 'tk-l', 'The other side', { for: id + 'rt' }), right,
+        h('label', 'tk-l', 'Pulls to win', { for: id + 'pl' }), pulls);
     } else {
       seg = h('input', 'tk-field tk-num', '', { id: id + 'sg', type: 'number', step: '1', min: String(LIM.segMin), max: String(LIM.segMax), value: d.segments || '6' });
       kids.push(h('label', 'tk-l', 'Segments', { for: id + 'sg' }), seg);
     }
-    if (shape !== 'steps') {
+    if (shape !== 'steps' && shape !== 'pull') {
       bands = h('textarea', 'tk-field', '', { id: id + 'bd', rows: '3', placeholder: 'Optional, one per line, like\n2: A bane to resist\n4: The ink takes hold' });
       if (d.bands) bands.value = d.bands;
       kids.push(h('label', 'tk-l', 'Bands', { for: id + 'bd' }), bands);
@@ -724,7 +786,8 @@
       return {
         name: name.value, shape: shape, visibility: see.value,
         min: min ? min.value : '', max: max ? max.value : '',
-        steps: steps ? steps.value : '', segments: seg ? seg.value : '', bands: bands ? bands.value : ''
+        steps: steps ? steps.value : '', segments: seg ? seg.value : '',
+        left: left ? left.value : '', right: right ? right.value : '', pulls: pulls ? pulls.value : '', bands: bands ? bands.value : ''
       };
     }
     f.addEventListener('submit', function (ev) {

@@ -1571,3 +1571,45 @@ func TestIntegration_CreateDeckWithCardsIsAllOrNothing(t *testing.T) {
 		}
 	}
 }
+
+// A hand card a Director turned over for everyone is listed beside the table's
+// with its hero; one only opened by its player is not. Taking it back clears it.
+func TestIntegration_ACardTurnedOverForEveryone(t *testing.T) {
+	fx := newDBFixture(t)
+	d := fx.deck(t, "Omens")
+	card := fx.card(t, d, "A", 1)
+	deck := d.ID
+	act := func(verb string, in ActInput) {
+		t.Helper()
+		cp := fx.handCopies(t, card)
+		if len(cp) != 1 {
+			t.Fatalf("%s: %d copies in hands", verb, len(cp))
+		}
+		svc, _ := fx.effectsService()
+		if _, err := svc.Act(fx.ctx, fx.campaign, deck, cp[0].ID, verb, fx.director(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := func() []TableRow {
+		t.Helper()
+		rows, err := fx.repo.ListTable(fx.ctx, fx.campaign)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	if _, err := fx.draw1(drawPlan(fx, d, Place{Zone: ZoneHand, HolderEntityID: fx.hero, FaceUp: true, Open: true})); err != nil {
+		t.Fatal(err)
+	}
+	if rows := listed(); len(rows) != 0 {
+		t.Fatalf("a card its player opened is listed for everyone: %+v", rows)
+	}
+	act("reveal", ActInput{})
+	if rows := listed(); len(rows) != 1 || rows[0].Face.Name != "A" || rows[0].HolderEntityID != fx.hero {
+		t.Fatalf("turned over for everyone: %+v", rows)
+	}
+	act("take-back", ActInput{})
+	if rows := listed(); len(rows) != 0 {
+		t.Errorf("taken back and still listed: %+v", rows)
+	}
+}

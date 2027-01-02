@@ -17,6 +17,7 @@ func TestAudienceForEveryAction(t *testing.T) {
 	used, gone := Place{Zone: ZoneUsed, FaceUp: true}, Place{Zone: ZoneGone, FaceUp: true}
 	onTable := Place{Zone: ZonePlay, FaceUp: true}
 	inFront := Place{Zone: ZonePlay, HolderEntityID: "ha", FaceUp: true}
+	revealed := Place{Zone: ZoneHand, HolderEntityID: "ha", FaceUp: true, Open: true, Everyone: true}
 	none := Audience{}
 	everyone := Audience{Members: true}
 	users := func(u ...string) Audience { return Audience{Users: u} }
@@ -58,6 +59,10 @@ func TestAudienceForEveryAction(t *testing.T) {
 		{"show, others see faces", ActShow, KindHero, "count", "face", hand(true, false), hand(true, true), users("a", "b"), nil, nil},
 		{"show, others see backs", ActShow, KindHero, "count", "back", hand(true, false), hand(true, true), users("a"), nil, nil},
 		{"show, others see nothing", ActShow, KindHero, "count", "nothing", hand(true, false), hand(true, true), users("a"), nil, nil},
+		// Turned over for everyone by a Director: every member, both ways.
+		{"revealed", ActShow, KindHero, "nothing", "nothing", hand(false, false), revealed, everyone, nil, nil},
+		{"a revealed card taken back", ActTakeBack, KindHero, "nothing", "nothing", revealed, pile, everyone, nil, nil},
+		{"a revealed card discarded", ActDiscard, KindHero, "nothing", "nothing", revealed, used, everyone, nil, nil},
 		// A play, by where it lands.
 		{"play to used", ActPlay, KindHero, "count", "back", hand(true, false), used, users("a", "b"), nil, nil},
 		{"play to used, party deck", ActPlay, KindParty, "count", "back", partyHand, used, everyone, nil, nil},

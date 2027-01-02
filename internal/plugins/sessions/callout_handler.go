@@ -62,6 +62,14 @@ func (h *Handler) CalloutHTML(c *echo.Context) (body string, ok bool) {
 	zoneSet := h.storedTZ(ctx, userID) != ""
 
 	out := BuildCallout(notes, zoneSet, time.Now().UTC())
+	// A hero that can't play comes after an answer the table waits for, and
+	// before the time zone, which keeps until tomorrow.
+	if out.Kind != CalloutRSVP && h.heroStrip != nil {
+		if hero := h.heroStrip(ctx, userID); hero != nil {
+			out = *hero
+			out.Kind = CalloutHero
+		}
+	}
 	if out.Kind == CalloutNone {
 		return "", true
 	}
@@ -97,6 +105,16 @@ func renderCallout(o Callout) string {
 				`<button type="button" class="cta-x" data-cta-dismiss aria-label="Dismiss">`+
 				`<i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`,
 			html.EscapeString(o.Message), count, action)
+
+	case CalloutHero:
+		return fmt.Sprintf(
+			`<div class="cta-bar" data-cta="hero" data-cta-url="%s" data-cta-key="%s" role="status">`+
+				`<i class="fa-solid fa-user-pen cta-ico" aria-hidden="true"></i>`+
+				`<span class="cta-msg">%s</span><a class="cta-go" href="%s">%s</a>`+
+				`<button type="button" class="cta-x" data-cta-dismiss aria-label="Not now" title="Not now">`+
+				`<i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`,
+			html.EscapeString(o.DismissURL), html.EscapeString(o.DismissKey),
+			html.EscapeString(o.Message), html.EscapeString(o.Link), html.EscapeString(o.Action))
 
 	case CalloutTimezone:
 		// The browser-reported zone is filled in by the widget, which replaces

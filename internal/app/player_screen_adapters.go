@@ -49,7 +49,7 @@ func (a *dmPartyAdapter) PlayerHeroes(ctx context.Context, campaignID string, v 
 		if e.CampaignID != "" && e.CampaignID != campaignID {
 			continue
 		}
-		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData, UpdatedAt: e.UpdatedAt}
+		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData, UpdatedAt: e.UpdatedAt, Portrait: heroPortrait(ctx, e.ImagePath)}
 		if e.OwnerUserID != nil {
 			h.PlayerName = names[*e.OwnerUserID]
 			h.PlayerUserID = *e.OwnerUserID

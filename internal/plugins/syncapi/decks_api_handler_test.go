@@ -25,8 +25,8 @@ func (f *fakeDecks) Screen(_ context.Context, _ string, v BoardViewer) (any, err
 	return map[string]any{"decks": []any{}}, nil
 }
 
-func (f *fakeDecks) Draw(_ context.Context, _, _ string, v BoardViewer, _ string, count int) (any, error) {
-	f.called, f.viewer, f.count = "draw", v, count
+func (f *fakeDecks) Draw(_ context.Context, _, _ string, v BoardViewer, in DeckDraw) (any, error) {
+	f.called, f.viewer, f.count = "draw", v, in.Count
 	return map[string]any{"copyIds": []string{"c1"}}, nil
 }
 
@@ -35,13 +35,28 @@ func (f *fakeDecks) Act(_ context.Context, _ string, v BoardViewer, m DeckMove) 
 	return map[string]any{"copyIds": []string{m.CopyID}}, nil
 }
 
-func (f *fakeDecks) Ask(_ context.Context, _, _ string, v BoardViewer, _, _ string) (any, error) {
-	f.called, f.viewer = "ask", v
+func (f *fakeDecks) Ask(_ context.Context, _, _ string, v BoardViewer, _, _ string, offer int) (any, error) {
+	f.called, f.viewer, f.count = "ask", v, offer
 	return map[string]any{"copyIds": []string{}}, nil
 }
 
 func (f *fakeDecks) TakeBackAsk(_ context.Context, _, _ string, v BoardViewer, _ string) (any, error) {
 	f.called, f.viewer = "take-back-ask", v
+	return map[string]any{"copyIds": []string{}}, nil
+}
+
+func (f *fakeDecks) Chooser(_ context.Context, _, _ string, v BoardViewer) (any, error) {
+	f.called, f.viewer = "chooser", v
+	return map[string]any{"cards": []any{}}, nil
+}
+
+func (f *fakeDecks) DealCard(_ context.Context, _, _ string, v BoardViewer, _, _, _ string) (any, error) {
+	f.called, f.viewer = "deal-card", v
+	return map[string]any{"copyIds": []string{}}, nil
+}
+
+func (f *fakeDecks) Gather(_ context.Context, _, _ string, v BoardViewer) (any, error) {
+	f.called, f.viewer = "gather", v
 	return map[string]any{"copyIds": []string{}}, nil
 }
 
@@ -81,6 +96,16 @@ func TestDecksAPI(t *testing.T) {
 		{name: "a player's key cannot ask", keyUser: "pk", call: "ask", want: http.StatusForbidden},
 		{name: "the GM takes an ask back", keyUser: "user-1", call: "take-back-ask", want: 200, reach: "take-back-ask", asUser: "user-1"},
 		{name: "a take-back is never made as a player", keyUser: "user-1", call: "take-back-ask", query: "user=jo", want: http.StatusBadRequest},
+		{name: "the GM lays three in front of a player", keyUser: "user-1", call: "ask", body: `{"heroId":"h1","offer":3}`, want: 200, reach: "ask", asUser: "user-1", count: 3},
+		{name: "the GM turns a card over for everyone", keyUser: "user-1", call: "act", verb: "reveal", want: 200, reach: "act", asUser: "user-1"},
+		{name: "a player cannot", keyUser: "user-1", call: "act", query: "user=jo", verb: "reveal", want: http.StatusNotFound},
+		{name: "the GM reads a whole deck", keyUser: "user-1", call: "chooser", want: 200, reach: "chooser", asUser: "user-1"},
+		{name: "a whole deck is never read as a player", keyUser: "user-1", call: "chooser", query: "user=jo", want: http.StatusBadRequest},
+		{name: "a player's key cannot read a whole deck", keyUser: "pk", call: "chooser", want: http.StatusForbidden},
+		{name: "the GM gives a chosen card", keyUser: "user-1", call: "deal-card", body: `{"cardId":"k1","to":"me"}`, want: 200, reach: "deal-card", asUser: "user-1"},
+		{name: "a chosen card is never given as a player", keyUser: "user-1", call: "deal-card", query: "user=jo", want: http.StatusBadRequest},
+		{name: "the GM takes them all back", keyUser: "user-1", call: "gather", want: 200, reach: "gather", asUser: "user-1"},
+		{name: "never as a player", keyUser: "user-1", call: "gather", query: "user=jo", want: http.StatusBadRequest},
 		{name: "the GM draws three", keyUser: "user-1", call: "draw", body: `{"count":3}`, want: 200, reach: "draw", asUser: "user-1", count: 3},
 	}
 	for _, tt := range tests {
@@ -88,7 +113,7 @@ func TestDecksAPI(t *testing.T) {
 			svc := &fakeDecks{}
 			h := NewDecksAPIHandler(svc, members())
 			method := http.MethodPost
-			if tt.call == "hand" || tt.call == "screen" {
+			if tt.call == "hand" || tt.call == "screen" || tt.call == "chooser" {
 				method = http.MethodGet
 			}
 			body := tt.body
@@ -110,6 +135,12 @@ func TestDecksAPI(t *testing.T) {
 				err = h.Ask(c)
 			case "take-back-ask":
 				err = h.TakeBackAsk(c)
+			case "chooser":
+				err = h.Chooser(c)
+			case "deal-card":
+				err = h.DealCard(c)
+			case "gather":
+				err = h.Gather(c)
 			default:
 				err = h.Act(c)
 			}
@@ -129,7 +160,7 @@ func TestDecksAPI(t *testing.T) {
 			if svc.viewer.UserID != tt.asUser {
 				t.Errorf("ran as %q, want %q", svc.viewer.UserID, tt.asUser)
 			}
-			if tt.reach == "draw" && svc.count != tt.count {
+			if (tt.reach == "draw" || tt.reach == "ask") && svc.count != tt.count {
 				t.Errorf("count %d, want %d", svc.count, tt.count)
 			}
 			if tt.reach == "act" && (svc.move.DeckID != "d1" || svc.move.CopyID != "c9" || svc.move.Verb != tt.verb) {

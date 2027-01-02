@@ -306,11 +306,11 @@ test('a small hand keeps its fan with no fade and no count, and a live redraw ad
   await page.context().close();
 });
 
-test('the opened card is dimmed by the site scrim, not a mix of the text colour', { skip }, async () => {
+test('the opened card lies on the same dark in both themes, not a mix of the text colour', { skip }, async () => {
   const page = await open(body(up('c1')), { [`GET ${BASE}/hand/d1/copies/c1`]: html200(opened()) });
-  await page.addStyleTag({ content: ':root { --surface-overlay: rgb(6 7 11 / 0.55); }' });
+  await page.addStyleTag({ content: ':root { --color-text-primary: #ffeedd; }' });
   await page.click('[data-dkh-open]');
   await page.waitForSelector('[data-dkh-over]');
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-dkh-over]')).backgroundColor), 'rgba(6, 7, 11, 0.55)');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-dkh-over]')).backgroundColor), 'rgba(7, 8, 12, 0.94)');
   await page.context().close();
 });

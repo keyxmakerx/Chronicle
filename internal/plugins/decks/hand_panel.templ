@@ -3,7 +3,7 @@ package decks
 import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
 
 // HandPanel is the Hand leaf: the viewer's own hand, the party's, what lies
-// on the table, what other heroes' hands show them, and the decks open to
+// shown to everyone, what other heroes' hands show them, and the decks open to
 // them to draw from. It is drawn from HandView, which is built from the
 // player types only. The widget (deck_hand.js) refetches it when told the
 // viewer's decks changed.
@@ -59,8 +59,8 @@ templ HandBody(p handPage) {
 			</section>
 		}
 		if len(p.View.Table) > 0 {
-			<section class="dkh-sec" aria-label="On the table">
-				<h3 class="dkh-lab">On the table</h3>
+			<section class="dkh-sec" aria-label="Everyone sees">
+				<h3 class="dkh-lab">Everyone sees</h3>
 				for _, td := range p.View.Table {
 					<h4 class="dkh-sub">{ td.Name }</h4>
 					<div class="dkh-row" role="list">
@@ -70,6 +70,9 @@ templ HandBody(p handPage) {
 									@CardView(td.Look, FaceUp(tc.Face, pictureURL(tc.Face.Picture, SizeHand)), CardOpts{Size: SizeHand})
 									<button type="button" class="dkh-hit" data-dkh-open aria-label={ "Open " + accessibleName(td.Look, tc.Face) + ", " + td.Name }></button>
 								</div>
+								if tc.HeroName != "" {
+									<span class="dkh-quiet">{ tc.HeroName } holds it</span>
+								}
 							</div>
 						}
 					</div>

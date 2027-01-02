@@ -74,7 +74,7 @@ func TestADealTellsTheirPlayersAndADrawTellsNoOne(t *testing.T) {
 func TestTwoWorldsEveryPlayerHearsTheSameMessages(t *testing.T) {
 	run := func(t *testing.T, hidden bool) (*capture, *fixture) {
 		fx := newFixture(t)
-		deck := fx.deck("Omens", KindHero, &SettingsInput{Knows: ptr("count"), Arrives: ptr("down"), OthersSee: ptr("back"), Draws: ptr("players")})
+		deck := fx.deck("Omens", KindHero, &SettingsInput{Knows: ptr("count"), Arrives: ptr("down"), OthersSee: ptr("face"), Draws: ptr("players")})
 		fx.choose(deck, PlayerInput{UserID: "u-tam", DrawsLeft: ptr(3)}, PlayerInput{UserID: "u-ilse"})
 		x := fx.card(deck, CreateCardInput{Name: "Xcard", Words: "XWORDS", Copies: ptr(3)})
 		y := fx.card(deck, CreateCardInput{Name: "Ycard", Words: "YWORDS", Copies: ptr(3)})

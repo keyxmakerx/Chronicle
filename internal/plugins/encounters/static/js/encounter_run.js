@@ -739,6 +739,8 @@
     if (m === 'sides') drawSides(S);
     if (m === 'scene') drawScene(S);
     drawLost(S);
+    // The DM Screen's bar and full screen show the same fight (dm_sizes.js).
+    S.el.dispatchEvent(new CustomEvent('encounter-run:drawn', { bubbles: true }));
   }
 
   function foot() {

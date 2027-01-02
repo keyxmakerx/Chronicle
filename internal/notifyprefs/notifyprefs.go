@@ -33,6 +33,7 @@ const (
 	CardDecks        = "cardDecks"
 	CraftingTurns    = "craftingTurns"
 	ModuleUpdates    = "moduleUpdates"
+	WaitingForYou    = "waitingForYou"
 )
 
 // Category is one row of the account page's table. A channel the category
@@ -64,6 +65,9 @@ var Catalog = []Category{
 	{Key: GameNightEntries, Group: "Game nights", Label: "My Journal entry for a game night is ready, or the night is over",
 		Detail:   "For the DM, a check-in when the entries named anyone",
 		Channels: []Channel{Bell}, Defaults: map[Channel]bool{Bell: true}},
+	{Key: WaitingForYou, Group: "Before the game", Label: "Something must be fixed or answered before the game",
+		Detail:   "Once, the day before. At once when a sync empties a sheet",
+		Channels: []Channel{Bell, Email}, Defaults: map[Channel]bool{Bell: true, Email: false}},
 	{Key: ItemsGiven, Group: "Items and campaigns", Label: "Someone gives my character an item",
 		Channels: []Channel{Bell}, Defaults: map[Channel]bool{Bell: true}},
 	{Key: CraftingTurns, Group: "Items and campaigns", Label: "A respite readies a roll on my hero’s crafting project",
@@ -112,6 +116,10 @@ var bellTypes = map[string]string{
 	"deck_card_asked":              CardDecks,
 	"deck_ask_answered":            CardDecks,
 	"deck_draw_invited":            CardDecks,
+	"waiting_game_tomorrow":        WaitingForYou,
+	"waiting_sheet_emptied":        WaitingForYou,
+	"waiting_hero_unready":         WaitingForYou,
+	"waiting_asked":                WaitingForYou,
 }
 
 // CategoryForBellType returns the category of a bell notification type, or

@@ -30,6 +30,8 @@
   var KEEPABLE = ['ai', 'brush', 'table', 'store', 'dms', 'pv', 'bell'];
   var REAL = { ai: '[data-ai-chip]', brush: '[data-brush-toggle]', table: '[data-tt-tab]', store: '[data-store-toggle]', dms: '[data-dms-toggle]', bell: '[data-notif-toggle]' };
   var BADGE = { ai: '[data-ai-chip-n]', table: '[data-tt-count]', bell: '[data-notif-badge] [data-count]' };
+  // What waits to be done counts before news that only wants reading.
+  var FIRST = { bell: '[data-wait-count]' };
 
   // The kept tools out of what storage held: known tools that are on this
   // bar, once each, at most two.
@@ -107,7 +109,7 @@
       }
       function badgeEl(id) {
         var el = toolEl(id);
-        return el && BADGE[id] ? $(BADGE[id], el) : null;
+        return el && BADGE[id] ? (FIRST[id] && $(FIRST[id], el)) || $(BADGE[id], el) : null;
       }
       function countFor(id) {
         var b = badgeEl(id);

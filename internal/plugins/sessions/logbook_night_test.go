@@ -294,6 +294,48 @@ func TestLogbookNight_Tools(t *testing.T) {
 	}
 }
 
+// Ending the night stands on its page for the owner and co-Directors alone, in
+// place of Mark complete, and folds behind a word once it is played.
+func TestLogbookNight_Evening(t *testing.T) {
+	const widget, fold = `data-widget="evening"`, "The evening</button>"
+	past, ahead := "2020-11-13", *dayFromNow(3)
+	owner := reader{role: campaigns.RoleOwner}
+	tests := []struct {
+		name   string
+		who    reader
+		date   string
+		status string
+		has    []string
+		not    []string
+	}{
+		{"owner", owner, past, StatusPlanned, []string{widget, `data-date="2020-11-13"`, "/sessions/s1/evening"}, []string{"Mark complete", fold}},
+		{"co-Director", reader{role: campaigns.RolePlayer, codm: true}, past, StatusPlanned, []string{widget}, nil},
+		{"played", owner, past, StatusCompleted, []string{widget, fold}, []string{"lb-evening"}},
+		{"cancelled", owner, past, StatusCancelled, nil, []string{widget, fold}},
+		{"still ahead", owner, ahead, StatusPlanned, nil, []string{widget, fold}},
+		{"scribe", reader{role: campaigns.RoleScribe}, past, StatusPlanned, []string{"Mark complete"}, []string{widget, fold}},
+		{"player", reader{role: campaigns.RolePlayer}, past, StatusPlanned, nil, []string{widget, fold}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recap := "<p>We rested.</p>"
+			h := nightHandler(&Session{ID: "s1", CampaignID: "camp-1", Name: "Night", Status: tt.status, ScheduledDate: &tt.date, RecapHTML: &recap})
+			h.SetEveningService(&EveningService{})
+			out := nightFragment(t, h, "s1", tt.who)
+			for _, want := range tt.has {
+				if !strings.Contains(out, want) {
+					t.Errorf("lacks %q", want)
+				}
+			}
+			for _, not := range tt.not {
+				if strings.Contains(out, not) {
+					t.Errorf("holds %q", not)
+				}
+			}
+		})
+	}
+}
+
 // The Trash takes a repeating game whole, so a chapter of one asks first; a
 // night on its own goes at once, and the list offers Undo.
 func TestLogbookNight_TrashAsks(t *testing.T) {

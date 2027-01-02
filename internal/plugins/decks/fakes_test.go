@@ -417,9 +417,9 @@ func (m *memRepo) ZoneCounts(_ context.Context, _ string) (map[string]ZoneCounts
 func (m *memRepo) ListTable(_ context.Context, _ string) ([]TableRow, error) {
 	var out []TableRow
 	for _, c := range m.copies {
-		if c.Zone == ZonePlay && c.HolderEntityID == "" && c.FaceUp {
+		if c.FaceUp && ((c.Zone == ZonePlay && c.HolderEntityID == "") || (c.Zone == ZoneHand && c.Everyone)) {
 			d, card := m.decks[c.DeckID], m.cards[c.CardID]
-			out = append(out, TableRow{CopyID: c.ID, DeckID: d.ID, DeckName: d.Name, DeckKind: d.Kind, Look: d.Look, Face: faceOf(card)})
+			out = append(out, TableRow{CopyID: c.ID, DeckID: d.ID, DeckName: d.Name, DeckKind: d.Kind, Look: d.Look, Face: faceOf(card), HolderEntityID: c.HolderEntityID})
 		}
 	}
 	return out, nil
@@ -497,6 +497,7 @@ func (m *memRepo) writeLog(l LogLine) {
 func (m *memRepo) reset(i int) {
 	c := &m.copies[i]
 	c.ID = m.id("cp")
+	c.Everyone = false
 	c.Zone, c.HolderEntityID, c.FaceUp, c.Open, c.AskedAt, c.DealtBy, c.DealtAt, c.TurnedAt = ZonePile, "", false, false, nil, "", nil, nil
 	c.MovedAt = m.tick()
 }
@@ -525,6 +526,7 @@ func (m *memRepo) Move(_ context.Context, mv Move) error {
 	oldID := c.ID
 	c.Zone, c.HolderEntityID, c.FaceUp = mv.To.Zone, mv.To.HolderEntityID, mv.To.FaceUp
 	c.Open = mv.To.Open && mv.To.FaceUp && mv.To.Zone == ZoneHand
+	c.Everyone = c.Open && mv.To.Everyone
 	if mv.From.Zone != mv.To.Zone || mv.From.HolderEntityID != mv.To.HolderEntityID {
 		c.MovedAt = m.tick()
 	}

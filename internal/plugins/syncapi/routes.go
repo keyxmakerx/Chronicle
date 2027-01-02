@@ -171,6 +171,13 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.GET("/dm-screen/respite", api.GetDMScreenRespite, RequirePermission(PermRead))
 	cg.POST("/dm-screen/respite", api.TakeDMScreenRespite, RequirePermission(PermWrite))
 	cg.POST("/dm-screen/respite/undo", api.UndoDMScreenRespite, RequirePermission(PermWrite))
+	cg.GET("/dm-screen/hands", api.GetDMScreenHands, RequirePermission(PermRead))
+	cg.PUT("/dm-screen/hands/:userID", api.SetDMScreenHand, RequirePermission(PermWrite))
+	cg.GET("/waiting", api.GetWaiting, RequirePermission(PermRead))
+	cg.POST("/waiting/hide", api.HideWaiting, RequirePermission(PermWrite))
+	cg.POST("/waiting/remind", api.RemindWaiting, RequirePermission(PermWrite))
+	cg.GET("/waiting/put-back/:entityID/:row", api.PreviewWaitingPutBack, RequirePermission(PermRead))
+	cg.POST("/waiting/put-back/:entityID/:row", api.WaitingPutBack, RequirePermission(PermWrite))
 
 	// Transformation layers on a page, for the module's one Active Effect
 	// per layer. The reader checks the page; while the add-on is off the
@@ -455,6 +462,10 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	if tb := api.trackersBoard; tb != nil {
 		cg.GET("/trackers/board", tb.Board, RequirePermission(PermRead))
 	}
+	// What players have worked out, read as one member for that member's screen.
+	if wo := api.workedOut; wo != nil {
+		cg.GET("/worked-out", wo.WorkedOut, RequirePermission(PermRead))
+	}
 	if rt := api.rollTables; rt != nil {
 		cg.GET("/roll-tables", rt.List, RequirePermission(PermRead))
 		cg.POST("/roll-tables/:tableID/roll", rt.Roll, RequirePermission(PermRead))
@@ -469,6 +480,9 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.POST("/decks/:deckID/draw", dk.Draw, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/copies/:copyID/:verb", dk.Act, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/ask", dk.Ask, RequirePermission(PermWrite))
+		cg.GET("/decks/:deckID/chooser", dk.Chooser, RequirePermission(PermRead))
+		cg.POST("/decks/:deckID/deal-card", dk.DealCard, RequirePermission(PermWrite))
+		cg.POST("/decks/:deckID/gather", dk.Gather, RequirePermission(PermWrite))
 		cg.DELETE("/decks/:deckID/ask/:userID", dk.TakeBackAsk, RequirePermission(PermWrite))
 	}
 
@@ -479,6 +493,19 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.GET("/tests/:testID", ts.Get, RequirePermission(PermRead))
 		cg.POST("/tests/:testID/tally", ts.Tally, RequirePermission(PermWrite))
 		cg.POST("/tests/:testID/record", ts.Record, RequirePermission(PermWrite))
+	}
+
+	// Ending a game night from Foundry: owner or co-DM keys only (in the
+	// handler). Game nights need the calendar too, as on the site.
+	if ev := api.evening; ev != nil {
+		dated := RequireAddonAPI(addonChecker, calendar.PluginSlug)
+		nights := addonRoutes{cg, RequireAddonAPI(addonChecker, ev.addonSlug)}
+		nights.GET("/evening", ev.Tonight, dated, RequirePermission(PermRead))
+		nights.GET("/game-nights/:sessionID/evening", ev.Call(EveningRead), dated, RequirePermission(PermRead))
+		nights.PUT("/game-nights/:sessionID/evening", ev.Call(EveningSave), dated, RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/answer", ev.Call(EveningAnswer), dated, RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/end", ev.Call(EveningEnd), dated, RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/keep-playing", ev.Call(EveningKeepPlaying), dated, RequirePermission(PermWrite))
 	}
 
 	// Stashes: move items and money as a named campaign member. The group is

@@ -28,6 +28,9 @@ type Settings struct {
 	Empty string `json:"empty"`
 	// Discard lets players discard from their own hand.
 	Discard bool `json:"discard"`
+	// Slip lets a player hand a card from their own hero's hand to another
+	// hero, face down. Directors are told; the other players are not.
+	Slip bool `json:"slip"`
 	// Notice is how loudly a card's moment tells the Director. A quiet deck is
 	// not watched at all.
 	Notice string `json:"notice"`
@@ -45,6 +48,7 @@ type SettingsInput struct {
 	Fate      *string `json:"fate"`
 	Empty     *string `json:"empty"`
 	Discard   *bool   `json:"discard"`
+	Slip      *bool   `json:"slip"`
 	Notice    *string `json:"notice"`
 	FightDeal *int    `json:"fightDeal"`
 }
@@ -148,6 +152,9 @@ func applySettings(cur Settings, in *SettingsInput) (Settings, error) {
 		}
 		if in.Discard != nil {
 			out.Discard = *in.Discard
+		}
+		if in.Slip != nil {
+			out.Slip = *in.Slip
 		}
 		if in.FightDeal != nil {
 			if *in.FightDeal < 0 || *in.FightDeal > MaxFightDeal {

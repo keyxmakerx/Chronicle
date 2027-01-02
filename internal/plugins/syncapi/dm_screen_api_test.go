@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,6 +31,7 @@ type fakeDMScreen struct {
 	gotOpen                         *bool
 	gotRespite                      *DMScreenRespite
 	gotUndo                         []DMScreenRespiteUndo
+	gotHand                         string
 }
 
 func (f *fakeDMScreen) Respite(_ context.Context, campaignID, userID string, role int) (any, error) {
@@ -45,6 +47,17 @@ func (f *fakeDMScreen) TakeRespite(_ context.Context, campaignID, userID string,
 func (f *fakeDMScreen) UndoRespite(_ context.Context, campaignID, userID string, role int, undo []DMScreenRespiteUndo) (any, error) {
 	f.gotCampaign, f.gotUser, f.gotRole, f.gotUndo = campaignID, userID, role, undo
 	return map[string]any{"restored": []string{"Tyne"}}, nil
+}
+
+func (f *fakeDMScreen) Hands(_ context.Context, campaignID, userID string, role int) (any, error) {
+	f.gotCampaign, f.gotUser, f.gotRole = campaignID, userID, role
+	return map[string]any{"hands": []any{}}, nil
+}
+
+func (f *fakeDMScreen) SetHand(_ context.Context, campaignID, userID string, role int, playerID string, up, goAhead bool) error {
+	f.gotCampaign, f.gotUser, f.gotRole = campaignID, userID, role
+	f.gotHand = fmt.Sprintf("%s up=%v go=%v", playerID, up, goAhead)
+	return nil
 }
 
 func (f *fakeDMScreen) Screen(_ context.Context, campaignID, userID string, role int) (any, error) {
@@ -221,5 +234,36 @@ func TestDMScreenAPI_Respite(t *testing.T) {
 	c, _ = dmScreenContext(http.MethodPost, `nope`, 42)
 	if got := dmStatusOf(t, h.UndoDMScreenRespite(c)); got != http.StatusBadRequest || f.gotUndo != nil {
 		t.Fatalf("bad undo body: status %d", got)
+	}
+}
+
+func TestDMScreenAPI_Hands(t *testing.T) {
+	cases := []struct {
+		name, body string
+		wantStatus int
+		wantHand   string
+	}{
+		{"up", `{"up":true}`, http.StatusNoContent, "p-1 up=true go=false"},
+		{"answered", `{"up":false,"go":true}`, http.StatusNoContent, "p-1 up=false go=true"},
+		{"a missing field is refused, not read as lowered", `{}`, http.StatusBadRequest, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeDMScreen{}
+			h := NewAPIHandler(nil, nil, &dmScreenRoleCampaigns{role: campaigns.RoleOwner}, nil)
+			h.SetDMScreen(f)
+			c, rec := dmScreenContext(http.MethodPut, tc.body, synthKeySessionID, "userID", "p-1")
+			err := h.SetDMScreenHand(c)
+			if tc.wantStatus == http.StatusNoContent {
+				if err != nil || rec.Code != tc.wantStatus || f.gotRole != 3 {
+					t.Fatalf("err %v code %d role %d", err, rec.Code, f.gotRole)
+				}
+			} else if got := dmStatusOf(t, err); got != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", got, tc.wantStatus)
+			}
+			if f.gotHand != tc.wantHand {
+				t.Fatalf("hand %q, want %q", f.gotHand, tc.wantHand)
+			}
+		})
 	}
 }

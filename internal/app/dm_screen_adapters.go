@@ -445,7 +445,7 @@ func (a *dmPartyAdapter) Heroes(ctx context.Context, campaignID string, v dmscre
 	kept := entities.KeptPartsOf(ctx, a.entities, pages...)
 	out := make([]dmscreen.Hero, 0, len(claimed))
 	for _, e := range claimed {
-		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData}
+		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData, Portrait: heroPortrait(ctx, e.ImagePath)}
 		if e.FieldOverrides != nil {
 			for _, f := range e.FieldOverrides.Added {
 				if f.GMOnly || f.OwnerOnly {
@@ -819,7 +819,20 @@ func presenceSignals(browser []string, reports []syncapi.FoundryPlayer, foundryU
 // dmScreenSyncAPIAdapter hands the DM Screen to the sync API for the Foundry
 // module, which reads the same View the site panel draws.
 type dmScreenSyncAPIAdapter struct {
-	svc dmscreen.Service
+	svc   dmscreen.Service
+	hands *dmscreen.Hands
+}
+
+func (a *dmScreenSyncAPIAdapter) Hands(ctx context.Context, campaignID, userID string, role int) (any, error) {
+	list, err := a.hands.List(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"hands": list}, nil
+}
+
+func (a *dmScreenSyncAPIAdapter) SetHand(ctx context.Context, campaignID, userID string, role int, playerID string, up, goAhead bool) error {
+	return a.hands.Set(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, playerID, up, goAhead)
 }
 
 func (a *dmScreenSyncAPIAdapter) Screen(ctx context.Context, campaignID, userID string, role int) (any, error) {

@@ -38,6 +38,8 @@ tags:
       what the call may do.
   - name: Trackers
     description: Page trackers, read for the Foundry module's GM client
+  - name: Mysteries
+    description: What players have worked out, read for the Foundry module's GM client
   - name: Rolling tables
     description: The campaign's rolling tables, listed and rolled for the Foundry module
   - name: Card decks
@@ -2962,6 +2964,36 @@ paths:
       responses:
         "200":
           description: '{"data": [{"page": {"id","name"}, "trackers": [...]}], "total": N pages}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /campaigns/{campaignId}/worked-out:
+    get:
+      tags: [Mysteries]
+      summary: What one member may read of what the party has worked out
+      description: >
+        Owner or co-DM key only. user (a Chronicle user id) is required, and the
+        answer is what the "What we've worked out" block shows that campaign
+        member, by their own role: the players' headings, the lines shown to
+        players and, where that member may open the page a line came from, its
+        name. Nothing the Director has not shown is in it, nor any count of it.
+        A user who is not a member, and a campaign with the Mysteries add-on
+        off, are both the same 404. The socket says worked_out.changed when it
+        may read differently.
+      operationId: getWorkedOut
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: user
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: '{"data": [{"heading", "lines": [{"body", "page"?, "at"}]}]}'
           content:
             application/json:
               schema: {type: object}

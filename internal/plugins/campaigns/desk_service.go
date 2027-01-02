@@ -41,6 +41,8 @@ type DeskService interface {
 	// Manage row. It asks only the providers that feed Needs-you, so a count
 	// on every page does not cost the whole desk.
 	NeedsCount(ctx context.Context, req DeskRequest, in DeskInputs) int
+	// Needs is the same rows NeedsCount adds up.
+	Needs(ctx context.Context, req DeskRequest, in DeskInputs) []NeedsYouItem
 }
 
 type deskService struct {
@@ -203,8 +205,12 @@ func (s *deskService) Facts(ctx context.Context, req DeskRequest, slots ...DeskS
 var needsSlots = []DeskSlot{DeskFoundry, DeskAI, DeskEntries, DeskArmory, DeskSheets, DeskAsks, DeskChanges}
 
 func (s *deskService) NeedsCount(ctx context.Context, req DeskRequest, in DeskInputs) int {
+	return needsTotal(s.Needs(ctx, req, in))
+}
+
+func (s *deskService) Needs(ctx context.Context, req DeskRequest, in DeskInputs) []NeedsYouItem {
 	facts := s.gather(ctx, req, needsSlots...)
-	return needsTotal(needsYou(in.Campaign, withoutDisabled(facts, in.Addons), req.Now))
+	return needsYou(in.Campaign, withoutDisabled(facts, in.Addons), req.Now)
 }
 
 func (s *deskService) Figure(ctx context.Context, req DeskRequest, in DeskInputs, id string) (DeskFigure, bool) {

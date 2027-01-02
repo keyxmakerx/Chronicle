@@ -83,6 +83,9 @@ func (a *decksHeroAdapter) Party(ctx context.Context, campaignID string, v decks
 		if e.OwnerUserID != nil {
 			h.OwnerUserID = *e.OwnerUserID
 		}
+		if e.ImagePath != nil {
+			h.Picture = *e.ImagePath
+		}
 		out = append(out, h)
 	}
 	return out, nil
