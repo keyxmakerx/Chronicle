@@ -25,6 +25,10 @@ type identityStubSvc struct {
 	hidden     bool // the caller can no longer view the page
 }
 
+func (*identityStubSvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 // A visible page is editable from Scribe up, as CheckEntityAccess says for a
 // page in default visibility.
 func (s *identityStubSvc) CheckEntityAccess(_ context.Context, _ string, role int, _ string) (*EffectivePermission, error) {
@@ -335,6 +339,10 @@ type ownPageStubSvc struct {
 	savedEntry, savedHTML string
 	imageSet              string
 	canEdit               bool // what an edit-permission check says, as for a Scribe
+}
+
+func (*ownPageStubSvc) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
 }
 
 func (s *ownPageStubSvc) CheckEntityAccess(_ context.Context, _ string, _ int, _ string) (*EffectivePermission, error) {

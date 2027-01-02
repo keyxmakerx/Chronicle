@@ -26,6 +26,7 @@ import (
 type postsDmGrantGate struct {
 	campaignOf map[string]string
 	private    map[string]bool
+	kept       map[string]bool
 }
 
 func (g postsDmGrantGate) ResolveViewableEntity(_ context.Context, entityID string, role int, _ string) (string, bool, error) {
@@ -37,6 +38,10 @@ func (g postsDmGrantGate) ResolveViewableEntity(_ context.Context, entityID stri
 		return camp, false, nil
 	}
 	return camp, true, nil
+}
+
+func (g postsDmGrantGate) KeptFromPlayers(_ context.Context, entityID, _ string) (bool, error) {
+	return g.kept[entityID], nil
 }
 
 type postsDmGrantService struct {

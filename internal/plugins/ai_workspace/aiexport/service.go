@@ -286,6 +286,14 @@ func (s *Service) renderCategory(
 			}
 		}
 
+		if opts.Privacy == PrivacyModeSafe {
+			pages := make([]*entities.Entity, len(ents))
+			for i := range ents {
+				pages[i] = &ents[i]
+			}
+			opts.Kept = entities.KeptPartsOf(ctx, s.Entities, pages...)
+		}
+
 		texts := make([]*string, 0, len(ents))
 		for i := range ents {
 			texts = append(texts, ents[i].EntryHTML)

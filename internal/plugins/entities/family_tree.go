@@ -448,6 +448,10 @@ func (s *familyTreeService) Tree(ctx context.Context, campaignID, entityID strin
 	if err != nil {
 		return nil, apperror.NewInternal(err)
 	}
+	var kept map[string]bool
+	if audience, ok := s.viewer.(LayoutAudience); ok && !w.dm {
+		kept = KeptPictures(ctx, audience, campaignID, cards, userID)
+	}
 	tree := &FamilyTree{PageID: entityID, CutGenerations: w.cutGen, CutPeople: w.cutPpl}
 	keep := map[string]bool{}
 	for _, id := range w.order {
@@ -462,6 +466,9 @@ func (s *familyTreeService) Tree(ctx context.Context, campaignID, entityID strin
 		p := *w.people[id]
 		c := cards[id]
 		p.Name, p.Type, p.Image = c.Name, c.TypeName, c.ImagePath
+		if kept[id] {
+			p.Image = ""
+		}
 		p.Parents = keepParents(p.Parents, keep)
 		p.Partners = keepIDs(p.Partners, keep)
 		sort.SliceStable(p.Partners, func(i, j int) bool { return orderIndex(w.order, p.Partners[i]) < orderIndex(w.order, p.Partners[j]) })

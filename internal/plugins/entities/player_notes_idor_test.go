@@ -30,6 +30,10 @@ type stubSvcForPlayerNotes struct {
 	canView    map[string]bool
 }
 
+func (*stubSvcForPlayerNotes) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubSvcForPlayerNotes) GetByID(_ context.Context, id string) (*Entity, error) {
 	camp, ok := s.campaignOf[id]
 	if !ok {

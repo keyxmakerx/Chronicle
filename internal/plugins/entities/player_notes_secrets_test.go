@@ -18,6 +18,10 @@ type stubSvcForPlayerNotesSecrets struct {
 	EntityService
 }
 
+func (*stubSvcForPlayerNotesSecrets) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubSvcForPlayerNotesSecrets) GetByID(_ context.Context, id string) (*Entity, error) {
 	notes := `{"type":"doc","content":[{"type":"paragraph","content":[` +
 		`{"type":"text","text":"Meet at dawn. "},` +

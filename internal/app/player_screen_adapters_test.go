@@ -21,6 +21,10 @@ type plsEntities struct {
 	askedUser string
 }
 
+func (*plsEntities) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (f *plsEntities) ListClaimed(_ context.Context, _ string, role int, userID string) ([]entities.Entity, error) {
 	f.askedRole, f.askedUser = role, userID
 	return f.party, nil
