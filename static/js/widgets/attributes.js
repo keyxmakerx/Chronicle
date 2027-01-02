@@ -301,6 +301,7 @@ Chronicle.register('attributes', {
           });
         } else {
           editBtn.className = 'chronicle-editor__edit-btn';
+          editBtn.setAttribute('data-part-start', 'press');
           editBtn.innerHTML = '<i class="fa-solid fa-pen word-ic" style="font-size:11px"></i> Edit';
           editBtn.addEventListener('click', function () {
             if (state.loadingChoices) return;
@@ -322,6 +323,7 @@ Chronicle.register('attributes', {
 
       card.appendChild(header);
       renderChoiceNotes(card);
+      var hasNotes = card.childElementCount > 1;
 
       // Error display.
       if (state.error) {
@@ -345,11 +347,40 @@ Chronicle.register('attributes', {
         if (!state.error && !card.querySelector('.ag-rules')) {
           if (!canEdit()) return;
           card.setAttribute('data-empty-box', '');
+          card.setAttribute('data-part-empty', 'attributes');
         }
       }
 
       card.appendChild(content);
+
+      // An empty box is noise on a page: with nothing to show, an editor gets
+      // one quiet line that opens the form, and a reader gets nothing at all.
+      if (state.emptyView && !state.isEditing && !state.isCustomizing && !state.error && !hasNotes) {
+        if (canEdit()) el.appendChild(emptyLine(editBtn));
+        return;
+      }
       el.appendChild(card);
+    }
+
+    // emptyLine is the empty attributes block as one line: "No attributes yet"
+    // and a quiet Add word that does what the Edit button does.
+    function emptyLine(editBtn) {
+      var line = document.createElement('p');
+      line.className = 'attr-empty-line';
+      var words = document.createElement('span');
+      words.textContent = 'No attributes yet';
+      line.appendChild(words);
+      var add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'attr-empty-add';
+      add.textContent = 'Add';
+      add.addEventListener('click', function () {
+        add.disabled = true;
+        add.textContent = 'Opening';
+        editBtn.click();
+      });
+      line.appendChild(add);
+      return line;
     }
 
     // --- The Director's hero-choice rules, as the hero's player reads them ---
@@ -492,6 +523,7 @@ Chronicle.register('attributes', {
     // Returns whether the page has a value to show.
     function renderReadOnly(container) {
       var hasValues = false;
+      state.emptyView = false;
       // Fields are grouped by section in the edit form's order. Each group is
       // a cb-section; its heading shows only in a page look that draws it.
       var groups = {};
@@ -619,6 +651,7 @@ Chronicle.register('attributes', {
       renderSetAside(container);
 
       if (!hasValues) {
+        state.emptyView = !(state.setAside && state.setAside.length);
         var empty = document.createElement('div');
         empty.className = 'text-sm';
         empty.style.color = 'var(--color-text-muted)';

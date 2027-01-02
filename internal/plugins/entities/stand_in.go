@@ -23,6 +23,9 @@ type StandIn struct {
 	// tag has a picture either; ImagePath is empty then. Foundry draws it from
 	// its own copy of the same figure.
 	Figure string `json:"figure,omitempty"`
+	// Hero is the game system's picture for a hero (hero_pictures.go), when no
+	// tag has one; ImagePath and Figure are empty then.
+	Hero *HeroPicture `json:"-"`
 }
 
 // StandInOf picks the stand-in from a page's tags, already in the page's
@@ -48,10 +51,11 @@ func (e *Entity) HasPicture() bool {
 }
 
 // fillStandIn sets entity.StandIn for this reader when the page has no
-// picture of its own: a tag's picture, else a drawn figure that fits. A
+// picture of its own: a tag's picture, else a drawn figure that fits, else, for
+// a hero, the game system's picture. A
 // failed tag read leaves the page without one: the stand-in is a nicety,
 // never a reason to fail the page.
-func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType) {
+func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType, userID string) {
 	if h.tagFetcher == nil || entity == nil || entity.HasPicture() {
 		return
 	}
@@ -61,20 +65,32 @@ func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext
 		slog.Warn("reading tags for a stand-in picture", slog.String("entity_id", entity.ID), slog.Any("error", err))
 		return
 	}
-	entity.StandIn = StandInFor(entity, entityType, pageTags, cc.CanAuthorDmOnly())
+	var kept KeptParts
+	if !cc.CanAuthorDmOnly() {
+		kept = KeptPartsOf(ctx, h.service, entity)
+	}
+	entity.StandIn = StandInFor(entity, entityType, pageTags, kept, cc.CanAuthorDmOnly())
+	if entity.StandIn != nil || h.heroPictures == nil {
+		return
+	}
+	set := h.heroPictures.HeroPictures(ctx, cc.Campaign.ID)
+	if p := heroPictureOf(set, entity, entityType, kept, cc.CanAuthorDmOnly(), userID); p != nil {
+		entity.StandIn = &StandIn{Hero: p}
+	}
 }
 
 // StandInFor picks a page's stand-in from the tags its reader may see, in the
 // page's order: the first tag picture, else a drawn figure that fits. The
 // figure reads only fields shown to everyone, or to the DM team too when
-// canSeeGM. Nil when the page gets neither.
-func StandInFor(e *Entity, t *EntityType, pageTags []EntityTagInfo, canSeeGM bool) *StandIn {
+// canSeeGM. kept is what the page's layout keeps from a reader below it.
+// Nil when the page gets neither.
+func StandInFor(e *Entity, t *EntityType, pageTags []EntityTagInfo, kept KeptParts, canSeeGM bool) *StandIn {
 	if s := StandInOf(pageTags); s != nil {
 		return s
 	}
 	var fields map[string]any
 	if e != nil && t != nil {
-		fields = FilterRestrictedFields(e.FieldsData, RestrictionDefs(t.Fields, e.FieldOverrides), canSeeGM, false)
+		fields = FilterRestrictedFields(e.FieldsData, kept.FieldRules(e, t.Fields, ""), canSeeGM, false)
 	}
 	if f := drawnStandInFigure(e, t, fields, pageTags); f != "" {
 		return &StandIn{Figure: f}

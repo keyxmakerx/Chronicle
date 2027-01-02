@@ -1,0 +1,56 @@
+// page_next.templ draws the What's next block: the page after this one large,
+// with its first line, and the one before it small beside it.
+package entities
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+)
+
+// blockWhatsNextMount loads the block once the page has landed, because
+// finding the neighbours walks the whole category's menu.
+templ blockWhatsNextMount(cc *campaigns.CampaignContext, entity *Entity) {
+	<div
+		hx-get={ fmt.Sprintf("/campaigns/%s/entities/%s/next", cc.Campaign.ID, entity.ID) }
+		hx-trigger="load"
+		hx-swap="outerHTML"
+	></div>
+}
+
+templ whatsNext(before, next *nextPage, category string) {
+	if before != nil || next != nil {
+		<nav class="wn" aria-label={ "More in " + category }>
+			if before != nil {
+				<a class="wn-page wn-before cb-link" href={ templ.SafeURL(before.Href) } data-dm-only?={ before.DMOnly }>
+					<span class="wn-cap">Before</span>
+					<span class="wn-name">
+						{ before.Name }
+						@nextLock(before)
+					</span>
+				</a>
+			}
+			if before != nil && next != nil {
+				<span class="wn-rule" aria-hidden="true"></span>
+			}
+			if next != nil {
+				<a class="wn-page wn-next cb-link" href={ templ.SafeURL(next.Href) } data-dm-only?={ next.DMOnly }>
+					<span class="wn-cap">Next in { category }</span>
+					<span class="wn-name">
+						{ next.Name }
+						@nextLock(next)
+					</span>
+					if next.Line != "" {
+						<span class="wn-line">{ next.Line }</span>
+					}
+				</a>
+			}
+		</nav>
+	}
+}
+
+templ nextLock(p *nextPage) {
+	if p.DMOnly {
+		<i class="fa-solid fa-lock cb-dm" role="img" aria-label={ visibilityCornerLabel(ctx, VisStateDMOnly) } title={ visibilityCornerLabel(ctx, VisStateDMOnly) }></i>
+	}
+}

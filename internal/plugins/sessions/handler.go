@@ -16,6 +16,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/email"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
@@ -63,6 +64,10 @@ type Handler struct {
 	// pictures and pictureAudience feed a night's picture. Nil-safe.
 	pictures        NightPictureStore
 	pictureAudience PictureAudience
+	// presence records who was at each night. Nil-safe.
+	presence NightPresenceStore
+	// lookBack finds the calendar events waiting after a night. Nil-safe.
+	lookBack LookBackFinder
 }
 
 // SetPlacementChecker wires the check a guest-facing block asks for a page placement.
@@ -99,50 +104,22 @@ func (h *Handler) SetMailSender(ms MailSender, baseURL string) {
 	h.baseURL = baseURL
 }
 
-// ShowSession renders a session detail page.
-// GET /campaigns/:id/sessions/:sid
+// ShowSession sends a night's address to its place in the logbook. The same
+// checks the logbook makes are made first, so a night that isn't there answers
+// 404 here rather than after the redirect. Stored and mailed links keep this
+// address.
+// GET /campaigns/:id/sessions/:sid[?date=YYYY-MM-DD&write=1]
 func (h *Handler) ShowSession(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
-	sessionID := c.Param("sid")
-
-	session, err := h.requireSessionInCampaign(c, sessionID, cc.Campaign.ID)
+	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
 	if err != nil {
 		return err
 	}
-
-	csrfToken := middleware.GetCSRFToken(c)
-	isOwner := cc.MemberRole >= campaigns.RoleOwner
-	isScribe := cc.MemberRole >= campaigns.RoleScribe
-	userID := auth.GetUserID(c)
-
-	// ADR-055 rule 3: a linked entity's name must be ABSENT for a viewer who
-	// could not see that entity directly — never rendered, not merely hidden
-	// by CSS or replaced with a placeholder. The repository join that built
-	// session.Entities has no privacy predicate of its own (it can't, without
-	// importing the entities plugin's repository — rule 8), so this is the
-	// gate.
-	ctx := c.Request().Context()
-	visibleEntities, err := h.svc.FilterEntitiesForViewer(ctx, cc.Campaign.ID, session.Entities, int(cc.VisibilityRole()), userID)
-	if err != nil {
-		return err
+	date := c.QueryParam("date")
+	if !isPlainDate(date) {
+		date = ""
 	}
-	session.Entities = visibleEntities
-	h.serveRecap(c, cc, session)
-
-	today := time.Now().In(timeutil.LoadLocation(h.resolveViewerTZ(c, userID))).Format("2006-01-02")
-	recap := RecapView{
-		Open: cc.IsMember && recapOpen(session, today),
-		// Home's "Write it up" lands here with ?write=1 and the editor
-		// opens ready to type.
-		StartWriting: isScribe && c.QueryParam("write") == "1",
-		Played:       isPlayed(*session, today),
-	}
-	if isScribe && recap.Open {
-		recap.Picture = h.nightPicture(ctx, cc.Campaign.ID, session.ID)
-	}
-
-	return middleware.Render(c, http.StatusOK,
-		SessionDetailPage(cc, session, csrfToken, isOwner, isScribe, userID, recap, h.storedTZ(c.Request().Context(), userID), h.nightDateNote(ctx, cc, session)))
+	return c.Redirect(http.StatusSeeOther, nightlink.Href(cc.Campaign.ID, session.ID, date, c.QueryParam("write") == "1"))
 }
 
 // CreateSession creates a new session.
@@ -247,7 +224,7 @@ func (h *Handler) CreateSession(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	}
 
-	return middleware.HTMXRedirect(c, "/campaigns/"+cc.Campaign.ID+"/sessions/"+session.ID)
+	return middleware.HTMXRedirect(c, nightlink.Href(cc.Campaign.ID, session.ID, "", false))
 }
 
 // updateSessionRequest is the wire form of PUT /campaigns/:id/sessions/:sid.
@@ -399,25 +376,43 @@ func (h *Handler) RestoreSessionAPI(c *echo.Context) error {
 	}
 	go h.emailNightChange(context.Background(), mailCampaignOf(cc.Campaign), nightBackOn, nil, sess, auth.GetUserID(c))
 	if middleware.IsHTMX(c) {
-		c.Response().Header().Set("HX-Redirect",
-			"/campaigns/"+cc.Campaign.ID+"/sessions/"+sess.ID)
+		c.Response().Header().Set("HX-Redirect", nightlink.Href(cc.Campaign.ID, sess.ID, "", false))
 		return c.NoContent(http.StatusNoContent)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// GetRecapAPI returns the recap in the page editor's load contract.
-// GET /campaigns/:id/sessions/:sid/recap
+// nightLabel words a YYYY-MM-DD date for a recap's heading and links.
+func nightLabel(date string) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	return t.Format("Mon, Jan 2, 2006")
+}
+
+// GetRecapAPI returns the recap in the page editor's load contract. ?date=
+// names a night of a series; without it the row's own date answers.
+// GET /campaigns/:id/sessions/:sid/recap[?date=YYYY-MM-DD]
 func (h *Handler) GetRecapAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	session, err := h.requireSessionInCampaign(c, c.Param("sid"), cc.Campaign.ID)
 	if err != nil {
 		return err
 	}
-	hidden := h.serveRecap(c, cc, session)
-	body := recapEditorBody(session)
-	if hidden && cc.MemberRole >= campaigns.RoleScribe {
-		body["locked"] = true
+	night, err := h.svc.ResolveNight(c.Request().Context(), session, c.QueryParam("date"))
+	if err != nil {
+		return err
+	}
+	view := night.On(session)
+	hidden := h.serveRecap(c, cc, view)
+	body := recapEditorBody(view)
+	// Only writers save, so only they need the version of the stored text.
+	if cc.MemberRole >= campaigns.RoleScribe {
+		body["rev"] = recapRev(night.Recap, night.RecapHTML)
+		if hidden {
+			body["locked"] = true
+		}
 	}
 	return c.JSON(http.StatusOK, body)
 }
@@ -425,7 +420,7 @@ func (h *Handler) GetRecapAPI(c *echo.Context) error {
 // UpdateRecapAPI saves the session recap (post-session write-up visible to all members).
 // The page editor sends entry/entry_html; the calendar's plain box sends
 // recap/recap_html. A body with both uses the editor's.
-// PUT /campaigns/:id/sessions/:sid/recap
+// PUT /campaigns/:id/sessions/:sid/recap[?date=YYYY-MM-DD]
 func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	sessionID := c.Param("sid")
@@ -434,7 +429,13 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if h.serveRecap(c, cc, stored) {
+	date := c.QueryParam("date")
+	night, err := h.svc.ResolveNight(c.Request().Context(), stored, date)
+	if err != nil {
+		return recapNotSaved(c, err)
+	}
+	// Judged on the night being written, not on the row's own date.
+	if h.serveRecap(c, cc, night.On(stored)) {
 		return apperror.NewForbidden(recapLockedMessage)
 	}
 
@@ -443,6 +444,9 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 		RecapHTML *string `json:"recap_html"`
 		Entry     *string `json:"entry"`
 		EntryHTML *string `json:"entry_html"`
+		// BaseRev is the version the writer loaded; absent from clients that
+		// don't send one, which then save as before (last save wins).
+		BaseRev *int64 `json:"base_rev"`
 	}
 	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
@@ -451,10 +455,48 @@ func (h *Handler) UpdateRecapAPI(c *echo.Context) error {
 		req.Recap, req.RecapHTML = req.Entry, req.EntryHTML
 	}
 
-	if err := h.svc.UpdateSessionRecap(c.Request().Context(), sessionID, req.Recap, req.RecapHTML); err != nil {
-		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
+	saved, err := h.svc.SaveRecap(c.Request().Context(), sessionID, date, req.Recap, req.RecapHTML, req.BaseRev)
+	if err != nil {
+		return recapNotSaved(c, err)
 	}
-	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	if saved.Clash != nil {
+		return h.recapConflict(c, cc, saved)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"status": "ok", "rev": saved.Rev})
+}
+
+// recapConflict answers a save over newer text in the shape the page editor
+// reads. The newer text goes back to this writer, so it is served like a read.
+func (h *Handler) recapConflict(c *echo.Context, cc *campaigns.CampaignContext, saved RecapSaved) error {
+	s := &Session{Recap: saved.Clash.Recap, RecapHTML: saved.Clash.RecapHTML}
+	h.serveRecap(c, cc, s)
+	entry := ""
+	if s.Recap != nil && isEditorDoc(*s.Recap) {
+		entry = *s.Recap
+	} else {
+		entry = clashDoc(strPtrVal(s.RecapHTML))
+	}
+	return c.JSON(http.StatusConflict, map[string]any{
+		"error":      "edit_conflict",
+		"rev":        saved.Rev,
+		"entry":      entry,
+		"entry_html": strPtrVal(s.RecapHTML),
+	})
+}
+
+// recapNotSaved answers a recap save that failed. A refused date gets the
+// "not_saved" shape, whose message an open editor shows as it is, since the
+// writer still holds the only copy of the text.
+func recapNotSaved(c *echo.Context, err error) error {
+	code := apperror.SafeCode(err)
+	if code != http.StatusBadRequest {
+		return c.JSON(code, map[string]string{"error": apperror.SafeMessage(err)})
+	}
+	return c.JSON(code, map[string]string{
+		"error": "not_saved",
+		"message": "Your text was not saved: " + apperror.SafeMessage(err) +
+			". Copy your text before you leave this page.",
+	})
 }
 
 // --- RSVP ---
@@ -496,16 +538,6 @@ func (h *Handler) RSVPSession(c *echo.Context) error {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
 
-	// A per-occurrence answer has no session_attendees row to re-render from
-	// (see UpdateRSVPDetailed's doc comment), so it answers with JSON; the
-	// calendar's day card reads that night's roster itself.
-	if occurrenceDate == nil && middleware.IsHTMX(c) {
-		// Re-render the attendee list.
-		attendees, _ := h.svc.ListAttendees(c.Request().Context(), sessionID)
-		csrfToken := middleware.GetCSRFToken(c)
-		return middleware.Render(c, http.StatusOK,
-			AttendeeList(cc, sessionID, attendees, csrfToken, userID, session.AcceptsRSVP()))
-	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 

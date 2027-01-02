@@ -44,14 +44,14 @@
     /* Groups, in the order the look editor shows them. */
     L.GROUPS = [
       ['Clouds and sky', ['clear', 'clouds-light', 'clouds-heavy', 'clouds-overcast', 'fog', 'haze', 'aurora', 'meteors',
-        'mist-low', 'gloom', 'sunbeams', 'red-sky', 'rainbow', 'sun-halo', 'night-clouds', 'frost', 'diamond-dust', 'mammatus', 'lenticular']],
+        'mist-low', 'gloom', 'sunbeams', 'red-sky', 'rainbow', 'sun-halo', 'night-clouds', 'frost', 'diamond-dust', 'mammatus', 'lenticular', 'cloudfall']],
       ['Rain and snow', ['rain', 'rain-heavy', 'lightning', 'sleet', 'hail', 'snow', 'snow-heavy', 'ice', 'rain-acid', 'rain-blood',
-        'flurries', 'freezing-rain', 'thundersnow', 'dry-lightning', 'rain-gold', 'rain-ink', 'snow-glow', 'cinders', 'star-rain', 'shardfall', 'st-elmo', 'ball-lightning']],
+        'flurries', 'freezing-rain', 'thundersnow', 'dry-lightning', 'rain-gold', 'rain-ink', 'snow-glow', 'cinders', 'star-rain', 'shardfall', 'st-elmo', 'ball-lightning', 'held-rain', 'blade-rain']],
       ['Wind and dust', ['gust', 'sand', 'tornado', 'hurricane', 'leaves', 'petals', 'spores', 'sea-spray', 'waterspout', 'dust-wall']],
       ['Fire and smoke', ['embers', 'ashfall', 'smoke', 'sparks', 'firestorm', 'horizon-fire', 'brimstone', 'smog', 'witchfire', 'lanterns', 'volcano']],
       ['Living things', ['fireflies', 'wings', 'swarm', 'feathers', 'pollen', 'thistledown', 'gossamer', 'leviathans']],
       ['Magic', ['aether', 'arcane', 'arcane-wind', 'ley-surge', 'nullstatic', 'spectral', 'void', 'veil', 'divine', 'miasma', 'motes', 'sigils',
-        'wisps', 'dreamfog', 'shadow', 'rift', 'bubbles', 'fey-lights']]
+        'wisps', 'dreamfog', 'shadow', 'rift', 'bubbles', 'fey-lights', 'storm-giant', 'drowned-sky', 'page-storm']]
     ];
     L.VOCAB = [];
     L.GROUPS.forEach(function(g){ g[1].forEach(function(id){ L.VOCAB.push(id); }); });
@@ -70,7 +70,8 @@
       'locust-swarm':'swarm', 'smog':'smog', 'butterfly-days':'wings', 'wisp-lights':'wisps', 'dreamfog':'dreamfog', 'shadowfall':'shadow', 'sky-rift':'rift',
       'golden-rain':'rain-gold', 'ink-rain':'rain-ink', 'glass-rain':'shardfall', 'cinder-rain':'cinders', 'star-rain':'star-rain', 'glimmersnow':'snow-glow',
       'witchfire':'witchfire', 'brimstone':'brimstone', 'featherfall':'feathers', 'fey-lights':'fey-lights',
-      'mammatus-sky':'mammatus', 'lenticular':'lenticular', 'st-elmos-fire':'st-elmo', 'ball-lightning':'ball-lightning', 'eruption':'volcano', 'leviathans':'leviathans'
+      'mammatus-sky':'mammatus', 'lenticular':'lenticular', 'st-elmos-fire':'st-elmo', 'ball-lightning':'ball-lightning', 'eruption':'volcano', 'leviathans':'leviathans',
+      'storm-giant':'storm-giant', 'held-rain':'held-rain', 'blade-rain':'blade-rain', 'cloudfall':'cloudfall', 'drowned-sky':'drowned-sky', 'page-storm':'page-storm'
     };
     /* The engine's physics for each built-in (cloud cover, wetness, energy, precipitation and its amount), which the
        painted sky follows: a drizzle is lighter than rain, mist thinner than fog, a dust devil gentler than a sandstorm. */
@@ -98,7 +99,8 @@
       'star-rain':[.05, 0, .2, null, 0], 'glimmersnow':[.8, .5, .2, 'snow', .45], 'witchfire':[.3, 0, .2, null, 0], 'brimstone':[.6, .05, .2, null, 0],
       'featherfall':[.45, 0, .2, null, 0], 'fey-lights':[.1, 0, .1, null, 0],
       'mammatus-sky':[.7, .2, .45, null, 0], 'lenticular':[.12, 0, .55, null, 0], 'st-elmos-fire':[.95, .5, .8, null, 0], 'ball-lightning':[.85, .4, .6, null, 0],
-      'eruption':[.3, 0, .6, null, 0], 'leviathans':[.15, 0, .2, null, 0]
+      'eruption':[.3, 0, .6, null, 0], 'leviathans':[.15, 0, .2, null, 0],
+      'storm-giant':[.95, .5, .85, null, 0], 'held-rain':[.9, .6, .1, null, 0], 'blade-rain':[.9, .1, .7, null, 0], 'cloudfall':[.3, .2, .25, null, 0], 'drowned-sky':[.1, .3, .1, null, 0], 'page-storm':[.6, 0, .75, null, 0]
     };
     return L;
   })();
@@ -292,7 +294,18 @@
       parts:[{p:'ash', n:26, s:[1.2, 2.6], c:'#6e6862', c2:'#9a948e', v:[8, 9], wob:6, spin:.5, e:0, a:.75, mode:'fall'}]},
     /* Living things: great shapes swimming slowly far off, paler the farther they are; by night faint lights along
        their flanks. */
-    'leviathans':{n:'Sky leviathans', mix:{cirrus:.4}, best:16.8, base:{cloud:.15, fog:.06, wind:.2}, sky:['#a9b9cc', .08, 1], shapes:[{s:'leviathan', c:'#33405a', k:1}]}
+    'leviathans':{n:'Sky leviathans', mix:{cirrus:.4}, best:16.8, base:{cloud:.15, fog:.14, wind:.2, dark:.12}, sky:['#8f9aa8', .2, .9], shapes:[{s:'leviathan', c:'#33405a', k:1}]},
+    /* Wonders: a crowned giant wading through a thunderstorm beyond the hills, seen by its lightning; rain that stops in
+       the air, with someone unseen walking through it; swords falling out of a hole in the storm and standing where they
+       land; cloud pouring over the ridges like water; a sea where the sky was; and the pages of some great book on the wind. */
+    'storm-giant':{n:'Giant in the storm', mix:{storm:1}, best:17.5, base:{cloud:1, dark:.72, fog:.12, storm:.9, wind:.6}, sky:['#2b3a55', .34, .9], flash:'lightning', shapes:[{s:'giant', c:'#1c2430', k:1}],
+      air:[{t:'blob', c:'#5f6c82', k:.45, sx:.006, sy:0, v:[-.1, .34], d:1}]},
+    'held-rain':{n:'Held rain', mix:{storm:.8}, best:17.2, base:{cloud:.96, dark:.5, fog:.12, wind:.12}, sky:['#46507a', .3, .92], shapes:[{s:'heldrain', c:'#c4ccff', k:1}]},
+    'blade-rain':{n:'Rain of blades', mix:{mammatus:.7}, best:17, base:{cloud:.9, dark:.5, fog:.08, wind:.3}, sky:['#3c4a62', .28, .92], shapes:[{s:'blades', c:'#5fb0ff', k:1}]},
+    'cloudfall':{n:'Cloudfall', mix:{cirrus:.4}, best:18.3, base:{cloud:.12, wind:.3}, sky:['#c79a9c', .2, 1.02], shapes:[{s:'cloudfall', c:'#f2ecea', k:1}],
+      air:[{t:'blob', c:'#e6d8d6', k:.4, sx:.004, sy:0, v:[-.2, .06], d:1}]},
+    'drowned-sky':{n:'Drowned sky', best:13, base:{cloud:.08, wind:.1}, sky:['#1f8f92', .5, 1], stars:.1, shapes:[{s:'drowned', c:'#2fb0a8', k:1}]},
+    'page-storm':{n:'Page storm', best:17.6, base:{cloud:.62, dark:.18, fog:.12, wind:.85}, sky:['#a88a58', .34, .98], shapes:[{s:'pages', c:'#e2d0a2', k:1}]}
   };
 
   /* ── Colour. An owner's colour keeps its hue; its lightness and chroma are placed in a band tuned for what it colours
@@ -613,6 +626,7 @@
       return out;
     }
     F.peaks = peaks;
+    var WONDERS = {giant:1, heldrain:1, blades:1, cloudfall:1, drowned:1, pages:1};
     F.lookItems = function(st){
       /* The ridges asked about below are this sky's own land's. */
       if (window.SkyReal) window.SkyReal.use(st);
@@ -654,7 +668,7 @@
           st.fxItems.push({shape:'eruption', x:ex, y:ey, sz:1.25, k:q.k, night:night, col:LOOKS.lit(q.c, 'glow', sl), hi:LOOKS.lit('#ffd27a', 'glow', sl)});
         } else if (q.s === 'leviathan'){
           st.fxItems.push({shape:'leviathan', sz:1, k:q.k, night:night, col:LOOKS.lit(q.c, 'shade', sl), hi:LOOKS.lit('#8ff0ff', 'glow', sl), seed:13});
-        }
+        } else if (WONDERS[q.s]) st.fxItems.push({shape:q.s, k:q.k, col:LOOKS.lit(q.c, 'glow', sl), seed:17 + n});
       });
     };
 

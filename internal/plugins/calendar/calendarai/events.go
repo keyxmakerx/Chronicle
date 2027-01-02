@@ -233,7 +233,7 @@ func (k EventKind) plan(ctx context.Context, campaignID string, a Actor, r Recor
 	if !rep.set && r.Action == ActionUpdate && existing != nil {
 		repeating = existing.IsRecurring && existing.RecurrenceType != nil && *existing.RecurrenceType != ""
 	}
-	if err := out.check(r, repeating, moving); err != nil {
+	if err := out.check(a, r, repeating, moving); err != nil {
 		return Plan{Error: planError(err)}
 	}
 	switch r.Action {

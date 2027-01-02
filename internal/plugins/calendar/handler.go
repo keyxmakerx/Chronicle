@@ -371,6 +371,7 @@ type createEventRequest struct {
 	Icon                     *string         `json:"icon"`
 	AllDay                   bool            `json:"all_day"`
 	Payload                  *string         `json:"payload"`
+	AskAfter                 bool            `json:"ask_after"`
 }
 
 // toInput builds the service input. Who is writing, and so whether a dm_only
@@ -412,6 +413,7 @@ func (r createEventRequest) toInput(v permissions.Viewer, userID string) CreateE
 		Icon:                     req.Icon,
 		AllDay:                   req.AllDay,
 		Payload:                  req.Payload,
+		AskAfter:                 req.AskAfter,
 	}
 }
 
@@ -473,6 +475,7 @@ type updateEventRequest struct {
 	Payload                  patch.Field[string]          `json:"payload"`
 	Status                   patch.Field[string]          `json:"status"`
 	Outcome                  patch.Field[string]          `json:"outcome"`
+	AskAfter                 patch.Field[bool]            `json:"ask_after"`
 }
 
 // UpdateEventAPI applies a partial update to an event. Scribe+; the service

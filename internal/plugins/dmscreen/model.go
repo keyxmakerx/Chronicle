@@ -68,6 +68,10 @@ type View struct {
 
 	// HiddenMore is true when more are hidden than Hidden lists.
 	HiddenMore bool `json:"hidden_more,omitempty"`
+	// CanTell offers "Tell the players now" on Reveal, and TellHere is how
+	// many it would reach.
+	CanTell  bool `json:"-"`
+	TellHere int  `json:"-"`
 
 	// Conditions is empty when the system declares none; the tab is hidden.
 	Conditions []ConditionView `json:"conditions,omitempty"`
@@ -285,6 +289,8 @@ type HiddenView struct {
 	Revealed bool   `json:"revealed"`
 	// CanUndo offers the revealed row's Undo, which is for the DM team only.
 	CanUndo bool `json:"-"`
+	// Told says what became of telling the players, when that was asked for.
+	Told string `json:"-"`
 }
 
 // ConditionView is one condition and its rule text, markup flattened.

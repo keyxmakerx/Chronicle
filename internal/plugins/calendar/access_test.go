@@ -104,10 +104,11 @@ type fakeCalendarSvc struct {
 	lockedTo   *bool
 	// noDefault makes GetDefaultCalendarForViewer report no calendar.
 	noDefault bool
-	// passedFrom/passedTo record the last ListPassedEvents; askSet the last
-	// SetAskWhenDayPasses.
-	passedFrom, passedTo DayDate
-	askSet               *bool
+	// lookedBack records the last SetLookedBack; askSet and nightSet the last
+	// SetLookBackSettings.
+	lookedBack *DayDate
+	askSet     *bool
+	nightSet   bool
 	// lastUpdate is the last UpdateEvent's input, as the handler bound it.
 	lastUpdate UpdateEventInput
 }
@@ -149,12 +150,17 @@ func (f *fakeCalendarSvc) UpdateCalendar(context.Context, string, string, Update
 }
 func (f *fakeCalendarSvc) DeleteCalendar(context.Context, string, string) error     { return nil }
 func (f *fakeCalendarSvc) SetDefaultCalendar(context.Context, string, string) error { return nil }
-func (f *fakeCalendarSvc) ListPassedEvents(_ context.Context, _, _ string, from, to DayDate, v permissions.Viewer) (*PassedEvents, error) {
-	f.lastViewer, f.passedFrom, f.passedTo = v, from, to
-	return &PassedEvents{Events: []PassedEvent{{ID: "e1", Name: "Arrival", Year: from.Year, Month: from.Month, Day: from.Day}}}, nil
+func (f *fakeCalendarSvc) ListLookBack(_ context.Context, _, _ string, v permissions.Viewer) (*LookBack, error) {
+	f.lastViewer = v
+	return &LookBack{Events: []PassedEvent{{ID: "e1", Name: "Arrival", Year: 5, Month: 1, Day: 9}}, From: &DayDate{5, 1, 9}, To: &DayDate{5, 1, 12}}, nil
 }
-func (f *fakeCalendarSvc) SetAskWhenDayPasses(_ context.Context, _, _ string, ask bool) error {
-	f.askSet = &ask
+func (f *fakeCalendarSvc) NightPlayed(context.Context, string) error { return nil }
+func (f *fakeCalendarSvc) SetLookedBack(_ context.Context, _, _ string, day DayDate) error {
+	f.lookedBack = &day
+	return nil
+}
+func (f *fakeCalendarSvc) SetLookBackSettings(_ context.Context, _, _ string, ask, atNightEnd bool) error {
+	f.askSet, f.nightSet = &ask, atNightEnd
 	return nil
 }
 

@@ -29,6 +29,8 @@ file loads only when a roll needs it. Nothing else counts toward the page weight
   lights) and `stage3d.js` (the room dims, a shadow-casting key light takes over, cleanup, and
   `clearTo`, which stops a pulled die short of every other die). Their key files only import
   `twenties.js` (natural 20s), `ones.js` (natural 1s) or `feybloom.js`, which register them.
+  `wyrm.js`, `anvil.js`, `silk.js` and `maelstrom.js` stand alone on that stage and share the
+  solid pieces of `bodies.js`. `duel.js` isn't a crit: see below.
 - `dice/tex/`: painted pictures, `grim/` for the painted crits, `fx3d/` for the 3D crits,
   `stills/` for a still of each crit (the catalogue gives its URL as `still`) and `stone/` for
   stones.
@@ -53,11 +55,12 @@ can't be thrown in Foundry.
   see-through table shows outside the opening. Keep pits shallow or the floor shifts off the rim.
   A die that is pulled stops short of every other die (`clearTo`). Additive layers never write the
   canvas's alpha (`ADD`). The key light casts shadows except at Basic quality.
-- **Retired crits.** Twenty-one crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
-  hoard, Thunderstruck, Constellation, Geode, Dawn halo, Hawking radiation and White hole for a
-  success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void, Bound in chains,
-  Candles snuffed, Void hunger and The hole gets out for a fail. The three black hole
-  crits (`crits/blackhole.js`) also drive the hole sealed in a Singularity die when they play on one. An old name in a saved pick or roll plays its nearest one
+- **Retired crits.** Twenty-five crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
+  hoard, Thunderstruck, Constellation, Geode, Dawn halo, the Wyrm, the Anvil, Hawking radiation and White hole
+  for a success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void, Bound in chains, Candles
+  snuffed, Void hunger, Silk, the Maelstrom and The hole gets out for a fail. The three black hole
+  crits (`crits/blackhole.js`) also drive the hole sealed in a Singularity die when they play on one. An old name
+  in a saved pick or roll plays its nearest one
   (`CRIT_MOVED` here, `retiredCrits` in the rolls plugin; keep the two equal).
 - **Shared objects.** Each throw has its own renderer, freed when the dice go. Anything several
   tables reuse is made with `share()`. `disposeStage` lets shared objects go once no table is
@@ -101,6 +104,12 @@ plugin's `.ai.md` has the rest: who picks, what is stored and the routes.
 The grand plays on one crit die: a die that counts before one that doesn't, a success before a
 failure, then the one nearest the middle. Other crits of the same kind echo just after the grand's
 big moment. Crits of the other kind play their table's echo after the grand's peak.
+
+**The advantage duel** (`crits/duel.js`) plays when a group holds exactly two d20s, one marked as
+counting and higher than the other, and neither is a crit: the kept die beats the other down
+(`duelOf` in `dice.js`, `playDuel` in `engine.js`). It follows the crit animations switch, is on no
+picker, and is left out when no clear lane runs between the two dice. Rolls from Foundry mark the
+kept die; Chronicle's own Table has no advantage roll yet.
 
 ## Motion and skipping
 

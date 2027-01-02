@@ -140,8 +140,8 @@
       self.system = plan.systemName || 'The game system';
       self.fields = (plan.steps || []).map(function (st) {
         var pkg = (st.choices || []).filter(function (c) { return c.source !== 'campaign'; });
-        var sh = shapeOf(pkg);
-        return { key: st.fieldKey, label: st.label, pkg: pkg.length, facts: sh.facts, lists: sh.lists, abilities: sh.abilities, levels: st.levels || null,
+        var sh = shapeOf(pkg, OE.countedBy(plan.steps, st.fieldKey));
+        return { key: st.fieldKey, label: st.label, pkg: pkg.length, counted: sh.counted, facts: sh.facts, lists: sh.lists, abilities: sh.abilities, levels: st.levels || null,
           budgetKey: sh.budgetKey, budget: sh.budget, sample: pkg[0] || null };
       });
       self.entries = (res[1].body && res[1].body.entries) || [];
@@ -826,7 +826,7 @@
     var facts = d.facts.map(function (p, i) {
       var val = p.long
         ? '<textarea class="oe-fact-long" rows="4" aria-label="' + esc(p.label || 'Fact') + '" data-fact="' + i + '" data-part="value" maxlength="2000">' + esc(p.value) + '</textarea>'
-        : '<input aria-label="Fact value" data-fact="' + i + '" data-part="value" maxlength="200" value="' + esc(p.value) + '" placeholder="Value">';
+        : '<input aria-label="Fact value" data-fact="' + i + '" data-part="value" maxlength="200" value="' + esc(p.value) + '" placeholder="' + OE.valueHint(f, p) + '">';
       // Only a Director keeps a fact from players; a player's own entry has
       // nothing hidden from its writer.
       var hide = director ? '<button type="button" class="oe-hide" data-act="hidefact" data-i="' + i + '" aria-pressed="' + !!p.hidden + '" title="' +

@@ -120,8 +120,8 @@ func (h *Handler) ListViewableMedia(ctx context.Context, campaignID, userID stri
 		}
 	}
 	member := h.memberChecker.IsCampaignMember(campaignID, userID)
-	// Same rule as checkEntityScopedAccess: an unused picture is open to
-	// members; a used one needs at least one page that shows it to the viewer.
+	// An unused picture is open to members; a used one needs at least one page
+	// that is open to the viewer and shows it to them.
 	// A picture used only where players are not told about it is not unused, so
 	// it is left out too, except for the person who uploaded it. Opening one by
 	// its id is still the media server's rule alone: such a picture may also be

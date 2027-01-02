@@ -37,12 +37,12 @@ func TestAllNightsNoRealDateWords(t *testing.T) {
 // The night's own page says there is no real date, names the event it came
 // from, and offers the owner a way to set the date; a player gets the words
 // and the event but no date box.
-func TestNightPageSaysNoRealDate(t *testing.T) {
+func TestLogbook_SaysNoRealDate(t *testing.T) {
 	y, m, d := 1492, 3, 14
 	ev := "e1"
 	s := &Session{ID: "s1", CampaignID: "camp-1", Name: "Session 1", Status: StatusPlanned,
 		CalendarYear: &y, CalendarMonth: &m, CalendarDay: &d, CalendarEventID: &ev}
-	h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, nil))
+	h := nightHandler(s)
 	h.SetWorldDateWorder(fakeWorder{words: "14 Hammer, 1492"})
 	h.SetSessionEventSource(fakeEventSource{events: []SessionEvent{{ID: "e1", Name: "Session 1", CalendarID: "cal-1", Year: 1492, Month: 3, Day: 14}}})
 	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp-1", Name: "Table"}, MemberRole: campaigns.RoleOwner}
@@ -57,17 +57,17 @@ func TestNightPageSaysNoRealDate(t *testing.T) {
 		wantInput bool
 	}{{"owner", true, true}, {"player", false, false}} {
 		t.Run(tt.name, func(t *testing.T) {
-			var sb strings.Builder
-			if err := SessionDetailPage(cc, s, "csrf", tt.scribe, tt.scribe, "u1", RecapView{}, "", note).Render(context.Background(), &sb); err != nil {
-				t.Fatal(err)
+			role := campaigns.RolePlayer
+			if tt.scribe {
+				role = campaigns.RoleOwner
 			}
-			out := sb.String()
-			for _, want := range []string{"No real date yet · 14 Hammer, 1492", "On the calendar: Session 1", "event=e1"} {
+			out := nightFragment(t, h, s.ID, reader{role: role})
+			for _, want := range []string{"No date yet · 14 Hammer, 1492", "On the calendar: Session 1", "event=e1"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("page lacks %q", want)
 				}
 			}
-			if has := strings.Contains(out, `id="night-real-date"`); has != tt.wantInput {
+			if has := strings.Contains(out, `data-night-date-input`); has != tt.wantInput {
 				t.Errorf("date box present = %v, want %v", has, tt.wantInput)
 			}
 			// The card is a widget mount, so it works after a boosted swap

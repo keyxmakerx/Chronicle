@@ -13,17 +13,18 @@ import (
 // A picture players may no longer see isn't drawn here either: a Scribe reads
 // this row too.
 templ nightPictureBox(cc *campaigns.CampaignContext, sessionID string, pic nightPictureView, csrfToken string) {
-	{{ endpoint := fmt.Sprintf("/campaigns/%s/sessions/%s/picture", cc.Campaign.ID, sessionID) }}
+	{{ endpoint := fmt.Sprintf("/campaigns/%s/sessions/%s/picture", cc.Campaign.ID, sessionID) + pic.Query }}
 	<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-widget="night-picture" data-url={ endpoint }>
 		if pic.ID != "" && !pic.Hidden {
 			<img src={ layouts.MediaThumbURL(ctx, pic.ID, "300") } alt="This night's picture" class="w-28 h-16 object-cover" style="border-radius: var(--shape-r-ctl, 8px)"/>
 		}
 		<div class="relative" data-widget="image-upload" data-endpoint={ endpoint } data-upload-url="/media/upload" data-csrf-token={ csrfToken }>
 			<button type="button" class="quiet-word" data-pick>
+				// The fold's own button already says add or change.
 				if pic.ID != "" {
-					Change the picture
+					Upload another
 				} else {
-					Add a picture
+					Upload a picture
 				}
 			</button>
 		</div>

@@ -221,7 +221,7 @@ func TestKeptText_EveryAddress(t *testing.T) {
 			p := *page
 			p.ImagePath = nil
 			list := []Entity{p}
-			h.addOpenings(c, cc, list)
+			h.addOpenings(c.Request().Context(), cc, "u1", list)
 			return list[0].Opening
 		},
 		"a save's answer": func(t *testing.T, h *Handler, page *Entity, r keptReader) string {
@@ -251,6 +251,25 @@ func TestKeptText_EveryAddress(t *testing.T) {
 			c, _, rec := keptContext(r, http.MethodGet, "/", "")
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e2"}})
 			if err := h.TiesAPI(c); err != nil {
+				t.Fatal(err)
+			}
+			return rec.Body.String()
+		},
+		"what's next, from the page beside it": func(t *testing.T, h *Handler, _ *Entity, r keptReader) string {
+			h.SetMenuRows(menuRowStub{{ID: "e2", Name: "a"}, {ID: "e1", Name: "b"}})
+			c, _, rec := keptContext(r, http.MethodGet, "/", "")
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e2"}})
+			if err := h.WhatsNextFragment(c); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(rec.Body.String(), "Duke Varrin") {
+				t.Fatalf("the page beside it is gone: %s", rec.Body)
+			}
+			return rec.Body.String()
+		},
+		"glimpse": func(t *testing.T, h *Handler, _ *Entity, r keptReader) string {
+			c, _, rec := keptContext(r, http.MethodGet, "/", "")
+			if err := h.GlimpseAPI(c); err != nil {
 				t.Fatal(err)
 			}
 			return rec.Body.String()

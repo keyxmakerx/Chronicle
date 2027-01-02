@@ -174,14 +174,27 @@ test('a repeat of an on-screen toast (same message and type) updates it instead 
   assert.equal(badge.textContent, '×3', 'the badge must reflect the total repeat count');
 });
 
-test('a different message, or a different type, still stacks its own toast', () => {
-  const { Chronicle, container } = boot();
+test('passing toasts show one at a time; an error never waits', () => {
+  const { Chronicle, container, advance } = boot();
 
   Chronicle.notify('Kaelen Duskwood saved', 'success');
   Chronicle.notify('Ashenmoor Reclamation saved', 'success');
   Chronicle.notify('Kaelen Duskwood saved', 'error');
 
-  assert.equal(container().children.length, 3, 'distinct message/type pairs must not be merged');
+  assert.equal(container().children.length, 2, 'the first save and the error; the second save waits');
+  const words = () => container().children.map((c) => c.children[1].textContent);
+  assert.deepEqual(words(), ['Kaelen Duskwood saved', 'Kaelen Duskwood saved']);
+  advance(1200); // the first leaves early for the one waiting
+  advance(200);
+  assert.deepEqual(words(), ['Kaelen Duskwood saved', 'Ashenmoor Reclamation saved']);
+});
+
+test('an Undo shows at once beside whatever is on screen', () => {
+  const { Chronicle, container } = boot();
+  Chronicle.notify('Saved', 'success');
+  Chronicle.notify('Jot deleted', 'info', { undo: () => {} });
+  Chronicle.notify('Note deleted', 'info', { undo: () => {} });
+  assert.equal(container().children.length, 3, 'no Undo may wait while its time runs out');
 });
 
 test('reusing a toast restarts its dismiss timer instead of leaving the old one armed', () => {

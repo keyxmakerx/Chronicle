@@ -290,6 +290,8 @@ type ExportCalendarData struct {
 	Sun *ExportCalendarSun `json:"sun,omitempty"`
 	// AskWhenDayPasses is the sheet asking what became of a day's events.
 	AskWhenDayPasses bool `json:"ask_when_day_passes,omitempty"`
+	// AskAtNightEnd keeps that asking for when a game night ends.
+	AskAtNightEnd bool `json:"ask_at_night_end,omitempty"`
 	// WeatherSettings is the world's climate and the owner's own kinds of
 	// weather; nil in a backup from before it was carried, which keeps the
 	// defaults on restore.
@@ -653,6 +655,8 @@ type ExportCalendarEvent struct {
 	MovedFromYear  *int    `json:"moved_from_year,omitempty"`
 	MovedFromMonth *int    `json:"moved_from_month,omitempty"`
 	MovedFromDay   *int    `json:"moved_from_day,omitempty"`
+	// AskAfter is the event's bell: the calendar asks what became of it.
+	AskAfter bool `json:"ask_after,omitempty"`
 }
 
 // ExportCalendarEventRoll is an event's roll. Config is the calendar
@@ -777,23 +781,25 @@ type ExportEventConnection struct {
 
 // ExportSession captures a game session.
 type ExportSession struct {
-	Name               string  `json:"name"`
-	Summary            *string `json:"summary,omitempty"`
-	Notes              *string `json:"notes,omitempty"`
-	NotesHTML          *string `json:"notes_html,omitempty"`
-	Recap              *string `json:"recap,omitempty"`
-	RecapHTML          *string `json:"recap_html,omitempty"`
+	Name      string  `json:"name"`
+	Summary   *string `json:"summary,omitempty"`
+	Notes     *string `json:"notes,omitempty"`
+	NotesHTML *string `json:"notes_html,omitempty"`
+	Recap     *string `json:"recap,omitempty"`
+	RecapHTML *string `json:"recap_html,omitempty"`
 	// PictureID is the media id of the picture that opens the night in the logbook.
-	PictureID          string  `json:"picture_id,omitempty"`
-	ScheduledDate      *string `json:"scheduled_date,omitempty"`
-	ScheduledTime      *string `json:"scheduled_time,omitempty"`
-	CalendarYear       *int    `json:"calendar_year,omitempty"`
-	CalendarMonth      *int    `json:"calendar_month,omitempty"`
-	CalendarDay        *int    `json:"calendar_day,omitempty"`
-	Status             string  `json:"status"`
-	IsRecurring        bool    `json:"is_recurring"`
-	RecurrenceType     *string `json:"recurrence_type,omitempty"`
-	RecurrenceInterval int     `json:"recurrence_interval,omitempty"`
+	PictureID string `json:"picture_id,omitempty"`
+	// NightRecaps are a series' recaps for dates other than ScheduledDate.
+	NightRecaps        []ExportNightRecap `json:"night_recaps,omitempty"`
+	ScheduledDate      *string            `json:"scheduled_date,omitempty"`
+	ScheduledTime      *string            `json:"scheduled_time,omitempty"`
+	CalendarYear       *int               `json:"calendar_year,omitempty"`
+	CalendarMonth      *int               `json:"calendar_month,omitempty"`
+	CalendarDay        *int               `json:"calendar_day,omitempty"`
+	Status             string             `json:"status"`
+	IsRecurring        bool               `json:"is_recurring"`
+	RecurrenceType     *string            `json:"recurrence_type,omitempty"`
+	RecurrenceInterval int                `json:"recurrence_interval,omitempty"`
 	// RecurrenceDayOfWeek and RecurrenceEndDate are when a series falls and
 	// when it stops.
 	RecurrenceDayOfWeek *int    `json:"recurrence_day_of_week,omitempty"`
@@ -804,12 +810,29 @@ type ExportSession struct {
 	SortOrder            int                   `json:"sort_order"`
 	Entities             []ExportSessionEntity `json:"entities,omitempty"`
 	Attendees            []ExportAttendee      `json:"attendees,omitempty"`
+	// Presence corrects who was at a night where the answers were wrong.
+	Presence []ExportNightPresence `json:"presence,omitempty"`
+}
+
+// ExportNightRecap is the recap and picture of one later night of a series.
+type ExportNightRecap struct {
+	Date      string  `json:"date"` // YYYY-MM-DD
+	Recap     *string `json:"recap,omitempty"`
+	RecapHTML *string `json:"recap_html,omitempty"`
+	PictureID string  `json:"picture_id,omitempty"`
 }
 
 // ExportSessionEntity captures an entity linked to a session.
 type ExportSessionEntity struct {
 	EntitySlug string `json:"entity_slug"`
 	Role       string `json:"role"`
+}
+
+// ExportNightPresence is one correction to who was at a night.
+type ExportNightPresence struct {
+	Date     string `json:"date"`
+	UserID   string `json:"user_id"`
+	WasThere bool   `json:"was_there"`
 }
 
 // ExportAttendee captures a session attendee's RSVP status.

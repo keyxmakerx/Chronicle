@@ -378,19 +378,56 @@ func logURL(campaignID, characterID string) string {
 	return "/campaigns/" + campaignID + "/armory/characters/" + url.PathEscape(characterID) + "/log"
 }
 
-func logDeleteURL(campaignID, characterID string, id int64) string {
-	return logURL(campaignID, characterID) + "/" + strconv.FormatInt(id, 10) + "/delete"
+func logDeleteURL(campaignID, characterID, id string) string {
+	return logURL(campaignID, characterID) + "/" + url.PathEscape(id) + "/delete"
 }
 
-// logEntryClass marks a written line; a Director-only line takes the amber rule.
+// logEntryClass marks a written line.
 func logEntryClass(e LogEntry) string {
-	switch {
-	case e.DirectorOnly:
-		return "hl-ev hl-note hl-dm-note"
-	case e.Note:
+	if e.Note {
 		return "hl-ev hl-note"
 	}
 	return "hl-ev"
+}
+
+// logReaders says who reads a written line that not everyone does, in the
+// campaign's word for its game master.
+func logReaders(e LogEntry, seesDM bool, gm string) string {
+	switch {
+	case e.DirectorOnly:
+		return gm + " only"
+	case e.Audience == "me":
+		return "only you"
+	case e.Audience == "gm" && e.Mine && !seesDM:
+		return "you and " + gm
+	case e.Audience != "":
+		return gm + " only"
+	}
+	return ""
+}
+
+// logPlaceholder is the box's words: "tonight" only while a night is on.
+func logPlaceholder(w HeroWrite) string {
+	if w.Night != nil && w.Night.On {
+		return "Write a line about " + w.First + " tonight…"
+	}
+	return "Write a line about " + w.First + "…"
+}
+
+// logHelp says where the line goes, under the box.
+func logHelp(w HeroWrite) string {
+	if w.Night == nil {
+		return "It stays in this log."
+	}
+	where := "It goes in the logbook too, under tonight."
+	if !w.Night.On {
+		name := w.Night.Name
+		if d, err := time.Parse("2006-01-02", w.Night.Date); err == nil {
+			name += ", " + d.Format("Mon 2 Jan")
+		}
+		where = "It goes in the logbook too, under " + name + "."
+	}
+	return where + " Lines there that name " + w.Named + " show here."
 }
 
 // mapShareURL is the map page's share list for one map.

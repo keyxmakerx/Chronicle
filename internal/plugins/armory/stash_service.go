@@ -204,7 +204,7 @@ type StashService interface {
 	CharacterPanel(ctx context.Context, campaignID string, a Actor, characterID string) (*CharacterPanelView, error)
 	CharacterHistory(ctx context.Context, campaignID string, a Actor, characterID string) ([]MoveLine, error)
 	AddLogNote(ctx context.Context, campaignID string, a Actor, characterID string, in LogNoteInput) error
-	DeleteLogNote(ctx context.Context, campaignID string, a Actor, characterID string, id int64) error
+	DeleteLogNote(ctx context.Context, campaignID string, a Actor, characterID string, lineID string) error
 	// SetPlace puts an item the character holds in one of their containers.
 	// The character's player or a GM only; it changes no count.
 	SetPlace(ctx context.Context, campaignID string, a Actor, characterID, itemID string, p Place) error
@@ -246,6 +246,8 @@ type stashService struct {
 	// notes and nights feed the hero's log (hero_log.go); nil while off.
 	notes  HeroLogStore
 	nights NightLister
+	// nightLog is nil until the sessions plugin is wired.
+	nightLog HeroNightLog
 }
 
 // CraftGate answers whether the viewer may work crafting for a character and
@@ -1007,6 +1009,9 @@ func (s *stashService) CharacterPanel(ctx context.Context, campaignID string, a 
 	if s.notes != nil {
 		view.HasLog, view.CanDirect = true, a.SeesDmOnly()
 		if view.Log, err = s.heroLog(ctx, campaignID, a, ref); err != nil {
+			return nil, err
+		}
+		if view.Write, err = s.heroWrite(ctx, campaignID, a, ref); err != nil {
 			return nil, err
 		}
 	}

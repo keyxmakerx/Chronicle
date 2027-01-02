@@ -64,14 +64,37 @@ func loadSkippedNights(ctx context.Context, db *sql.DB, sessions []Session) erro
 }
 
 // SkipOccurrence takes one night out of a series. movedTo names the one-off
-// night made in its place, if any. Skipping the same night again only
-// updates where it went.
-func (r *sessionRepository) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error {
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO session_occurrence_skips (session_id, occurrence_date, moved_to_session_id)
-		 VALUES (?, ?, ?)
-		 ON DUPLICATE KEY UPDATE moved_to_session_id = VALUES(moved_to_session_id)`,
-		sessionID, date, movedTo)
+// night made in its place, if any, which takes the recap at recapSlot with it
+// in the same transaction. Skipping the same night again only updates where it
+// went.
+func (r *sessionRepository) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, recapSlot string) error {
+	err := r.inTx(ctx, func(tx *sql.Tx) error {
+		// First, before the insert's own shared lock on the row, or a recap
+		// save waiting on it deadlocks with this.
+		if err := lockSession(ctx, tx, sessionID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO session_occurrence_skips (session_id, occurrence_date, moved_to_session_id)
+			 VALUES (?, ?, ?)
+			 ON DUPLICATE KEY UPDATE moved_to_session_id = VALUES(moved_to_session_id)`,
+			sessionID, date, movedTo); err != nil {
+			return err
+		}
+		if movedTo == nil {
+			return nil
+		}
+		var newDate string
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(DATE_FORMAT(scheduled_date, '%Y-%m-%d'), '') FROM sessions WHERE id = ?`,
+			*movedTo).Scan(&newDate); err != nil {
+			return err
+		}
+		if err := moveNightPresence(ctx, tx, sessionID, date, *movedTo, newDate); err != nil {
+			return err
+		}
+		return moveNightRecord(ctx, tx, sessionID, recapSlot, *movedTo)
+	})
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("skipping a night: %w", err))
 	}
@@ -179,7 +202,7 @@ func (s *sessionService) MoveOccurrence(ctx context.Context, campaignID, session
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.SkipOccurrence(ctx, series.ID, in.OccurrenceDate, &night.ID); err != nil {
+	if err := s.repo.SkipOccurrence(ctx, series.ID, in.OccurrenceDate, &night.ID, recapSlot(series, in.OccurrenceDate)); err != nil {
 		// Without the skip the night would show twice; take the new one back.
 		_ = s.repo.Delete(ctx, night.ID)
 		return nil, err

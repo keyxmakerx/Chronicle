@@ -36,8 +36,23 @@ func (s *stubEntityVisibility) FilterViewableEntityIDs(_ context.Context, _ stri
 	return out, nil
 }
 
+// seenPages answers as the entities plugin does: the hidden page only to the
+// owner.
+type seenPages struct{}
+
+func (seenPages) LogbookPages(_ context.Context, _ string, ids []string, role int, _ string) (map[string]LogbookPage, error) {
+	names := map[string]string{"ent-secret": "Secret Villain", "ent-public": "Town Square"}
+	out := map[string]LogbookPage{}
+	for _, id := range ids {
+		if id != "ent-secret" || role >= int(campaigns.RoleOwner) {
+			out[id] = LogbookPage{ID: id, Name: names[id]}
+		}
+	}
+	return out, nil
+}
+
 // showSessionHTML drives the real handler (repo -> service -> handler ->
-// template) for a session with two linked entities, one of which the
+// template) for a night's chapter with two linked entities, one of which the
 // visibility filter reports as hidden, and returns the rendered body.
 func showSessionHTML(t *testing.T, role campaigns.Role) string {
 	t.Helper()
@@ -53,21 +68,21 @@ func showSessionHTML(t *testing.T, role campaigns.Role) string {
 		},
 	}
 	visFilter := &stubEntityVisibility{hidden: map[string]bool{"ent-secret": true}}
-	svc := NewSessionService(repo, nil, visFilter)
-	h := NewHandler(svc)
+	h := NewHandler(NewSessionService(repo, nil, visFilter))
+	h.SetLogbook(stubLogbook{}, seenPages{})
 
 	e := echo.New()
-	req := httptest.NewRequest(http.MethodGet, "/campaigns/camp-1/sessions/s1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/campaigns/camp-1/logbook/night?session=s1", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
-	c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}, {Name: "sid", Value: "s1"}})
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: "camp-1"}})
 	c.Set("campaign_context", &campaigns.CampaignContext{
 		Campaign:   &campaigns.Campaign{ID: "camp-1"},
 		MemberRole: role,
 	})
 
-	if err := h.ShowSession(c); err != nil {
-		t.Fatalf("ShowSession returned error: %v", err)
+	if err := h.LogbookNightFragment(c); err != nil {
+		t.Fatalf("LogbookNightFragment: %v", err)
 	}
 	return rec.Body.String()
 }

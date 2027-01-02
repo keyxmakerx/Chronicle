@@ -456,9 +456,9 @@ type Entity struct {
 	// then never nil, so a client can tell "nothing" from "not said".
 	KeptFromPlayers []string `json:"kept_from_players,omitzero"`
 
-	// Opening is the page's first words as this reader is served them, set
-	// by the list handler for pages with no picture so the Gallery has
-	// something true to show. Never the stored text: it has had secrets and
+	// Opening is the page's first line as this reader is served it, set by
+	// the list handler for the rows, and for the Gallery's pages with no
+	// picture. Never the stored text: it has had secrets and
 	// links to hidden pages taken out.
 	Opening string `json:"-"`
 
@@ -855,7 +855,9 @@ type ClaimRoster struct {
 // player character's owner (empty for NPCs); IsViewer marks the card as
 // belonging to the viewing user so it can be highlighted and sorted first.
 type CastMember struct {
-	Entity    Entity
+	Entity Entity
+	// Picture is the game system's picture for a hero with none of their own.
+	Picture   *HeroPicture
 	OwnerName string
 	IsViewer  bool
 	// Unclaimed marks a playable hero nobody plays yet; its card says so

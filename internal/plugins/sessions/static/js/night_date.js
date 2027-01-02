@@ -35,8 +35,8 @@
 
   Chronicle.register('night-date', {
     init: function (root) {
-      var input = root.querySelector('#night-real-date');
-      var btn = root.querySelector('#night-real-date-btn');
+      var input = root.querySelector('[data-night-date-input]');
+      var btn = root.querySelector('[data-night-date-save]');
       if (!input || !btn) return;
       root._nightDateClick = function () { submit(root, input, btn); };
       root._nightDateKey = function (e) {
@@ -48,8 +48,8 @@
       input.addEventListener('keydown', root._nightDateKey);
     },
     destroy: function (root) {
-      var input = root.querySelector('#night-real-date');
-      var btn = root.querySelector('#night-real-date-btn');
+      var input = root.querySelector('[data-night-date-input]');
+      var btn = root.querySelector('[data-night-date-save]');
       if (btn && root._nightDateClick) btn.removeEventListener('click', root._nightDateClick);
       if (input && root._nightDateKey) input.removeEventListener('keydown', root._nightDateKey);
       root._nightDateClick = null;

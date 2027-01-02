@@ -90,7 +90,7 @@ func (v *VisitorPages) Newest(ctx context.Context, campaignID string, limit int)
 	if err != nil {
 		return nil, err
 	}
-	era := sync.OnceValue(func() int { return v.h.currentEraID(ctx, cc, nobody) })
+	liner := v.h.newPageLiner(ctx, cc, nobody)
 	var worded, bare []VisitorPage
 	for i := range recent {
 		if len(worded) == limit {
@@ -101,14 +101,7 @@ func (v *VisitorPages) Newest(ctx context.Context, campaignID string, limit int)
 		if err != nil || access == nil || !access.CanView {
 			continue
 		}
-		if et, err := svc.GetEntityTypeByID(ctx, e.EntityTypeID); err == nil && v.h.wearsEras(ctx, cc, e, et) {
-			e = v.h.inEra(ctx, e, era())
-		}
-		p := VisitorPage{ID: e.ID, Name: e.Name, Kind: e.TypeName}
-		if e.EntryHTML != nil && e.EffectivePopupConfig().ShowEntry && !svc.KeptFromPlayers(ctx, entryBlock, e)[e.ID] {
-			_, served, _ := serveText(ctx, svc, campaignID, visitor, nobody, nil, e.EntryHTML)
-			p.Line = startHereFirstLine(deref(served))
-		}
+		p := VisitorPage{ID: e.ID, Name: liner.asNow(ctx, e).Name, Kind: e.TypeName, Line: liner.line(ctx, e)}
 		if p.Line == "" {
 			bare = append(bare, p)
 		} else {

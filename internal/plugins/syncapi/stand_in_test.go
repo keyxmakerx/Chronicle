@@ -72,6 +72,11 @@ func (noPictureTags) GetEntityTagsBatch(_ context.Context, ids []string, _ bool)
 type standInTypesSvc struct {
 	entities.EntityService
 	types []entities.EntityType
+	kept  map[string]bool
+}
+
+func (s standInTypesSvc) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return s.kept
 }
 
 func (s standInTypesSvc) GetEntityTypes(context.Context, string) ([]entities.EntityType, error) {
@@ -106,5 +111,23 @@ func TestFillStandIns_DrawnFigure(t *testing.T) {
 				t.Errorf("figure = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Foundry saves the figure where players see it, so fields the page's layout
+// keeps for the Director never pick it, whoever's key asks.
+func TestFillStandIns_KeptFields(t *testing.T) {
+	h := &APIHandler{entitySvc: standInTypesSvc{
+		types: []entities.EntityType{{ID: 1, Slug: "creature", Fields: []entities.FieldDefinition{{Key: "keywords"}}}},
+		kept:  map[string]bool{"kept": true},
+	}}
+	h.SetStandInSource(noPictureTags{})
+	page := func(id string) *entities.Entity {
+		return &entities.Entity{ID: id, EntityTypeID: 1, FieldsData: map[string]any{"keywords": "Undead"}}
+	}
+	kept, open := page("kept"), page("open")
+	h.fillStandIns(context.Background(), kept, open)
+	if kept.StandIn == nil || kept.StandIn.Figure != "monstrous" || open.StandIn == nil || open.StandIn.Figure != "undead" {
+		t.Errorf("kept %+v, open %+v; want monstrous, undead", kept.StandIn, open.StandIn)
 	}
 }

@@ -235,6 +235,7 @@ func MakeWidgetMountRenderer(widget string) EntityShowRenderer {
 			}
 			if ctx.Entity != nil && ctx.Entity.StandIn != nil {
 				m.standIn = ctx.Entity.StandIn.ImagePath
+				m.heroPicture = ctx.Entity.StandIn.Hero
 			}
 		}
 		return m
@@ -248,15 +249,16 @@ type widgetMount struct {
 	widget          string
 	entityID        string
 	campaignID      string
-	isGM            bool   // viewer can see dm_only content (gates GM-only widget UI)
-	isOwner         bool   // viewer is this entity's claimed owner (gates owner-only widget UI)
-	visibility      string // entity visibility mode (drives a header pill)
-	claimed         bool   // someone has claimed this entity
-	claimedName     string // the claimant's display name, when known
-	canEditIdentity bool   // viewer may edit identity fields and rename (Scribe+ or the claimed owner)
-	canChangeImage  bool   // viewer may replace the picture (Scribe+ or the claimed owner)
-	seed            string // the entity as JSON, for a visitor who can't fetch it; "" for members
-	standIn         string // the tag picture (a media id) a page with no picture shows, or ""
+	isGM            bool         // viewer can see dm_only content (gates GM-only widget UI)
+	isOwner         bool         // viewer is this entity's claimed owner (gates owner-only widget UI)
+	visibility      string       // entity visibility mode (drives a header pill)
+	claimed         bool         // someone has claimed this entity
+	claimedName     string       // the claimant's display name, when known
+	canEditIdentity bool         // viewer may edit identity fields and rename (Scribe+ or the claimed owner)
+	canChangeImage  bool         // viewer may replace the picture (Scribe+ or the claimed owner)
+	seed            string       // the entity as JSON, for a visitor who can't fetch it; "" for members
+	heroPicture     *HeroPicture // the game system's picture for a hero with neither
+	standIn         string       // the tag picture (a media id) a page with no picture shows, or ""
 }
 
 // visitorSeed is the entity as a visitor may read it: name, visibility, the
@@ -335,7 +337,7 @@ func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
 		out,
 		`<div data-widget="%s" data-entity-id="%s" data-campaign-id="%s" data-is-gm="%t" data-is-owner="%t" data-visibility="%s"`+
 			` data-can-edit-identity="%t" data-can-change-image="%t" data-armory-items="%t" data-foundry-linked="%t" data-sheet-history="%t"`+
-			` data-claimed="%t" data-claimed-by-me="%t" data-claimed-name="%s"%s%s></div>`,
+			` data-claimed="%t" data-claimed-by-me="%t" data-claimed-name="%s"%s%s%s></div>`,
 		templ.EscapeString(w.widget),
 		templ.EscapeString(w.entityID),
 		templ.EscapeString(w.campaignID),
@@ -352,6 +354,7 @@ func (w widgetMount) Render(ctx context.Context, out io.Writer) error {
 		templ.EscapeString(claimedName),
 		seedAttr(w.seed),
 		standInAttr(w.standIn),
+		heroPictureAttr(w.heroPicture),
 	)
 	return err
 }

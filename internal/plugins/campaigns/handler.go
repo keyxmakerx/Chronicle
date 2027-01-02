@@ -185,6 +185,10 @@ type Handler struct {
 	// heroChangesOn says whether People's "Changing heroes" section applies
 	// to a campaign (SetHeroChanges); nil hides it everywhere.
 	heroChangesOn func(ctx context.Context, campaignID string) bool
+
+	// tableRulesChanged tells a connected Foundry world that the table rules
+	// were saved (SetTableRulesChanged); nil tells nobody.
+	tableRulesChanged func(campaignID string)
 }
 
 // NewHandler creates a new campaign handler.

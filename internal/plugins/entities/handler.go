@@ -143,6 +143,7 @@ type Handler struct {
 	levelHold *LevelUpHoldService
 	visitorPlanner     VisitorPlanner
 	heroTerms          HeroTermsReader
+	heroPictures       HeroPictureSource // Optional: the game system's pictures; see hero_pictures.go.
 	heroRules          HeroRules
 	heroStart          HeroStart
 	practice           PracticeService // Optional: practice heroes; see practice_handler.go.
@@ -150,6 +151,7 @@ type Handler struct {
 	widgetBlockLister  WidgetBlockLister
 	contentTemplateSvc ContentTemplateService
 	sidebarNodeRepo    SidebarNodeRepository
+	menuRows           MenuRowRepository // Optional: the What's next block; see page_next.go.
 	folders            FolderService
 	favoriteRepo       FavoriteRepository
 	savedFilterRepo    SavedFilterRepository
@@ -442,7 +444,7 @@ func (h *Handler) Index(c *echo.Context) error {
 		}
 	}
 
-	h.addOpenings(c, cc, entities)
+	h.addOpenings(c.Request().Context(), cc, userID, entities)
 
 	csrfToken := middleware.GetCSRFToken(c)
 
@@ -521,33 +523,6 @@ func (h *Handler) NewForm(c *echo.Context) error {
 	}
 	// ?name= comes from quick search's "Create a page named …" row.
 	return middleware.Render(c, http.StatusOK, EntityNewPage(cc, entityTypes, preselect, variants, parentEntity, prefillName(c.QueryParam("name")), csrfToken, "", draft))
-}
-
-// addOpenings gives each listed page with no picture its first words, for the
-// Gallery tile that stands in for the picture. The words go through
-// servedText first, so a reader never gets a secret or the name of a page
-// they can't open that a row would not have shown.
-func (h *Handler) addOpenings(c *echo.Context, cc *campaigns.CampaignContext, entities []Entity) {
-	var opening []*Entity
-	for i := range entities {
-		e := &entities[i]
-		if (e.ImagePath != nil && *e.ImagePath != "") || e.EntryHTML == nil || *e.EntryHTML == "" {
-			continue
-		}
-		opening = append(opening, e)
-	}
-	var kept map[string]bool
-	if !cc.CanAuthorDmOnly() {
-		kept = h.service.KeptFromPlayers(c.Request().Context(), entryBlock, opening...)
-	}
-	for _, e := range opening {
-		if kept[e.ID] {
-			continue
-		}
-		if _, served, _ := h.servedText(c, cc, nil, e.EntryHTML); served != nil {
-			e.Opening = previewExcerpt(*served)
-		}
-	}
 }
 
 // prefillName is a name to start the create form with, trimmed and cut to the
@@ -889,7 +864,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// when it has one; the DM can pick another era in the Eras panel.
 	reqCtx := withNPCPage(c.Request().Context(), npcPage)
 	entity, eraV := h.applyEraView(reqCtx, cc, entity, entityType, userID, c.QueryParam("era"), c.QueryParam("hl"))
-	h.fillStandIn(reqCtx, cc, entity, entityType)
+	h.fillStandIn(reqCtx, cc, entity, entityType, userID)
 
 	categoryPath := fmt.Sprintf("/campaigns/%s/%s", cc.Campaign.ID, entityType.Slug)
 	ctx := layouts.SetActivePath(reqCtx, categoryPath)
@@ -2985,9 +2960,9 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	}
 	// A page with no picture shows its tag's picture, as its page does.
 	if showImage && imagePath == "" && tokenPath == "" {
-		h.fillStandIn(c.Request().Context(), cc, entity, entityType)
+		h.fillStandIn(c.Request().Context(), cc, entity, entityType, userID)
 		if entity.StandIn != nil {
-			imagePath = standInSrc(c.Request().Context(), entity.StandIn)
+			imagePath = standInSmallSrc(c.Request().Context(), entity.StandIn)
 		}
 	}
 
@@ -4455,6 +4430,7 @@ func (h *Handler) buildCastView(c *echo.Context, cc *campaigns.CampaignContext) 
 	}
 
 	view.Yours = h.buildYours(ctx, campaignID, userID)
+	h.fillCastPictures(ctx, cc, userID, view.Yours)
 	if h.heroPlanner != nil && view.IsMember {
 		view.Builder = h.buildHeroBuilder(c, cc, view.Yours, charTypes)
 	}
@@ -4472,6 +4448,7 @@ func (h *Handler) buildCastView(c *echo.Context, cc *campaigns.CampaignContext) 
 		view.Party = filterCastByType(h.buildCastParty(ctx, cc, userID, int(cc.VisibilityRole())), charTypes)
 		view.Unclaimed = h.unclaimedHeroes(ctx, cc, userID, charTypes)
 		h.fillCastRoster(ctx, cc, userID, charTypes, &view)
+		h.fillCastPictures(ctx, cc, userID, view.Party, view.Unclaimed)
 		view.HeroChanges = h.heroChangesSection(c, cc, view.Party)
 		view.SheetReview = h.sheetReviewSection(c, cc)
 		// Only a member with no party yet needs a pointer to where claiming happens.

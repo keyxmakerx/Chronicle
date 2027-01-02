@@ -27,8 +27,8 @@ func TestAllNightsGroups(t *testing.T) {
 		"upcoming:up:2026-11-05::",
 		"upcoming:series:2026-11-05::",
 		"played:played:2026-10-22::",
-		"completed:done::/campaigns/c%201/sessions/done:",
-		"cancelled:off::/campaigns/c%201/sessions/off:",
+		"completed:done::/campaigns/c%201/logbook?night=done:",
+		"cancelled:off::/campaigns/c%201/logbook?night=off:",
 	}
 	for i := range want {
 		if i >= len(got) || !strings.HasPrefix(got[i], want[i]) {

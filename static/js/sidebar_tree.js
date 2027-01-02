@@ -34,6 +34,7 @@
   // anything else A to Z (sort_order breaks a tie between two same-named
   // rows). Pure over its arguments, so it is hoisted out of initTree() for
   // the test suite.
+  // compareMenuItems in internal/plugins/entities/page_next.go sorts the same way.
   function sortChildren(childNodes, mode) {
     childNodes.sort(function (a, b) {
       var aPin = a.pin != null, bPin = b.pin != null;

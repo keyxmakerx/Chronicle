@@ -63,10 +63,11 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 		addons.RequireAddon(addonSvc, SessionsAddonSlug),
 	)
 	cg.POST("/sessions", h.CreateSession, campaigns.RequireRole(campaigns.RoleScribe))
-	// A night's page and the planned-nights list show real dates, the
+	// A night's chapter and the planned-nights list show real dates, the
 	// summary and every invited member's name and answer, so they are for
 	// members only; a visitor sees game nights only through the home blocks,
 	// which the owner places and which show a guest the date alone.
+	// The first is the night's old address, which only leads to its chapter.
 	cg.GET("/sessions/:sid", h.ShowSession, campaigns.RequireRole(campaigns.RolePlayer))
 	// Move (schedule-changing edits) and delete run a game night, so a
 	// co-Director (the IsDmGranted capability — not necessarily Scribe role,
@@ -80,9 +81,13 @@ func RegisterRoutes(e *echo.Echo, h *Handler,
 	cg.GET("/sessions/:sid/recap", h.GetRecapAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	// Every recap on one page. Members only, like the recaps themselves.
 	cg.GET("/logbook", h.Logbook, campaigns.RequireRole(campaigns.RolePlayer))
+	// One night of it, as a fragment.
+	cg.GET("/logbook/night", h.LogbookNightFragment, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.PUT("/sessions/:sid/recap", h.UpdateRecapAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	// The picture that opens the night in the logbook: whoever writes the recap.
 	cg.PUT("/sessions/:sid/picture", h.SetNightPictureAPI, campaigns.RequireRole(campaigns.RoleScribe))
+	// Who was at a night, corrected by whoever runs it.
+	cg.PUT("/sessions/:sid/presence", h.SetPresenceAPI, scribeOrCoDirector())
 	cg.POST("/sessions/:sid/rsvp", h.RSVPSession, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/sessions/:sid/entities", h.LinkEntityAPI, campaigns.RequireRole(campaigns.RoleScribe))
 	cg.DELETE("/sessions/:sid/entities/:eid", h.UnlinkEntityAPI, campaigns.RequireRole(campaigns.RoleScribe))

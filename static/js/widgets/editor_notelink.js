@@ -301,6 +301,7 @@
 
     function place() {
       if (!popup || !editor) return;
+      if (Chronicle.phoneRow && Chronicle.phoneRow.dock(popup)) return;
       var c;
       try { c = editor.view.coordsAtPos(editor.state.selection.from); } catch (e) { return; }
       var w = Math.min(290, window.innerWidth - 16);

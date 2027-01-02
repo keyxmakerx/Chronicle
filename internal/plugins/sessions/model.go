@@ -127,9 +127,11 @@ type Session struct {
 	DeletedAt *time.Time `json:"-"`
 
 	// Joined data (not always populated).
-	Attendees   []Attendee      `json:"attendees,omitempty"`
-	Entities    []SessionEntity `json:"entities,omitempty"`
-	CreatorName string          `json:"creator_name,omitempty"`
+	Attendees []Attendee      `json:"attendees,omitempty"`
+	Entities  []SessionEntity `json:"entities,omitempty"`
+	// NightRecaps are a series' dated records, filled by GetSession.
+	NightRecaps []DatedRecap `json:"-"`
+	CreatorName string       `json:"creator_name,omitempty"`
 }
 
 // GetCampaignID returns the campaign this session belongs to. Implements
@@ -451,16 +453,4 @@ type RSVPToken struct {
 	UsedAt    *time.Time `json:"used_at,omitempty"`
 	ExpiresAt time.Time  `json:"expires_at"`
 	CreatedAt time.Time  `json:"created_at"`
-}
-
-// RecapView says how a night's page shows its recap.
-type RecapView struct {
-	// Open shows the recap card (members only; see recapOpen).
-	Open bool
-	// StartWriting opens the recap editor ready to type.
-	StartWriting bool
-	// Played marks a planned night already behind the viewer (isPlayed).
-	Played bool
-	// Picture is the night's picture, read only for whoever may change it.
-	Picture nightPictureView
 }

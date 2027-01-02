@@ -18,13 +18,19 @@ type SessionRepository interface {
 	Create(ctx context.Context, campaignID string, s *Session) error
 	// SkipOccurrence takes one night out of a repeating series (see
 	// occurrence_skips.go).
-	SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error
+	SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, recapSlot string) error
 	// CarrySkips copies a series row's skipped nights from fromDate on to
 	// the row that continues it.
 	CarrySkips(ctx context.Context, fromID, toID, fromDate string) error
 	// CarryOccurrenceRSVPs copies the answers already given for a series
 	// row's nights from fromDate on to the row that continues the series.
 	CarryOccurrenceRSVPs(ctx context.Context, fromID, toID, fromDate string) error
+	// The dated recaps of a series' later nights; see night_recaps.go.
+	GetNightRecap(ctx context.Context, sessionID, date string) (*DatedRecap, error)
+	ListNightRecaps(ctx context.Context, sessionID string) ([]DatedRecap, error)
+	UpsertNightRecap(ctx context.Context, sessionID, date string, recap, recapHTML *string) error
+	HandOnNightRecaps(ctx context.Context, fromID, toID, nextDate string) error
+	SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string, base *int64) (RecapSaved, error)
 	FindByID(ctx context.Context, id string) (*Session, error)
 	// FindByIDIncludingDeleted is FindByID without the deleted_at filter —
 	// used only to confirm a soft-deleted session's campaign before
@@ -65,7 +71,11 @@ type SessionRepository interface {
 	// reads every old value before any is replaced. Returns rows changed.
 	RemapMonthPositions(ctx context.Context, campaignID, calendarID string, remap map[int]int) (int64, error)
 	SearchByCampaign(ctx context.Context, campaignID, query string) ([]Session, error)
-	Update(ctx context.Context, s *Session) error
+	// Update saves the row's editable fields, never its recap. merge, when
+	// set, sees the row as locked for this write, may correct s from it, and
+	// says how recaps must be refiled for a new own date; that happens in the
+	// same transaction.
+	Update(ctx context.Context, s *Session, merge func(stored Session) *RecapRekey) error
 	UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error
 	Delete(ctx context.Context, id string) error
 
@@ -209,8 +219,12 @@ type SessionRepository interface {
 	// session, painted hours or opened a proposal.
 	ListCampaignIDsUsingGameNights(ctx context.Context) ([]string, error)
 	CountUnreadNotifications(ctx context.Context, userID string) (int, error)
+	// ReadCampaignAsks marks read what a campaign still asks a person who left it.
+	ReadCampaignAsks(ctx context.Context, campaignID, userID string) error
 	MarkNotificationRead(ctx context.Context, userID, notificationID string) error
 	MarkAllNotificationsRead(ctx context.Context, userID string) error
+	// MoveUnreadNotificationLink re-addresses unread notifications of a type.
+	MoveUnreadNotificationLink(ctx context.Context, ntype, from, to string) error
 	// MarkNotificationsReadForLink marks the user's unread notifications of
 	// one type that point at link read.
 	MarkNotificationsReadForLink(ctx context.Context, userID, ntype, link string) error
@@ -424,34 +438,60 @@ func (r *sessionRepository) SearchByCampaign(ctx context.Context, campaignID, qu
 	return sessions, rows.Err()
 }
 
-// Update updates a session's editable fields.
-func (r *sessionRepository) Update(ctx context.Context, s *Session) error {
+// Update updates a session's editable fields. merge is given the row as it is
+// under the row lock, with only those fields set, so that the caller can redo
+// its edit on what is stored now rather than write back what it loaded. The
+// recap columns are left to their own targeted writes.
+func (r *sessionRepository) Update(ctx context.Context, s *Session, merge func(stored Session) *RecapRekey) error {
 	query := `UPDATE sessions SET
 		name = ?, summary = ?, notes = ?, notes_html = ?,
-		` + recapPostedSet + `
-		recap = ?, recap_html = ?,
 		scheduled_date = ?, scheduled_time = ?, scheduled_tz = ?, calendar_id = ?, calendar_year = ?, calendar_month = ?, calendar_day = ?,
 		status = ?, is_recurring = ?, recurrence_type = ?, recurrence_interval = ?,
 		recurrence_day_of_week = ?, recurrence_end_date = ?, recurrence_day_of_month = ?, updated_at = ?
-		WHERE id = ? AND deleted_at IS NULL`
+		WHERE id = ?`
 
-	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx, query,
-		s.Name, s.Summary, s.Notes, s.NotesHTML,
-		s.RecapHTML, now,
-		s.Recap, s.RecapHTML,
-		s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ, s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
-		s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
-		s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, now, s.ID,
-	)
-	if err != nil {
-		return fmt.Errorf("updating session: %w", err)
-	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return apperror.NewNotFound("session not found")
-	}
-	return nil
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		var st Session
+		err := tx.QueryRowContext(ctx,
+			`SELECT name, summary, notes, notes_html,
+			        DATE_FORMAT(scheduled_date, '%Y-%m-%d'), scheduled_time, scheduled_tz, calendar_id, calendar_year, calendar_month, calendar_day,
+			        status, is_recurring, recurrence_type, recurrence_interval,
+			        recurrence_day_of_week, DATE_FORMAT(recurrence_end_date, '%Y-%m-%d'), recurrence_day_of_month
+			 FROM sessions WHERE id = ? AND deleted_at IS NULL FOR UPDATE`, s.ID).
+			Scan(&st.Name, &st.Summary, &st.Notes, &st.NotesHTML,
+				&st.ScheduledDate, &st.ScheduledTime, &st.ScheduledTZ, &st.CalendarID, &st.CalendarYear, &st.CalendarMonth, &st.CalendarDay,
+				&st.Status, &st.IsRecurring, &st.RecurrenceType, &st.RecurrenceInterval,
+				&st.RecurrenceDayOfWeek, &st.RecurrenceEndDate, &st.RecurrenceDayOfMonth)
+		if errors.Is(err, sql.ErrNoRows) {
+			return apperror.NewNotFound("session not found")
+		}
+		if err != nil {
+			return fmt.Errorf("locking session: %w", err)
+		}
+		var rekey *RecapRekey
+		if merge != nil {
+			rekey = merge(st)
+		}
+		if _, err := tx.ExecContext(ctx, query,
+			s.Name, s.Summary, s.Notes, s.NotesHTML,
+			s.ScheduledDate, s.ScheduledTime, s.ScheduledTZ, s.CalendarID, s.CalendarYear, s.CalendarMonth, s.CalendarDay,
+			s.Status, s.IsRecurring, s.RecurrenceType, s.RecurrenceInterval,
+			s.RecurrenceDayOfWeek, s.RecurrenceEndDate, s.RecurrenceDayOfMonth, time.Now().UTC(), s.ID,
+		); err != nil {
+			return fmt.Errorf("updating session: %w", err)
+		}
+		if rekey != nil {
+			// A single night that moves takes who was there with it; a
+			// series' dates keep their own.
+			if !rekey.KeepOnDate {
+				if err := moveNightPresence(ctx, tx, s.ID, rekey.Was, s.ID, rekey.Now); err != nil {
+					return err
+				}
+			}
+			return applyRekey(ctx, tx, s.ID, *rekey)
+		}
+		return nil
+	})
 }
 
 // recapPostedSet stamps recap_posted_at when a write turns an empty recap into
@@ -462,15 +502,35 @@ func (r *sessionRepository) Update(ctx context.Context, s *Session) error {
 // recap HTML and the time.
 const recapPostedSet = `recap_posted_at = IF(TRIM(COALESCE(recap_html, '')) = '' AND TRIM(COALESCE(?, '')) <> '', ?, recap_posted_at),`
 
-// UpdateRecap saves the post-session recap content.
-func (r *sessionRepository) UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error {
+// execer is the database or a transaction on it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// updateOwnRecap writes the recap columns of the sessions row. Inside a
+// transaction that has locked the row, its existence needs no other check.
+func updateOwnRecap(ctx context.Context, db execer, id string, recap, recapHTML *string) error {
+	_, err := execOwnRecap(ctx, db, id, recap, recapHTML)
+	return err
+}
+
+func execOwnRecap(ctx context.Context, db execer, id string, recap, recapHTML *string) (sql.Result, error) {
 	now := time.Now().UTC()
-	result, err := r.db.ExecContext(ctx,
+	result, err := db.ExecContext(ctx,
 		`UPDATE sessions SET `+recapPostedSet+` recap = ?, recap_html = ?, updated_at = ? WHERE id = ?`,
 		recapHTML, now, recap, recapHTML, now, id,
 	)
 	if err != nil {
-		return fmt.Errorf("updating session recap: %w", err)
+		return nil, fmt.Errorf("updating session recap: %w", err)
+	}
+	return result, nil
+}
+
+// UpdateRecap saves the post-session recap content.
+func (r *sessionRepository) UpdateRecap(ctx context.Context, id string, recap, recapHTML *string) error {
+	result, err := execOwnRecap(ctx, r.db, id, recap, recapHTML)
+	if err != nil {
+		return err
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {
@@ -776,7 +836,7 @@ func (r *sessionRepository) FindRSVPToken(ctx context.Context, tokenStr string) 
 		&t.UsedAt, &t.ExpiresAt, &t.CreatedAt,
 	)
 	if err == sql.ErrNoRows {
-		return nil, apperror.NewNotFound("this link doesn't work any more. You can still answer on the game night's page.")
+		return nil, apperror.NewNotFound("this link doesn't work any more. You can still answer in the logbook.")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("finding rsvp token: %w", err)

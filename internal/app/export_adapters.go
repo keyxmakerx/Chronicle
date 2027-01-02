@@ -554,7 +554,7 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 		Intensity: cal.EraLook.Intensity, Speed: cal.EraLook.Speed,
 	}
 	data.Sun = &campaigns.ExportCalendarSun{Kind: cal.Sun.Kind, Color: cal.Sun.Color, Style: cal.Sun.Style}
-	data.AskWhenDayPasses = cal.AskWhenDayPasses
+	data.AskWhenDayPasses, data.AskAtNightEnd = cal.AskWhenDayPasses, cal.AskAtNightEnd
 	for _, e := range cal.Eras {
 		var loreSlug *string
 		if e.LoreEntityID != nil {
@@ -693,6 +693,7 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 			Ref: evt.ID, RecurrenceRule: rule, Overrides: eventOverrides,
 			Status: backupStatus(evt.Status), Outcome: evt.Outcome,
 			MovedFromYear: evt.MovedFromYear, MovedFromMonth: evt.MovedFromMonth, MovedFromDay: evt.MovedFromDay,
+			AskAfter: evt.AskAfter,
 		})
 		if r, ok := rolls[evt.ID]; ok {
 			roll, err := exportEventRoll(r)
@@ -880,6 +881,8 @@ type sessionExportAdapter struct {
 	svc sessions.SessionService
 	// pictures carries each night's picture. Nil-safe.
 	pictures sessions.NightPictureStore
+	// presence carries the corrections to who was at each night. Nil-safe.
+	presence sessions.NightPresenceStore
 }
 
 // ExportSessions gathers session data for a campaign export.
@@ -919,8 +922,24 @@ func (a *sessionExportAdapter) ExportSessions(ctx context.Context, campaignID st
 			SortOrder:            sess.SortOrder,
 		}
 		if a.pictures != nil {
-			if es.PictureID, err = a.pictures.Picture(ctx, sess.ID); err != nil {
+			if es.PictureID, err = a.pictures.Picture(ctx, sess.ID, ""); err != nil {
 				return nil, fmt.Errorf("export game night %q: %w", listed.Name, err)
+			}
+		}
+
+		for _, n := range sess.NightRecaps {
+			es.NightRecaps = append(es.NightRecaps, campaigns.ExportNightRecap{
+				Date: n.Date, Recap: n.Recap, RecapHTML: n.RecapHTML, PictureID: n.PictureID,
+			})
+		}
+
+		if a.presence != nil {
+			list, err := a.presence.List(ctx, sess.ID)
+			if err != nil {
+				return nil, fmt.Errorf("export game night %q: %w", listed.Name, err)
+			}
+			for _, p := range list {
+				es.Presence = append(es.Presence, campaigns.ExportNightPresence{Date: p.Date, UserID: p.UserID, WasThere: p.WasThere})
 			}
 		}
 
@@ -2288,8 +2307,8 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 	if data.WeatherSettings != nil {
 		a.importWeatherSettings(ctx, cal.ID, campaignID, data, report)
 	}
-	if data.AskWhenDayPasses {
-		if err := a.svc.SetAskWhenDayPasses(ctx, cal.ID, campaignID, true); err != nil {
+	if data.AskWhenDayPasses || data.AskAtNightEnd {
+		if err := a.svc.SetLookBackSettings(ctx, cal.ID, campaignID, data.AskWhenDayPasses, data.AskAtNightEnd); err != nil {
 			slog.Warn("import: set ask when a day passes failed", slog.Any("error", err))
 			report.Fail(campaigns.SectionCalendar, campaigns.KindCalendar, data.Name, apperror.SafeMessage(err))
 		}
@@ -2996,6 +3015,7 @@ func (a *calendarImportAdapter) importEvent(ctx context.Context, calendarID, cam
 		Status:                   evt.Status,
 		Outcome:                  evt.Outcome,
 		MovedFrom:                backupMovedFrom(evt),
+		AskAfter:                 evt.AskAfter,
 		CanAuthorDmOnly:          true,
 		Author:                   permissions.SystemViewer(3),
 	})
@@ -3078,6 +3098,8 @@ type sessionImportAdapter struct {
 	svc sessions.SessionService
 	// pictures restores each night's picture. Nil-safe.
 	pictures sessions.NightPictureStore
+	// presence carries the corrections to who was at each night. Nil-safe.
+	presence sessions.NightPresenceStore
 }
 
 // ImportSessions creates sessions from import data.
@@ -3136,12 +3158,26 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 			}
 		}
 
-		if a.pictures != nil && sess.PictureID != "" {
-			if id, ok := restoredMediaID(idMap, sess.PictureID); !ok {
-				report.Fail("sessions", "picture", sess.Name, "its picture was not restored")
-			} else if err := a.pictures.SetPicture(ctx, newSession.ID, id); err != nil {
-				slog.Warn("import: restore night picture failed", slog.String("session", sess.Name), slog.Any("error", err))
-				report.Fail("sessions", "picture", sess.Name, apperror.SafeMessage(err))
+		a.restoreNightPicture(ctx, newSession.ID, "", sess.Name, sess.PictureID, idMap, report)
+
+		for _, n := range sess.NightRecaps {
+			if n.Recap != nil || n.RecapHTML != nil {
+				if err := a.svc.RestoreNightRecap(ctx, newSession.ID, n.Date, n.Recap, n.RecapHTML); err != nil {
+					slog.Warn("import: restore night recap failed", slog.String("session", sess.Name), slog.Any("error", err))
+					report.Fail("sessions", "recap", sess.Name+", "+n.Date, apperror.SafeMessage(err))
+					continue
+				}
+			}
+			a.restoreNightPicture(ctx, newSession.ID, n.Date, sess.Name+", "+n.Date, n.PictureID, idMap, report)
+		}
+
+		if a.presence != nil {
+			for _, p := range sess.Presence {
+				c := sessions.PresenceCorrection{Date: p.Date, UserID: p.UserID, WasThere: p.WasThere, SetBy: userID}
+				if err := a.presence.Restore(ctx, newSession.ID, c); err != nil {
+					slog.Warn("import: restore who was there failed", slog.String("session", sess.Name), slog.Any("error", err))
+					report.Fail("sessions", "session attendee list", sess.Name+", "+p.Date, apperror.SafeMessage(err))
+				}
 			}
 		}
 
@@ -3172,6 +3208,20 @@ func (a *sessionImportAdapter) ImportSessions(ctx context.Context, campaignID, u
 		}
 	}
 	return nil
+}
+
+// restoreNightPicture puts one night's picture back, only when the import
+// restored its file. slot is "" for the game night's own, else a date.
+func (a *sessionImportAdapter) restoreNightPicture(ctx context.Context, sessionID, slot, name, pictureID string, idMap *campaigns.IDMap, report *campaigns.ImportReport) {
+	if a.pictures == nil || pictureID == "" {
+		return
+	}
+	if id, ok := restoredMediaID(idMap, pictureID); !ok {
+		report.Fail("sessions", "picture", name, "its picture was not restored")
+	} else if err := a.pictures.RestorePicture(ctx, sessionID, slot, id); err != nil {
+		slog.Warn("import: restore night picture failed", slog.String("session", name), slog.Any("error", err))
+		report.Fail("sessions", "picture", name, apperror.SafeMessage(err))
+	}
 }
 
 // timelineImportAdapter implements campaigns.TimelineImporter.

@@ -7,12 +7,12 @@ package app
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -47,10 +47,14 @@ func buildLastNight(ctx context.Context, svc lastNightNights, campaignID string,
 	if *n.ScheduledDate != local.AddDate(0, 0, -1).Format("2006-01-02") {
 		lead = "Game night, " + n.FormatScheduledDate()
 	}
+	date := ""
+	if n.IsRecurring {
+		date = *n.ScheduledDate
+	}
 	return lastNightView{
 		Lead: lead,
 		Name: n.Name,
-		Href: "/campaigns/" + url.PathEscape(campaignID) + "/sessions/" + url.PathEscape(n.ID) + "?write=1#session-recap",
+		Href: nightlink.Href(campaignID, n.ID, date, true) + "#session-recap",
 	}, true, nil
 }
 

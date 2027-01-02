@@ -12,9 +12,16 @@ import (
 
 type stubNightPictures map[string]string
 
-func (s stubNightPictures) Picture(_ context.Context, id string) (string, error) { return s[id], nil }
-func (s stubNightPictures) SetPicture(_ context.Context, id, mediaID string) error {
-	s[id] = mediaID
+func (s stubNightPictures) Picture(_ context.Context, id, slot string) (string, error) {
+	return s[id+slot], nil
+}
+func (s stubNightPictures) SetPicture(_ context.Context, id string, night NightTarget, mediaID string) error {
+	s[id+recapSlot(&Session{ScheduledDate: &night.own}, night.date)] = mediaID
+	return nil
+}
+
+func (s stubNightPictures) RestorePicture(_ context.Context, id, slot, mediaID string) error {
+	s[id+slot] = mediaID
 	return nil
 }
 
@@ -65,7 +72,9 @@ func TestLogbook_Picture(t *testing.T) {
 		want    bool
 	}{{"open", true}, {"pic-hidden", false}, {"pic-broken", false}, {"", false}} {
 		for _, role := range []campaigns.Role{campaigns.RolePlayer, campaigns.RoleOwner} {
-			h := NewHandler(NewSessionService(&mockSessionRepo{}, nil, &stubEntityVisibility{}))
+			h := NewHandler(NewSessionService(&mockSessionRepo{findByIDFn: func(_ context.Context, id string) (*Session, error) {
+				return &Session{ID: id, CampaignID: "camp-1", Status: StatusPlanned}, nil
+			}}, nil, &stubEntityVisibility{}))
 			h.SetMentionHider(recapSeesOnly{})
 			h.SetLogbook(stubLogbook{{ID: "s1", Name: "Low tide", Date: "2000-11-21", RecapHTML: "<p>a</p>", PictureID: tt.picture}}, &stubLogbookPages{})
 			h.SetNightPictures(stubNightPictures{}, stubAudience{})
@@ -74,7 +83,7 @@ func TestLogbook_Picture(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := rec.Body.String()
-			if got := strings.Contains(body, "lb-open"); got != tt.want {
+			if got := strings.Contains(body, `class="lb-open"`); got != tt.want {
 				t.Errorf("picture %q as role %d: drawn %v, want %v", tt.picture, role, got, tt.want)
 			}
 			if tt.picture != "" && !tt.want && strings.Contains(body, tt.picture) {

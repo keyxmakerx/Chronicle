@@ -53,9 +53,11 @@ func (h *Handler) ListGameNightsAPI(c *echo.Context) error {
 // answers: the recap and the pages linked to the night.
 type nightPage struct {
 	// Recap is the plain text the recap was written as, for editing it.
-	Recap     string          `json:"recap"`
-	RecapHTML string          `json:"recapHtml"`
-	Links     []nightPageLink `json:"links"`
+	Recap     string `json:"recap"`
+	RecapHTML string `json:"recapHtml"`
+	// RecapRev is the stored recap's version, for writers to save against.
+	RecapRev *int64          `json:"recapRev,omitempty"`
+	Links    []nightPageLink `json:"links"`
 	// Night is the night's Journal entries and the DM's check-in, sent
 	// when the page asks for one night by date.
 	Night *NightNotes `json:"night,omitempty"`
@@ -74,7 +76,7 @@ type nightPageLink struct {
 // the calendar. Linked pages go through the same visibility filter as a
 // night's own page (ADR-055 rule 3): a page the viewer can't open is absent,
 // not named.
-// With ?date= (one of the session's nights) it adds the night's Journal
+// With ?date= (one of the session's nights) the recap is that date's, and it adds the night's Journal
 // log (its lines and notes the viewer can read) and, for the DM, the check-in.
 // GET /campaigns/:id/sessions/:sid/page[?date=YYYY-MM-DD]
 func (h *Handler) NightPageAPI(c *echo.Context) error {
@@ -87,8 +89,17 @@ func (h *Handler) NightPageAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	h.serveRecap(c, cc, session)
-	out := nightPage{Recap: strPtrVal(session.Recap), RecapHTML: strPtrVal(session.RecapHTML), Links: []nightPageLink{}}
+	recap, err := h.svc.ResolveNight(c.Request().Context(), session, c.QueryParam("date"))
+	if err != nil {
+		return err
+	}
+	view := recap.On(session)
+	h.serveRecap(c, cc, view)
+	out := nightPage{Recap: strPtrVal(view.Recap), RecapHTML: strPtrVal(view.RecapHTML), Links: []nightPageLink{}}
+	if cc.MemberRole >= campaigns.RoleScribe {
+		rev := recapRev(recap.Recap, recap.RecapHTML)
+		out.RecapRev = &rev
+	}
 	for _, e := range visible {
 		out.Links = append(out.Links, nightPageLink{EntityID: e.EntityID, Name: e.EntityName, Slug: e.EntitySlug, Role: e.Role})
 	}

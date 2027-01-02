@@ -155,6 +155,7 @@ func TestKeptParts_EveryAddress(t *testing.T) {
 		{"handed to another feature", NotesBlock, keptNotes, handedOut},
 		{"a save's answer", imageBlock, keptPicture, answer},
 		{"handed to another feature", imageBlock, keptPicture, handedOut},
+		{"glimpse", imageBlock, keptPicture, get((*Handler).GlimpseAPI)},
 		{"recent pages", imageBlock, keptPicture, list(func(s EntityService, cc *campaigns.CampaignContext) ([]Entity, error) {
 			return s.ListRecent(context.Background(), "c1", int(cc.VisibilityRole()), "u1", 5)
 		})},

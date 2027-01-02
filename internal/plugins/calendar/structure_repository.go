@@ -6,6 +6,7 @@ package calendar
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -188,6 +189,10 @@ func (r *calendarRepo) ApplyStructure(ctx context.Context, calendarID string, pl
 		return fmt.Errorf("update calendar: %w", err)
 	}
 
+	if err := moveLookBackDays(ctx, tx, st.Calendar, w); err != nil {
+		return fmt.Errorf("move the days looked back on: %w", err)
+	}
+
 	if _, err := tx.ExecContext(ctx, `DELETE FROM calendar_months WHERE calendar_id = ?`, calendarID); err != nil {
 		return fmt.Errorf("delete months: %w", err)
 	}
@@ -312,6 +317,31 @@ func applyStructureSeasons(ctx context.Context, ex dbExecutor, calendarID string
 		keep[int(id)] = true
 	}
 	return deleteUnkept(ctx, ex, "calendar_seasons", calendarID, existing, keep)
+}
+
+// moveLookBackDays keeps the calendar's looking-back days on their months. A
+// day whose month is gone is forgotten, so the count starts afresh from today.
+func moveLookBackDays(ctx context.Context, ex dbExecutor, cal *Calendar, w *StructureWrite) error {
+	move := func(d *DayDate) (y, m, day *int) {
+		if d == nil || slices.Contains(w.RemovedMonths, d.Month) {
+			return nil, nil, nil
+		}
+		if to, ok := w.MonthRemap[d.Month]; ok {
+			d.Month = to
+		}
+		if d.Month < 1 || d.Month > len(w.Months) {
+			return nil, nil, nil
+		}
+		d.Day = min(d.Day, w.Months[d.Month-1].Days)
+		return &d.Year, &d.Month, &d.Day
+	}
+	by, bm, bd := move(cal.lookedBack())
+	ty, tm, td := move(dayOf(cal.LookBackToYear, cal.LookBackToMonth, cal.LookBackToDay))
+	_, err := ex.ExecContext(ctx,
+		`UPDATE calendars SET looked_back_year = ?, looked_back_month = ?, looked_back_day = ?,
+		        look_back_to_year = ?, look_back_to_month = ?, look_back_to_day = ? WHERE id = ?`,
+		by, bm, bd, ty, tm, td, cal.ID)
+	return err
 }
 
 // remapMonthPositions moves every stored month position in remap to its new

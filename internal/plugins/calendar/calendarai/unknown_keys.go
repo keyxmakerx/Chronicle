@@ -19,13 +19,13 @@ func unknownKeyWarnings(r Record, known map[string]bool, kind string) []string {
 // missing.
 var calendarKeys = keySet("rename_to", "main", "year_label", "current_year", "current_month", "current_day",
 	"months", "weekdays", "seasons", "moons", "sun", "eras", "leap_year_every",
-	"tiers", "hemisphere", "forecasts", "month_starts_new_week", "era_look")
+	"tiers", "hemisphere", "forecasts", "month_starts_new_week", "era_look", "look_back")
 
 var eventKeys = keySet("year", "month", "day", "end_year", "end_month", "end_day", "hour", "minute",
 	"end_hour", "end_minute", "all_day", "visibility", "color", "icon", "rename_to", "importance", "category",
 	"page", "calendar", "announced", "move_to_year", "move_to_month", "move_to_day",
 	"repeat", "repeat_every", "repeat_times", "repeat_on", "repeat_offset_days",
-	"repeat_until_year", "repeat_until_month", "repeat_until_day", "roll", "status", "what_happened", "sky", "only_for", "hidden_from")
+	"repeat_until_year", "repeat_until_month", "repeat_until_day", "roll", "status", "what_happened", "ask_after", "sky", "only_for", "hidden_from")
 
 // calendarListKeys are the keys each entry of a calendar block's lists is
 // read for. The calendar warns about any other key inside an entry, as it

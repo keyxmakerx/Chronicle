@@ -340,6 +340,7 @@ Chronicle.register('permissions', {
       });
 
       bodyEl.appendChild(modeList);
+      renderTell(modeList, mode);
 
       // Custom grants panel.
       if (mode === 'custom') {
@@ -426,6 +427,63 @@ Chronicle.register('permissions', {
           bodyEl.appendChild(warning);
         }
       }
+    }
+
+    // --- Tell the players now ---
+    // A tick under Everyone, off each time the page is loaded: the page's
+    // slip goes to every player at the table once the page is open to all.
+    var tell = { url: '', id: '', here: null, on: false, state: '' };
+    (function () {
+      var m = /^(\/campaigns\/[^\/]+)\/entities\/([^\/]+)\/permissions$/.exec(config.endpoint || '');
+      if (!m || !corner || el.getAttribute('data-category-dm-only') === 'true') return;
+      tell.url = m[1] + '/table/show';
+      tell.id = decodeURIComponent(m[2]);
+    })();
+
+    function askWhoIsHere() {
+      if (!tell.url || !editable) return;
+      Chronicle.apiFetch(tell.url).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+        if (!b || typeof b.here !== 'number') return;
+        tell.here = b.here;
+        renderBody();
+      }).catch(function () { /* the tick is simply not offered */ });
+    }
+
+    function renderTell(list, mode) {
+      if (tell.here === null || mode === 'custom') return;
+      var row = document.createElement('label');
+      row.className = 'perm-tell';
+      var box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = tell.on || tell.state === 'told';
+      box.disabled = tell.state === 'telling' || tell.state === 'told';
+      var words = document.createElement('span');
+      words.textContent = tell.state === 'told' ? 'The players were told' : 'Tell the players now';
+      var n = document.createElement('span');
+      n.className = 'perm-tell-n';
+      n.textContent = tell.state === 'told' ? '' : tell.here + ' at the table';
+      box.addEventListener('change', function () {
+        tell.on = box.checked;
+        // Open already: there is no save to wait for.
+        if (tell.on && getMode() === 'everyone' && !state.saving) tellPlayers();
+      });
+      row.appendChild(box); row.appendChild(words); row.appendChild(n);
+      list.insertBefore(row, list.children[1] || null);
+    }
+
+    function tellPlayers() {
+      if (!tell.on || tell.state === 'telling') return;
+      tell.on = false;
+      tell.state = 'telling';
+      renderBody();
+      Chronicle.apiFetch(tell.url, { method: 'POST', body: { entityId: tell.id } }).then(function (r) {
+        if (r.ok) { tell.state = 'told'; renderBody(); return null; }
+        return r.json().then(function (b) { throw new Error((b && (b.message || b.error)) || ''); });
+      }).catch(function (err) {
+        tell.state = '';
+        renderBody();
+        Chronicle.notify(err.message || 'The players weren’t told. Try again.', 'error');
+      });
     }
 
     function createGrantRow(name, roleBadge, icon, subjectType, subjectId, currentPerm) {
@@ -519,6 +577,8 @@ Chronicle.register('permissions', {
           // The question no longer stands once the change is saved.
           if (corner && card && Chronicle.askSlip) Chronicle.askSlip.close(card);
           showStatus('saved', 'Saved');
+          if (getMode() === 'everyone') tellPlayers();
+          else if (tell.state === 'told') { tell.state = ''; renderBody(); }
           setTimeout(function () {
             state.saved = false;
             showStatus('', '');
@@ -596,6 +656,7 @@ Chronicle.register('permissions', {
     function openCard() {
       if (state.open) return;
       state.open = true;
+      askWhoIsHere();
       if (corner) {
         hideUnsaved();
         void card.offsetWidth;

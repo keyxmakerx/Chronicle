@@ -38,7 +38,12 @@ templ EntityShowPage(cc *campaigns.CampaignContext, entity *Entity, entityType *
 // draws the same body, so a page reads the same in both places; only the page
 // itself offers the page editor (page_editor.go).
 templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *EntityType, ancestors []Entity, children []Entity, showAttributes bool, showCalendar bool, claimingEnabled bool, ownerName string, csrfToken string, userID string) {
-	{{ editor := pageEditorOn(ctx, cc, entity, entityType) }}
+	{{
+		editor := pageEditorOn(ctx, cc, entity, entityType)
+		// Empty parts wait in one line at the end (emptyPartsLine). A page a
+		// game system draws keeps its own panels.
+		quiet := cc.MemberRole >= campaigns.RoleScribe && !hasEntityShowRenderer(ctx, entityType)
+	}}
 	@withPageEditor(editor) {
 		<div
 			class={ layouts.AppFrameClass }
@@ -49,6 +54,7 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 			if editor {
 				data-pe-page
 			}
+			data-quiet-parts?={ quiet }
 		>
 			// A level-up on offer for the player who claimed this page. The DM
 			// Screen's plugin draws the card and answers empty for anyone else, so
@@ -228,6 +234,9 @@ templ entityPageBody(cc *campaigns.CampaignContext, entity *Entity, entityType *
 				// able to disturb a public visitor's page.
 				if cc.MemberRole >= campaigns.RolePlayer {
 					@pageFilesMount(cc, entity)
+				}
+				if quiet {
+					@emptyPartsLine()
 				}
 			}
 			// A per-entity calendar is opt-in via the `entity_calendar`
@@ -439,7 +448,12 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 	// the stats they came for a screen further down.
 	{{ canChange := canChangeOwnPage(ctx, cc, entity) }}
 	if entity.HasPicture() || entity.StandIn != nil || canChange {
-		<div class={ "card cb-card overflow-hidden p-0", templ.KV("era-settle", eraViewOf(ctx).Open()) }>
+		<div
+			class={ "card cb-card overflow-hidden p-0", templ.KV("era-settle", eraViewOf(ctx).Open()) }
+			if !entity.HasPicture() && entity.StandIn == nil {
+				data-part-empty="a picture"
+			}
+		>
 			if entity.ImagePath != nil && *entity.ImagePath != "" {
 				if canChange && showsTokenMaker(entityType, entity) {
 					// The picture stands alone; the Editor tab slides up from its
@@ -493,7 +507,7 @@ templ blockImage(cc *campaigns.CampaignContext, entity *Entity, entityType *Enti
 						data-upload-url="/media/upload"
 						data-csrf-token={ csrfToken }
 					>
-						<button type="button" data-pick class="w-full h-full bg-surface-alt flex flex-col items-center justify-center hover:bg-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+						<button type="button" data-pick data-part-start="press" class="w-full h-full bg-surface-alt flex flex-col items-center justify-center hover:bg-surface transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
 							<svg class="w-8 h-8 text-fg-faint mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
 								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
 							</svg>
@@ -530,7 +544,7 @@ templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bo
 			data-csrf-token={ csrfToken }
 			data-standin
 		>
-			<img src={ standInSrc(ctx, entity.StandIn) } alt={ entity.Name } class="w-full h-56 object-cover"/>
+			@standInImage(entity)
 			<span class="standin-mark">
 				{ standInLabel(entity.StandIn) }
 				if len(entity.StandIn.Others) > 0 {
@@ -544,6 +558,18 @@ templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bo
 				}
 			</span>
 			<button type="button" class="fx-chip is-corner" data-pick aria-label="Add a picture of its own"><i class="fa-solid fa-camera word-ic"></i> Add its own</button>
+		</div>
+	} else {
+		@standInImage(entity)
+	}
+}
+
+// standInImage draws the stand-in. A hero's moves (hero_portrait.js), over the
+// still that stays for a browser that can't.
+templ standInImage(entity *Entity) {
+	if entity.StandIn.Hero != nil {
+		<div class="hero-portrait w-full h-56" data-widget="hero-portrait" data-picture={ heroPictureJSON(entity.StandIn.Hero) }>
+			<img src={ entity.StandIn.Hero.URL } alt={ entity.Name } class="w-full h-full object-cover"/>
 		</div>
 	} else {
 		<img src={ standInSrc(ctx, entity.StandIn) } alt={ entity.Name } class="w-full h-56 object-cover"/>
@@ -619,13 +645,11 @@ templ blockAttributes(cc *campaigns.CampaignContext, entity *Entity, entityType 
 // blockDetails renders the type badge, the shared visibility glance
 // (visibilityGlance gates itself by role, ADR-057), and metadata timestamps.
 templ blockDetails(cc *campaigns.CampaignContext, entity *Entity) {
-	<div class="card cb-card p-4 space-y-4">
+	<div class="card cb-card cb-details p-4 space-y-4">
 		<!-- Type badge -->
 		<div class="flex items-center gap-2 flex-wrap">
-			<span
-				class="inline-flex items-center px-2.5 py-1 rounded-full text-sm font-medium"
-				style={ typeBadgeStyle(entity.TypeColor) }
-			>
+			// The category is a quiet word in the text colour: colour is never decoration.
+			<span class="cb-kind inline-flex items-center text-sm font-medium text-fg-secondary">
 				if entity.TypeIcon != "" {
 					<i class={ fmt.Sprintf("fa-solid %s mr-1.5 text-xs", entity.TypeIcon) }></i>
 				}
@@ -943,7 +967,13 @@ func entityBlockTextContent(config map[string]any) string {
 // blockChildren renders a sub-pages section showing direct children of this entity,
 // plus a "Create sub-page" button for users with write access.
 templ blockChildren(cc *campaigns.CampaignContext, entity *Entity, children []Entity) {
-	<div class="mt-8" data-empty-box?={ len(children) == 0 }>
+	<div
+		class="mt-8"
+		if len(children) == 0 {
+			data-empty-box
+			data-part-empty="a sub-page"
+		}
+	>
 		<div class="flex items-center justify-between mb-4">
 			<h2 class="cb-head text-lg font-semibold text-fg">
 				Sub-pages

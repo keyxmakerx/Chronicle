@@ -154,6 +154,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.GET("/entities/:entityID/relations", api.ListEntityRelations, RequirePermission(PermRead))
 	cg.GET("/entities/:entityID/system-state/:system/:key", api.GetSystemState, RequirePermission(PermRead))
 	cg.PUT("/entities/:entityID/system-state/:system/:key", api.PutSystemState, RequirePermission(PermWrite))
+	cg.PUT("/table-rules", api.PutTableRules, RequirePermission(PermWrite))
 	cg.GET("/entities/:entityID/permissions", api.GetEntityPermissions, RequirePermission(PermRead))
 	cg.PUT("/entities/:entityID/permissions", api.SetEntityPermissions, RequirePermission(PermWrite))
 	// The level-up hold: one side at a time levels a hero up.

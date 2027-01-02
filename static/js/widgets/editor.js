@@ -496,7 +496,18 @@
         });
         editor.on('transaction', function () {
           updateToolbarState(editor, toolbar);
+          if (state.phoneRow) state.phoneRow.refresh();
         });
+        // An editor in a dialog keeps its own short toolbar.
+        if (!local && Chronicle.phoneRow) {
+          state.phoneRow = Chronicle.phoneRow.attach({
+            el: el, editor: editor, secrets: allowSecrets,
+            run: function (cmd) { executeCommand(editor, cmd); },
+            insert: function (action, anchor) { executeInsert(state, action, anchor); },
+            paint: function (row) { updateToolbarState(editor, row); },
+          });
+          if (state.phoneRow) toolbar.classList.add('chronicle-editor__toolbar--desk');
+        }
       }
 
       // Wire mention extension into editor update events so it can
@@ -544,7 +555,11 @@
       // word to it, so unsaved text goes out as the page is hidden.
       if (canEdit) {
         state.onHidden = function () {
-          if (document.visibilityState === 'hidden' && state.dirty && !state.saving) saveContent(state);
+          if (document.visibilityState !== 'hidden') return;
+          if (!state.conflict && !state.dirty) return;
+          // Put by first: the save may never land, and one that does drops it.
+          if (state.conflict || !state.offered) stashDraft(state, textBody(state));
+          if (!state.conflict && !state.saving) saveContent(state);
         };
         document.addEventListener('visibilitychange', state.onHidden);
         // Words that missed their save go out the moment the connection is back.
@@ -585,11 +600,15 @@
       // Save unsaved changes before destroying. With a save already on its
       // way, the words typed since are kept aside and follow it.
       if (findBarState && findBarState.editorState === state) closeFindBar(true);
+      // With a clash open nothing can save, and the choice goes with the
+      // editor, so the words are put by.
+      if (state.conflict) stashDraft(state, textBody(state));
       if (state.dirty && !state.saving) {
         saveContent(state);
       } else if (state.dirty && state.editSeq !== state.savingSeq) {
         state.lastWords = textBody(state);
       }
+      if (state.phoneRow) state.phoneRow.detach();
       if (state.onHidden) document.removeEventListener('visibilitychange', state.onHidden);
       if (state.onOnline) window.removeEventListener('online', state.onOnline);
 
@@ -724,6 +743,7 @@
 
     // Focus the editor. A host that keeps the text says where to start.
     if (!state.local) state.editor.commands.focus('end');
+    if (state.phoneRow) state.phoneRow.sync();
   }
 
   /**
@@ -740,6 +760,7 @@
 
     state.isEditing = false;
     state.editor.setEditable(false, false);
+    if (state.phoneRow) state.phoneRow.sync();
 
     // Hide toolbar and status bar.
     if (state.toolbar) {
@@ -987,7 +1008,10 @@
       case 'mention':
         // Insert @ character at cursor position to trigger the mention popup.
         // The mention extension watches for @ and opens the search dropdown.
-        editor.chain().focus().insertContent('@').run();
+        // Straight after a word an @ is part of an address, so it gets a space.
+        var $at = editor.state.selection.$from;
+        var glued = /\S$/.test($at.parent.textBetween(0, $at.parentOffset, ' ', ' '));
+        editor.chain().focus().insertContent(glued ? ' @' : '@').run();
         // Manually nudge the mention extension to check for the trigger.
         if (state.mentionExt) {
           state.mentionExt.onUpdate(editor);
@@ -1190,6 +1214,7 @@
       // JSON yet; open the HTML so editing starts from what the page shows.
       openText(state.editor, data.entry_html);
     }
+    state.loaded = true;
     if (typeof data.rev === 'number') state.rev = data.rev;
     if (data.locked === true && state.headerEl) {
       state.locked = true;
@@ -1207,6 +1232,8 @@
       enterEditMode(state);
       forgetWriteNow();
     }
+    state.base = textBody(state).entry;
+    offerDraft(state);
   }
 
   /** The text as the entry endpoints take it. */
@@ -1232,6 +1259,46 @@
       state.editor.commands.setContent(typeof content === 'string' && content.charAt(0) === '{' ? JSON.parse(content) : content, { emitUpdate: true });
       return true;
     },
+  };
+
+  /**
+   * For a page that takes the editor away: saves what is unsaved and answers
+   * true once nothing is, false when it could not be, so the words stay put.
+   */
+  Chronicle.EditorFlush = function (el) {
+    var state = editors.get(el);
+    if (!state) return Promise.resolve(true);
+    state.failed = false;
+    return new Promise(function (done) {
+      (function look() {
+        if (state.conflict) return done(false);
+        if (state.saving) return setTimeout(look, 50);
+        if (!state.dirty) return done(true);
+        if (state.failed) return done(false);
+        saveContent(state);
+        setTimeout(look, 50);
+      })();
+    });
+  };
+
+  /**
+   * Adds stored HTML as its own paragraph after the one the caret is in, or in
+   * its place when that one is empty. False until the text has loaded.
+   */
+  Chronicle.EditorInsertParagraph = function (el, html) {
+    var state = editors.get(el);
+    if (!state || !state.loaded || !state.editor.isEditable) return false;
+    var editor = state.editor, $at = editor.state.selection.$to;
+    var from = $at.depth ? $at.before(1) : $at.pos;
+    var to = $at.depth ? $at.after(1) : $at.pos;
+    var empty = $at.depth === 1 && $at.parent.type.name === 'paragraph' && !$at.parent.content.size;
+    var box = document.createElement('div');
+    box.innerHTML = String(html || '');
+    if (!box.querySelector('p, ul, ol, blockquote, h1, h2, h3, pre')) box.innerHTML = '<p>' + box.innerHTML + '</p>';
+    // The writer goes on from the end of it.
+    editor.chain().insertContentAt(empty ? { from: from, to: to } : to, box.innerHTML)
+      .focus(null, { scrollIntoView: false }).run();
+    return true;
   };
 
   /** Nothing in it: no words, no hint, no picture or other piece. */
@@ -1268,19 +1335,29 @@
             state.saving = false;
             if (state.editor.isDestroyed) {
               // The editor is gone, so there is nowhere to show the choice.
-              Chronicle.notify('Your last changes were not saved: someone else saved this text first.', 'error');
+              stashDraft(state, state.lastWords || body);
+              Chronicle.notify('Your last changes were not saved: someone else saved this text first. Open it again to put them back.', 'error');
               return null;
             }
             showConflict(state, data);
             return null;
           });
         }
-        if (!res.ok) throw new Error('Save failed: ' + res.status);
+        if (!res.ok) {
+          // "not_saved" carries words for the writer, who now holds the only
+          // copy of the text.
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            var err = new Error('Save failed: ' + res.status);
+            if (data && (data.error === 'not_saved' || res.status === 401)) err.say = data.message;
+            throw err;
+          });
+        }
         return res.json().catch(function () { return {}; });
       })
       .then(function (data) {
         if (data === null) return; // a clash; the bar is showing
         if (data && typeof data.rev === 'number' && state.rev !== null) state.rev = data.rev;
+        state.base = body.entry;
         state.saving = false;
         // Words typed while this save was on its way are not in it yet.
         if (state.editSeq !== savedSeq) {
@@ -1289,15 +1366,19 @@
           return;
         }
         state.dirty = false;
+        if (state.stashed) dropDraft(state);
         setStatus(state.statusEl, 'saved');
         updateSaveButton(state.toolbar, false);
         Chronicle.markClean('editor');
       })
       .catch(function (err) {
+        state.failed = true;
         console.error('[Editor] Save error:', err);
-        Chronicle.notify('Failed to save content', 'error');
+        // A reload is often what follows, and it never closes the editor.
+        stashDraft(state, state.lastWords || (state.editor.isDestroyed ? body : textBody(state)));
+        Chronicle.notify(err.say || 'Failed to save content', 'error');
         state.saving = false;
-        setStatus(state.statusEl, 'error', 'Failed to save');
+        setStatus(state.statusEl, 'error', err.say || 'Failed to save');
       });
   }
 
@@ -1395,6 +1476,83 @@
       state.conflictBar.parentNode.removeChild(state.conflictBar);
     }
     state.conflictBar = null;
+  }
+
+  // --- Words put by ---
+  // Text that could not be saved is kept in this tab, under the endpoint and
+  // the reader, and offered back when the same text is next opened. Signing
+  // out clears it (boot.js); a session that ran out does not.
+
+  function draftKey(state) {
+    var reader = document.documentElement.getAttribute('data-signed-in') || '';
+    return 'chronicle-draft:' + reader + ':' + state.endpoint;
+  }
+
+  function stashDraft(state, body) {
+    if (!state.endpoint || Chronicle.signingOut) return;
+    try {
+      sessionStorage.setItem(draftKey(state), JSON.stringify({
+        entry: body.entry, rev: body.base_rev !== undefined ? body.base_rev : state.rev, base: state.base
+      }));
+      state.stashed = true;
+    } catch (e) { /* storage refused: the warning already said it is unsaved */ }
+  }
+
+  function dropDraft(state) {
+    state.stashed = false;
+    state.offered = false;
+    try { sessionStorage.removeItem(draftKey(state)); } catch (e) { /* nothing to drop */ }
+  }
+
+  // changedSince: is the text here another than the one the kept words were
+  // written over? Not every reader is sent a revision, and some endpoints have
+  // none, so without one the texts themselves are compared.
+  function changedSince(draft, state) {
+    if (typeof draft.rev === 'number' && typeof state.rev === 'number') return draft.rev !== state.rev;
+    return draft.base !== state.base;
+  }
+
+  function offerDraft(state) {
+    if (!state.endpoint || state.locked || !state.canEdit) return;
+    if (Chronicle.sameReader && !Chronicle.sameReader()) return;
+    var draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem(draftKey(state))); } catch (e) { return; }
+    var mine = draft && parseEntry(draft.entry);
+    if (!mine) return;
+    if (draft.entry === textBody(state).entry) { dropDraft(state); return; }
+
+    var bar = document.createElement('div');
+    bar.className = 'chronicle-editor__conflict chronicle-editor__draft';
+    bar.setAttribute('role', 'alert');
+    var msg = document.createElement('p');
+    msg.className = 'chronicle-editor__conflict-msg';
+    msg.textContent = 'You have words here that were not saved.';
+    var actions = document.createElement('div');
+    actions.className = 'chronicle-editor__conflict-actions';
+    var back = conflictButton('Put it back', true);
+    back.addEventListener('click', function () {
+      var doc = mine;
+      // Someone saved since these words were written: keep theirs below, as
+      // "Keep both" does, rather than write over it.
+      if (changedSince(draft, state) && !isBlank(state.editor.state.doc)) {
+        doc = { type: 'doc', content: (mine.content || []).concat({ type: 'horizontalRule' }, state.editor.getJSON().content || []) };
+      }
+      bar.remove();
+      dropDraft(state);
+      if (!state.isEditing) enterEditMode(state);
+      state.editor.commands.setContent(doc, { emitUpdate: true });
+    });
+    var away = conflictButton('Throw it away', false);
+    away.addEventListener('click', function () {
+      bar.remove();
+      dropDraft(state);
+    });
+    actions.appendChild(back);
+    actions.appendChild(away);
+    bar.appendChild(msg);
+    bar.appendChild(actions);
+    state.el.insertBefore(bar, state.contentEl);
+    state.offered = true;
   }
 
   // --- Status ---

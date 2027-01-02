@@ -73,7 +73,7 @@ func TestMarkCompleteCarriesAnswers(t *testing.T) {
 	}
 	done := weeklySeries("2026-12-10")
 	done.Status = StatusCompleted
-	if next := newTestSessionService(repo).(*sessionService).generateNextOccurrence(context.Background(), &done); next == nil {
+	if next, _ := newTestSessionService(repo).(*sessionService).generateNextOccurrence(context.Background(), &done); next == nil {
 		t.Fatal("want the next night")
 	}
 	if got != "s1 2026-12-17" {

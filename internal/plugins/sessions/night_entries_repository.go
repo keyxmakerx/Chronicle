@@ -14,6 +14,9 @@ type NightEntryRepository interface {
 	// night and member is left as it is.
 	InsertNightEntry(ctx context.Context, row NightEntryRow) error
 	// ListNightEntries returns every entry recorded for one night.
+	// ListEntriesOfSessions returns every night's entries of the game nights,
+	// each night's in ListNightEntries' order.
+	ListEntriesOfSessions(ctx context.Context, sessionIDs []string) ([]NightEntryRow, error)
 	ListNightEntries(ctx context.Context, sessionID, occurrenceDate string) ([]NightEntryRow, error)
 	// MoveNightEntries points the entries of one night at another, and
 	// returns the ones it moved. An entry the target night already has for
@@ -89,6 +92,17 @@ func (r *nightEntryRepository) ListNightEntries(ctx context.Context, sessionID, 
 		FROM session_night_entries
 		WHERE session_id = ? AND occurrence_date = ?
 		ORDER BY created_at, user_id`, sessionID, occurrenceDate)
+}
+
+func (r *nightEntryRepository) ListEntriesOfSessions(ctx context.Context, sessionIDs []string) ([]NightEntryRow, error) {
+	if len(sessionIDs) == 0 {
+		return nil, nil
+	}
+	return r.list(ctx, `
+		SELECT session_id, DATE_FORMAT(occurrence_date, '%Y-%m-%d'), user_id, note_id
+		FROM session_night_entries
+		WHERE session_id IN (`+placeholders(len(sessionIDs))+`)
+		ORDER BY created_at, user_id`, anys(sessionIDs)...)
 }
 
 func (r *nightEntryRepository) MoveNightEntries(ctx context.Context, fromSessionID, fromDate, toSessionID, toDate string) ([]NightEntryRow, error) {

@@ -151,7 +151,7 @@ func TestCampaignCopy_LinksRulesAndNights(t *testing.T) {
 		{ID: "ash-fall", Name: "Ash fall", Icon: "fog", Color: "#777777", Like: "fog",
 			Seasons: calendar.WeatherKindSeasons{Winter: "rare", Spring: "off", Summer: "often", Autumn: "normal"}}}}
 	must("set weather", h.calendars.SetWeatherSettings(ctx, cal.ID, src.ID, weather))
-	must("ask when a day passes", h.calendars.SetAskWhenDayPasses(ctx, cal.ID, src.ID, true))
+	must("ask at a night's end", h.calendars.SetLookBackSettings(ctx, cal.ID, src.ID, true, true))
 
 	// Local words: one on a place, one on an era.
 	_, err = h.rules.SaveWord(ctx, src.ID, fieldrules.WordInput{Word: "gold", Local: "crowns", PlaceID: town.ID, DMOnly: true}, dm)
@@ -273,8 +273,8 @@ func TestCampaignCopy_LinksRulesAndNights(t *testing.T) {
 	if len(newCal.Weekdays) != 2 || newCal.Weekdays[0].IsRestDay || !newCal.Weekdays[1].IsRestDay {
 		t.Errorf("weekdays = %+v, want the second a rest day", newCal.Weekdays)
 	}
-	if !newCal.AskWhenDayPasses {
-		t.Error("ask when a day passes was lost")
+	if !newCal.AskWhenDayPasses || !newCal.AskAtNightEnd {
+		t.Error("asking at a night's end was lost")
 	}
 	gotWeather, err := h.calendars.GetWeatherSettings(ctx, newCal.ID, newID, owned)
 	must("read weather settings", err)

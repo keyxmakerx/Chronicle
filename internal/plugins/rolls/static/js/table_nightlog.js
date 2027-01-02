@@ -42,8 +42,13 @@
     return doc.body.textContent || '';
   }
 
+  // Only a party line reads as Party; one the card does not know is said to
+  // be narrower, never wider.
   function audWords(a) {
-    return a === 'me' ? { icon: 'fa-eye-slash', text: 'Just me' } : { icon: 'fa-users', text: 'Party' };
+    if (a === 'party') return { icon: 'fa-users', text: 'Party' };
+    if (a === 'me') return { icon: 'fa-eye-slash', text: 'Just me' };
+    if (a === 'gm') return { icon: 'fa-user-shield', text: 'For ' + C.gmTerm() };
+    return { icon: 'fa-user-group', text: 'Specific people' };
   }
 
   // Oldest first, compared as instants; the id breaks ties so a redraw never

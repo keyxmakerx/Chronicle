@@ -150,7 +150,7 @@ test('escapeShouldClose: Escape closes, unless a modifier is held', () => {
   assert.equal(L.escapeShouldClose(null), false);
 });
 
-test('nightPageURL: a dated night opens its day; a series with none opens its own page', () => {
-  assert.equal(L.nightPageURL('c 1', { sessionId: 's1', date: '2026-10-10' }), '/campaigns/c%201/game-nights?session=s1&date=2026-10-10');
-  assert.equal(L.nightPageURL('c1', { sessionId: 's1', date: '' }), '/campaigns/c1/game-nights?session=s1');
+test('nightPageURL: a dated night opens its chapter; a series with none names no day', () => {
+  assert.equal(L.nightPageURL('c 1', { sessionId: 's1', date: '2026-10-10' }), '/campaigns/c%201/logbook?night=s1&date=2026-10-10');
+  assert.equal(L.nightPageURL('c1', { sessionId: 's1', date: '' }), '/campaigns/c1/logbook?night=s1');
 });

@@ -7,6 +7,7 @@ package entities
 
 import (
 	"context"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"io"
 	"strconv"
 	"strings"
@@ -254,7 +255,7 @@ func fitSentences(base, name string, kind fitKind, t pageTies, now time.Time) []
 	}
 	if t.Last != nil && kind != fitHero {
 		if day, form := nightDay(t.Last.Date, timeutil.DateDayLong, now); day != "" {
-			href := base + "/sessions/" + t.Last.ID
+			href := nightlink.Href(strings.TrimPrefix(base, "/campaigns/"), t.Last.ID, t.Last.Date, false)
 			out = append(out, fitPart{Text: lastWords(kind, t.Last.Away)}, fitPart{Text: day, Href: href, Date: t.Last.Date, Form: form},
 				fitPart{Text: ", the night of "}, fitPart{Text: t.Last.Name, Href: href}, fitPart{Text: ". "})
 		}
