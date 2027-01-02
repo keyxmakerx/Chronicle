@@ -79,8 +79,10 @@ type LogbookReader struct {
 // NewLogbookReader creates the reader.
 func NewLogbookReader(db *sql.DB) *LogbookReader { return &LogbookReader{db: db} }
 
-// Nights lists every kept, not cancelled night with a recap, a series' own
-// date and each of its other written dates being separate nights. A night with
+// Nights lists every kept night with a recap, a series' own date and each of
+// its other written dates being separate nights. Cancelling a game on one date
+// takes that night out; cancelling a repeating one ends it, and the nights
+// already written stay in the story. A night with
 // no real date sorts by the day it was made, so an undated one keeps its place
 // in the story. Each night's answer is the reader's for that date.
 func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) ([]LogbookNight, error) {
@@ -94,7 +96,7 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 		        ON o.session_id = s.id AND o.user_id = ? AND o.occurrence_date = s.scheduled_date
 		 LEFT JOIN session_night_presence p
 		        ON p.session_id = s.id AND p.user_id = ? AND p.night_date = s.scheduled_date
-		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND (s.status <> ? OR s.is_recurring)
 		   AND s.recap_html IS NOT NULL AND s.recap_html <> ''
 		 UNION ALL
 		 SELECT s.id, s.name, n.night_date, DATE_FORMAT(n.night_date, '%Y-%m-%d'), s.is_recurring, n.recap_html,
@@ -105,11 +107,11 @@ func (r *LogbookReader) Nights(ctx context.Context, campaignID, userID string) (
 		        ON o.session_id = s.id AND o.user_id = ? AND o.occurrence_date = n.night_date
 		 LEFT JOIN session_night_presence p
 		        ON p.session_id = s.id AND p.user_id = ? AND p.night_date = n.night_date
-		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL
 		   AND n.recap_html IS NOT NULL AND n.recap_html <> ''`+
 			// A union orders by its output columns only.
 			` ORDER BY COALESCE(night, DATE(created_at)), created_at, id, slot`,
-		userID, userID, userID, campaignID, StatusCancelled, userID, userID, campaignID, StatusCancelled)
+		userID, userID, userID, campaignID, StatusCancelled, userID, userID, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the logbook's nights: %w", err)
 	}
@@ -170,16 +172,16 @@ func (r *LogbookReader) Recent(ctx context.Context, campaignID, before string, l
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT s.id, s.name, s.scheduled_date AS night, '' AS slot, s.recap_html, s.created_at
 		 FROM sessions s
-		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND (s.status <> ? OR s.is_recurring)
 		   AND s.recap_html IS NOT NULL AND s.recap_html <> '' AND s.scheduled_date < ?
 		 UNION ALL
 		 SELECT s.id, s.name, n.night_date, DATE_FORMAT(n.night_date, '%Y-%m-%d'), n.recap_html, s.created_at
 		 FROM session_night_recaps n
 		 INNER JOIN sessions s ON s.id = n.session_id
-		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL AND s.status <> ?
+		 WHERE s.campaign_id = ? AND s.deleted_at IS NULL
 		   AND n.recap_html IS NOT NULL AND n.recap_html <> '' AND n.night_date < ?
 		 ORDER BY night DESC, created_at DESC, id, slot LIMIT ?`,
-		campaignID, StatusCancelled, before, campaignID, StatusCancelled, before, limit)
+		campaignID, StatusCancelled, before, campaignID, before, limit)
 	if err != nil {
 		return nil, fmt.Errorf("reading the latest written nights: %w", err)
 	}
@@ -332,6 +334,9 @@ type logbookTools struct {
 	// Picture is the night's picture box, set when CanWrite.
 	Picture                        nightPictureView
 	CanEdit, CanTrash, CanComplete bool
+	// TrashAsk is asked before the Trash takes more than the night shown: every
+	// date of its game. Empty for a night that is the row's only one.
+	TrashAsk string
 	// Completes labels the date Mark complete completes (the row's own) when
 	// that is not the night shown.
 	Completes                      string

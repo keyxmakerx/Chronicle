@@ -358,6 +358,7 @@
       section.replaceWith(next);
       wake(next);
       refocus();
+      unsent();
       area.scrollTop += next.getBoundingClientRect().top - top;
       current = -1;
       gather();
@@ -486,6 +487,7 @@
         body: { date: row.getAttribute('data-lb-add'), text: text, audience: row.querySelector('.lb-add-aud').value }
       }, 'Your line could not be added. Try again.').then(function () {
         input.value = '';
+        unsent();
         return refresh(section, margin);
       }).catch(function (err) {
         notify(err.message);
@@ -493,6 +495,16 @@
         row.removeAttribute('data-sending');
         input.readOnly = false;
       });
+    }
+
+    // unsent tells the page whether a line typed here has not been sent, so
+    // leaving asks first. The recap's editor keeps its own mark.
+    function unsent() {
+      if (!Chronicle.markDirty) return;
+      var any = !gone && ([].some.call(root.querySelectorAll('.lb-add-in'), function (i) { return i.value.trim() !== ''; }) ||
+        [].some.call(root.querySelectorAll('.lb-edit-in'), function (i) { return i.value !== i.defaultValue; }));
+      if (any) Chronicle.markDirty('logbook-line');
+      else Chronicle.markClean('logbook-line');
     }
 
     function lineURL(say) {
@@ -519,6 +531,7 @@
         // The saved edit is done with, so it is not carried into the redraw.
         var form = body.text && say.querySelector('.lb-editline');
         if (form) form.remove();
+        unsent();
         return refresh(section, margin).then(function () { back(section, id, control); });
       }).catch(function (err) {
         notify(err.message);
@@ -544,6 +557,7 @@
       if (!open) return;
       var back = open.classList.contains('lb-sure') ? '[data-lb-remove]' : '[data-lb-edit]';
       open.remove();
+      unsent();
       say.classList.remove('is-asking');
       var b = say.querySelector(back);
       if (b) b.focus({ preventScroll: true });
@@ -556,7 +570,7 @@
       var input = make('textarea', 'lb-edit-in');
       input.rows = 2;
       input.maxLength = 500;
-      input.value = editableText(words.innerHTML);
+      input.defaultValue = editableText(words.innerHTML);
       input.setAttribute('aria-label', 'Edit this line');
       form.appendChild(input);
       form.appendChild(quiet('Save', 'data-lb-save'));
@@ -780,6 +794,7 @@
     root.addEventListener('click', onPress, true);
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', onKey);
+    root.addEventListener('input', unsent);
     root.addEventListener('chronicle:answer-saved', onAnswered);
     root.addEventListener('chronicle:picture-saved', onPicture);
     document.addEventListener('pointerdown', onOutside);
@@ -811,6 +826,8 @@
       root.removeEventListener('click', onPress, true);
       root.removeEventListener('click', onClick);
       root.removeEventListener('keydown', onKey);
+      root.removeEventListener('input', unsent);
+      unsent();
       root.removeEventListener('chronicle:answer-saved', onAnswered);
       root.removeEventListener('chronicle:picture-saved', onPicture);
       document.removeEventListener('pointerdown', onOutside);

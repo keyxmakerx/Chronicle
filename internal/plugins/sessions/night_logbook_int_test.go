@@ -442,6 +442,38 @@ func TestDB_NightMargins(t *testing.T) {
 	}
 }
 
+// Cancelling a repeating game stops the nights to come. The ones already
+// written stay in the logbook and are not called cancelled.
+func TestDB_LogbookKeepsACancelledSeries(t *testing.T) {
+	f := newBookFixture(t)
+	f.exec(`UPDATE sessions SET recap=?, recap_html=? WHERE id=?`, "<p>week one</p>", "<p>week one</p>", f.id)
+	f.write(f.id, "2026-10-10", "week two")
+	once := seedSession(t, f.db, f.camp, f.owner, "One-off")
+	f.exec(`UPDATE sessions SET scheduled_date='2026-10-05', recap='<p>x</p>', recap_html='<p>x</p>', status=? WHERE id=?`, StatusCancelled, once)
+	f.exec(`UPDATE sessions SET status=? WHERE id=?`, StatusCancelled, f.id)
+
+	r := NewLogbookReader(f.db)
+	nights, err := r.Nights(context.Background(), f.camp, f.player)
+	if err != nil || len(nights) != 2 || nights[0].ID != f.id || nights[1].ID != f.id {
+		t.Errorf("Nights = %+v %v, want the series' two", nights, err)
+	}
+	if recent, err := r.Recent(context.Background(), f.camp, "2099-01-01", 5); err != nil || len(recent) != 2 {
+		t.Errorf("Recent = %+v %v, want the series' two", recent, err)
+	}
+	if e := openEntry(t, f.book(f.asPlayer(), "?night="+f.id+"&date=2026-10-10", false)); e.Cancelled || !strings.Contains(e.HTML, "week two") {
+		t.Errorf("the written night: %+v", e)
+	}
+	if e := openEntry(t, f.book(f.asPlayer(), "?night="+f.id+"&date=2026-10-17", false)); !e.Cancelled {
+		t.Errorf("a date with no recap is not called cancelled: %+v", e)
+	}
+	// With Repeats off as well, the Trash still takes the other written night.
+	f.exec(`UPDATE sessions SET is_recurring=0 WHERE id=?`, f.id)
+	e := openEntry(t, f.book(f.asOwner(), "?night="+f.id+"&date=2026-10-10", false))
+	if e.Cancelled || e.Detail.Tools == nil || e.Detail.Tools.TrashAsk == "" {
+		t.Errorf("repeats off: %+v", e)
+	}
+}
+
 func TestDB_LogbookAskedNight(t *testing.T) {
 	f := newBookFixture(t)
 	mk := func(name, date, status string) string {

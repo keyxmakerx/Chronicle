@@ -254,6 +254,35 @@ func TestLogbookNight_Tools(t *testing.T) {
 	}
 }
 
+// The Trash takes a repeating game whole, so a chapter of one asks first; a
+// night on its own goes at once, and the list offers Undo.
+func TestLogbookNight_TrashAsks(t *testing.T) {
+	recap, weekly, date := "<p>We rested.</p>", "weekly", "2020-11-13"
+	tests := []struct {
+		name string
+		set  func(s *Session)
+		asks bool
+	}{
+		{"one night", func(*Session) {}, false},
+		{"a repeating game", func(s *Session) { s.IsRecurring, s.RecurrenceType = true, &weekly }, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &Session{ID: "s1", CampaignID: "camp-1", Name: "Friday table", Status: StatusPlanned, ScheduledDate: &date, RecapHTML: &recap}
+			tt.set(s)
+			out := nightFragment(t, nightHandler(s), "s1", reader{role: campaigns.RoleOwner})
+			if !strings.Contains(out, "Move to the Trash") {
+				t.Fatal("no Trash button")
+			}
+			for _, want := range []string{"Move all of Friday table to the Trash?", "Every date goes", "people who answered are told", "Move the whole game"} {
+				if got := strings.Contains(out, want); got != tt.asks {
+					t.Errorf("%q shown = %v, want %v", want, got, tt.asks)
+				}
+			}
+		})
+	}
+}
+
 // A recap a Scribe may not read whole is served without its GM parts, locked,
 // and never put in an editor.
 func TestLogbookNight_LockedRecap(t *testing.T) {

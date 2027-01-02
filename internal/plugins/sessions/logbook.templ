@@ -403,6 +403,10 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 						type="button"
 						class="quiet-word lb-danger"
 						hx-delete={ t.SessionURL }
+						if t.TrashAsk != "" {
+							hx-confirm={ t.TrashAsk }
+							hx-confirm-yes="Move the whole game"
+						}
 						hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, v.CSRFToken) }
 						hx-swap="none"
 					>Move to the Trash</button>

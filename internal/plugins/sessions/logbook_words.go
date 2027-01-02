@@ -5,6 +5,7 @@ package sessions
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -189,4 +190,10 @@ func dayThen(date string, form timeutil.DateForm, after string) templ.Component 
 		_, err := io.WriteString(w, templ.EscapeString(after))
 		return err
 	})
+}
+
+// trashGameQuestion is asked before a repeating game goes to the Trash from
+// one night's chapter, where the button could be read as meaning that night.
+func trashGameQuestion(s *Session) string {
+	return fmt.Sprintf("Move all of %s to the Trash? Every date goes, past nights and their recaps included, not only this one. If a date is still ahead, people who answered are told it was cancelled.", s.Name)
 }
