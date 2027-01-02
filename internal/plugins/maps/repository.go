@@ -187,7 +187,8 @@ const markerCols = `m.id, m.map_id, m.name, m.description,
        m.x, m.y, m.icon, m.color, m.pin_category,
        m.entity_id, lm.id, m.visibility, m.visibility_rules,
        m.created_by, m.foundry_id, m.created_at, m.updated_at,
-       COALESCE(ent.name, ''), COALESCE(et.icon, ''), COALESCE(lm.name, '')`
+       COALESCE(ent.name, ''), COALESCE(et.icon, ''),
+       CASE WHEN lm.deleted_at IS NULL THEN COALESCE(lm.name, '') ELSE '' END`
 
 // markerJoins is the JOIN clause for entity and linked-map display data. The
 // linked map and the linked page are joined only within the pin's own
@@ -195,7 +196,8 @@ const markerCols = `m.id, m.map_id, m.name, m.description,
 // named another campaign's map or page reads as no link at all rather than
 // carrying its name out. A map in the Trash has unreachable pins, but a pin
 // opening it keeps its link: editing that pin must not drop the link a
-// Restore would bring back.
+// Restore would bring back. Its name is left out meanwhile, which is what
+// keeps the page from offering to open it.
 const markerJoins = `JOIN maps src ON src.id = m.map_id AND src.deleted_at IS NULL
      LEFT JOIN entities ent ON ent.id = m.entity_id AND ent.campaign_id = src.campaign_id AND ent.deleted_at IS NULL
      LEFT JOIN entity_types et ON et.id = ent.entity_type_id

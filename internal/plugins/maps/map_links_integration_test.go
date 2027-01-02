@@ -186,6 +186,9 @@ func TestLinks_TreeFiltersPerViewer_Integration(t *testing.T) {
 	if m := barrowPin(); m.LinkedMapID == nil || *m.LinkedMapID != f.barrow {
 		t.Errorf("the pin lost its link while the map is in the Trash: %v", m.LinkedMapID)
 	}
+	if m := barrowPin(); m.LinkedMapName != "" {
+		t.Errorf("the pin still offers to open %q from the Trash", m.LinkedMapName)
+	}
 	if _, err := svc.PurgeTrashedMaps(ctx, time.Now().UTC().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
