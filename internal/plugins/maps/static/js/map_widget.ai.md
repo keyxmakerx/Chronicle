@@ -35,4 +35,6 @@ work for visitors of a public campaign; `/api/v1` does not.
 - It loads Leaflet and MarkerCluster itself; `base.templ` does not. Pins cluster above
   5.
 - An ellipse is drawn as a circle sized from its width.
+- A token's picture stays unseen until it loads. One that fails, because this reader
+  may not open it or it is gone, leaves the letter a token without a picture has.
 - `destroy()` removes the Leaflet map.
