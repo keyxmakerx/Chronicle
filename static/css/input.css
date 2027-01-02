@@ -1349,10 +1349,12 @@
     text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
     text-underline-offset: 3px;
     transition: text-decoration-color var(--dur-micro) var(--ease-standard);
-    user-select: all;
   }
   .chronicle-editor__content a.entity-link:hover,
   .prose a.entity-link:hover { text-decoration-color: currentColor; }
+  /* While writing, a link's name is one piece. While reading it is a link, and
+     a press must not paint it as selected text until the page arrives. */
+  .ProseMirror[contenteditable="true"] a.entity-link { user-select: all; }
 
   /* Fallback for entity links rendered without the class (legacy content). */
   .chronicle-editor__content a[data-mention-id]:not(.entity-link),
@@ -2690,6 +2692,9 @@
     transform: scaleX(1);
     animation: htmx-progress 2s ease-in-out infinite;
   }
+
+  /* Off: the bar is there while the request runs, and holds still. */
+  html[data-motion="off"] body.is-loading #htmx-indicator { animation: none; }
 
   @keyframes htmx-progress {
     0%   { transform: scaleX(0); transform-origin: left; }

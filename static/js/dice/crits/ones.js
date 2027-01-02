@@ -5,7 +5,7 @@ import { PIC, cloud, frameTex, setFrame } from './fx3d.js';
 import { grower, garden, bloom, vine, FEYTX } from './feybloom.js';
 
 var BEAT = 0.55 + 0.9;
-var BROWN = new T.Color('#7a5034'), PINK = new T.Color('#d23a8c'), DRYLEAF = new T.Color('#7a6030'), LEAF = new T.Color('#7fa078');
+var BROWN = new T.Color('#4a2a18'), PINK = new T.Color('#d23a8c'), DRYLEAF = new T.Color('#4a3418'), LEAF = new T.Color('#7fa078'), WHITE = new T.Color('#ffffff'), DEAD = new T.Color('#3a2a1a');
 
 // A reaching tendril (vine or tentacle) from a root to a die, ending in a coil round it.
 function reach(root, Q, s, side, bend, lift, turns) {
@@ -39,12 +39,17 @@ var wilt = stage({ sub: 'WILTING GARDEN', color: '#b8a888', ink: '#c8b890', fumb
     sick.position.set(c.x, 0.8 * s, c.z); sick.intensity = 10 * x.k * w * (0.8 + 0.2 * Math.sin(x.t * 5.3) * Math.sin(x.t * 2.1));
     gr.list.forEach(function (o, i) {
       var ch = o.obj.children[0], m = o.obj.isGroup ? ch : o.obj; if (!m || !m.material) return;
-      if (m.material.map === FEYTX.petal) { ch.rotation.x += 1.0 * w + 0.2 * w * Math.sin(i); ch.scale.y *= 1 - 0.35 * w; ch.scale.x *= 1 - 0.3 * w; m.material.color.copy(PINK).lerp(BROWN, w); m.material.emissive.set('#000000'); }
-      else if (o.obj.isGroup) { m.material.color.setScalar(1 - 0.75 * w); m.material.emissiveIntensity = 0.9 * (1 - w); o.obj.children.forEach(function (sp, j) { if (j) sp.material.opacity *= 1 - w; }); }
-      else { m.material.color.copy(LEAF).lerp(DRYLEAF, w); m.scale.x *= 1 - 0.45 * w; }
+      // Dying reads by shape as well as colour: petals droop flat and shrivel, the small flowers wither
+      // to brown husks on the table, and the leaves shrink to dry slivers.
+      if (m.material.map === FEYTX.petal) { ch.rotation.x += 1.3 * w + 0.2 * w * Math.sin(i); ch.scale.y *= 1 - 0.5 * w; ch.scale.x *= 1 - 0.4 * w; m.material.color.copy(PINK).lerp(BROWN, w); m.material.emissive.set('#000000'); }
+      else if (o.obj.isGroup) { ch.scale.multiplyScalar(1 - 0.5 * w); m.material.color.copy(WHITE).lerp(DEAD, w); m.material.emissiveIntensity = 0.9 * (1 - w); o.obj.children.forEach(function (sp, j) { if (j) sp.material.opacity *= 1 - w; }); }
+      else { m.material.color.copy(LEAF).lerp(DRYLEAF, w); m.scale.x *= 1 - 0.6 * w; m.scale.y *= 1 - 0.2 * w; }
     });
     x.die.group.position.y = x.rest - 0.12 * s * w; shadeDie(x.die, 1 - 0.35 * w);
     sh.material.opacity = 0.7 * x.night; x.key.position.set(c.x + 0.3 * s, 2.2 * s, c.z + 0.4 * s); x.key.intensity = x.night * (16 - 10 * w);
+    // Dead petals flake off and fall as the flower dies.
+    if (w > 0.2) x.once('p', function () { x.fx(spray(x.st, { n: 40, colors: ['#5a2a1e', '#7a3a2a', '#3a2418'], size: s * 0.08, life: [1.8, 2.8], drag: 1.2, g: 1.2, blend: 'normal',
+      spawn: function (j, r) { var a = r() * 6.283, rr = (0.6 + r() * 1.4) * s; return { p: [c.x + Math.cos(a) * rr, (0.4 + r() * 0.6) * s, c.z + Math.sin(a) * rr], v: [Math.cos(a) * 0.4 * s, 0.2 * s, Math.sin(a) * 0.4 * s], delay: r() * 1.4 }; } })); });
     if (w > 0.4) x.once('f', function () { x.fx(spray(x.st, { n: 26, colors: ['#1a140c'], size: s * 0.07, life: [3.5, 4.5], drag: 0.3, g: 0, blend: 'normal', swirl: { x: c.x, z: c.z, k: 3 },
       spawn: function (j, r) { var a = r() * 6.283, rr = (0.8 + r() * 1.2) * s; return { p: [c.x + Math.cos(a) * rr, (0.4 + r() * 1.2) * s, c.z + Math.sin(a) * rr], v: [-Math.sin(a) * 1.5 * s, (r() - 0.5) * 0.4 * s, Math.cos(a) * 1.5 * s], delay: r() * 1.5 }; } })); });
   };
