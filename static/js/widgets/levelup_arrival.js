@@ -186,7 +186,7 @@
       // The story page is the thing being announced.
       if (STORY_PATH.test(W.location.pathname)) return;
       var cssAttr = host.getAttribute('data-css-src') || '';
-      var alive = true, ws = null, wsTimer = null, wsDelay = 0;
+      var alive = true, ws = null, wsTimer = null, wsDelay = 0, ever = false;
       var pending = [];
       var ui = null;
       var stage = 'idle';
@@ -511,13 +511,13 @@
       function connect() {
         if (!alive || typeof W.WebSocket !== 'function') return;
         var url = (W.location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + W.location.host + '/ws?campaign=' + encodeURIComponent(campaignId);
-        var sock, opened = false;
+        var sock;
         try { sock = new W.WebSocket(url); } catch (e) { return; }
         ws = sock;
         sock.addEventListener('open', function () {
           // A reconnect asks what it missed; the first open was covered at load.
           if (wsDelay) catchUp();
-          opened = true;
+          ever = true;
           wsDelay = 0;
         });
         sock.addEventListener('message', function (ev) {
@@ -532,8 +532,10 @@
         sock.addEventListener('close', function () {
           if (ws !== sock) return;
           ws = null;
-          // Never opened: not signed in, or the socket is refused; nothing to follow.
-          if (!alive || !opened) return;
+          // The first socket never opening means not signed in: nothing to
+          // follow. Once one has opened, a retry that fails (the server
+          // restarting, the network gone) keeps retrying with the backoff.
+          if (!alive || !ever) return;
           wsDelay = Math.min(60000, (wsDelay || 1000) * 2);
           wsTimer = setTimeout(connect, wsDelay);
         });
