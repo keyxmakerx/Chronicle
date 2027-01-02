@@ -1666,6 +1666,7 @@
       this.gameNights = config.gameNights === true;
       this.apiBase = config.apiBase;
       this.engineSrc = config.engineSrc; // chronicle_gen.js, loaded only when an editor paints weather
+      this.skyShowSrc = config.skyShowSrc; // calendar_sky_show.js, loaded only for the Director's side
       this.skyRailSrc = config.skyRailSrc; // calendar_sky_rail.js, loaded only for the owner's sky controls
       this.yearTrackSrc = config.yearTrackSrc; // calendar_year_track.js, loaded only when an editor opens Edit
       this.moonRevealsSrc = config.moonRevealsSrc; // calendar_moon_reveals.js: a hidden moon's reveal controls, loaded when an editor opens Edit
@@ -1769,7 +1770,9 @@
       this._eraOpen = null;
       this._eraOpener = null;
       if (this.skyRail) { this.skyRail.destroy(); this.skyRail = null; }
+      if (this.skyShow) { this.skyShow.destroy(); this.skyShow = null; }
       if (this.skyDock) this.skyDock.destroy();
+      if (this._unfollow) { this._unfollow(); this._unfollow = null; }
       if (this._eventDrawer) this._eventDrawer.destroy();
       if (window.Chronicle && Chronicle.calendarGameNight) Chronicle.calendarGameNight.destroy(this);
       if (this._resizeHandler) window.removeEventListener('resize', this._resizeHandler);
@@ -1961,7 +1964,62 @@
       this._bindTimeBar();
       this._skyDay();
       this._mountSkyRail();
+      this._mountSkyShow();
+      if (!this._unfollow && SkyPane.Scene && SkyPane.Scene.follow) this._unfollow = SkyPane.Scene.follow(this.campaignId, function () { self._worldMoved(); });
     },
+
+    // Someone moved the date or the weather, perhaps this page itself: what is
+    // on screen is read again and drawn only if it differs. Never while the
+    // calendar is being edited; the next re-read brings it then. A page
+    // resting on today's month goes along with today; one that was turned
+    // elsewhere, or has a card open, stays where it is.
+    _worldMoved: function () {
+      var self = this, was = this.cal, gen = this._audGen, view = this.view;
+      var busy = function () { return gen !== self._audGen || self._pvPending || self._handsOn() || self.cal !== was || !self.calEl.isConnected; };
+      if (!this.apiBase || busy()) return Promise.resolve();
+      var read = function (path) {
+        return Chronicle.apiFetch(self._aud(self.apiBase + path), { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }, function () { return null; });
+      };
+      // A second change that came while the first was being read is read again on its own.
+      var overtaken = function () { return gen === self._audGen && self.cal !== was && self.calEl.isConnected; };
+      return read('').then(function (cal) {
+        if (overtaken()) return self._worldMoved();
+        if (!cal || !cal.id || busy()) return;
+        var KEYS = ['current_year', 'current_month', 'current_day', 'current_hour', 'current_minute'];
+        var moved = KEYS.some(function (k) { return (cal[k] || 0) !== (was[k] || 0); });
+        var newDay = KEYS.slice(0, 3).some(function (k) { return cal[k] !== was[k]; });
+        var atToday = view.y === was.current_year && view.m === was.current_month;
+        var go = newDay && atToday && !self.wingFor && self.view === view ? { y: cal.current_year, m: cal.current_month } : self.view;
+        return Promise.all([read('/events?year=' + go.y + '&month=' + go.m), read('/weather/days?year=' + go.y)]).then(function (got) {
+          if (overtaken()) return self._worldMoved();
+          if (busy()) return;
+          var key = self.monthKey(go.y, go.m), by = null, same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+          if (Array.isArray(got[1])) { by = {}; got[1].forEach(function (w) { by[w.month + '_' + w.day] = w; }); }
+          var evs = Array.isArray(got[0]) && !same(got[0], self.eventsByMonth[key]), wx = by && !same(by, self.weatherByYear[go.y]) || !same(cal.weather, was.weather);
+          // What is shown to everyone, and where the party is: its land, its snow, a sky of its own.
+          var skyMoved = ['sky_now', 'sky_place', 'sky_land', 'sky_seasons'].filter(function (k) { return !same(cal[k] || null, was[k] || null); });
+          if (skyMoved.length) { skyMoved.forEach(function (k) { was[k] = cal[k]; }); self._skyDay(); }
+          if (!moved && !evs && !wx) return;
+          // A new day can show a player events, moons and weather that were not theirs to see yesterday.
+          if (newDay || evs) self.eventsByMonth = {};
+          if (newDay) { self.rollsByMonth = {}; self.nightsByMonth = {}; }
+          if (newDay || wx) { self.weatherByYear = {}; if (self.canAuthorDmOnly) self.placeWxByYear = {}; }
+          if (Array.isArray(got[0])) self.eventsByMonth[key] = got[0];
+          if (by) self.weatherByYear[go.y] = by;
+          if (moved) { MoonMath.index(cal); self.cal = cal; self._anchor = realAnchor(cal); }
+          else was.weather = cal.weather;
+          if (self.view !== go) { self.view = go; self._eraFade = true; }
+          if (!self._players && (newDay || wx)) self.fetchForecast(true);
+          self.renderMonth();
+          self.renderToday(moved);
+          self.refreshWing();
+          if (wx) self.skyWeatherChanged();
+          return self.fetchMonth(self.cal.current_year, self.cal.current_month).then(function () { self._skyDay(); });
+        });
+      });
+    },
+    // The calendar is being edited: nothing may change under the hand.
+    _handsOn: function () { return !!(this._editor && this._editor.editing) || !!this.evPreview; },
 
     // The owner's hand controls for the sky's look (the horizon rail),
     // loaded on first use so no one else downloads them.
@@ -1980,17 +2038,34 @@
       document.head.appendChild(s);
     },
 
+    // "Show it now", loaded on its own so players never download it.
+    _mountSkyShow: function () {
+      var self = this;
+      if (!this.canAuthorDmOnly || this.skyShow || !this.skyShowSrc) return;
+      var mount = function () {
+        if (!self.skyDock || self.skyShow || !Chronicle.calendarSkyShow) return;
+        try { self.skyShow = Chronicle.calendarSkyShow.mount(self); } catch (e) { self.skyShow = null; }
+      };
+      if (Chronicle.calendarSkyShow) { mount(); return; }
+      var s = document.createElement('script');
+      s.src = this.skyShowSrc;
+      s.onload = mount;
+      document.head.appendChild(s);
+    },
+
     // Today's sky, redrawn only when the moment or today's events change.
     // The calendar and events here are already what this viewer may see.
     _skyDay: function () {
       var c = this.cal, p = this._skyPrev;
       // A preview shows only that day's own weather, never today's.
-      if (p) c = Object.assign({}, c, { current_year: p.y, current_month: p.m, current_day: p.d, current_hour: p.h, current_minute: p.min, weather: null });
+      if (p) c = Object.assign({}, c, { current_year: p.y, current_month: p.m, current_day: p.d, current_hour: p.h, current_minute: p.min, weather: null, sky_now: null, sky_place: null });
+      // A sky being picked for everyone shows here first.
+      else if (this._showPick) c = Object.assign({}, c, { sky_now: this._showPick });
       this._paintTimeBar();
       if (!this.skyDock || !this.eventsByMonth[this.monthKey(c.current_year, c.current_month)]) return;
       var evs = this.eventsOnDay(c.current_year, c.current_month, c.current_day);
       var sig = [this.calendarId, c.current_year, c.current_month, c.current_day, c.current_hour, c.current_minute].join('/') + '|' +
-        evs.map(function (e) { return e.id + ':' + (e.updated_at || ''); }).join(',');
+        evs.map(function (e) { return e.id + ':' + (e.updated_at || ''); }).join(',') + '|' + JSON.stringify([c.sky_now, c.sky_place, c.sky_land, c.sky_seasons]);
       if (sig === this._skySig) return;
       this._skySig = sig;
       this.skyDock.setDay(c, evs);
@@ -2038,7 +2113,7 @@
     // --------------------------------------------------------------
     _timeBarHTML: function () {
       var set = this._canSetToday(), hpd = this._hoursPerDay();
-      return '<button type="button" class="timetab" id="cal5-timetab" aria-expanded="false" aria-controls="cal5-timebar" hidden><i class="fa-solid fa-clock" aria-hidden="true"></i>Time</button>' +
+      return '<div class="skytabs"><button type="button" class="timetab" id="cal5-timetab" aria-expanded="false" aria-controls="cal5-timebar" hidden><i class="fa-solid fa-clock" aria-hidden="true"></i>Time</button></div>' +
         '<div class="timebar" id="cal5-timebar" role="group" aria-label="Time" hidden>' +
           '<div class="tbr"><span class="tbl"></span><span class="tbw"></span><span class="tbd"></span><span class="tbsp"></span>' +
             (set ? '<button type="button" class="tbq" data-tb-date aria-haspopup="dialog">Pick a date</button>' : '') +
@@ -2107,6 +2182,7 @@
     // a sky there is nothing to look at, so the date form stands in.
     openTimeBar: function (from) {
       var bar = $('#cal5-timebar', this.el);
+      if (this.skyShow) this.skyShow.close();
       if (!bar || !this.skyDock) { if (this._canSetToday()) this.showSetToday(from || $('#cal5-todaypill .tdset', this.el)); return; }
       if (!this.skyDock.S.layout) this.skyDock.fold(true);
       this._timeUp = true;
@@ -2223,7 +2299,8 @@
       if (!bar) return;
       var up = !!this._timeUp && !!this.skyDock;
       bar.hidden = !up;
-      tab.hidden = up || !this.skyDock || !!this._players;
+      tab.hidden = up || !this.skyDock || !!this._players || !!(this.skyShow && this.skyShow.up);
+      if (this.skyShow) this.skyShow.paint();
       tab.setAttribute('aria-expanded', String(up));
       if (!up) return;
       var c = this.cal, p = this._lookAt(), away = !!this._skyPrev, mph = this._minutesPerHour(), day = this._hoursPerDay() * mph;

@@ -83,6 +83,22 @@ func (a placeDirectoryAdapter) TerrainOf(ctx context.Context, campaignID, entity
 	return a.pages.OwnTerrain(ctx, e, director)
 }
 
+func (a placeDirectoryAdapter) SkiesOver(ctx context.Context, campaignID, entityID string, director bool) ([]calendar.PlaceSkyAt, error) {
+	e, err := a.pages.GetByID(ctx, entityID)
+	if err != nil || e == nil || e.CampaignID != campaignID {
+		if err != nil && !isNotFound(err) {
+			return nil, err
+		}
+		return nil, nil
+	}
+	got, err := a.pages.SkiesOver(ctx, e, director)
+	out := make([]calendar.PlaceSkyAt, len(got))
+	for i, p := range got {
+		out[i] = calendar.PlaceSkyAt{PageID: p.PageID, Sky: p.Sky}
+	}
+	return out, err
+}
+
 // fieldClimateAdapter gives pages' climate fields the calendar's climates and
 // weather (entities.FieldClimate). With the calendar switched off a field
 // still lists the climates, but there is no world climate and no weather.

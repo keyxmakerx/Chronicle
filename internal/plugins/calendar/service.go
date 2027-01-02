@@ -419,6 +419,11 @@ type CalendarService interface {
 	// reading and returns how many changed. A locked day is skipped by
 	// generated writes; a painted write clears the lock.
 	LockDayWeather(ctx context.Context, calendarID, campaignID string, dates []DayDate, locked bool) (int, error)
+	// The sky the Director shows everyone for a while (sky_show.go).
+	SkyShowChoices(ctx context.Context, calendarID, campaignID string) (*SkyShowChoices, error)
+	StartSkyShow(ctx context.Context, calendarID, campaignID string, in SkyShowInput) (string, *SkyNow, error)
+	KeepSkyShow(ctx context.Context, calendarID, campaignID, id string) error
+	StopSkyShow(ctx context.Context, calendarID, campaignID, id string) error
 	// ListWeatherForecast is the blurred outlook players are shown for the
 	// days after the calendar's today. Empty when forecasts are off.
 	ListWeatherForecast(ctx context.Context, calendarID, campaignID string, v permissions.Viewer) ([]ForecastEntry, error)
@@ -486,13 +491,15 @@ type calendarService struct {
 	// forecastKey keys the players' weather forecast blur; see
 	// weather_forecast.go.
 	forecastKey []byte
+	// skyShows is what "Show it now" has on (sky_show.go).
+	skyShows *skyShows
 }
 
 // NewCalendarService constructs a CalendarService over the four
 // repositories.
 func NewCalendarService(calRepo CalendarRepository, eventRepo EventRepository, kindRepo EventKindRepository, weatherRepo WeatherRepository) CalendarService {
 	return &calendarService{calRepo: calRepo, eventRepo: eventRepo, kindRepo: kindRepo, weatherRepo: weatherRepo,
-		forecastKey: randomForecastKey()}
+		forecastKey: randomForecastKey(), skyShows: newSkyShows()}
 }
 
 // SetForecastSecret keys the players' weather forecast from the site secret,
@@ -875,7 +882,10 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 	if err := s.redactMoonLore(ctx, cal.CampaignID, cal.Moons, v); err != nil {
 		return nil, err
 	}
-	cal.SkyLand = s.skyLand(ctx, cal, v)
+	land, climate := s.skyLand(ctx, cal, v)
+	cal.SkyLand, cal.SkySeasons = land, cal.skySeasons(climate)
+	cal.SkyPlace = s.skyPlace(ctx, cal, v)
+	cal.SkyNow = s.skyShows.get(cal.ID)
 	return cal, nil
 }
 
@@ -1139,6 +1149,9 @@ func (s *calendarService) loadSubresources(ctx context.Context, cal *Calendar) e
 		return fmt.Errorf("load weather: %w", err)
 	}
 	cal.Weather = weather
+	if weather != nil && ownKind(weather.PresetID) {
+		weather.Look = s.kindLooks(ctx, cal.ID)[*weather.PresetID]
+	}
 	return nil
 }
 
@@ -3480,10 +3493,13 @@ func (s *calendarService) ListDayWeather(ctx context.Context, calendarID, campai
 		return nil, err
 	}
 	out, err := s.listWorldDays(ctx, cal, year, month, v)
-	if err != nil || v.SkipsPerUserRules() {
-		return out, err
+	if err == nil && !v.SkipsPerUserRules() {
+		out, err = s.overlayParty(ctx, cal, out, year, month, v)
 	}
-	return s.overlayParty(ctx, cal, out, year, month, v)
+	if err != nil {
+		return nil, err
+	}
+	return s.drawLooks(ctx, cal.ID, out), nil
 }
 
 // listWorldDays is the calendar's own readings cut to what v may see.

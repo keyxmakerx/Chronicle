@@ -262,7 +262,7 @@ func (h *CalendarAPIHandler) todayWeather(c *echo.Context, cal *calendar.Calenda
 					CalendarID: cal.ID, PresetID: d.PresetID, PresetLabel: d.PresetLabel, Icon: d.Icon,
 					Color: d.Color, TemperatureCelsius: d.TemperatureCelsius, Wind: d.Wind,
 					Precipitation: d.Precipitation, ZoneID: d.ZoneID, ZoneName: d.ZoneName,
-					Description: d.Description, UpdatedAt: d.UpdatedAt,
+					Description: d.Description, Look: d.Look, UpdatedAt: d.UpdatedAt,
 				}
 			}
 		}

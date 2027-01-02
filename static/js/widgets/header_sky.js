@@ -18,10 +18,6 @@
 (function () {
   'use strict';
 
-  // How stale the world's clock may get on a page left open; the header
-  // outlives boosted navigation, so it re-reads the calendar this often.
-  var REFRESH_MS = 5 * 60 * 1000;
-
   function clock() { return window.MotionRest ? window.MotionRest.now() : performance.now() / 1000; }
   function resting() { return !!(window.MotionRest && window.MotionRest.still()); }
 
@@ -44,7 +40,7 @@
     this.rm = !!o.still || this.S.reduced();
     this.model = null; this.W = 0; this.H = 0; this.pace = 0; this.raf = 0; this.tmo = 0; this.onScreen = true;
     this._tick = function () { self.tick(); };
-    this._kick = function () { self.maybeRefresh(); self.kick(); };
+    this._kick = function () { self.kick(); };
     this._glChange = function () { self.paint(clock()); self.kick(); };
     if (window.MotionRest) window.MotionRest.onWake(this._kick);
     if (window.SkyGL) window.SkyGL.onChange(this._glChange);
@@ -58,13 +54,14 @@
       this.io.observe(el);
     }
     this.load();
+    // The header outlives boosted navigation, so it follows the world's date and weather itself.
+    this._unfollow = this.S.follow ? this.S.follow(this.cid, function () { self.load(); }) : null;
   }
 
   // load reads the calendar as this viewer may see it, the day's events and
   // the day's own weather. A failure leaves whatever is showing in place.
   Sky.prototype.load = function () {
     var self = this, S = this.S, base = '/campaigns/' + encodeURIComponent(this.cid) + '/calendars/' + encodeURIComponent(this.calid);
-    this.loadedAt = Date.now();
     return S.getJSON(base).then(function (cal) {
       return Promise.all([
         S.getJSON(base + '/events?year=' + cal.current_year + '&month=' + cal.current_month).catch(function () { return []; }),
@@ -79,6 +76,7 @@
           dayWeather: got[1], skym: window.SkyWorld.makeSkym(cal), landSeed: S.seed(self.calid),
           width: 0, height: 0, reduced: self.rm, glide: prev ? prev.glide : null
         };
+        if (S.stirFor) S.stirFor(prev, self.model);
         self.measure();
         self.paint(clock());
         self.el.classList.add('is-ready');
@@ -100,9 +98,6 @@
       weather: st.weatherLabel, moonsUp: st.moons.filter(function (M) { return M.up && M.y < st.L.hor; }).length
     };
     this.el.dispatchEvent(new CustomEvent('chronicle:sky', { detail: this.now }));
-  };
-  Sky.prototype.maybeRefresh = function () {
-    if (!document.hidden && !this.gone && Date.now() - (this.loadedAt || 0) > REFRESH_MS) this.load();
   };
 
   Sky.prototype.measure = function () {
@@ -181,6 +176,7 @@
 
   Sky.prototype.destroy = function () {
     this.gone = true;
+    if (this._unfollow) this._unfollow();
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.tmo) clearTimeout(this.tmo);
     this.raf = 0; this.tmo = 0;

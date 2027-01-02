@@ -210,7 +210,7 @@
         bind(2, op.moon ? moonTex(op.moon, dpr) : pic ? pic.t : small.none);
         if (op.u) setAll(P, op.u);
         if (op.p === 'sky') GS.setU(gl, P, 'uStars', [op.u.uStars[0], op.u.uStars[1], op.u.uStars[2] * k, pic ? 1 : 0]);
-        else if (op.p === 'sun') GS.setU(gl, P, 'uSunS', [op.u.uSunS[0], pic ? 1 : 0, op.u.uSunS[2], 0]);
+        else if (op.p === 'sun') GS.setU(gl, P, 'uSunS', [op.u.uSunS[0], pic ? 1 : 0, op.u.uSunS[2], op.u.uSunS[3]]);
         else if (op.ramp && k < 1) GS.setU(gl, P, 'uPm', [op.u.uPm[0], op.u.uPm[1], op.u.uPm[2] * k, op.u.uPm[3]]);
         if (op.stars) { gl.bindVertexArray(starVao); gl.drawArrays(gl.POINTS, 0, starN); gl.bindVertexArray(vaoNone); return; }
         if (op.s) {

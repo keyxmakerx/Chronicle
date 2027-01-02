@@ -87,6 +87,18 @@ func TestAddClimateFieldsOnceKeepsADeletedField(t *testing.T) {
 	}
 }
 
+// The same for the skies a place can have, whose names both lists carry.
+func TestSkyChoicesAreTheCalendarsPlaceSkies(t *testing.T) {
+	if len(entities.Skies) != len(calendar.PlaceSkies) {
+		t.Fatalf("%d skies on pages, %d in the calendar", len(entities.Skies), len(calendar.PlaceSkies))
+	}
+	for i, c := range entities.Skies {
+		if p := calendar.PlaceSkies[i]; c.ID != p.ID || c.Name != p.Label {
+			t.Errorf("sky %d is %+v on pages, %+v in the calendar", i, c, p)
+		}
+	}
+}
+
 // The sky pane's lands are listed twice because the calendar and entities
 // plugins never import each other; this keeps the two lists one list.
 func TestTerrainChoicesAreTheCalendarsSkyLands(t *testing.T) {

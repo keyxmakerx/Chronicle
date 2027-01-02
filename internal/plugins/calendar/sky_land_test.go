@@ -86,7 +86,7 @@ func TestSkyLand(t *testing.T) {
 				v = pwDirector
 			}
 			cal := &Calendar{ID: "cal", CampaignID: "camp", CurrentYear: 5, CurrentMonth: 2, CurrentDay: 10}
-			if got := svc.skyLand(context.Background(), cal, v); got != tt.want {
+			if got, _ := svc.skyLand(context.Background(), cal, v); got != tt.want {
 				t.Fatalf("skyLand = %q, want %q", got, tt.want)
 			}
 		})

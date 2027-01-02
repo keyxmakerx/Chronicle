@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -54,6 +55,51 @@ func TestListDayWeather_PlayersSeeOnlyUpToToday(t *testing.T) {
 				t.Errorf("got %d days, want %d: %+v", len(got), tt.want, got)
 			}
 		})
+	}
+}
+
+// A day of an owner's kind carries how the sky draws it, for every viewer;
+// built-in weather carries nothing and costs no settings read.
+func TestListDayWeather_OwnKindsCarryTheirLook(t *testing.T) {
+	id := func(s string) *string { return &s }
+	days := []DayWeather{
+		{Year: 5, Month: 1, Day: 1, PresetID: id("rain")},
+		{Year: 5, Month: 1, Day: 2, PresetID: id("red-sand")},
+		{Year: 5, Month: 1, Day: 3, PresetID: id("quiet-haze")},
+		{Year: 5, Month: 1, Day: 4, PresetID: id("deleted-kind")},
+		{Year: 5, Month: 1, Day: 5},
+	}
+	kinds := []WeatherKind{
+		{ID: "red-sand", Name: "Red sand", Icon: "storm", Color: "#c9a878", Like: "sandstorm", Look: &WeatherKindLook{Effect: "dust-wall", Tint: "#a03020", Dark: true}},
+		{ID: "quiet-haze", Name: "Quiet haze", Icon: "fog", Color: "#c9a878", Like: "mist"},
+	}
+	want := map[int]*WeatherLook{2: {Like: "sandstorm", Effect: "dust-wall", Tint: "#a03020"}, 3: {Like: "mist"}}
+	for _, role := range []int{int(permissions.RoleOwner), int(permissions.RolePlayer)} {
+		v := permissions.RequestViewer(role, "u1")
+		reads, upTo := 0, len(days)
+		repo := &fakeWeatherRepo{
+			listDaysFn: func(context.Context, string, int, int) ([]DayWeather, error) {
+				return append([]DayWeather(nil), days[:upTo]...), nil
+			},
+			getSettingsFn: func(context.Context, string) (*WeatherSettings, error) {
+				reads++
+				return &WeatherSettings{Kinds: kinds}, nil
+			},
+		}
+		svc := dayWeatherFixture(repo)
+		got, err := svc.ListDayWeather(context.Background(), "cal", "camp", 5, 0, v)
+		if err != nil || len(got) != len(days) || reads != 1 {
+			t.Fatalf("role %d: %d days, %d settings reads, err %v", role, len(got), reads, err)
+		}
+		for _, d := range got {
+			if !reflect.DeepEqual(d.Look, want[d.Day]) {
+				t.Errorf("role %d day %d: look %+v, want %+v", role, d.Day, d.Look, want[d.Day])
+			}
+		}
+		reads, upTo = 0, 1
+		if _, err := svc.ListDayWeather(context.Background(), "cal", "camp", 5, 0, v); err != nil || reads != 0 {
+			t.Errorf("role %d: built-in weather read the settings %d times, err %v", role, reads, err)
+		}
 	}
 }
 

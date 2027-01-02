@@ -286,6 +286,14 @@ const MsgBellRang MessageType = "bell.rang"
 // type.
 const MsgTalkChanged MessageType = "talk.changed"
 
+// MsgCalendarSkyChanged tells every member's open pages that the world's date
+// or weather moved, or that the Director shows everyone another sky or stops, so each reads the calendar again for what its own viewer
+// may see. The calendar.* messages above carry the stored row and reach the
+// Director only; this one goes to players, so it carries nothing: not which
+// calendar, which a player may not know of, and not what changed. Browsers
+// only, and the Foundry module for a shown sky. Not a change-feed type.
+const MsgCalendarSkyChanged MessageType = "calendar.sky.changed"
+
 // Cut scene messages. None is a change-feed type: a reconnecting screen asks
 // GET /campaigns/:id/cutscenes/mine for what it may still play, so a scene is
 // never replayed from the feed.

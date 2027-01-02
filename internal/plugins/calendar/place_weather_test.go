@@ -75,6 +75,8 @@ type fakeDirectory struct {
 	terrain  map[string]string       // each page's own terrain
 	// pages whose terrain field is kept from players
 	privateTerrain map[string]bool
+	// the skies over each page, nearest first
+	skies map[string][]PlaceSkyAt
 }
 
 func (d fakeDirectory) ClimatePlaces(context.Context, string) ([]ClimatePlace, error) {
@@ -99,6 +101,9 @@ func (d fakeDirectory) TerrainOf(_ context.Context, _ string, id string, directo
 		return ""
 	}
 	return d.terrain[id]
+}
+func (d fakeDirectory) SkiesOver(_ context.Context, _ string, id string, _ bool) ([]PlaceSkyAt, error) {
+	return d.skies[id], nil
 }
 func (d fakeDirectory) PlaceName(_ context.Context, _ string, id string) (string, bool) {
 	n, ok := d.names[id]

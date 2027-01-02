@@ -213,6 +213,17 @@
       var cc = P.clit || [.8, .8, .82];
       for (var c = 0; c < 9; c++) { var cx = Wpx * h(c, 7), cy = H * (.12 + .45 * h(c, 8)), rx = Wpx * (.12 + .12 * h(c, 9)); var cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx); cg.addColorStop(0, css(cc, .55 * wx.cloud)); cg.addColorStop(1, css(cc, 0)); ctx.fillStyle = cg; ctx.fillRect(cx - rx, cy - rx, rx * 2, rx * 2); }
     }
+    // A bitten sun through an overcast: a pale disc, and the moon as a piece of cloud over it.
+    if (st.eclVeil > .01 && st.eclMoon) {
+      var E = st.eclMoon, er = st.R * .95, ex = st.sp.x, ey = st.sp.y;
+      ctx.save(); ctx.globalAlpha = st.eclVeil;
+      var eg = ctx.createRadialGradient(ex, ey, er, ex, ey, er * 3);
+      eg.addColorStop(0, 'rgba(255,250,238,' + (.4 * (1 - st.ecl * .6)).toFixed(3) + ')'); eg.addColorStop(1, 'rgba(255,250,238,0)');
+      ctx.fillStyle = eg; ctx.fillRect(ex - er * 3, ey - er * 3, er * 6, er * 6);
+      ctx.beginPath(); ctx.arc(ex, ey, er, 0, TAU); ctx.fillStyle = 'rgb(255,250,238)'; ctx.fill();
+      ctx.clip(); ctx.beginPath(); ctx.arc(E.x, E.y, E.r, 0, TAU); ctx.fillStyle = css(W.PAL.mixLin(P.clit || [.8, .8, .82], [0, 0, 0], .55), 1); ctx.fill();
+      ctx.restore();
+    }
     ctx.drawImage(land(Wpx, H, dpr, P, st.landSeed || 1), 0, 0, Wpx, H);
     if (wx.rain > .05) { ctx.strokeStyle = 'rgba(210,222,240,' + (.25 * Math.min(1, wx.rain)).toFixed(3) + ')'; ctx.lineWidth = .8; ctx.beginPath(); for (i = 0; i < Wpx * H / 900 * Math.min(1.6, wx.rain); i++) { var rx0 = h(i, 11) * Wpx, ry0 = h(i, 12) * H; ctx.moveTo(rx0, ry0); ctx.lineTo(rx0 - 2, ry0 + 9); } ctx.stroke(); }
     if (wx.snow > .05) { ctx.fillStyle = 'rgba(244,247,255,' + (.7 * Math.min(1, wx.snow)).toFixed(3) + ')'; for (i = 0; i < Wpx * H / 700 * Math.min(1.6, wx.snow); i++) { ctx.beginPath(); ctx.arc(h(i, 13) * Wpx, h(i, 14) * H, .6 + h(i, 15) * 1.4, 0, TAU); ctx.fill(); } }

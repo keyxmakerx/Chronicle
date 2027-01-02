@@ -3,11 +3,28 @@
    full size, with the moon's bite out of it and the glare coming only from what is left; a black sun is a hole with a crown of light. */
 uniform sampler2D uTex;  /* a photographed corona */
 uniform vec4 uSunK;      /* how much shows, how much is covered, totality, blackness */
-uniform vec4 uSunS;      /* a white rim, 1 when the corona is in, low cloud over it, 0 */
+uniform vec4 uSunS;      /* a white rim, 1 when the corona is in, low cloud over it, how far it is seen through cloud */
 uniform vec3 uStar;      /* the owner's sun colour */
 uniform vec4 uEcl;       /* the moon crossing it: x, y, radius, 1 */
 vec3 hueOf(vec3 c){ return c / max(max(c.r, max(c.g, c.b)), 1e-4); }
+/* A bitten sun through an overcast, laid over the cloud: a pale, soft-edged disc one could look at, the cloud lit thinly
+   round it, and the moon only as the piece that is missing. Cloud of uneven thickness crosses it. */
+void veiled(){
+  float R = uSun.z, r0 = length(vP - uSun.xy), dm = length(vP - uEcl.xy), soft = max(R * .1, uPx);
+  float sun1 = 1.0 - smoothstep(R - soft, R + soft, r0), moon1 = 1.0 - smoothstep(uEcl.z - soft, uEcl.z + soft, dm);
+  vec2 q = vP / R * vec2(.045, .1);
+  float thick = smoothstep(.36, .66, n2(q - vec2(uT * .006, 0.0)) * .6 + n2(q * 2.3 - vec2(uT * .011, .3)) * .4);
+  float thin = mix(1.0, .3, thick), sd = max(max(r0 - R, uEcl.z - dm), 0.0) / R, left = 1.0 - smoothstep(.97, 1.0, uSunK.y);
+  float glow = exp(-sd * 2.6) * .3 + exp(-max(r0 - R, 0.0) / R * .7) * .1, ring = uSunK.z * .5 * exp(-max(dm - uEcl.z, 0.0) / uEcl.z * 2.2) * step(uEcl.z * .97, dm);
+  vec3 pale = mix(vec3(1.0), vec3(1.0, .95, .86), .6) * uStar;
+  float near = 1.0 - smoothstep(R * 3.2, R * 6.0, r0);
+  vec3 c = pale * left * thin * (sun1 * (1.0 - moon1) * .95 + glow * (1.0 - moon1 * sun1 * .9)) + vec3(.8, .86, 1.0) * ring * thin;
+  float a = max(sun1 * (1.0 - moon1) * .6, moon1 * (sun1 * .45 + .5 * uSunK.z)) * thin;
+  float k = uSunS.w;
+  o = vec4(c * k * near, a * k);
+}
 void main(){
+  if (uSunS.w > 0.0){ veiled(); return; }
   vec2 d = vP - uSun.xy;
   float R = uSun.z, low = 1.0 - smoothstep(0.0, 12.0, uSun.w), rc = max(R * .28, 3.0) * (1.0 + .5 * low);
   float ek = smoothstep(.001, .03, uSunK.y), vis = uSunK.x, black = uSunK.w;

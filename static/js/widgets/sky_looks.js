@@ -330,10 +330,12 @@
       var l = clamp(o.L, lo, hi), c = o.C < .025 ? Math.min(o.C, ch) : clamp(o.C, cl, ch);
       return okLin(l, c, o.h);
     };
-    /* A design colour carried to the owner's hue: its own lightness, the tint's hue, never greyer than a hint of colour. */
+    /* A design colour carried to the owner's: the tint's hue, and lighter or darker by as much as the tint is lighter or
+       darker than plain sand, so the parts of an effect keep their contrast. A tint that is nearly grey turns it grey. */
     L.hueTo = function(hex, tint){
       if (!tint) return hex;
-      var a = okOf(hex), t = okOf(tint), rgb = okLin(a.L, Math.max(a.C, Math.min(.12, t.C) * .9, .06), t.h);
+      var a = okOf(hex), t = okOf(tint), vivid = Math.max(a.C, Math.min(.12, t.C) * .9, .06) * Math.min(1, t.C / .05);
+      var rgb = okLin(clamp(a.L + .8 * (t.L - .75), .06, .97), vivid, t.h);
       return L.linHex(rgb);
     };
     L.linHex = function(rgb){ return '#' + rgb.map(function(v){ v = clamp(v, 0, 1); v = v <= .0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055; return ('0' + Math.round(v * 255).toString(16)).slice(-2); }).join(''); };
@@ -353,16 +355,32 @@
 
     /* ── A weather as the renderer sees it: a built-in id, or an owner's kind with its look. ── */
     /* A Chronicle weather row as the renderer sees it. A built-in Calendaria
-       preset draws with its own physics; a campaign's own preset id draws like
-       the built-in its icon and precipitation are closest to. */
+       preset draws with its own physics; an owner's kind draws the effect and
+       colour picked for it over the weather it is like (the row's look), or without
+       one like the built-in its icon and precipitation are closest to. The
+       day's wind reading goes with it. */
     var SPECS = {};
     L.spec = function(w){
       if (!w) return {id:'clear', like:'clear', builtin:true, label:'Clear skies'};
-      var id = w.preset_id || 'clear', key = id + '|' + (w.preset_label || '') + '|' + (w.icon || '') + '|' + JSON.stringify(w.precipitation || null);
+      var id = w.preset_id || 'clear', own = !L.PHYS[id] && w.look || {}, wind = windOf(w.wind);
+      var key = JSON.stringify([id, w.preset_label, w.icon, w.precipitation, own.like, own.effect, own.tint, wind]);
       if (SPECS[key]) return SPECS[key];
-      var like = L.PHYS[id] ? id : likeOf(w);
-      return (SPECS[key] = {id:id, like:like, builtin:true, label:w.preset_label || id});
+      var like = L.PHYS[id] ? id : L.PHYS[own.like] ? own.like : likeOf(w);
+      var s = {id:id, like:like, builtin:true, label:w.preset_label || id};
+      if (L.EFFECTS[own.effect] || own.tint) s.look = {effect:L.EFFECTS[own.effect] ? own.effect : null, tint:own.tint};
+      if (wind) s.wind = wind;
+      return (SPECS[key] = s);
     };
+    /* A wind reading as the sky uses it: how strong, 0 to 1 (a speed, or the middle of its named tier), and the compass
+       bearing it blows from; null for what the reading doesn't say. */
+    var TIERS = {calm:3, light:13, moderate:30, strong:50, severe:75, extreme:110};
+    function windOf(r){
+      if (!r) return null;
+      var kph = r.speed_kph != null ? +r.speed_kph : TIERS[r.speed_tier], deg = r.direction_degrees != null ? +r.direction_degrees : COMPASS.indexOf(r.direction) * 22.5;
+      var k = kph >= 0 ? Math.round(clamp(1 - Math.exp(-kph / 45), 0, 1) * 100) / 100 : null, from = deg >= 0 ? deg % 360 : null;
+      return k == null && from == null ? null : {k:k, from:from};
+    }
+    var COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
     function likeOf(w){
       var p = w.precipitation || {}, type = p.type || '', k = p.intensity || 0, icon = String(w.icon || '').toLowerCase();
       if (/storm|thunder|lightning/.test(icon)) return 'thunderstorm';
@@ -439,7 +457,7 @@
       if (E.rainTint) R.rainTint = [hx(E.rainTint[0], tint), E.rainTint[1] * Math.min(1, k)];
       if (E.slant) R.slant = Math.max(R.slant, E.slant * w); if (E.heavy) R.heavy = Math.max(R.heavy, E.heavy * w);
       if (E.aurora){ var A = E.aurora; R.aurora.push({c0:hx(A.c0, tint), c1:hx(A.c1, tint), k:A.k * k, alt:A.alt, span:A.span, az:0}); }
-      (E.air || []).forEach(function(a){ R.air.push(Object.assign({}, a, {c:hx(a.c, tint), k:a.k * k, fx:id})); });
+      (E.air || []).forEach(function(a){ R.air.push(Object.assign({}, a, {c:hx(a.c, tint), k:a.k * k, fx:id, own:!!tint})); });
       /* pi: the set's place in its own effect, which seeds its particles, so they keep their places while a change of
          weather lays another weather's sets before them. */
       (E.parts || []).forEach(function(p, j){ R.parts.push(Object.assign({}, p, {c:hx(p.c, tint), c2:hx(p.c2, tint), n:p.n * Math.min(1.25, .35 + .65 * k), a:p.a * Math.min(1, .55 + .45 * k), rb:tint ? 0 : p.rb, fx:id, pi:j})); });
@@ -451,7 +469,7 @@
       if (E.sun){ if (E.sun.dim) R.sun.dim = Math.max(R.sun.dim, E.sun.dim * w); if (E.sun['void']) R.sun['void'] = Math.max(R.sun['void'], E.sun['void'] * Math.min(1, k)); if (E.sun.tint){ R.sun.tint = hx(E.sun.tint, tint); R.sun.tk = 1; } }
       if (E.stars) R.stars = Math.min(R.stars, 1 + (E.stars - 1) * w);
       /* An owner's tint colours the air itself a little: fog and haze take its hue. */
-      if (tint && main){ R.fogTint = [tint, .45 * Math.min(1, m)]; R.rainTint = R.rainTint || ((R.rain + R.snow + R.hail) > 0 ? [hx('#a8c4e6', tint), .55 * Math.min(1, m)] : null); }
+      if (tint && main){ R.light *= clamp(1 + .9 * (okOf(tint).L - .6), .6, 1); R.fogTint = [tint, .45 * Math.min(1, m)]; R.rainTint = R.rainTint || ((R.rain + R.snow + R.hail) > 0 ? [hx('#a8c4e6', tint), .55 * Math.min(1, m)] : null); }
     }
     function mixSky(a, b){ var t = b[1] / Math.max(1e-6, a[1] + b[1]); return [L.linHex(PAL.mixLin(PAL.hexLin(a[0]), PAL.hexLin(b[0]), t)), Math.min(.8, a[1] + b[1] * .6)]; }
 
@@ -459,7 +477,8 @@
        physics; an owner's kind uses its look over the physics of the weather it is like. */
     L.resolve = function(spec){
       if (!spec) return null;
-      if (spec._R && spec._Rkey === JSON.stringify(spec.look || null) + spec.like) return spec._R;
+      var memo = JSON.stringify([spec.look, spec.like, spec.wind]);
+      if (spec._R && spec._Rkey === memo) return spec._R;
       var builtin = !!spec.builtin, like = spec.like || spec.id, ph = L.PHYS[like] || L.PHYS.clear, look = spec.look || {};
       var main = look.effect || L.PRESET_EFFECT[like] || 'clear', acc = (look.accents || []).filter(function(a){ return L.EFFECTS[a] && a !== main; }).slice(0, 2);
       var s = look.strength != null ? clamp(+look.strength, 0, 1) : .6, m = builtin ? 1 : .3 + .95 * s, tint = look.tint || null;
@@ -469,7 +488,10 @@
       /* Rolling fog is thinner overall and lies in banks along the valley that roll by; plain fog is one even veil. */
       if (like === 'rolling-fog' && !look.effect){ R.drift = 3.2; R.fog *= .7; R.air.push({t:'blob', c:'#dde2e6', k:.9, sx:.03, sy:0, v:[-.1, .3], d:1}); }
       if (like === 'dust-devil' && !look.effect){ R.funnel = {c:'#c9a878', k:.9, w:.32}; R.fog *= .3; if (R.sky) R.sky[1] *= .3; }
-      spec._R = R; spec._Rkey = JSON.stringify(spec.look || null) + spec.like;
+      /* The day's own reading sets most of the wind; a storm keeps the better part of its own, so a hurricane with a
+         mild number is still one. */
+      if (spec.wind && spec.wind.k != null){ var own = R.wind; R.wind = .25 * own + .75 * spec.wind.k; if (own > .7) R.wind = Math.max(R.wind, own * .8); }
+      spec._R = R; spec._Rkey = memo;
       return R;
     };
     /* Two recipes part of the way from one to the other: numbers ease across, layers fade out and in. */
@@ -528,7 +550,10 @@
     };
 
     /* One particle at time t. Positions wrap through the sky with a margin, so none pops in at an edge. */
-    function particle(p, i, t, W, H, sc, wind, seed){
+    /* run is how far the wind has carried things (SkyPane's state): s in seconds of a plain breeze, g in seconds of
+       this wind; both count down when it blows the other way. */
+    function particle(p, i, t, W, H, sc, wind, seed, run){
+      if (!run) run = {s:t, g:wind * t};
       var r1 = h(i, seed), r2 = h(i, seed + 1.3), r3 = h(i, seed + 2.7), r4 = h(i, seed + 4.1), r5 = h(i, seed + 5.9);
       var z = .35 + .65 * r1, sp = .5 + .5 * z, m = 24 * sc, Wm = W + 2 * m, Hm = H + 2 * m;
       var vx = p.v[0] * sc * sp, vy = p.v[1] * sc * sp, wob = (p.wob || 0) * sc * z, per = TEMPO.sway * (.8 + .45 * r4);
@@ -544,7 +569,7 @@
          and low keeps a set down in front of the middle range, never up against the sky over the far one. */
       if (p.mode === 'wander'){
         var bd = p.band || [.12, .9], Rw = (10 + 22 * r4) * sc * (p.wob || 12) / 12, wv = .3 + .3 * r3, mw = 24 * sc, Ww = W + 2 * mw;
-        o.x = wrap(r2 * Ww + p.v[0] * sc * (.5 + .5 * z) * t + Rw * Math.sin(t * wv + r3 * TAU) + Rw * .4 * Math.sin(t * wv * 2.3 + r5 * TAU), Ww) - mw;
+        o.x = wrap(r2 * Ww + p.v[0] * sc * (.5 + .5 * z) * run.s + Rw * Math.sin(t * wv + r3 * TAU) + Rw * .4 * Math.sin(t * wv * 2.3 + r5 * TAU), Ww) - mw;
         o.y = H * (bd[0] + (bd[1] - bd[0]) * r3) + (p.swing ? Math.min(Rw * .5, p.swing * H) : Rw * .5) * Math.cos(t * wv * 1.3 + r2 * TAU);
         if (p.low && F.ridgeAt) o.y = Math.max(o.y, F.ridgeAt(1, o.x, W, H) + 3 * sc);
         if (p.wink){ var pw = p.wink * (.7 + .6 * r4), uw = wrap(t / pw + r5, 1); o.a = Math.pow(Math.sin(Math.PI * smooth01(0, .6, uw)), 2); }
@@ -556,7 +581,7 @@
       /* Wraiths drift and coil, each round its own slow path. */
       if (p.mode === 'swirl'){
         var Rs = (18 + 30 * r4) * sc, ws = .35 + .25 * r3;
-        o.x = wrap(r2 * (W + 80) + p.v[0] * sc * t + Rs * Math.sin(t * ws + r3 * TAU), W + 80) - 40; o.y = H * (.25 + .5 * r3) + Rs * .4 * Math.cos(t * ws * 1.3 + r2 * TAU);
+        o.x = wrap(r2 * (W + 80) + p.v[0] * sc * run.s + Rs * Math.sin(t * ws + r3 * TAU), W + 80) - 40; o.y = H * (.25 + .5 * r3) + Rs * .4 * Math.cos(t * ws * 1.3 + r2 * TAU);
         return o;
       }
       if (p.mode === 'spark'){
@@ -584,8 +609,8 @@
         o.a = smooth01(0, .14, u4) * (1 - smooth01(.72, 1, u4)) * (.72 + .28 * h(i * 3 + fq, seed));
         return o;
       }
-      var x0 = r2 * Wm, y0 = r3 * Hm, drift = p.mode === 'fall' || p.mode === 'blow' ? wind * 22 * sc * sp : 0;
-      o.x = wrap(x0 + (vx + drift) * t + wob * Math.sin(t * TAU / per + r4 * TAU), Wm) - m;
+      var x0 = r2 * Wm, y0 = r3 * Hm, drift = p.mode === 'fall' || p.mode === 'blow' ? 22 * sc * sp : 0;
+      o.x = wrap(x0 + vx * run.s + drift * run.g + wob * Math.sin(t * TAU / per + r4 * TAU), Wm) - m;
       o.y = wrap(y0 + vy * t + (p.mode === 'drift' ? wob * .6 * Math.cos(t * TAU / (per * 1.3) + r5 * TAU) : p.mode === 'blow' ? wob * .3 * Math.sin(t * 3 + r4 * 9) : 0), Hm) - m;
       if (p.spin){ o.rot = r5 * TAU + t * p.spin * (r4 > .5 ? 1 : -1) * (.6 + .6 * r3); o.flip = Math.cos(t * p.spin * 1.7 + r2 * TAU); }
       /* Rising things kindle near the ground and burn out as they climb. */

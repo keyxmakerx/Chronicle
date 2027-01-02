@@ -258,6 +258,40 @@ func skyLabel(p *calendar.SkyEventPayload, moons []string) string {
 	return s
 }
 
+// storedSkyText is an event's own sky for a lookup: the words skyLabel uses,
+// then the `sky:` map that would write it again, so an AI can send back a
+// changed one. Nothing for an event with no sky, or one that no longer reads.
+func storedSkyText(cal *calendar.Calendar, payload *string) string {
+	if payload == nil {
+		return ""
+	}
+	p, err := calendar.ParseSkyEventPayload(*payload)
+	if err != nil || p == nil {
+		return ""
+	}
+	p.Generated = nil
+	var moons []string
+	for _, id := range p.Moons {
+		for _, mo := range cal.Moons {
+			if mo.ID == id {
+				moons = append(moons, mo.Name)
+			}
+		}
+	}
+	raw, _ := json.Marshal(p) // plain struct: cannot fail
+	var fields map[string]any
+	if json.Unmarshal(raw, &fields) != nil {
+		return ""
+	}
+	delete(fields, "moons")
+	if len(moons) > 0 {
+		// A `sky:` map names moons; the stored ids mean nothing to a writer.
+		fields["moons"] = moons
+	}
+	out, _ := json.Marshal(fields)
+	return ", " + skyLabel(p, moons) + " `sky: " + string(out) + "`"
+}
+
 func withSky(summary string, sky skySpec) string {
 	if sky.label != "" {
 		return summary + ", " + sky.label
