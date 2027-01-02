@@ -51,7 +51,7 @@ func (h *Handler) PlainPlayerCanOpen(ctx context.Context, file *MediaFile) (bool
 		}
 	}
 	// No user id: a page shared with one player only does not count.
-	viewable, err := h.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, ids, int(campaigns.RolePlayer), "")
+	viewable, err := pagesShowing(ctx, h.entityVisibility, h.pagePictures, campaignID, file.ID, ids, int(campaigns.RolePlayer), "")
 	if err != nil {
 		return false, fmt.Errorf("filtering pages for player audience: %w", err)
 	}

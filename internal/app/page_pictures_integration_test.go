@@ -13,8 +13,8 @@ import (
 )
 
 // A picture on a page open to everyone, in a block the category's layout keeps
-// for the Director, is not listed for anyone below the Director's team;
-// one on a page that shows it is.
+// for the Director, is neither listed for nor served to anyone below the
+// Director's team; the same picture on a page that shows it is.
 func TestPagePictures_KeptByLayout(t *testing.T) {
 	db := dbtest.Open(t, dbtest.Options{Prefix: "chronicle_pagepic_"})
 	ctx := context.Background()
@@ -66,16 +66,27 @@ func TestPagePictures_KeptByLayout(t *testing.T) {
 		if !listed[shown] || listed[kept] != sees || total != len(list) {
 			t.Errorf("owner %v: listed %d of %d, kept picture %v, want %v", user == owner, len(list), total, listed[kept], sees)
 		}
+		for id, want := range map[string]bool{shown: true, kept: sees} {
+			f, err := files.GetByID(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := h.MemberCanOpen(ctx, f, user); err != nil || got != want {
+				t.Errorf("owner %v: opens the kept one %v = %v, %v; want %v", user == owner, id == kept, got, err, want)
+			}
+		}
 	}
 }
 
-// The picture list is given the rule.
+// The media server and the merge decision are both given the rule.
 func TestRegisterRoutesWiresPagePictures(t *testing.T) {
 	src, err := os.ReadFile("routes.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(src), "mediaHandler.SetPagePictures(entities.NewPagePictures(") {
-		t.Error("routes.go no longer wires what pages show into the picture list")
+	for _, call := range []string{"mediaHandler.SetPagePictures(pagePictures)", "mediaService.SetPagePictures(pagePictures)"} {
+		if !strings.Contains(string(src), call) {
+			t.Errorf("routes.go no longer calls %s", call)
+		}
 	}
 }

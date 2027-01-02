@@ -704,12 +704,12 @@ func (h *Handler) pageShowsFile(ctx context.Context, file *MediaFile, userID str
 	if err != nil {
 		return false, fmt.Errorf("finding media references: %w", err)
 	}
-	return h.anyRefViewable(ctx, campaignID, userID, refs)
+	return h.anyRefViewable(ctx, campaignID, file.ID, userID, refs)
 }
 
-// anyRefViewable reports whether at least one referencing page is visible to
-// the viewer. An unwired filter is an error, so the caller refuses.
-func (h *Handler) anyRefViewable(ctx context.Context, campaignID, userID string, refs []MediaRef) (bool, error) {
+// anyRefViewable reports whether at least one referencing page shows the file
+// to the viewer. An unwired filter is an error, so the caller refuses.
+func (h *Handler) anyRefViewable(ctx context.Context, campaignID, mediaID, userID string, refs []MediaRef) (bool, error) {
 	if len(refs) == 0 {
 		return false, nil
 	}
@@ -724,7 +724,7 @@ func (h *Handler) anyRefViewable(ctx context.Context, campaignID, userID string,
 			ids = append(ids, ref.EntityID)
 		}
 	}
-	viewable, err := h.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, ids, h.viewerVisibilityRole(campaignID, userID), userID)
+	viewable, err := pagesShowing(ctx, h.entityVisibility, h.pagePictures, campaignID, mediaID, ids, h.viewerVisibilityRole(campaignID, userID), userID)
 	if err != nil {
 		return false, fmt.Errorf("filtering viewable entities: %w", err)
 	}
@@ -1079,7 +1079,7 @@ func (h *Handler) checkEntityScopedAccess(ctx context.Context, file *MediaFile, 
 	}
 
 	// Decision 1: at least one referencing entity must be visible to this
-	// viewer.
+	// viewer, and show them the picture.
 	if h.entityVisibility == nil {
 		// Misconfiguration, not a policy outcome — the caller logs this
 		// loudly and returns the same generic 404 as a real denial.
@@ -1098,7 +1098,7 @@ func (h *Handler) checkEntityScopedAccess(ctx context.Context, file *MediaFile, 
 
 	role := h.viewerVisibilityRole(campaignID, userID)
 
-	viewable, err := h.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, entityIDs, role, userID)
+	viewable, err := pagesShowing(ctx, h.entityVisibility, h.pagePictures, campaignID, file.ID, entityIDs, role, userID)
 	if err != nil {
 		return false, fmt.Errorf("filtering viewable entities for access check: %w", err)
 	}
@@ -1635,7 +1635,7 @@ func (h *Handler) CampaignMediaRefs(c *echo.Context) error {
 		return err
 	}
 
-	refs = h.filterViewableRefs(ctx, cc, auth.GetUserID(c), refs)
+	refs = h.filterViewableRefs(ctx, cc, mediaID, auth.GetUserID(c), refs)
 
 	// Cards are named to Directors only: a player or Scribe learning which
 	// card wears a picture would learn what a face-down card is.
@@ -1657,7 +1657,7 @@ func (h *Handler) CampaignMediaRefs(c *echo.Context) error {
 // promoted VisibilityRole() (co-DM parity with checkEntityScopedAccess).
 // Fails closed: a nil filter or filter error empties the list rather than
 // risk showing a page name the viewer cannot open.
-func (h *Handler) filterViewableRefs(ctx context.Context, cc *campaigns.CampaignContext, userID string, refs []MediaRef) []MediaRef {
+func (h *Handler) filterViewableRefs(ctx context.Context, cc *campaigns.CampaignContext, mediaID, userID string, refs []MediaRef) []MediaRef {
 	if len(refs) == 0 {
 		return refs
 	}
@@ -1677,7 +1677,7 @@ func (h *Handler) filterViewableRefs(ctx context.Context, cc *campaigns.Campaign
 		entityIDs = append(entityIDs, ref.EntityID)
 	}
 
-	viewable, err := h.entityVisibility.FilterViewableEntityIDs(ctx, cc.Campaign.ID, entityIDs, cc.VisibilityRole(), userID)
+	viewable, err := pagesShowing(ctx, h.entityVisibility, h.pagePictures, cc.Campaign.ID, mediaID, entityIDs, cc.VisibilityRole(), userID)
 	if err != nil {
 		slog.Error("media: filtering viewable entities for media refs failed; hiding all references",
 			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
