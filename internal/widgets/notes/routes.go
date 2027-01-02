@@ -37,6 +37,7 @@ func registerNoteJSONRoutes(cg *echo.Group, h *Handler, player echo.MiddlewareFu
 
 	// Journal views: the list, search, link labels, page references, bulk.
 	cg.GET("/notes/index", h.Index, player)
+	cg.GET("/notes/on-pages", h.OnPages, player)
 	cg.GET("/notes/search", h.Search, player)
 	cg.GET("/notes/labels", h.Labels, player)
 	cg.GET("/notes/page-refs", h.PageRefs, player)

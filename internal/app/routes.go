@@ -5501,6 +5501,7 @@ func (a *App) RegisterRoutes() {
 	notePages := &notesPagesAdapter{svc: entityService}
 	noteHandler.SetPageNamer(notePages)
 	noteHandler.SetPageLinker(notePages)
+	noteHandler.SetPlayerNotes(&pageNotesAdapter{players: entityNotesService, addons: addonService})
 	// Each game night gives every member a Journal entry; the night's log
 	// reads the ones the DM can read for the check-in.
 	nightEntries := sessions.NewNightEntryService(sessionsRepo, sessions.NewNightEntryRepository(a.DB),
@@ -5629,6 +5630,9 @@ func (a *App) RegisterRoutes() {
 		return addonService.IsEnabledForCampaign(ctx, campaignID, addons.JotNotesAddonSlug)
 	})
 	notesApp := notes.RegisterAppGrantRoutes(e, noteHandler, noteGrantHandler, noteGrants, notesAppGate, campaignService, authService)
+	// The jot panel lists a page's Player Notes too, each kind over its own
+	// routes and rules.
+	entity_notes.RegisterAppRoutes(notesApp, entityNotesHandler, addonService)
 	// The editor's @ page picker, as the player sees pages.
 	notesApp.GET("/entities/search", entityHandler.SearchAPI, campaigns.RequireViewAccess())
 	notesApp.GET("/entities/:eid/preview", entityHandler.PreviewAPI, campaigns.RequireViewAccess())

@@ -27,6 +27,10 @@ type Service interface {
 	// campaign that viewer can read, newest first.
 	ListInCampaign(ctx context.Context, viewer ViewerContext) ([]Note, error)
 
+	// ListOwn returns the notes viewer wrote on any page of their campaign,
+	// newest first.
+	ListOwn(ctx context.Context, viewer ViewerContext) ([]Note, error)
+
 	// Get returns one note if viewer can read it. Returns NotFound
 	// (rather than Forbidden) when the viewer can't see it, to avoid
 	// leaking existence to unprivileged users.
@@ -149,6 +153,17 @@ func (s *service) ListInCampaign(ctx context.Context, viewer ViewerContext) ([]N
 	return notes, nil
 }
 
+func (s *service) ListOwn(ctx context.Context, viewer ViewerContext) ([]Note, error) {
+	if viewer.CampaignID == "" || viewer.UserID == "" {
+		return nil, apperror.NewBadRequest("campaign and viewer are required")
+	}
+	notes, err := s.repo.ListByAuthor(ctx, viewer)
+	if err != nil {
+		return nil, apperror.NewInternal(err)
+	}
+	return notes, nil
+}
+
 func (s *service) Get(ctx context.Context, id string, viewer ViewerContext) (*Note, error) {
 	n, err := s.repo.FindByID(ctx, id, viewer)
 	if err != nil {
@@ -166,8 +181,10 @@ func (s *service) Update(ctx context.Context, id string, viewer ViewerContext, r
 		return nil, apperror.NewInternal(err)
 	}
 	// Existence-leak prevention: even if the note exists but the viewer
-	// isn't the author, return NotFound.
-	if existing == nil {
+	// isn't the author, return NotFound. The same for the author's own note
+	// in another campaign: an allowed app acts in one campaign only, and the
+	// audience is checked against the viewer's role here, not there.
+	if existing == nil || existing.CampaignID != viewer.CampaignID {
 		return nil, apperror.NewNotFound("note not found")
 	}
 
@@ -233,7 +250,7 @@ func (s *service) Delete(ctx context.Context, id string, viewer ViewerContext) e
 	if err != nil {
 		return apperror.NewInternal(err)
 	}
-	if existing == nil {
+	if existing == nil || existing.CampaignID != viewer.CampaignID {
 		return apperror.NewNotFound("note not found")
 	}
 	if err := s.repo.Delete(ctx, id); err != nil {

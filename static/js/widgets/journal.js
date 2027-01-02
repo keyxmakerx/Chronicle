@@ -40,7 +40,7 @@
   var MIN_EDITOR_PX = 260;
   var DRAWER_PX = 280;
   var ID_RE = /^[0-9a-fA-F-]{8,64}$/;
-  var VIS_ICON = { private: 'fa-eye-slash', party: 'fa-users', gm: 'fa-shield-halved', custom: 'fa-user-group' };
+  var VIS_ICON = { private: 'fa-eye-slash', party: 'fa-users', gm: 'fa-shield-halved', gm_scribe: 'fa-shield-halved', custom: 'fa-user-group' };
   var SIZE_KEY = 'chronicle.journal.listSize';
 
   var JL = null; // Chronicle.JournalList, resolved when the first Journal mounts
@@ -96,6 +96,7 @@
 
     this.notes = [];      // index rows of notes (no folders)
     this.byId = {};       // id -> index row, notes and folders
+    this.pageNotes = [];  // the viewer's notes left on pages (jots, Player Notes)
     this.folders = {};    // id -> {title, parentId, userId, visibility}
     this.members = {};    // userId -> display name
     this.memberList = []; // [{id, name, role}]
@@ -111,6 +112,7 @@
       views: Array.isArray(prefs.views) ? prefs.views : []
     };
     this.contentHits = null;
+    this.pageHits = null;
     this.selected = {};
     this.anchorId = null;
     this.items = [];
@@ -262,8 +264,17 @@
     return this.members[id] || 'Someone';
   };
 
+  /** The notes the viewer left on pages. A failed load keeps the last list. */
+  Journal.prototype.loadPageNotes = function () {
+    var self = this;
+    return Chronicle.apiFetch(this.api('/on-pages')).then(json).then(function (rows) {
+      self.pageNotes = rows || [];
+    }).catch(function () { /* the Journal's own notes still list */ });
+  };
+
   Journal.prototype.loadIndex = function () {
     var self = this;
+    var pages = this.loadPageNotes();
     return Chronicle.apiFetch(this.api('/index')).then(json).then(function (data) {
       self.setIndex((data && data.notes) || []);
       // The server names a night only while the viewer has no entry for it.
@@ -272,7 +283,7 @@
       self.loadFailed = false;
     }).catch(function () {
       self.loadFailed = true;
-    });
+    }).then(function () { return pages; });
   };
 
   /** "7pm", "7:30pm": a night's start as the table says it. */
@@ -419,6 +430,7 @@
         return n && !n.isFolder ? n.title : '';
       },
       contentHits: this.view.scope === 'contents' ? this.contentHits : null,
+      pageHits: this.view.scope === 'contents' ? this.pageHits : null,
       emptyFolders: empty
     };
   };
@@ -441,7 +453,9 @@
       query: v.query, scope: v.scope, filters: v.filters, groupBy: v.groupBy, sortBy: v.sortBy,
       sortDir: v.sortDir, archiveView: v.archiveView, collapsed: v.collapsed
     }, this.ctx);
-    this.items = this.result.items;
+    var pages = JL.pageItems(this.pageNotes, v, this.ctx);
+    this.items = this.result.items.concat(pages.items);
+    this.onPages = pages.matched;
     this.rendered = Math.min(this.items.length, Math.max(CHUNK, this.rendered));
     this.drawRows();
     this.renderFoot();
@@ -485,7 +499,50 @@
   };
 
   Journal.prototype.itemHtml = function (it) {
-    return it.kind === 'header' ? this.headHtml(it) : this.rowHtml(it);
+    if (it.kind === 'header') return this.headHtml(it);
+    return it.kind === 'page' ? this.pageRowHtml(it) : this.rowHtml(it);
+  };
+
+  /**
+   * A note left on a page: its title, or its words when it has none, the page
+   * it is on and who can see it. It opens on its page and is never selected.
+   */
+  Journal.prototype.pageRowHtml = function (it) {
+    var n = it.note;
+    var q = (this.view.query || '').trim();
+    var comfy = this.view.density === 'comfortable';
+    var words = n.snippet || '';
+    var named = n.title && n.title !== 'Untitled';
+    var title = named ? n.title : words || 'Untitled';
+    var label = this.visLabel(n.visibility);
+    var hint = it.snippet && !comfy ? it.snippet : n.pageName || 'A page you can’t open now';
+    var snip = comfy ? (it.snippet || (named ? words : '')) : '';
+    var line1 = '<span class="nl-gutter"></span>' +
+      '<span class="nl-title" title="' + attr(title) + '">' + mark(title, q) + '</span>' +
+      '<span class="nl-hint">' + esc(hint) + '</span>' +
+      (n.pinned ? '<i class="fa-solid fa-thumbtack nl-pin" title="Pinned" aria-label="Pinned"></i>' : '') +
+      '<i class="fa-solid ' + (VIS_ICON[n.visibility] || VIS_ICON.private) + ' nl-vis" title="' + attr(label) + '" aria-label="' + attr(label) + '"></i>' +
+      '<span class="nl-date" title="' + attr(JL.longDate(n.updatedAt)) + '">' + esc(JL.relDate(n.updatedAt, Date.now())) + '</span>';
+    return '<div class="nl-row' + (comfy ? ' comfy' : '') + '" data-page-note="' + attr(n.id) + '" role="option" aria-selected="false" tabindex="-1">' +
+      (comfy ? '<div class="nl-line1">' + line1 + '</div>' : line1) +
+      (snip ? '<div class="nl-snip">' + esc(snip) + '</div>' : '') +
+      '</div>';
+  };
+
+  Journal.prototype.pageNote = function (id) {
+    return this.pageNotes.filter(function (n) { return n.id === id; })[0] || null;
+  };
+
+  /** Opens a note on its page, with the notes panel at it. */
+  Journal.prototype.openPageNote = function (id) {
+    var n = this.pageNote(id);
+    if (!n) return;
+    if (!n.pageName) { this.toast('You can’t open the page this note is on.'); return; }
+    this.goToPageNote(n.entityId, n.id);
+  };
+
+  Journal.prototype.goToPageNote = function (entityId, noteId) {
+    Chronicle.go('/campaigns/' + encodeURIComponent(this.cid) + '/entities/' + encodeURIComponent(entityId) + '#note=' + encodeURIComponent(noteId));
   };
 
   Journal.prototype.gmLabel = function () {
@@ -552,6 +609,7 @@
     var text;
     if (this.view.archiveView) text = plural(r.matched, 'archived note');
     else text = plural(r.matched, 'note') + (r.archivedTotal ? ' · ' + r.archivedTotal.toLocaleString() + ' archived' : '');
+    if (this.onPages) text += ' · ' + this.onPages.toLocaleString() + ' on pages';
     this.dom.foot.textContent = text;
   };
 
@@ -1029,6 +1087,8 @@
       if (fm) { e.stopPropagation(); self.openFolderMenu(fm.getAttribute('data-folder-menu'), fm); return; }
       var head = e.target.closest('[data-group]');
       if (head) { self.toggleGroup(head.getAttribute('data-group')); return; }
+      var onPage = e.target.closest('[data-page-note]');
+      if (onPage) { self.openPageNote(onPage.getAttribute('data-page-note')); return; }
       var row = e.target.closest('[data-note]');
       if (!row) return;
       var id = row.getAttribute('data-note');
@@ -1046,7 +1106,7 @@
       self.lastPointer = e.pointerType;
       clearTimeout(self.timers.press);
       if (e.pointerType !== 'touch') return;
-      var row = e.target.closest('.nl-row');
+      var row = e.target.closest('.nl-row[data-note]');
       if (!row) return;
       self.pressAt = { x: e.clientX, y: e.clientY };
       self.timers.press = setTimeout(function () {
@@ -1117,8 +1177,8 @@
    */
   Journal.prototype.markFocused = function (el) {
     el.classList.add('is-focused');
-    if (el.hasAttribute('data-note')) {
-      if (!el.id) el.id = 'nl-opt-' + el.getAttribute('data-note');
+    if (el.classList.contains('nl-row')) {
+      if (!el.id) el.id = 'nl-opt-' + (el.getAttribute('data-note') || el.getAttribute('data-page-note'));
       this.dom.scroll.setAttribute('aria-activedescendant', el.id);
     } else {
       this.dom.scroll.removeAttribute('aria-activedescendant');
@@ -1139,7 +1199,8 @@
     else if ((e.key === 'Enter' || e.key === ' ') && cur !== -1) {
       e.preventDefault();
       var it = items[cur];
-      if (it.hasAttribute('data-group')) this.toggleGroup(it.getAttribute('data-group'));
+      if (it.hasAttribute('data-page-note')) this.openPageNote(it.getAttribute('data-page-note'));
+      else if (it.hasAttribute('data-group')) this.toggleGroup(it.getAttribute('data-group'));
       else if (e.key === ' ') this.toggleSelect(it.getAttribute('data-note'), e.shiftKey);
       else this.open(it.getAttribute('data-note'));
       return;
@@ -1149,7 +1210,7 @@
     this.markFocused(items[next]);
     items[next].scrollIntoView({ block: 'nearest' });
     this.growList();
-    if (items[next].hasAttribute('data-note') && canHover()) this.showPeek(items[next]);
+    if (items[next].classList.contains('nl-row') && canHover()) this.showPeek(items[next]);
     else this.hidePeek();
   };
 
@@ -1198,11 +1259,23 @@
     return html;
   };
 
+  Journal.prototype.pagePeekHtml = function (n) {
+    function row(icon, text) {
+      return '<div class="p-row"><i class="fa-solid ' + icon + '" aria-hidden="true"></i><span class="tt">' + esc(text) + '</span></div>';
+    }
+    return (n.title && n.title !== 'Untitled' ? '<div class="p-ttl">' + esc(n.title) + '</div>' : '') +
+      (n.snippet ? '<div class="p-body">' + esc(n.snippet) + '</div>' : '') +
+      '<div class="p-rows">' + row('fa-note-sticky', n.pageName ? 'On ' + n.pageName : 'On a page you can’t open now') +
+      row(VIS_ICON[n.visibility] || VIS_ICON.private, this.visLabel(n.visibility)) +
+      row('fa-clock-rotate-left', 'Updated ' + JL.longDate(n.updatedAt)) + '</div>';
+  };
+
   Journal.prototype.showPeek = function (row) {
-    var n = this.byId[row.getAttribute('data-note')];
+    var id = row.getAttribute('data-page-note');
+    var n = id ? this.pageNote(id) : this.byId[row.getAttribute('data-note')];
     if (!n) return;
     var el = this.dom.peek;
-    el.innerHTML = this.peekHtml(n);
+    el.innerHTML = id ? this.pagePeekHtml(n) : this.peekHtml(n);
     var r = row.getBoundingClientRect();
     var w = 264;
     el.style.left = clamp(r.left + 18, 8, window.innerWidth - w - 8) + 'px';
@@ -1508,17 +1581,22 @@
     clearTimeout(this.timers.search);
     if (v.scope !== 'contents' || Array.from(v.query).length < 2) {
       this.contentHits = null;
+      this.pageHits = null;
       return;
     }
     var q = v.query;
-    this.timers.search = setTimeout(function () {
-      Chronicle.apiFetch(self.api('/search?q=' + encodeURIComponent(q))).then(json).then(function (hits) {
+    function look(path, into) {
+      Chronicle.apiFetch(self.api(path + '?q=' + encodeURIComponent(q))).then(json).then(function (hits) {
         if (self.dead || self.view.query !== q || self.view.scope !== 'contents') return;
         var map = {};
         (hits || []).forEach(function (h) { map[h.id] = h.snippet || ''; });
-        self.contentHits = map;
+        self[into] = map;
         self.renderList();
       }).catch(function () { /* titles still match; contents just add nothing */ });
+    }
+    this.timers.search = setTimeout(function () {
+      look('/search', 'contentHits');
+      look('/on-pages', 'pageHits');
     }, 250);
   };
 
@@ -1615,7 +1693,7 @@
       if (seq !== self.openSeq || self.dead) return false;
       if (note.entityId) {
         // A jot lives on its page, not in the Journal.
-        Chronicle.go('/campaigns/' + encodeURIComponent(self.cid) + '/entities/' + encodeURIComponent(note.entityId));
+        self.goToPageNote(note.entityId, note.id);
         return false;
       }
       if (note.isFolder) return false;
@@ -3085,7 +3163,10 @@
     ws.addEventListener('message', function (ev) {
       var msg;
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
-      if (!msg || msg.campaignId !== self.cid || typeof msg.type !== 'string' || msg.type.indexOf('note.') !== 0) return;
+      if (!msg || msg.campaignId !== self.cid || typeof msg.type !== 'string') return;
+      // A Player Note left on a page changed: the list only.
+      if (msg.type.indexOf('entity_note.') === 0) { self.refreshSoon(); return; }
+      if (msg.type.indexOf('note.') !== 0) return;
       self.onRemote(msg.type, (msg.payload && msg.payload.noteId) || msg.resourceId || '');
     });
     ws.addEventListener('error', function (e) { if (e.preventDefault) e.preventDefault(); });

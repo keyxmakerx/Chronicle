@@ -118,6 +118,37 @@ func (h *Handler) List(c *echo.Context) error {
 	return c.JSON(http.StatusOK, notes)
 }
 
+// Own returns the notes the caller wrote on the pages they can open: what
+// List gives page by page, in one answer.
+// GET /campaigns/:id/player-notes/own
+func (h *Handler) Own(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	notes, err := h.svc.ListOwn(c.Request().Context(), viewerFrom(cc, auth.GetUserID(c)))
+	if err != nil {
+		return err
+	}
+	out := make([]Note, 0, len(notes))
+	open := map[string]bool{}
+	for _, n := range notes {
+		ok, asked := open[n.EntityID]
+		if !asked {
+			err := h.requireViewableEntity(c, cc, n.EntityID)
+			if err != nil && apperror.SafeCode(err) != http.StatusNotFound {
+				return err
+			}
+			ok = err == nil
+			open[n.EntityID] = ok
+		}
+		if ok {
+			out = append(out, n)
+		}
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
 // Create authors a new note. The author is taken from auth context;
 // any author_user_id in the body is ignored.
 // POST /campaigns/:id/entities/:eid/notes

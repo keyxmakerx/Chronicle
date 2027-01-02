@@ -125,6 +125,9 @@ func isGrantMessage(t MessageType) bool {
 	switch t {
 	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered:
 		return true
+	case MsgEntityNoteCreated, MsgEntityNoteUpdated, MsgEntityNoteDeleted:
+		// The notebook lists a page's Player Notes beside its jots.
+		return true
 	}
 	return isNoteMessage(t)
 }
