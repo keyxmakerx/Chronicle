@@ -376,7 +376,7 @@ func TestDB_NightMargins(t *testing.T) {
 			all := strings.Join(text, "|")
 			for _, s := range []string{"scribe secret", "player secret", "owner secret"} {
 				if strings.Contains(all, s) != (s == tt.secret) {
-					t.Errorf("%q in margin = %v: %s", s, !(s == tt.secret), all)
+					t.Errorf("%q in margin = %v: %s", s, s != tt.secret, all)
 				}
 			}
 			// The fake journal reads by member, so preview keeps the owner's notes.
