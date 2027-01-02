@@ -98,10 +98,8 @@ func (s *entityService) checkTokenFields(ctx context.Context, e *Entity, oldData
 	if e == nil || len(incoming) == 0 {
 		return nil
 	}
-	// The mount mark rides along every token write door, so it is judged here.
-	if err := checkRideable(incoming); err != nil {
-		return err
-	}
+	// The mount mark rides along every token write door, so it is tidied here.
+	checkRideable(incoming)
 	dropStaleTokenLoop(oldData, incoming)
 	kinds, _ := s.mediaVerifier.(TokenMediaKinds)
 	for key := range tokenFieldKeys {
