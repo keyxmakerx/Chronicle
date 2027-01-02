@@ -73,7 +73,7 @@ func (s *service) shared(ctx context.Context, campaignID string, v Viewer, named
 	var shown []Tracker
 	var keeps []bool
 	for _, t := range all {
-		if _, mine := chosen(v, t); t.Visibility != SeeEveryone && !(named && mine) {
+		if _, mine := chosen(v, t); t.Visibility != SeeEveryone && (!named || !mine) {
 			continue
 		}
 		k, ok := kinds[t.KindID]

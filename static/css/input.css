@@ -6275,10 +6275,14 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-dock[data-dms-kit="ornate"] .dms-sec { outline: 1px solid var(--k-gilt); outline-offset: -4px; }
   [data-cz-page="annals"][data-cz-kit="flowing"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]),
   [data-dms-kit="flowing"] .dms-dock:not([data-dms-kit]),
-  .dms-dock[data-dms-kit="flowing"] { --dms-r: 1rem; --dms-leaf-edge: transparent; --dms-hinge: var(--k-hair); --dms-shadow: 0 6px 18px var(--k-shadow); }
+  .dms-dock[data-dms-kit="flowing"] { --dms-r: 1rem; --dms-leaf-edge: transparent; --dms-ctl-edge: color-mix(in srgb, var(--kit-acc) 42%, var(--k-paper)); --dms-hinge: var(--k-hair); --dms-shadow: 0 6px 18px var(--k-shadow); }
   [data-cz-page="annals"][data-cz-kit="flowing"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]) .dms-sec,
   [data-dms-kit="flowing"] .dms-dock:not([data-dms-kit]) .dms-sec,
   .dms-dock[data-dms-kit="flowing"] .dms-sec { background: linear-gradient(180deg, var(--k-wash), var(--k-paper) 6rem); }
+  /* Flowing's cards have no edge, but what you press or type in keeps one. */
+  [data-cz-page="annals"][data-cz-kit="flowing"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]) :is(textarea, input:not([type="checkbox"], [type="radio"]), .dms-row button),
+  [data-dms-kit="flowing"] .dms-dock:not([data-dms-kit]) :is(textarea, input:not([type="checkbox"], [type="radio"]), .dms-row button),
+  .dms-dock[data-dms-kit="flowing"] :is(textarea, input:not([type="checkbox"], [type="radio"]), .dms-row button) { border-color: var(--dms-ctl-edge); }
   [data-cz-page="annals"][data-cz-kit="lumen"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]),
   [data-dms-kit="lumen"] .dms-dock:not([data-dms-kit]),
   .dms-dock[data-dms-kit="lumen"] { --dms-hinge: var(--k-hair); --dms-shadow: 0 0 0 1px var(--k-hair), 0 0 14px var(--k-glow); }
@@ -6737,7 +6741,7 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-adv-add { display: grid; gap: .45rem; margin-top: .35rem; }
   .dms-adv-row { display: flex; gap: .4rem; align-items: center; }
   .dms-adv-row .dms-stepchip { flex-shrink: 0; }
-  .dms-adv-add .dms-stepchip { border-color: var(--dms-leaf-edge); border-radius: .35rem; }
+  .dms-adv-add .dms-stepchip { border-color: var(--dms-ctl-edge, var(--dms-leaf-edge)); border-radius: .35rem; }
   .dms-loose > .dms-small { grid-column: 1 / -1; }
   .dms-pick { display: grid; gap: .35rem; }
   .dms-pick-list { display: grid; gap: .15rem; max-height: 12rem; overflow-y: auto; }
