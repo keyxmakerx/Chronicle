@@ -201,6 +201,15 @@ func RegisterCoreBlocks(r *BlockRegistry) {
 	})
 
 	r.Register(BlockMeta{
+		Type: BlockWhatsNext, Label: "What's next", Icon: "fa-arrow-right", Picture: PictureLinks,
+		Description: "The next page in your menu's order with its first line, and the one before it. Put it last, so a category reads in order",
+		Contexts:    []string{"template"},
+		Singleton:   true,
+	}, func(ctx BlockRenderContext) templ.Component {
+		return blockWhatsNextMount(ctx.CC, ctx.Entity)
+	})
+
+	r.Register(BlockMeta{
 		Type: BlockSystemPanels, Label: "Game system panels", Icon: "fa-dice-d20", Picture: PictureSheet, ShowsSheet: true,
 		Description: "Panels the game system adds to NPC pages",
 		Contexts:    []string{"template"},

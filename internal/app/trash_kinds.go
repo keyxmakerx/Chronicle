@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
 	"github.com/keyxmakerx/chronicle/internal/plugins/media"
@@ -45,7 +46,7 @@ func (g gameNightTrash) RestoreTrashed(ctx context.Context, campaignID, id strin
 	if g.backOn != nil {
 		go g.backOn(context.Background(), campaignID, sess)
 	}
-	return "/campaigns/" + campaignID + "/sessions/" + sess.ID, nil
+	return nightlink.Href(campaignID, sess.ID, "", false), nil
 }
 
 func (g gameNightTrash) PurgeTrashedBefore(ctx context.Context, cutoff time.Time) (int, error) {

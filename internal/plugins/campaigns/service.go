@@ -222,6 +222,10 @@ type CampaignService interface {
 	// characters and as NPCs. Callers validate the IDs; this only persists.
 	UpdateCharacterLists(ctx context.Context, campaignID string, characterTypeIDs, npcTypeIDs []int) error
 
+	// UpdateTableRules stores the campaign's house rules; the book's rules
+	// throughout are stored as none.
+	UpdateTableRules(ctx context.Context, campaignID string, rules TableRules) error
+
 	// UpdateHeroChanges stores when players may change their own hero's
 	// picks; nil means any time.
 	UpdateHeroChanges(ctx context.Context, campaignID string, rule *HeroChangeRule) error
@@ -512,6 +516,28 @@ func (s *campaignService) UpdateEffectLooks(ctx context.Context, campaignID stri
 	}
 	settings := campaign.ParseSettings()
 	settings.EffectLooks = norm
+	settingsJSON, err := json.Marshal(settings)
+	if err != nil {
+		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))
+	}
+	return s.saveSettingsChanges(ctx, campaign, campaignID, settingsJSON)
+}
+
+// UpdateTableRules stores the campaign's house rules. Every other setting is
+// left as it was.
+func (s *campaignService) UpdateTableRules(ctx context.Context, campaignID string, rules TableRules) error {
+	campaign, err := s.repo.FindByID(ctx, campaignID)
+	if err != nil {
+		return err
+	}
+	if campaign == nil {
+		return apperror.NewNotFound("campaign not found")
+	}
+	settings := campaign.ParseSettings()
+	settings.TableRules = nil
+	if !rules.IsBook() {
+		settings.TableRules = &rules
+	}
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		return apperror.NewInternal(fmt.Errorf("marshaling settings: %w", err))

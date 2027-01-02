@@ -12,7 +12,8 @@ import (
 // Scheduler-scoped notification business logic: new proposals notify
 // members; received responses notify the proposer. The store itself is
 // generic (see NotifyUsers), and people's notification choices filter every
-// write (bellRecipients). No digests, no per-user websockets.
+// write (bellRecipients). Every row written also rings the reader's open pages
+// (ringBell). No digests.
 
 // notificationPayload is the small render context stored as JSON on each row.
 type notificationPayload struct {
@@ -57,6 +58,39 @@ func marshalPayloadState(message, kind, detail, state string) *string {
 	}
 	s := string(b)
 	return &s
+}
+
+// BellRinger tells one person's open pages that a bell row of theirs is new.
+// It is given ids and never the row's words: the page reads the row through
+// the bell's own route, which answers for the signed-in person only.
+type BellRinger interface {
+	RingBell(campaignID, userID, notificationID string)
+}
+
+// ConfigureBellRinger wires the live bell in after construction, as the app
+// builds the socket hub last. Without it the bell's minute check still finds
+// every row.
+func ConfigureBellRinger(svc SessionService, r BellRinger) {
+	if s, ok := svc.(*sessionService); ok {
+		s.ringer = r
+	}
+}
+
+func (s *sessionService) ringBell(campaignID, userID, notificationID string) {
+	if s.ringer != nil && campaignID != "" && userID != "" {
+		s.ringer.RingBell(campaignID, userID, notificationID)
+	}
+}
+
+// addBellRow writes one new row and rings its reader.
+func (s *sessionService) addBellRow(ctx context.Context, n *Notification) error {
+	if err := s.repo.CreateNotification(ctx, n); err != nil {
+		return err
+	}
+	if n.CampaignID != nil {
+		s.ringBell(*n.CampaignID, n.UserID, n.ID)
+	}
+	return nil
 }
 
 // foldAttempts bounds the retries when a recipient's row changes under a fold.
@@ -108,6 +142,7 @@ func (s *sessionService) foldFor(ctx context.Context, uid, campaignID, ntype, li
 			return apperror.NewInternal(fmt.Errorf("folding notification: %w", err))
 		}
 		if ok {
+			s.ringBell(campaignID, uid, cur.ID)
 			return nil
 		}
 	}
@@ -122,7 +157,7 @@ func (s *sessionService) foldFor(ctx context.Context, uid, campaignID, ntype, li
 		Link:       &l,
 		CreatedAt:  time.Now().UTC(),
 	}
-	if err := s.repo.CreateNotification(ctx, n); err != nil {
+	if err := s.addBellRow(ctx, n); err != nil {
 		return apperror.NewInternal(fmt.Errorf("writing notification: %w", err))
 	}
 	return nil
@@ -176,7 +211,7 @@ func (s *sessionService) NotifyUsersWithAction(ctx context.Context, userIDs []st
 			l := link
 			n.Link = &l
 		}
-		if err := s.repo.CreateNotification(ctx, n); err != nil {
+		if err := s.addBellRow(ctx, n); err != nil {
 			return apperror.NewInternal(fmt.Errorf("writing notification: %w", err))
 		}
 	}
@@ -204,7 +239,7 @@ func (s *sessionService) NotifyProposalCreated(ctx context.Context, campaignID, 
 			Link:       &link,
 			CreatedAt:  now,
 		}
-		if err := s.repo.CreateNotification(ctx, n); err != nil {
+		if err := s.addBellRow(ctx, n); err != nil {
 			return apperror.NewInternal(fmt.Errorf("writing proposal notification: %w", err))
 		}
 	}
@@ -248,6 +283,10 @@ func (s *sessionService) NotifyProposalResponse(ctx context.Context, campaignID,
 	}
 	if err := s.repo.MergeUnreadNotification(ctx, n); err != nil {
 		return apperror.NewInternal(fmt.Errorf("writing response notification: %w", err))
+	}
+	// The merge may have rewritten an older row, so its id is read back.
+	if cur, err := s.repo.FindUnreadNotification(ctx, n.UserID, n.Type, link); err == nil && cur != nil {
+		s.ringBell(campaignID, n.UserID, cur.ID)
 	}
 	return nil
 }
@@ -307,7 +346,7 @@ func (s *sessionService) NotifyProposalConfirmed(ctx context.Context, campaignID
 			Link:       &link,
 			CreatedAt:  now,
 		}
-		if err := s.repo.CreateNotification(ctx, n); err != nil {
+		if err := s.addBellRow(ctx, n); err != nil {
 			return apperror.NewInternal(fmt.Errorf("writing confirm notification: %w", err))
 		}
 	}

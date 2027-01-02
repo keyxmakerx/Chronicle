@@ -173,7 +173,7 @@ function makeCoffin(x, W, L, H) {
 }
 var COFFIN_BEAT = 0.55 + 1.2;
 // Its title sits low and holds still, clear of the coffin's foot and whole inside the board.
-var coffin = stage({ sub: 'THE COFFIN', color: '#e0a8b0', ink: '#7a0a14', key: '#ffb090', fumble: true, dark: 1, life: 9.2, title: { bottom: '3%', still: true }, build: function (x) {
+var coffin = stage({ sub: 'THE COFFIN', color: '#e0a8b0', ink: '#7a0a14', key: '#ffb090', fumble: true, dark: 1, life: 9.2, place: { bottom: '3%', still: true }, build: function (x) {
   var c = x.c, s = x.s, die = x.die, hd = x.st.q.detail !== 'basic';
   var W = 1.85 * s, L = 3.7 * s, H = 1.85 * s, at = roomBeside(x, 3.2 * s, 0, 2.1 * s), sc = at.k;
   // The title sits below the die, so the coffin goes above it when the board has room there.

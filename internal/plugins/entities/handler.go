@@ -108,6 +108,7 @@ type WidgetBlockLister interface {
 // Handler handles HTTP requests for entity operations. Handlers are thin:
 // bind request, call service, render response. No business logic lives here.
 type Handler struct {
+	ties               TieSource           // Optional: what other plugins tie a page to; see page_ties.go.
 	characterPanel     *PagePanel          // Optional panel under character pages; see page_panel.go.
 	pageBoards         func(ctx context.Context, campaignID, entityID string) bool // see page_boards.go
 	systemPanels       SystemPanelResolver // Optional game-system panels under the title; see system_panels.go.
@@ -142,6 +143,7 @@ type Handler struct {
 	levelHold *LevelUpHoldService
 	visitorPlanner     VisitorPlanner
 	heroTerms          HeroTermsReader
+	heroPictures       HeroPictureSource // Optional: the game system's pictures; see hero_pictures.go.
 	heroRules          HeroRules
 	heroStart          HeroStart
 	practice           PracticeService // Optional: practice heroes; see practice_handler.go.
@@ -149,6 +151,7 @@ type Handler struct {
 	widgetBlockLister  WidgetBlockLister
 	contentTemplateSvc ContentTemplateService
 	sidebarNodeRepo    SidebarNodeRepository
+	menuRows           MenuRowRepository // Optional: the What's next block; see page_next.go.
 	folders            FolderService
 	favoriteRepo       FavoriteRepository
 	savedFilterRepo    SavedFilterRepository
@@ -441,7 +444,7 @@ func (h *Handler) Index(c *echo.Context) error {
 		}
 	}
 
-	h.addOpenings(c, cc, entities)
+	h.addOpenings(c.Request().Context(), cc, userID, entities)
 
 	csrfToken := middleware.GetCSRFToken(c)
 
@@ -520,33 +523,6 @@ func (h *Handler) NewForm(c *echo.Context) error {
 	}
 	// ?name= comes from quick search's "Create a page named …" row.
 	return middleware.Render(c, http.StatusOK, EntityNewPage(cc, entityTypes, preselect, variants, parentEntity, prefillName(c.QueryParam("name")), csrfToken, "", draft))
-}
-
-// addOpenings gives each listed page with no picture its first words, for the
-// Gallery tile that stands in for the picture. The words go through
-// servedText first, so a reader never gets a secret or the name of a page
-// they can't open that a row would not have shown.
-func (h *Handler) addOpenings(c *echo.Context, cc *campaigns.CampaignContext, entities []Entity) {
-	var opening []*Entity
-	for i := range entities {
-		e := &entities[i]
-		if (e.ImagePath != nil && *e.ImagePath != "") || e.EntryHTML == nil || *e.EntryHTML == "" {
-			continue
-		}
-		opening = append(opening, e)
-	}
-	var kept map[string]bool
-	if !cc.CanAuthorDmOnly() {
-		kept = h.service.KeptFromPlayers(c.Request().Context(), entryBlock, opening...)
-	}
-	for _, e := range opening {
-		if kept[e.ID] {
-			continue
-		}
-		if _, served, _ := h.servedText(c, cc, nil, e.EntryHTML); served != nil {
-			e.Opening = previewExcerpt(*served)
-		}
-	}
 }
 
 // prefillName is a name to start the create form with, trimmed and cut to the
@@ -888,7 +864,7 @@ func (h *Handler) prepareShowFor(c *echo.Context, entityID string) (*showPage, e
 	// when it has one; the DM can pick another era in the Eras panel.
 	reqCtx := withNPCPage(c.Request().Context(), npcPage)
 	entity, eraV := h.applyEraView(reqCtx, cc, entity, entityType, userID, c.QueryParam("era"), c.QueryParam("hl"))
-	h.fillStandIn(reqCtx, cc, entity, entityType)
+	h.fillStandIn(reqCtx, cc, entity, entityType, userID)
 
 	categoryPath := fmt.Sprintf("/campaigns/%s/%s", cc.Campaign.ID, entityType.Slug)
 	ctx := layouts.SetActivePath(reqCtx, categoryPath)
@@ -2984,9 +2960,9 @@ func (h *Handler) PreviewAPI(c *echo.Context) error {
 	}
 	// A page with no picture shows its tag's picture, as its page does.
 	if showImage && imagePath == "" && tokenPath == "" {
-		h.fillStandIn(c.Request().Context(), cc, entity, entityType)
+		h.fillStandIn(c.Request().Context(), cc, entity, entityType, userID)
 		if entity.StandIn != nil {
-			imagePath = standInSrc(c.Request().Context(), entity.StandIn)
+			imagePath = standInSmallSrc(c.Request().Context(), entity.StandIn)
 		}
 	}
 
@@ -4256,33 +4232,42 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 		return apperror.NewNotFound("entity not found")
 	}
 
-	// Try Redis cache for JSON response. The campaign is part of the key because
-	// the result set is campaign-scoped (mention ids alone are not). canSeeGM is
-	// part of the key too, explicitly, so a Scribe's cached (unstripped) entries
-	// can never be served to a player or anonymous visitor even if some future
-	// change makes two viewers share a role/userID pairing.
-	cacheKey := fmt.Sprintf("backlinks:%s:%s:%d:%s:%t", cc.Campaign.ID, entityID, role, userID, canSeeGM)
+	entries, err := h.backlinksFor(ctx, cc.Campaign.ID, entityID, role, userID, canSeeGM)
+	if err != nil {
+		return err
+	}
+	if isHTMX(c) {
+		return middleware.Render(c, http.StatusOK, blockBacklinks(cc, entries))
+	}
+	return c.JSON(http.StatusOK, map[string]any{"backlinks": entries})
+}
+
+// backlinksFor lists the pages that mention a page as one viewer may see them,
+// kept for a few minutes for the Director's team. The caller has checked that
+// the viewer may open the page and that it is this campaign's.
+func (h *Handler) backlinksFor(ctx context.Context, campaignID, entityID string, role int, userID string, canSeeGM bool) ([]BacklinkEntry, error) {
+	// The campaign is part of the key because the result set is
+	// campaign-scoped (mention ids alone are not). canSeeGM is part of the
+	// key too, explicitly, so a Scribe's cached (unstripped) entries can never
+	// be served to a player or anonymous visitor even if some future change
+	// makes two viewers share a role/userID pairing.
+	cacheKey := fmt.Sprintf("backlinks:%s:%s:%d:%s:%t", campaignID, entityID, role, userID, canSeeGM)
 	var entries []BacklinkEntry
 	// The rows quote other pages, so a reader below the Director's team gets
 	// them worked out each time: a kept answer would still quote a page that
 	// has been hidden since.
 	keep := h.cache != nil && canSeeGM
-
 	if keep {
-		cached, err := h.cache.Get(ctx, cacheKey).Result()
-		if err == nil {
+		if cached, err := h.cache.Get(ctx, cacheKey).Result(); err == nil {
 			if err := json.Unmarshal([]byte(cached), &entries); err == nil {
-				if isHTMX(c) {
-					return middleware.Render(c, http.StatusOK, blockBacklinks(cc, entries))
-				}
-				return c.JSON(http.StatusOK, map[string]any{"backlinks": entries})
+				return entries, nil
 			}
 		}
 	}
 
-	entries, err = h.service.GetBacklinksWithSnippets(ctx, cc.Campaign.ID, entityID, role, userID, canSeeGM)
+	entries, err := h.service.GetBacklinksWithSnippets(ctx, campaignID, entityID, role, userID, canSeeGM)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if entries == nil {
 		entries = []BacklinkEntry{}
@@ -4291,7 +4276,7 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 	// player role, no personal grants, secrets stripped) wouldn't get, so
 	// player view can hide them.
 	if role > int(campaigns.RolePlayer) && len(entries) > 0 {
-		if asPlayer, err := h.service.GetBacklinksWithSnippets(ctx, cc.Campaign.ID, entityID, int(campaigns.RolePlayer), "", false); err == nil {
+		if asPlayer, err := h.service.GetBacklinksWithSnippets(ctx, campaignID, entityID, int(campaigns.RolePlayer), "", false); err == nil {
 			shown := make([]string, len(entries))
 			for i, e := range entries {
 				shown[i] = e.Entity.ID
@@ -4307,7 +4292,6 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 		}
 	}
 
-	// Cache in Redis.
 	if keep {
 		if data, err := json.Marshal(entries); err == nil {
 			if err := h.cache.Set(ctx, cacheKey, string(data), backlinksCacheTTL).Err(); err != nil {
@@ -4315,11 +4299,7 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 			}
 		}
 	}
-
-	if isHTMX(c) {
-		return middleware.Render(c, http.StatusOK, blockBacklinks(cc, entries))
-	}
-	return c.JSON(http.StatusOK, map[string]any{"backlinks": entries})
+	return entries, nil
 }
 
 // isHTMX returns true if the request was sent by HTMX.
@@ -4450,6 +4430,7 @@ func (h *Handler) buildCastView(c *echo.Context, cc *campaigns.CampaignContext) 
 	}
 
 	view.Yours = h.buildYours(ctx, campaignID, userID)
+	h.fillCastPictures(ctx, cc, userID, view.Yours)
 	if h.heroPlanner != nil && view.IsMember {
 		view.Builder = h.buildHeroBuilder(c, cc, view.Yours, charTypes)
 	}
@@ -4467,6 +4448,7 @@ func (h *Handler) buildCastView(c *echo.Context, cc *campaigns.CampaignContext) 
 		view.Party = filterCastByType(h.buildCastParty(ctx, cc, userID, int(cc.VisibilityRole())), charTypes)
 		view.Unclaimed = h.unclaimedHeroes(ctx, cc, userID, charTypes)
 		h.fillCastRoster(ctx, cc, userID, charTypes, &view)
+		h.fillCastPictures(ctx, cc, userID, view.Party, view.Unclaimed)
 		view.HeroChanges = h.heroChangesSection(c, cc, view.Party)
 		view.SheetReview = h.sheetReviewSection(c, cc)
 		// Only a member with no party yet needs a pointer to where claiming happens.

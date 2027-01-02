@@ -30,7 +30,7 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 	if err != nil {
 		return nil, err
 	}
-	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers), Hides: p.Hides}
+	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers), Hides: p.Hides, Build: heroBuild(p.Build)}
 	for _, s := range p.Steps {
 		step := entities.HeroStep{
 			FieldKey: s.FieldKey, Label: s.Label, CanMake: s.CanMake,
@@ -44,6 +44,14 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 		out.Steps = append(out.Steps, step)
 	}
 	return out, nil
+}
+
+// heroBuild copies the system's hands-on look into the plan.
+func heroBuild(b *systems.CreatorBuildDef) *entities.HeroBuild {
+	if b == nil {
+		return nil
+	}
+	return &entities.HeroBuild{Sheet: b.Sheet, Suggest: b.Suggest, Icons: b.Icons}
 }
 
 // heroLevels copies a step's levels hint for the entry editor.
@@ -68,7 +76,7 @@ func (a heroPlannerAdapter) VisitorPlan(ctx context.Context, campaignID string) 
 	if err != nil {
 		return nil, err
 	}
-	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers), Hides: p.Hides}
+	out := &entities.HeroPlan{SystemID: p.SystemID, SystemName: p.SystemName, Steps: make([]entities.HeroStep, 0, len(p.Steps)), Numbers: heroNumbers(p.Numbers), Hides: p.Hides, Build: heroBuild(p.Build)}
 	for _, s := range p.Steps {
 		out.Steps = append(out.Steps, entities.HeroStep{
 			FieldKey: s.FieldKey, Label: s.Label, Choices: heroChoices(ctx, s.Choices),
@@ -100,6 +108,7 @@ func heroChoices(ctx context.Context, in []systems.Choice) []entities.HeroChoice
 			Key: c.Key, Slug: c.Slug, Name: c.Name, Summary: c.Summary, Source: c.Source,
 			Description: c.Description, Properties: props, Look: look,
 			Status: c.Status, Mine: c.Mine, EntryID: c.EntryID, State: c.State, Parent: c.Parent, At: c.At, Pinned: c.Pinned,
+			StandsFor:  c.StandsForName,
 			PlayersOff: c.PlayersOff, PlayersOffReason: c.PlayersOffReason,
 		})
 	}

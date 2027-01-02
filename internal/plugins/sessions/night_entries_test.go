@@ -3,6 +3,7 @@ package sessions
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -651,4 +652,14 @@ func TestNightEntries_TidyBlankEntries(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (f *fakeEntryRepo) ListEntriesOfSessions(_ context.Context, ids []string) ([]NightEntryRow, error) {
+	var out []NightEntryRow
+	for _, r := range f.rows {
+		if slices.Contains(ids, r.SessionID) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }

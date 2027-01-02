@@ -45,6 +45,8 @@ var blockBreak = regexp.MustCompile(`(?i)</(?:p|li|div|blockquote|pre|h[1-6])>|<
 // first paragraph, never a section title like "Overview".
 var headingOpen = regexp.MustCompile(`(?i)^\s*<h[1-6][\s>]`)
 
+var spaceBeforeStop = regexp.MustCompile(` ([.,;:!?)])`)
+
 // startHereFirstLine is the first paragraph of an entry's served HTML as plain
 // text, cut at a word near startHereLineLen. Headings are skipped. The caller
 // serves the HTML first, so secrets and hidden page names are already gone.
@@ -58,6 +60,7 @@ func startHereFirstLine(entryHTML string) string {
 		if plain == "" {
 			continue
 		}
+		plain = spaceBeforeStop.ReplaceAllString(plain, "$1") // a linked name leaves one behind
 		r := []rune(plain)
 		if len(r) <= startHereLineLen {
 			return plain

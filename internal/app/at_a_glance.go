@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/plugins/addons"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
@@ -106,7 +107,7 @@ func buildAtAGlance(ctx context.Context, src glanceSources, req glanceRequest) [
 		} else if n != nil {
 			facts = append(facts, glanceFact{
 				Label: "Next game", Value: glanceNextLabel(n, req.Now),
-				Href: base + "/sessions/" + url.PathEscape(n.SessionID),
+				Href: nightlink.Href(req.CampaignID, n.SessionID, n.Date, false),
 			})
 		}
 		loc := req.Loc
@@ -116,9 +117,14 @@ func buildAtAGlance(ctx context.Context, src glanceSources, req glanceRequest) [
 		if s, err := src.Nights.LastGameNight(ctx, req.CampaignID, req.Now.In(loc).Format("2006-01-02")); err != nil {
 			logComingUpErr("at a glance: last session", req.CampaignID, err)
 		} else if s != nil {
+			date := ""
+			if s.IsRecurring && s.ScheduledDate != nil {
+				date = *s.ScheduledDate
+			}
+			href := nightlink.Href(req.CampaignID, s.ID, date, false)
 			facts = append(facts, glanceFact{
 				Label: "Last session", Value: s.Name, Note: glanceDateLabel(s.ScheduledDate, req.Now),
-				Href: base + "/sessions/" + url.PathEscape(s.ID),
+				Href: href,
 			})
 		}
 	}

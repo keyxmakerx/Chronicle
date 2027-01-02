@@ -13,7 +13,7 @@ const src = readFileSync(join(root, 'static/js/notifications.js'), 'utf8');
 
 test('the toast stack is announced', () => {
   assert.match(src, /container\.setAttribute\('aria-live', 'polite'\)/);
-  assert.match(src, /if \(type === 'error'\) toast\.setAttribute\('role', 'alert'\)/);
+  assert.match(src, /if \(record\.type === 'error'\) toast\.setAttribute\('role', 'alert'\)/);
   assert.match(src, /close\.setAttribute\('aria-label', 'Dismiss'\)/);
 });
 

@@ -8,6 +8,7 @@ package sessions
 import (
 	"fmt"
 	"html"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -261,49 +262,48 @@ type lastTimeView struct {
 	Href    string
 }
 
-// LastTimeBlock draws the latest night's recap as the viewer may read it, or
-// an empty answer that removes the placeholder when no recap was written.
+// lastTimeWalk is how many of the newest written nights Last time looks
+// through for one the viewer can read.
+const lastTimeWalk = 10
+
+// LastTimeBlock draws the newest past night's recap the viewer can read
+// something of, or an empty answer that removes the placeholder when there is
+// none.
 // GET /campaigns/:id/last-time
 func (h *Handler) LastTimeBlock(c *echo.Context) error {
 	cc := campaigns.GetCampaignContext(c)
 	if cc == nil {
 		return apperror.NewMissingContext()
 	}
-	ctx := c.Request().Context()
-	loc := timeutil.LoadLocation(h.resolveViewerTZ(c, auth.GetUserID(c)))
-	night, err := h.svc.LastGameNight(ctx, cc.Campaign.ID, time.Now().In(loc).Format("2006-01-02"))
-	if err != nil || night == nil {
+	if h.logbook == nil {
 		return c.HTML(http.StatusOK, "")
 	}
-	// The list read may be thinner than the page's; read the night itself.
-	s, err := h.svc.GetSession(ctx, night.ID)
-	if err != nil || s == nil || s.CampaignID != cc.Campaign.ID || !hasRecap(s) {
+	ctx := c.Request().Context()
+	now := time.Now().In(timeutil.LoadLocation(h.resolveViewerTZ(c, auth.GetUserID(c))))
+	nights, err := h.logbook.Recent(ctx, cc.Campaign.ID, now.Format("2006-01-02"), lastTimeWalk)
+	if err != nil {
+		slog.Warn("sessions: reading the last written nights failed",
+			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 		return c.HTML(http.StatusOK, "")
 	}
 	// The Director previewing as a player reads what a player reads: serve the
 	// recap for a context with no DM standing.
-	served := cc
-	if campaigns.ViewingAsPlayer(c, cc) {
-		pc := *cc
-		pc.MemberRole = campaigns.RolePlayer
-		pc.IsDmGranted = false
-		served = &pc
+	reader := asReader(c, cc)
+	for _, n := range nights {
+		s := Session{ID: n.ID, CampaignID: cc.Campaign.ID, RecapHTML: &n.RecapHTML}
+		h.serveRecap(c, reader, &s)
+		excerpt := recapExcerpt(*s.RecapHTML)
+		if excerpt == "" {
+			continue
+		}
+		return middleware.Render(c, http.StatusOK, lastTimeBlock(lastTimeView{
+			Name:    n.Name,
+			Date:    glanceDay(&n.Date, now),
+			Excerpt: excerpt,
+			Href:    logbookHref(cc.Campaign.ID, n.ID, n.Slot),
+		}))
 	}
-	h.serveRecap(c, served, s)
-	excerpt := ""
-	if s.RecapHTML != nil {
-		excerpt = recapExcerpt(*s.RecapHTML)
-	}
-	if excerpt == "" {
-		return c.HTML(http.StatusOK, "")
-	}
-	view := lastTimeView{
-		Name:    s.Name,
-		Date:    glanceDay(s.ScheduledDate, time.Now().In(loc)),
-		Excerpt: excerpt,
-		Href:    "/campaigns/" + cc.Campaign.ID + "/sessions/" + s.ID,
-	}
-	return middleware.Render(c, http.StatusOK, lastTimeBlock(view))
+	return c.HTML(http.StatusOK, "")
 }
 
 // glanceDay words a session's YYYY-MM-DD date as "12 Nov", adding the year

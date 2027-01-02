@@ -2,11 +2,11 @@ package sessions
 
 import (
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 	"github.com/keyxmakerx/chronicle/internal/timeutil"
@@ -79,7 +79,7 @@ func allNightsGroups(campaignID string, groups []SessionGroup, today, viewerTZ s
 				it.Date = sidebarNightDate(*s, today)
 			}
 			if it.Date == "" {
-				it.Href = "/campaigns/" + url.PathEscape(campaignID) + "/sessions/" + url.PathEscape(s.ID)
+				it.Href = nightlink.Href(campaignID, s.ID, "", false)
 			}
 			ag.Nights = append(ag.Nights, it)
 		}

@@ -18,8 +18,8 @@ const widget = readFileSync(join(root, 'internal', 'plugins', 'sessions', 'stati
 
 const PAGE = `<!doctype html><html><body>
 <div data-widget="night-date" data-url="/campaigns/c1/sessions/s1">
-  <input type="date" id="night-real-date"/>
-  <button type="button" id="night-real-date-btn">Set the date</button>
+  <input type="date" id="night-real-date" data-night-date-input/>
+  <button type="button" id="night-real-date-btn" data-night-date-save>Set the date</button>
 </div>
 <script>
   window.calls = []; window.notes = [];

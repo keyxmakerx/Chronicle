@@ -201,7 +201,7 @@
   /* ── Pictures. Each is asked for the first time a sky needs it; the painter says how large it must be. grey: one channel
      is enough. wrap: r repeats across, m repeats mirrored, c is one picture. V names this set of pictures, so a browser may
      keep them for good (test/js/sky_land.test.mjs says when it is out of date). ── */
-  var V = '77fdbd7fa3', BASE = (function () {
+  var V = 'a7c9fe5894', BASE = (function () {
     var s = document.currentScript && document.currentScript.src;
     /* Beside this script wherever it is served from: Chronicle's widgets folder, or a copy kept by the Foundry module. */
     return s ? s.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'sky_tex/' : '/static/js/widgets/sky_tex/';
@@ -284,7 +284,7 @@
   /* ── The layers. A layer is {p: program, t: picture, q: rectangle in CSS px, u: its uniforms}; sprites carry s, sixteen
      numbers each (sprite.vert). ── */
   /* Each sheet's cells, across and down, and its first and how many for each thing on it. */
-  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], fx_bleed: [5, 1], sigils: [4, 3] };
+  var SHEET = { fx_smoke: [4, 1], fx_lens: [5, 1], fx_funnel: [4, 1], fx_bolts: [8, 1], fx_comet: [1, 1], fx_rift: [1, 1], fx_ghosts: [8, 1], fx_bits: [8, 4], fx_levi: [1, 1], fx_volcano: [1, 1], fx_bleed: [5, 1], sigils: [4, 3], fx_blades: [6, 1], fx_shoal: [2, 1] };
   var BITS = { leaf: [0, 4], petal: [4, 4], feather: [8, 4], wing: [12, 4], shard: [16, 4], ash: [20, 4], debris: [20, 4], lantern: [24, 2], fluff: [28, 2], locust: [30, 2] };
   var h = function (i, k) { return FX.hash(i, k); };
   function lit(c, role, st) { return window.SkyLooks.lit(c, role, st.sl); }
@@ -312,7 +312,7 @@
         uNl: st.P.clit, uNs: st.P.cshade } });
     }
     /* Sprites, gathered by picture so each sheet is one draw. */
-    function Sprites() {
+    function Sprites(prog, u) {
       var by = {}, order = [];
       return {
         add: function (tex, x, y, hw, hh, rot, kind, add, own, uv, c, a) {
@@ -320,7 +320,7 @@
           var key = tex || '', s = by[key]; if (!s) { s = by[key] = []; order.push(key); }
           s.push(x, y, hw, hh, rot, kind, add, own, uv[0], uv[1], uv[2], uv[3], c[0], c[1], c[2], a);
         },
-        into: function (list) { order.forEach(function (key) { list.push({ p: 'sprite', t: key || null, s: by[key] }); }); }
+        into: function (list) { order.forEach(function (key) { list.push({ p: prog || 'sprite', t: key || null, s: by[key], u: u }); }); }
       };
     }
     var NOUV = [0, 0, 1, 1];
@@ -333,6 +333,9 @@
     /* A line of light from a to b, its head at b. */
     function streak(S, ax, ay, bx, by, w, c, a) { S.add('', (ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay) / 2, w, Math.atan2(by - ay, bx - ax), 2, 1, 0, NOUV, c, a); }
     var sky = Sprites(), far = Sprites(), mid = Sprites(), near = Sprites();
+    /* What a wonder puts among them: behind the land, on its far slopes, before the near range, before everything. */
+    var WON = { sky: [], far: [], over: [], mid: [], near: [], front: [] };
+    function wonder(depth, list) { list.into ? list.into(WON[depth]) : WON[depth].push(list); }
 
     /* ── Fires on the land: their light reaches the smoke, the cloud and the ground round them. ── */
     var FLAME = [];
@@ -474,8 +477,13 @@
           glow(lights, x, y, r * .42, PAL.mixLin(it.hi, [1, 1, 1], .5), 2.2 * it.k * tw); glow(lights, x, y, r * 1.5, it.col, .3 * it.k * big);
         }
       } else if (it.shape === 'doorway') {
-        var dh = H * .36 * s;
-        lights.add('sky_aether', it.x, it.y, dh * 1.2, dh, 0, 11, 1, clamp(it.open, .05, 1), NOUV, PAL.mixLin(it.col, it.hi, .5), 1.2 * it.k * br);
+        /* A painted doorway of light standing in the sky, in the owner's colour: it widens as it opens, and its light
+           breathes and pools below it. */
+        var dh = H * .36 * s, op = clamp(it.open, .05, 1), dw = dh * .8 * .764, breathe = .9 + .1 * Math.sin(t * .7 + it.seed);
+        glow(lights, it.x, it.y + dh * .15, dh * 1.1, it.col, .22 * it.k * br * op, dh * .9);
+        lights.add('fx_door', it.x, it.y, dw * (.35 + .65 * op), dh * .8, 0, 0, 1, 0, NOUV, PAL.mixLin(it.col, it.hi, .5), 1.4 * it.k * br * breathe);
+        /* A second, slightly larger copy swells in and out of time with it, so the light in the doorway shimmers. */
+        lights.add('fx_door', it.x, it.y + dh * .02, dw * (.35 + .65 * op) * 1.06, dh * .85, 0, 0, 1, 0, NOUV, it.hi, .4 * it.k * br * (.5 + .5 * Math.sin(t * 1.3 + it.seed * 2)));
       } else if (it.shape === 'rift') {
         var hh = H * .46 * s; rift = { x: it.x, y: it.y, k: it.k, c: it.col };
         glow(lights, it.x, it.y, hh * 1.5, it.col, .3 * it.k * br, hh * 1.25);
@@ -483,6 +491,8 @@
       } else if (it.shape === 'lens') {
         var i5 = Math.floor(it.seed) % 5, hz = .15 + .6 * (1 - (it.vis != null ? it.vis : 1)), w0 = H * .62 * it.sz * .72;
         far.add('fx_lens', it.x, it.y - H * .03, w0, w0 * .55, 0, 12, 0, hz, cell('fx_lens', i5, it.seed > 9), PAL.mixLin([1, 1, 1], [1.25, .8, .62], it.warm * .5), it.k);
+      } else if (WONDERS[it.shape]) {
+        WONDERS[it.shape](it, { st: st, U: U, W: W, H: H, t: t, sc: sc, L: L, hor: hor, night: night, dark: dark, wind: wind, Sprites: Sprites, cell: cell, glow: glow, streak: streak, plate: plate, fire: fire, wonder: wonder, NOUV: NOUV });
       } else if (it.shape === 'leviathan') {
         /* Far off and slow, the farther the paler; the pod swims on and comes round again. */
         [.38, .62, 1].forEach(function (z, n) {
@@ -521,8 +531,8 @@
     var cov = wx.cloud;
     var openSky = Math.max(lk.sun['void'], share(st, 'rainbow')), stormK = smooth01(.25, .65, Math.max(wx.storm * .9, wx.dark * .6 + Math.min(wx.rain, 1) * .45 * wx.dark, m('storm'))) * smooth01(.5, .85, cov);
     if (openSky > 0) cov = Math.min(cov, cov + (.3 - cov) * openSky);
-    /* Thick fog and blown sand hide the cloud above them. */
-    var hid = Math.min(1, Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, 1.25 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void']));
+    /* Thick fog and blown sand hide the cloud above them; under the sea there is none. */
+    var hid = Math.min(1, Math.max(.8 * smooth01(.45, 1, wx.fog), lk.air.reduce(function (v, a) { return a.t === 'sand' ? Math.max(v, 1.25 * clamp(a.k, 0, 1) * smooth01(.5, .9, wx.wind)) : v; }, 0), .55 * lk.sun['void'], share(st, 'drowned-sky')));
     function cloud(name, k, o) { k *= 1 - hid; plate(out, name, Object.assign({ k: k * (name === 'sky_blood' ? 1 : 1 - blood) }, o)); }
     var tones = smooth01(0, 1, cov);
     cloud('sky_nlc', m('nlc') * .45 * dark * (1 - wx.cloud * .7) * (1 - wx.fog * .5), { key: [.12, 1], band: [yOf(.92), yOf(.02)], c: [.2, .5, .95], c2: [.5, .8, 1], tint: 1, own: .3, add: .9, haze: 0, sun: 0, mode: 1, soft: [.4, .1], speed: .0002 });
@@ -581,6 +591,7 @@
     /* A bank between the ranges also spills, thinner, before the near one, so its foot is never a line; a dust front has its own. */
     between.slice().forEach(function (o) { if (o.solo) return; var u = Object.assign({}, o.u); u.uPm = u.uPm.slice(); u.uPm[2] *= .4; u.uPl = u.uPl.slice(); u.uPl[1] = mod(u.uPl[1] + .43, 1); front.push(Object.assign({}, o, { u: u })); });
     behind.forEach(function (o) { out.push(o); });
+    WON.sky.forEach(function (o) { out.push(o); });
     if (hole) out.push(hole);
     lights.into(out); rings.forEach(function (o) { out.push(o); });
 
@@ -614,6 +625,7 @@
       st.funnelAt = { x: fx, gy: fy };
     }
 
+    WON.far.forEach(function (o) { out.push(o); });
     far.into(out);
     if (sheet) out.push(sheet(0));
     /* Haze thickens with distance: most of it lies beyond the near range. */
@@ -626,11 +638,12 @@
     }
     LAND.forEach(function (l, i) {
       if (!l) return;
-      if (i === last) { mid.into(out); between.forEach(function (o) { out.push(o); }); haze(1); }
+      if (i === last) { WON.mid.forEach(function (o) { out.push(o); }); mid.into(out); between.forEach(function (o) { out.push(o); }); haze(1); }
       var q = layOf(l, i, W, rh, seed);
       out.push({ p: 'land', t: 'land_' + CUR.land, must: 1, q: [0, l.y[0] * H, W, H], u: { uLx: [q.k, q.off, l.v[0], l.v[1]], uLy: [l.y[0] * H, l.y[1] * H, l.km, l.gain],
         uLk: [snow * (i === 2 && l.km < .2 ? .7 : 1), l.water ? 1 : 0, shimmer, i === last ? .55 : .15], uLw: [(l.water || .82) * H, clamp(fogK * .75 * (i === last ? .35 : .8), 0, .9), wet, CUR.land === 'city' && i === 1 ? night * 2.2 : 0], uFar: U.fireLand || 1, uStain: blood > 0 ? [1.5, .5, .45, .6 * blood] : [0, 0, 0, 0] } });
       if (i === 0) {
+        WON.over.forEach(function (o) { out.push(o); });
         /* Flames run along the land's edge, the ground before them dark against their light. Witchfire is thinner and keeps
            its colour to the core. */
         FLAME.forEach(function (F, n) {
@@ -664,12 +677,14 @@
     }
 
     /* ── Before the land: what flies and falls close by. ── */
+    WON.near.forEach(function (o) { out.push(o); });
     particles(near, st, U, sc);
     near.into(out);
     if (sheet) out.push(sheet(1));
 
     /* ── The air over all of it. ── */
     haze(.22);
+    WON.front.forEach(function (o) { out.push(o); });
     var fa2 = Math.pow(fogK, 1.4) * .62;
     var rk2 = ray ? ray.k * (ray.rift ? 1 : (1 - .7 * smooth01(.7, .95, cov)) * smooth01(-4, 4, sunAlt)) : .22 * smooth01(.3, .5, cov) * (1 - smooth01(.6, .8, cov)) * smooth01(-1, 5, sunAlt) * (1 - smooth01(25, 45, sunAlt)) * (1 - wx.dark);
     if (fa2 > .01 || rk2 > .01) {
@@ -678,6 +693,157 @@
     }
     return { U: U, ops: out };
   }
+
+  /* ── The wonders: a giant, held rain, falling swords, cloud that pours, a drowned sky and a storm of pages. Each is
+     worked out from the time alone, like the rest, and laid among the ranges by X.wonder(depth, layers). ── */
+  /* A cloaked figure with a staff, nobody there: height, half width and lean of its outline, feet to hood. */
+  var WALKER = [[0, .43, -.24], [.10, .42, -.17], [.55, .33, -.08], [.98, .25, -.02], [1.34, .27, 0], [1.46, .21, .01], [1.55, .125, .02], [1.68, .15, .04], [1.8, .115, .03], [1.95, .015, -.05]];
+  function walkerAt(y, step) {
+    var i = 0; while (i < WALKER.length - 2 && y > WALKER[i + 1][0]) i++;
+    var a = WALKER[i], b = WALKER[i + 1], k = smooth01(0, 1, (y - a[0]) / (b[0] - a[0]));
+    return { c: a[2] + (b[2] - a[2]) * k + .035 * Math.sin(step * 2 - y * 2) * Math.max(0, 1 - y), w: a[1] + (b[1] - a[1]) * k };
+  }
+  function sway(t, s) { return (Math.sin(t * 1.7 + s) + Math.sin(t * 2.9 + s * 2.3) * .6) / 1.6; }
+  function bodyLight(U, a, b, m) { return [0, 1, 2].map(function (j) { return U.uSkyAmb[j] * a + U.uSunL[j] * b + U.uMoonL[j] * m + .0025 * U.uSunDir[3]; }); }
+  var WONDERS = {
+    giant: function (it, X) {
+      var H = X.H, W = X.W, t = X.t, s = H * 1.02, F = X.Sprites('figure'), P = X.Sprites(), span = W + s * 1.9, step = t / 2.6 * Math.PI, foot = Math.pow(Math.abs(Math.cos(step)), 3), go = mod(.5 + t * H * .05 / span, 1);
+      /* He strides on faster while he is out of view. */
+      var x = W + s * .95 - (go + .6 * Math.sin(go * TAU) / TAU) * span + .018 * H * Math.sin(step * 2);
+      F.add('fx_giant', x, H * (.535 + .018 * foot), s * .896, s * .5, 0, 0, 0, 0, X.NOUV, [Math.sin(step), .025 * Math.sin(step + .5), 0], it.k);
+      X.wonder('far', F);
+      /* The cloud he wades in, parting round him and closing behind. */
+      for (var i = 0; i < 34; i++) {
+        var z = h(i, 82), d = mod(h(i, 81) * 3.2 + t * (.05 + .02 * z), 3.2) - 1.6, px = x + d * H, near = Math.exp(-d * d * 5), r = H * (.17 + .13 * h(i, 83)) * (1 + .25 * near * foot);
+        P.add('fx_smoke', px + d * near * H * (.2 + .2 * foot), H * (.60 + .20 * z) - near * H * .035 * (1 - z), r, r * .8, i * 1.3 + t * .05 * (i % 2 ? 1 : -1), 7, 0, 0, X.cell('fx_smoke', i % 4, i % 3 === 0), [.62, .68, .78], it.k * (.3 + .3 * h(i, 84)) * (1 - smooth01(.9, 1.6, Math.abs(d))));
+      }
+      X.wonder('far', P);
+    },
+    heldrain: function (it, X) {
+      /* Half a minute at a time the rain hangs where it stopped; then it falls, and stops again. Speeds in pane heights. */
+      var H = X.H, W = X.W, C = 32, t = X.st.rm ? 12 : X.t, n = Math.floor(t / C), u = t - n * C, V = 3.4, A = 23, B = 23.7, D = 29.6, E = 30.6;
+      function fell(v) { return v < A ? 0 : v < B ? V * (v - A) * (v - A) / (2 * (B - A)) : v < D ? V * ((B - A) / 2 + v - B) : v < E ? V * ((B - A) / 2 + D - B + (v - D) - (v - D) * (v - D) / (2 * (E - D))) : V * ((B - A) / 2 + D - B + (E - D) / 2); }
+      var rate = u < A || u > E ? 0 : u < B ? (u - A) / (B - A) : u < D ? 1 : (E - u) / (E - D), down = (n % 64) * fell(C) + fell(u) + .004 * t;
+      /* The lightning that was in the sky when it stopped hangs there too. */
+      var bn = u > D ? n + 1 : n, bk = (u > D ? smooth01(E - .3, E + .9, u) : 1 - smooth01(A, B, u)) * it.k, bx = W * (.2 + .6 * h(bn, 85)), S = X.Sprites(), hang = .93 + .07 * Math.sin(t * .9);
+      if (bk > .01) {
+        if (.42 * bk > X.U.uFlash[2]) X.U.uFlash = [bx, H * .3, .42 * bk * hang, 0];
+        S.add('fx_bolts', bx, H * .43, H * .24, H * .43, 0, 0, 1, 0, X.cell('fx_bolts', bn % 8, h(bn, 86) > .5), [2.3, 2.5, 3.4], bk * hang);
+        X.glow(S, bx, H * .8, H * .5, [.5, .56, 1], .3 * bk, H * .2);
+        X.wonder('far', S);
+      }
+      var F = X.Sprites('figure'), dir = h(n, 87) > .5 ? 1 : -1, wk = smooth01(4.5, 6, u) * (1 - smooth01(20.5, 22, u)) * it.k, size = H * .38, wx = W * .5 + dir * H * .3 * (u - 13), step = t * 2.6;
+      var count = Math.round(clamp(W / H * 170, 260, 900)), st2 = Math.sqrt(rate), base = H * 1.02;
+      for (var i = 0; i < count; i++) {
+        var z = h(i, 88), big = h(i, 89), r = Math.max(.8, H * (.005 + .012 * Math.pow(big, 5)) * (.6 + .6 * z)), x = h(i, 90) * W, y = mod(h(i, 91) * 7 + down * (.75 + .5 * z), 1.1) * H - H * .05, gl = .7 * Math.pow(.5 + .5 * Math.sin(t * 1.1 + i * 2.4), 20) * (1 - rate);
+        if (rate < .5) { x += H * .003 * sway(t * .7, i); y += H * .003 * sway(t * .6, i + 3); }
+        var by = (base - y) / size;
+        if (wk > .01 && by < 1.95 && Math.abs(x - wx) < size * .5) {
+          /* Whoever walks there carries the drops they meet on the outline of a cloak. */
+          var b = walkerAt(by, step), c = wx + dir * b.c * size, off = (x - c) / size;
+          if (Math.abs(off) < b.w) { x += ((off < 0 ? -b.w : b.w) - off) * size * wk; gl = Math.max(gl, .8 * wk); }
+        }
+        F.add('', x, y, r * (1 - .55 * st2), r * (1 + rate * (13 + 16 * z)), rate * .03, 1, 0, 0, X.NOUV, [rate, gl, 0], it.k * (rate > 0 ? 1 - .3 * rate : 1));
+      }
+      if (wk > .01) for (i = 0; i < 190; i++) {
+        var vy = i < 160 ? 1.93 * Math.pow((i + h(i, 92)) / 160, .9) : 1.95 * (i - 160) / 30, w = walkerAt(vy, step), side = i % 2 ? 1 : -1, sx = i < 160 ? w.c + side * w.w * (1 - .16 * Math.pow(h(i, 93), 3)) : .47 + .05 * Math.sin(step);
+        r = Math.max(.75, H * (.004 + .006 * Math.pow(h(i, 94), 2)));
+        F.add('', wx + dir * sx * size, base - vy * size + H * .003 * sway(t, i), r, r, 0, 1, 0, 0, X.NOUV, [0, .4 + .6 * h(i, 95), 0], wk);
+      }
+      X.wonder('near', F);
+    },
+    blades: function (it, X) {
+      var H = X.H, W = X.W, t = X.t, k = it.k, blue = it.col, hot0 = mul(blue, 1.6), L = bodyLight(X.U, 1.9, .9, 2.8), breath = .88 + .12 * Math.sin(t * .8);
+      /* The hole in the storm they fall from. */
+      X.fire(W * .55, H * .02, .8 * k * breath, H * 1.3, blue);
+      var S = X.Sprites(); X.glow(S, W * .55, -H * .05, H * 1.5, blue, .30 * k * breath, H * .55);
+      for (var i = 0, n = Math.round(clamp(W / H * 9, 14, 60)); i < n; i++) {
+        var per = 1.5 + 1.6 * h(i, 101), v = t / per + h(i, 102), c = Math.floor(v), u = (v - c) / .7; if (u > 1) continue;
+        var z = .4 + .6 * h(i, 103), x = h(i * 7 + c, 104) * W * 1.1, y = X.hor * 1.02 * u, len = H * (.07 + .11 * z);
+        X.streak(S, x + (X.hor - y) * .25 + len * .24, y - len, x + (X.hor - y) * .25, y, H * .007 * (.6 + z), mul(blue, 1.3), k * z * smooth01(0, .15, u) * (1 - smooth01(.92, 1, u)) * .8);
+      }
+      X.wonder('far', S);
+      /* The fields of them: on the middle range, on the near one and at our feet. A sword stands where it struck a while,
+         then goes out in blue light, and another falls somewhere else. */
+      [['over', 5, .16, 1], ['mid', 5, .27, 2], ['near', 1.7, .56, 3]].forEach(function (D, row) {
+        var T = X.Sprites(), B = X.Sprites(), cnt = Math.round(clamp(W / H * D[1], row > 1 ? 2 : 5, 40));
+        for (var i = 0; i < cnt; i++) {
+          var id = row * 100 + i, P = 17 + 12 * h(id, 105), w = t / P + h(id, 106), c = Math.floor(w), e = (w - c) * P - .5, r = function (j) { return h(id * 3 + c * 11, j); };
+          var x = (i + .1 + .8 * r(107)) / cnt * W, hh = H * D[2] * (.8 + .4 * r(108)) / 2, lean = -.12 - .22 * r(109), ux = -Math.sin(lean), uy = -Math.cos(lean), gone = smooth01(P - 3, P - 1, e);
+          if (gone >= 1) continue;
+          var gy = row < 2 ? ridgeAt(D[3], x, W, H, true) + hh * .24 : H * (1.0 + .05 * r(110)), fly = e < 0 ? -e : 0, tx = x + ux * fly * H * 3.2, ty = gy + uy * fly * H * 3.2;
+          var ring = e > 0 ? Math.exp(-e * 5) * Math.sin(e * 40) * .05 : 0, hot = Math.max(e < 0 ? 1 : Math.exp(-e * 1.6), Math.sin(Math.PI * gone)), fade = k * (1 - gone), lit1 = [0, 1, 2].map(function (j) { return L[j] + hot0[j] * hot; });
+          var kind = Math.floor(r(111) * 6), uv = X.cell('fx_blades', kind);
+          if (e < .6) { var tl = H * D[2] * (e < 0 ? 2.6 : 2.6 * (1 - e / .6) + .4); X.streak(T, tx + ux * tl, ty + uy * tl, tx + ux * hh * .3, ty + uy * hh * .3, H * D[2] * .055, mul(blue, 1.5), k * (e < 0 ? .9 : .9 * (1 - smooth01(0, .6, e)))); }
+          B.add('fx_blades', tx + ux * hh, ty + uy * hh, hh * .25, hh, lean + ring, 0, 0, 0, uv, lit1, fade);
+          if (hot > .05) X.glow(T, tx + ux * hh, ty + uy * hh, hh * 1.1, blue, .28 * hot * k, hh * .9);
+          if (e > 0 && e < 1.4) for (var j = 0; j < 3; j++) { var dr = hh * (.25 + .3 * Math.sqrt(e)); B.add('fx_smoke', tx + (j - 1) * hh * .35 * Math.sqrt(e), gy - hh * (.3 + .1 * e), dr, dr * .7, j + e * .3, 7, 0, 0, X.cell('fx_smoke', j), [.5, .47, .42], k * .5 * smooth01(0, .08, e) * (1 - smooth01(.4, 1.4, e))); }
+        }
+        X.wonder(D[0], T); X.wonder(D[0], B);
+      });
+    },
+    cloudfall: function (it, X) {
+      var H = X.H, W = X.W, t = X.t, life = 8, over = 2.2;
+      function much(x, s) { var u = x / H * .8 + s, a = Math.floor(u), f = u - a; f = f * f * (3 - 2 * f); return h(a, s + 1) * (1 - f) + h(a + 1, s + 1) * f; }
+      [[0, 'far', 'over', .8, .17], [2, 'over', 'mid', 1.15, .15]].forEach(function (R) {
+        var A = X.Sprites('figure'), B = X.Sprites('figure'), n = Math.round(clamp(W / H * 52, 90, 340)), s0 = 121 + R[0] * 9;
+        for (var i = 0; i < n; i++) {
+          var x = (h(i, s0) * 1.06 - .03) * W, m = smooth01(.34, .62, much(x, s0 + 5)); if (m < .05) continue;
+          var z = h(i, s0 + 1), v = t / life * (.8 + .4 * h(i, s0 + 2)) + h(i, s0 + 3), age = (v - Math.floor(v)) * life, e = age - over, top = ridgeAt(R[0], x, W, H, true), r = H * R[3] * (.075 + .045 * z), a, y;
+          if (e < 0) { y = top + H * .015 - H * .045 * R[3] * smooth01(0, 1, age / over); a = smooth01(0, 1, age); }
+          else { var f = e / (life - over); y = top - H * .03 * R[3] + H * R[4] * (.55 + .45 * m) * Math.pow(f, 1.7); r *= 1 + .7 * f; a = 1 - smooth01(.45, 1, f); x += H * .012 * f * sway(t * .5, i); }
+          (e < 0 ? A : B).add('fx_smoke', x, y, r, r * (e < 0 ? .9 : 1.25), 0, 4, 0, h(i, s0 + 4) * 6.3 + t * .05 * (i % 2 ? 1 : -1), X.cell('fx_smoke', i % 4), [1, 1, 1], it.k * a * (.35 + .6 * m));
+        }
+        X.wonder(R[1], A); X.wonder(R[2], B);
+      });
+    },
+    drowned: function (it, X) {
+      var H = X.H, W = X.W, t = X.t, U = X.U, k = it.k, moonlit = X.night > .5 && U.uMoonD[2] > 0, sx = (moonlit ? U.uMoonD[0] : X.st.sp.x) / H, tint = mul(it.col, 1 / Math.max(it.col[1], .05));
+      sx = clamp(sx, .3, W / H - .3);
+      var day = [0, 1, 2].map(function (j) { return (U.uSkyAmb[j] * 2 + U.uSunL[j] * .35 + U.uMoonL[j] * 5 + .006 * X.night) * (.6 + .4 * tint[j]); }), y = lum(day), deep = [day[0] * .03, day[1] * .22, day[2] * .24], still = X.st.rm ? 40 : t;
+      function water(depth, which, wk) { X.wonder(depth, { p: 'water', q: which ? [0, 0, W, H] : [0, 0, W, X.hor + H * .1], u: { uWt: [which, k, sx, .17], uDay: day, uWk: wk } }); }
+      water('sky', 0, [0, 0, 0, 0]);
+      water('over', 1, [.55, .25, 0, 0]);
+      water('near', 1, [.30, .8, 1, 0]);
+      function shoal(depth, n, size, dir, yy, speed, wide, tall, haze, sd, cell) {
+        var F = X.Sprites('figure', { uDeep: deep.concat(haze) }), span = W + wide * 4 * H, x0 = mod(h(sd, 131) * span + still * speed * H, span) - wide * 2 * H, light = cell ? [y * .10, y * .22, y * .25] : [y * .8, y * 1.1, y * 1.1];
+        for (var i = 0; i < n; i++) {
+          var a = h(i, sd) * TAU, q = Math.sqrt(h(i, sd + 1)), lag = h(i, sd + 2), sq = 1 + .3 * Math.sin(still * .6 + lag * 2), x = x0 + Math.cos(a) * q * wide * H * sq + H * .012 * sway(still * .7, i), s = size * H * (.75 + .5 * h(i, sd + 3));
+          var yf = H * yy + Math.sin(still * .5 + sd - x / H * .8) * H * .05 + Math.sin(a) * q * tall * H * (1.4 - .4 * sq) + H * .01 * sway(still * .6, i + 5), tilt = -Math.cos(still * .5 + sd - x / H * .8) * .05 * dir, ray = cell === 1;
+          var px = dir > 0 ? x : W - x, rot = dir > 0 ? Math.PI + tilt : tilt;
+          F.add('fx_shoal', px, yf, s, s * (ray ? .75 + .16 * Math.sin(still * 1.5 + 1) : .75) * (dir > 0 ? -1 : 1), rot, 3, ray ? 0 : .7 + .5 * lag, h(i, sd + 4), X.cell('fx_shoal', cell || 0, 1), light, k);
+        }
+        X.wonder(depth, F);
+      }
+      shoal('far', 1, .36, 1, .30, .055, .4, 0, .25, 141, 1);
+      shoal('far', Math.round(clamp(W / H * 14, 30, 90)), .026, -1, .36, .07, .5, .10, .5, 151);
+      shoal('mid', Math.round(clamp(W / H * 9, 20, 60)), .036, 1, .60, .11, .42, .08, .28, 161);
+      shoal('near', 7, .085, -1, .52, .09, .42, .10, .12, 171);
+    },
+    pages: function (it, X) {
+      var H = X.H, W = X.W, t = X.t, k = it.k;
+      /* Edge on, a sheet has no width to draw: it is turned past that a little faster. */
+      function turned(a) { var c = Math.cos(a); return Math.atan2(Math.sin(a), Math.max(.32, Math.abs(c)) * (c < 0 ? -1 : 1)); }
+      /* The nearer edge on, the less it can bend without folding over itself. */
+      function bent(a, b, v) { return [a, b, v * Math.abs(Math.cos(a) * Math.cos(b))]; }
+      function gust(v) { return v + .32 * Math.sin(v * .8) + .1 * Math.sin(v * 1.7 + 1); }
+      [['far', 26, .022, .036, .5, 181], ['mid', 20, .034, .055, .28, 187], ['near', 11, .06, .115, .06, 193]].forEach(function (R, row) {
+        var F = X.Sprites('figure'), n = Math.round(clamp(W / H * R[1], 12, 180)), s = R[5];
+        for (var i = 0; i < n; i++) {
+          var z = h(i, s), r = H * (R[2] + (R[3] - R[2]) * z), w = h(i, s + 1) * 9, sp = .7 + 1.1 * h(i, s + 2), v = (.13 + .10 * row) * (.7 + .6 * z), span = W + r * 4;
+          var x = mod(h(i, s + 3) * span + gust(t + w) * v * H, span) - r * 2, y = H * (row === 0 ? .8 : row === 1 ? .92 : 1.05) * h(i, s + 4) + H * .05 * Math.sin(t * .9 + w * 2) + H * .03 * Math.sin(x / H * 2 + w);
+          F.add('fx_pages', x, y, r, r, w + .5 * Math.sin(t * .8 + w), 2, 0, 0, [Math.floor(h(i, s + 5) * 8), R[4], Math.floor(h(i, s + 5) * 8), R[4]], bent(turned(w + t * sp), turned(w * 2.3 + t * sp * .6), Math.sin(t * 1.5 + w)), k);
+        }
+        X.wonder(R[0], F);
+      });
+      /* Now and then a leaf is blown flat against the glass, holds long enough to read, and is torn away. */
+      var C = 27, c = Math.floor(t / C), e = t - c * C - 4; if (X.st.rm || e < 0 || e > 9) return;
+      var a = smooth01(0, 1.3, e), b = smooth01(7, 8.6, e), R1 = X.Sprites('figure'), hx = W * (.2 + .6 * h(c, 199)), rr = H * (.10 + .43 * a);
+      R1.add('fx_pages', hx - (1 - a) * H * 1.6 + b * b * H * 3, H * (.5 - .25 * Math.sin(a * Math.PI) - b * .3), rr, rr, .06 + .03 * sway(t * 1.1, 3) + (1 - a) * 2 - b * .9, 2, 0, 0, [c % 8, 0, c % 8, 0],
+        bent(turned((1 - a) * -6.3 + .10 * sway(t, 6) + b * 2.2), .08 * sway(t * 1.2, 2) * a + (1 - a) * 1.1 - b * .9, 1 - a + .16 + .10 * sway(t * 1.8, 1) + b), k * smooth01(0, .3, e) * (1 - smooth01(8.2, 9, e)));
+      X.wonder('front', R1);
+    }
+  };
 
   /* An aurora's colours: the owner's hue, at the lightness and chroma curtains of light have. */
   function auroraLin(hex, top) { var K = window.SkyLooks, o = K.okOf(hex); return K.okLin(top ? .56 : .8, top ? .16 : .19, o.h); }

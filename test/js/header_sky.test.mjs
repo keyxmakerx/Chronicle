@@ -70,6 +70,7 @@ function load({ reduced = false, painted = true, fail = false, skyScripts = true
     setInterval() { return 0; }, clearInterval() {},
     Chronicle: { register(name, w) { sandbox.registered = { name, w }; }, apiFetch },
     MotionRest: rest,
+    CustomEvent: function (type, init) { this.type = type; this.detail = init.detail; },
     addEventListener() {}, removeEventListener() {},
   };
   if (painted) sandbox.SkyGL = { available: () => true, paint: () => false, onChange() {}, offChange() {}, release() {} };
@@ -86,11 +87,11 @@ function load({ reduced = false, painted = true, fail = false, skyScripts = true
 }
 
 function header() {
-  const classes = new Set();
+  const classes = new Set(), told = [];
   const box = { style: {}, kids: [], appendChild(c) { box.kids.push(c); c.parentNode = box; }, removeChild(c) { box.kids.splice(box.kids.indexOf(c), 1); c.parentNode = null; } };
   const canvas = { width: 0, height: 0, parentNode: box, getContext: () => fakeContext() };
   return {
-    box, closest: () => null,
+    box, told, dispatchEvent: (e) => told.push(e), closest: () => null,
     canvas, classes,
     clientWidth: 900, clientHeight: 56,
     querySelector: () => canvas,
@@ -118,6 +119,8 @@ test('it reads the campaign calendar, that day only, and fills the header', asyn
   assert.equal(el.canvas.height, 112);
   assert.ok(el.classes.has('is-ready'), 'shown once drawn');
   assert.ok(env.pending() > 0, 'a living sky keeps drawing');
+  assert.deepEqual(el.told.map((e) => e.type), ['chronicle:sky'], 'and says what it painted, for words beside it');
+  assert.equal(el.told[0].detail.calendar.name, 'Harptos');
 });
 
 test('reduced motion: painted once and held still', async () => {

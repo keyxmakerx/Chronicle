@@ -96,7 +96,7 @@ templ EntityListContent(cc *campaigns.CampaignContext, entities []Entity, entity
 					<div data-view-pane="list">
 						<ul class="el-list">
 							for _, entity := range entities {
-								@EntityRow(&entity, cc)
+								@EntityRow(&entity, cc, nil)
 							}
 						</ul>
 					</div>

@@ -107,6 +107,32 @@ func TestHeroRespiteWritesOut(t *testing.T) {
 	}
 }
 
+func TestRespiteHealsADyingHeroAndBack(t *testing.T) {
+	heroes := tyneAndBrin()
+	heroes[0].Fields["stamina_current"] = float64(-5)
+	svc, rest, _ := respiteRig(heroes)
+	out, err := svc.TakeRespite(context.Background(), "c", restDM, RespiteInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rest.writes["tyne"]["stamina_current"]; got != 34 {
+		t.Fatalf("stamina after = %v, want 34", got)
+	}
+	if _, err := svc.UndoRespite(context.Background(), "c", restDM, out.Undo); err != nil {
+		t.Fatal(err)
+	}
+	if got := rest.writes["tyne"]["stamina_current"]; got != -5 {
+		t.Errorf("stamina after undo = %v, want -5", got)
+	}
+	for _, k := range []string{"stamina_max", "victories", "xp"} {
+		fields := map[string]any{"stamina_current": float64(3), "stamina_max": float64(30), "victories": float64(2), "xp": float64(1)}
+		fields[k] = float64(-4)
+		if patch, _, _, _ := heroRespite(drawSteelRespite(), fields); patch[k] != nil {
+			t.Errorf("%s below 0 was written: %v", k, patch)
+		}
+	}
+}
+
 func TestHeroRespiteLeavesUnreadableNumbers(t *testing.T) {
 	fields := map[string]any{"stamina_current": "lots", "stamina_max": float64(30), "victories": float64(2), "xp": "a few"}
 	patch, _, _, _ := heroRespite(drawSteelRespite(), fields)

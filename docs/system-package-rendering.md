@@ -1,7 +1,8 @@
 # System Package Rendering Contract
 
 How a game system package (Draw Steel, D&D 5.5e, ...) draws character, monster
-and item pages. A package ships JSON and JavaScript only. Chronicle draws the
+and item pages. A package ships JSON and JavaScript, and may ship pictures for
+heroes without one ([system-hero-pictures.md](system-hero-pictures.md)). Chronicle draws the
 page around it and holds no game's layout.
 
 - To replace a page's content, bind a widget to a page type with `renderers`.

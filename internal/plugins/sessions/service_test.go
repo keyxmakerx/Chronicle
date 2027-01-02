@@ -18,6 +18,7 @@ import (
 // individual tests can override only the methods they care about. Nil
 // methods return sensible zero values (nil error, empty slices).
 type mockSessionRepo struct {
+	nightRecaps                map[string][]DatedRecap
 	skipOccurrenceFn           func(ctx context.Context, sessionID, date string, movedTo *string) error
 	carrySkipsFn               func(ctx context.Context, fromID, toID, fromDate string) error
 	carryOccurrenceRSVPsFn     func(ctx context.Context, fromID, toID, fromDate string) error
@@ -36,6 +37,7 @@ type mockSessionRepo struct {
 	stampWorldDateCalendarFn   func(ctx context.Context, campaignID, calendarID string) (int64, error)
 	remapMonthPositionsFn      func(ctx context.Context, campaignID, calendarID string, remap map[int]int) (int64, error)
 	searchByCampaignFn         func(ctx context.Context, campaignID, query string) ([]Session, error)
+	handOnErr                  error
 	updateFn                   func(ctx context.Context, s *Session) error
 	updateRecapFn              func(ctx context.Context, id string, recap, recapHTML *string) error
 	deleteFn                   func(ctx context.Context, id string) error
@@ -272,7 +274,39 @@ func (m *mockSessionRepo) CarryOccurrenceRSVPs(ctx context.Context, fromID, toID
 	return nil
 }
 
-func (m *mockSessionRepo) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string) error {
+func (m *mockSessionRepo) GetNightRecap(_ context.Context, id, date string) (*DatedRecap, error) {
+	for _, r := range m.nightRecaps[id] {
+		if r.Date == date {
+			return &r, nil
+		}
+	}
+	return nil, nil
+}
+
+func (m *mockSessionRepo) ListNightRecaps(_ context.Context, id string) ([]DatedRecap, error) {
+	return m.nightRecaps[id], nil
+}
+
+func (m *mockSessionRepo) UpsertNightRecap(_ context.Context, id, date string, recap, recapHTML *string) error {
+	if m.nightRecaps == nil {
+		m.nightRecaps = map[string][]DatedRecap{}
+	}
+	m.nightRecaps[id] = append(m.nightRecaps[id], DatedRecap{Date: date, Recap: recap, RecapHTML: recapHTML})
+	return nil
+}
+
+func (m *mockSessionRepo) SaveNightRecap(ctx context.Context, id string, night NightTarget, recap, recapHTML *string, _ *int64) (RecapSaved, error) {
+	if slot := recapSlot(&Session{ScheduledDate: &night.own}, night.date); slot != "" {
+		return RecapSaved{Rev: recapRev(recap, recapHTML)}, m.UpsertNightRecap(ctx, id, slot, recap, recapHTML)
+	}
+	return RecapSaved{Rev: recapRev(recap, recapHTML)}, m.UpdateRecap(ctx, id, recap, recapHTML)
+}
+
+func (m *mockSessionRepo) HandOnNightRecaps(context.Context, string, string, string) error {
+	return m.handOnErr
+}
+
+func (m *mockSessionRepo) SkipOccurrence(ctx context.Context, sessionID, date string, movedTo *string, _ string) error {
 	if m.skipOccurrenceFn != nil {
 		return m.skipOccurrenceFn(ctx, sessionID, date, movedTo)
 	}
@@ -387,7 +421,7 @@ func (m *mockSessionRepo) SearchByCampaign(ctx context.Context, campaignID, quer
 	return nil, nil
 }
 
-func (m *mockSessionRepo) Update(ctx context.Context, s *Session) error {
+func (m *mockSessionRepo) Update(ctx context.Context, s *Session, _ func(Session) *RecapRekey) error {
 	if m.updateFn != nil {
 		return m.updateFn(ctx, s)
 	}
@@ -696,6 +730,8 @@ func (m *mockSessionRepo) ListUnreadNotificationsOfType(ctx context.Context, use
 	return nil, nil
 }
 
+func (m *mockSessionRepo) ReadCampaignAsks(context.Context, string, string) error { return nil }
+
 func (m *mockSessionRepo) CountUnreadNotifications(ctx context.Context, userID string) (int, error) {
 	if m.countUnreadNotificationsFn != nil {
 		return m.countUnreadNotificationsFn(ctx, userID)
@@ -714,6 +750,10 @@ func (m *mockSessionRepo) MarkNotificationsReadForLink(ctx context.Context, user
 	if m.markReadForLinkFn != nil {
 		return m.markReadForLinkFn(ctx, userID, ntype, link)
 	}
+	return nil
+}
+
+func (m *mockSessionRepo) MoveUnreadNotificationLink(context.Context, string, string, string) error {
 	return nil
 }
 
@@ -1785,7 +1825,7 @@ func TestSearchSessions_Success(t *testing.T) {
 	if results[0]["type_color"] != "#8b5cf6" {
 		t.Errorf("expected type_color '#8b5cf6', got %q", results[0]["type_color"])
 	}
-	expectedURL := "/campaigns/camp-1/sessions/sess-1"
+	expectedURL := "/campaigns/camp-1/logbook?night=sess-1"
 	if results[0]["url"] != expectedURL {
 		t.Errorf("expected url %q, got %q", expectedURL, results[0]["url"])
 	}

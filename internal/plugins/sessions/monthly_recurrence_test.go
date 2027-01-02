@@ -70,7 +70,7 @@ func TestMonthlySeriesKeepsItsDayThroughMarkComplete(t *testing.T) {
 
 	var got []string
 	for i := 0; i < 4; i++ {
-		cur = svc.generateNextOccurrence(context.Background(), cur)
+		cur, _ = svc.generateNextOccurrence(context.Background(), cur)
 		if cur == nil {
 			t.Fatalf("step %d: want the next night", i)
 		}

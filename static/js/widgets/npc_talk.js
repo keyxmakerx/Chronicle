@@ -41,7 +41,7 @@
       if (!cid) return;
       var base = '/campaigns/' + encodeURIComponent(cid) + '/talk';
       var AWAY = 'chronicle.talk.away.' + cid;
-      var alive = true, asked = 0, stage = null, side = '', pill = null, ws = null, delay = 0, timer = 0, now = null;
+      var alive = true, asked = 0, stage = null, side = '', pill = null, ws = null, ever = false, delay = 0, timer = 0, now = null;
 
       function awayFrom() { try { return W.sessionStorage.getItem(AWAY) || ''; } catch (e) { return ''; } }
       function setAway(v) {
@@ -114,12 +114,12 @@
       function connect() {
         if (!alive || typeof W.WebSocket !== 'function') return;
         var url = (W.location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + W.location.host + '/ws?campaign=' + encodeURIComponent(cid);
-        var sock, opened = false;
+        var sock;
         try { sock = new W.WebSocket(url); } catch (e) { return; }
         ws = sock;
         sock.addEventListener('open', function () {
           if (delay) changed();
-          opened = true;
+          ever = true;
           delay = 0;
         });
         sock.addEventListener('message', function (ev) {
@@ -131,7 +131,10 @@
         sock.addEventListener('close', function () {
           if (ws !== sock) return;
           ws = null;
-          if (!alive || !opened) return;
+          // The first socket never opening means not signed in: nothing to
+          // follow. Once one has opened, a retry that fails (the server
+          // restarting, the network gone) keeps retrying with the backoff.
+          if (!alive || !ever) return;
           delay = Math.min(60000, (delay || 1000) * 2);
           timer = setTimeout(connect, delay);
         });

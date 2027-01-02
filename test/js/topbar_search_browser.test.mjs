@@ -3,7 +3,8 @@
 // words in its name (only for those who may create pages), and lists the
 // viewer's matching notes and matching palette commands under the pages it
 // finds. Ctrl+K opens this search, the same one the header button opens.
-// Every row is a name and then its kind in words; a category's icon stands in
+// A page can be stepped into: Right lists what it is tied to, Left comes back,
+// Enter opens it. Every row is a name and then its kind in words; a category's icon stands in
 // front of a page's name only when the campaign asks for it.
 //
 // Runs static/js/topbar_search.js in a real Chromium against a stubbed search
@@ -27,7 +28,7 @@ function body(canCreate) {
     '<input id="topbar-search-input"><div id="topbar-search-results" class="hidden"></div></div>';
 }
 
-async function open(t, { canCreate = true, hits = [], notes = [], viaKey = false, icons = '', colour = '' } = {}) {
+async function open(t, { canCreate = true, hits = [], notes = [], ties = {}, viaKey = false, icons = '', colour = '' } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const p = await browser.newPage();
@@ -38,21 +39,25 @@ async function open(t, { canCreate = true, hits = [], notes = [], viaKey = false
   const attrs = (icons ? ' data-cz-icons="' + icons + '"' : '') + (colour ? ' data-cz-icon-colour="' + colour + '"' : '');
   await p.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><html' + attrs + '><head><style>' + KIND_ICON_TOKENS + KIND_ICON_CSS + '</style></head><body>' + body(canCreate) + '</body></html>' }));
   await p.goto('http://chronicle.test/campaigns/c1/entities');
-  await p.evaluate(({ hits, notes }) => {
+  await p.evaluate(({ hits, notes, ties }) => {
     localStorage.setItem('chronicle-recent-c1', JSON.stringify([
       { id: 'e2', name: 'Mira Vant', type: 'npc', ts: 2 }, { id: 'e1', name: 'Port Rell', type: 'place', ts: 1 }]));
     window.ran = [];
     window.Chronicle = {
       escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
       escapeAttr: (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
-      apiFetch: (url) => Promise.resolve({ json: () => Promise.resolve(/\/notes$/.test(url) ? notes : { results: hits }) }),
+      apiFetch: (url) => {
+        const page = /\/entities\/([^/]+)\/ties$/.exec(url);
+        if (page) return Promise.resolve({ ok: !!ties[page[1]], status: ties[page[1]] ? 200 : 404, json: () => Promise.resolve(ties[page[1]]) });
+        return Promise.resolve({ json: () => Promise.resolve(/\/notes$/.test(url) ? notes : { results: hits }) });
+      },
       paletteCommands: () => [
         { id: 'search', label: 'Search Pages', icon: 'fa-search' },
         { id: 'new-page', label: 'New page', icon: 'fa-plus', href: '/campaigns/c1/entities/new' },
         { label: 'Toggle Theme', icon: 'fa-circle-half-stroke', action: () => window.ran.push('theme') },
       ],
     };
-  }, { hits, notes });
+  }, { hits, notes, ties });
   // The page loads the modal first and the top bar's search after it, as
   // base.templ does; the modal owns the Ctrl+K key.
   await p.addScriptTag({ content: MODAL_JS });
@@ -157,7 +162,7 @@ test('the viewer\'s notes with a matching title follow the pages and open in the
   assert.deepEqual(r.map((x) => x.text.replace(/\s+/g, ' ')), ['Tide tablesItem', 'Tide notes for session 3Note', 'Tide jotNote', 'View all results']);
   assert.equal(r[1].href, '/campaigns/c1/journal/n1');
   await p.evaluate(() => { window.opened = []; window.addEventListener('chronicle:open-note', (e) => window.opened.push(e.detail.noteId)); });
-  await p.click('#topbar-search-results a:nth-of-type(3)');
+  await p.click('#topbar-search-results a[data-index="2"]');
   assert.deepEqual(await p.evaluate(() => window.opened), ['n5'], 'a jot opens on its page\'s notes panel');
 });
 
@@ -296,4 +301,79 @@ test('an icon name or colour that is not plain is never put in markup', { skip }
   const r = await drawnIcons(p);
   assert.equal(r[0].style, '', 'a colour that is not #RRGGBB is dropped');
   assert.equal(r[1].icon, '', 'an icon that is not a Font Awesome name is dropped');
+});
+
+const TIES = {
+  osk: { name: 'Ferryman Osk', line: 'Keeper of the light. <b>Missing.</b>', rows: [
+    { label: 'Keeper of', name: 'Gull Rock', line: 'Dark for forty nights.', id: 'rock', href: '/campaigns/c1/entities/rock' }] },
+  rock: { name: 'Gull Rock', line: 'Dark for forty nights.', rows: [
+    { label: 'Kept by', name: 'Ferryman Osk', id: 'osk', href: '/campaigns/c1/entities/osk' },
+    { label: 'Quest', name: 'Relight Gull Rock', id: 'quest', href: '/campaigns/c1/entities/quest', dmOnly: true },
+    { label: 'Next game', name: 'Rowing out', line: 'Saturday 2 January', href: '/campaigns/c1/sessions/s1' },
+    { label: 'Mentioned on', name: 'Bad link', href: 'https://evil.test/' }] },
+  quest: { name: 'Relight Gull Rock', line: '', kind: 'Quest', rows: [] },
+};
+const steps = (p) => p.$$eval('.ts-trail button', (bs) => bs.map((b) => b.textContent));
+const lit = (p) => p.$eval('#topbar-search-results .is-on', (e) => e.textContent.trim());
+
+test('Right steps from page to page, Left comes back to the search', { skip }, async (t) => {
+  const p = await open(t, { ties: TIES, hits: [{ id: 'osk', name: 'Ferryman Osk', type_name: 'Character', url: '/campaigns/c1/entities/osk' }] });
+  await type(p, 'osk');
+  await p.keyboard.press('Home');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(80);
+  assert.deepEqual(await steps(p), [], 'in the middle of the words Right only moves the caret');
+  await p.keyboard.press('End');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForSelector('.ts-row');
+  assert.deepEqual(await steps(p), ['Ferryman Osk']);
+  assert.equal(await p.locator('.ts-step[data-fade]').count(), 0, 'a step taken from the keyboard does not animate');
+  assert.equal(await p.textContent('.ts-head'), 'Keeper of the light. <b>Missing.</b>', 'the first line is words, never markup');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForFunction(() => document.querySelectorAll('.ts-row').length === 4);
+  assert.deepEqual(await steps(p), ['Ferryman Osk', 'Gull Rock']);
+  const r = await rows(p);
+  assert.deepEqual(r.slice(1).map((x) => x.href), ['/campaigns/c1/entities/osk', '/campaigns/c1/entities/quest', '/campaigns/c1/sessions/s1', '#'], 'an address off this site is not followed');
+  assert.equal(await p.locator('.ts-row .fa-lock').count(), 1);
+  assert.equal(await p.locator('.ts-row .ts-in').count(), 2, 'only a page can be stepped into');
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(80);
+  assert.deepEqual(await steps(p), ['Ferryman Osk', 'Gull Rock'], 'a game night leads nowhere further');
+  await p.keyboard.press('ArrowUp');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForSelector('.ts-none');
+  assert.equal(await lit(p), 'Quest', 'a page with nothing tied to it is what Enter opens');
+  await p.keyboard.press('ArrowLeft');
+  assert.match(await lit(p), /Relight Gull Rock/, 'back where it was left');
+  await p.keyboard.press('ArrowLeft');
+  await p.keyboard.press('ArrowLeft');
+  assert.deepEqual(await steps(p), []);
+  assert.equal(await p.inputValue('#topbar-search-input'), 'osk');
+  assert.match((await rows(p))[0].text, /Ferryman Osk/);
+});
+
+test('a pointer steps in by the arrow and back by a step, and typing starts afresh', { skip }, async (t) => {
+  const p = await open(t, { ties: { ...TIES, e2: TIES.osk } });
+  await p.hover('.ts-hit');
+  await p.click('.ts-hit .ts-in');
+  await p.waitForSelector('.ts-row');
+  assert.equal(await p.locator('.ts-step[data-fade]').count(), 1, 'a step taken with the pointer fades in');
+  await p.click('.ts-row .ts-in');
+  await p.waitForFunction(() => document.querySelectorAll('.ts-trail button').length === 2);
+  await p.click('.ts-trail button >> nth=0');
+  assert.deepEqual(await steps(p), ['Ferryman Osk']);
+  await p.keyboard.type('zz');
+  assert.deepEqual(await steps(p), []);
+  assert.equal(await p.inputValue('#topbar-search-input'), 'zz');
+});
+
+test('Enter opens the page the step is on', { skip }, async (t) => {
+  const p = await open(t, { ties: { ...TIES, e2: TIES.osk } });
+  await p.focus('#topbar-search-input');
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForSelector('.ts-row');
+  await p.keyboard.press('ArrowUp');
+  await Promise.all([p.waitForURL('**/entities/e2'), p.keyboard.press('Enter')]);
 });

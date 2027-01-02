@@ -196,10 +196,15 @@
 
 /* ---------- The island slides out from behind the Table tab and back ---------- */
 .tt-isl-clip { position: absolute; z-index: 35; top: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none; }
+/* No room in the bar: the notice slides along just under it, whole words and all. */
+.tt-isl-clip.tt-under { top: 100%; bottom: auto; height: 48px; }
+.tt-isl-clip.tt-under .tt-who2 { display: inline; }
 .tt-island { position: absolute; top: 50%; right: 6px; height: 34px; margin-top: -17px; max-width: calc(100% - 12px); display: flex; align-items: center; gap: 9px; padding: 0 10px 0 6px;
   background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); box-shadow: var(--elev-hover); color: var(--color-text-body);
   white-space: nowrap; pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; transform: translateX(calc(100% + 12px)); }
 .tt-island:hover { box-shadow: var(--elev-dragged); }
+/* The slip stands in the header on its own card, so it keeps the page's ink where the header's is light. */
+.tt-island { --color-text-primary: var(--cz-page-ink-1); --color-text-body: var(--cz-page-ink-2); --color-text-secondary: var(--cz-page-ink-3); --color-text-muted: var(--cz-page-ink-4); --color-bg-tertiary: var(--cz-page-fill); --color-border: var(--cz-page-line); }
 .tt-island.tt-in { transform: none; transition: transform var(--dur-slide) var(--ease-slide); }
 .tt-island.tt-out { transform: translateX(calc(100% + 12px)); transition: transform var(--dur-standard) var(--ease-in); }
 .tt-island.tt-dm { box-shadow: var(--elev-hover), inset 3px 0 0 var(--tt-dm); }
@@ -247,6 +252,15 @@
 /* The island's details drape down from its lower edge. */
 .tt-isl-detail { position: fixed; z-index: 45; top: 52px; width: min(380px, calc(100vw - 20px)); background: var(--color-bg-secondary); color: var(--color-text-body); border: 1px solid var(--color-border); border-radius: 0 0 12px 12px;
   box-shadow: var(--elev-dragged); padding: 12px 14px; display: grid; gap: 10px; clip-path: inset(0 -40px -40px -40px); font-size: 13px; }
+/* A shown page: its picture, name and first line. The card is the slip grown,
+   so it lands under it, sized to the picture and not to a roll's sums. */
+.tt-isl-detail.tt-glimpse { padding: 0; width: min(300px, calc(100vw - 20px)); overflow: hidden; }
+.tt-gl-pic { display: block; width: 100%; max-height: min(260px, 45vh); object-fit: cover; object-position: center 25%; }
+.tt-gl-words { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.tt-gl-name { font-family: var(--font-heading, inherit); font-size: 1.15rem; line-height: 1.25; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.tt-gl-words .tt-open { padding-inline: 0; }
+.tt-gl-line { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--color-text-secondary); }
+.tt-kept { position: fixed; z-index: 45; padding: 4px 10px; border-radius: 6px; background: var(--color-text-primary); color: var(--color-bg-secondary); font-size: 12px; pointer-events: none; animation: tt-fade var(--dur-standard) linear; }
 .tt-isl-detail.tt-opening { animation: tt-drape var(--dur-standard) var(--ease-out); }
 .tt-isl-detail.tt-closing { animation: tt-drape var(--dur-micro) var(--ease-in) reverse forwards; }
 .tt-dhd { display: flex; align-items: center; gap: 8px; }
@@ -307,10 +321,10 @@
   .tt-phone-sw { display: flex; gap: 2px; padding: 0 10px 6px; }
   .tt-ptab { height: 32px; padding: 0 10px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); }
   .tt-ptab[aria-pressed="true"] { color: var(--color-accent-link, var(--color-accent)); border-bottom-color: var(--color-accent); }
-  .tt-who2 { display: none; }
+  .tt-isl-clip:not(.tt-under) .tt-who2 { display: none; }
   /* The leaf switch above already names the section. */
   .tt-ltabs { display: none; }
-  .tt-isl-detail { left: 10px; right: 10px !important; width: auto; }
+  .tt-isl-detail:not(.tt-glimpse) { left: 10px; right: 10px !important; width: auto; }
   .tt-moment, .tt-pause:not(.tt-pause-in) { left: 10px; right: 10px !important; width: auto; }
 }
 

@@ -119,6 +119,24 @@ test('which dice crit', async () => {
   assert.deepEqual(plain(out[0].crits), [null, null, 'fail']);
 });
 
+test('an advantage roll whose kept die beat the other is a duel', () => {
+  const d20 = { sides: 20 }, kept = { sides: 20, counts: true }, d6 = { sides: 6, counts: true };
+  const duel = (groups, values, crits, opts) => plain(I.duelOf(groups.map((dice) => ({ dice })), values.map((v, i) => ({ values: v, crits: crits ? crits[i] : v.map(() => null) })), opts || {}));
+  assert.deepEqual(duel([[d20, kept]], [[7, 15]]), { win: 1, lose: 0 });
+  assert.deepEqual(duel([[d6, d6], [kept, d20]], [[1, 2], [15, 7]]), { win: 2, lose: 3 }, 'places among all the dice');
+  const none = [
+    [[[kept, d20]], [[3, 12]]], // disadvantage
+    [[[kept, d20]], [[9, 9]]],
+    [[[d20, d20]], [[15, 7]]],
+    [[[kept, kept]], [[15, 7]]],
+    [[[kept, d20, d20]], [[15, 7, 3]]],
+    [[[kept, d20]], [[20, 7]], [['succ', null]]],
+    [[[kept, d20]], [[15, 7]], null, { critsOff: true }],
+    [[[kept, d20]], [[15, 7]], null, { crits: false }],
+  ];
+  for (const c of none) assert.equal(duel(...c), null, JSON.stringify(c));
+});
+
 test('each die wears its own look, else the table\'s, else the default', () => {
   const groups = [{ dice: [{ sides: 20, set: 'cage', colour: 'iron', succ: 'godlight', fail: 'nonsense' }, { sides: 10, tens: true }, { sides: 6, set: '../x', colour: 'red' }] }];
   const out = [{ values: [20, 0, 4], crits: ['succ', null, null] }];

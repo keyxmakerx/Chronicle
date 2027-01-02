@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -39,7 +40,10 @@ func gameNightsTarget(campaignID, calendarID, sessionID, date string) string {
 	// A named session with no usable date has no day to open: its own page
 	// is the honest landing, not some other night.
 	if sessionID != "" && (calendarID == "" || dateErr != nil) {
-		return base + "/sessions/" + url.PathEscape(sessionID)
+		if dateErr != nil {
+			date = ""
+		}
+		return nightlink.Href(campaignID, sessionID, date, false)
 	}
 	if calendarID == "" {
 		return base + "/apps/calendar"

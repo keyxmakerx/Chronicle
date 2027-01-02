@@ -102,7 +102,9 @@ func (h *Handler) TryoutPlanAPI(c *echo.Context) error {
 		return err
 	}
 	c.Response().Header().Set("Cache-Control", "private, no-store")
-	return c.JSON(http.StatusOK, tryoutPlan(plan))
+	out := tryoutPlan(plan)
+	h.fillBuildPictures(c, cc.Campaign.ID, out)
+	return c.JSON(http.StatusOK, out)
 }
 
 // tryoutMount gathers the Characters page's try-out mount for this viewer: the

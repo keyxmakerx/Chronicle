@@ -190,8 +190,7 @@
       audio: this.q('[data-list="audio"]'),
       fold: this.q('.nl-fold'),
       suggest: this.q('.nl-suggest'),
-      peek: this.q('.nl-peek'),
-      toasts: this.q('.jnl-toasts')
+      peek: this.q('.nl-peek')
     };
     if (!JL || !this.dom.list) {
       console.error('[Journal] journal_list.js or the Journal markup is missing.');
@@ -316,7 +315,7 @@
       });
     }).catch(function () {
       btn.disabled = false;
-      self.toast('Your entry couldn’t be started. Try again.');
+      self.toast('Your entry couldn’t be started. Try again.', { type: 'error' });
     });
   };
 
@@ -743,7 +742,7 @@
     var own = ids.filter(function (id) { return self.byId[id] && self.byId[id].userId === self.uid; });
     var foreign = ids.length - own.length;
     if (!own.length) {
-      this.toast('Only a note’s owner can delete it.');
+      this.toast('Only a note’s owner can delete it.', { type: 'info' });
       return;
     }
     var wasActive = this.active && own.indexOf(this.active.id) !== -1 ? this.active.id : null;
@@ -1624,7 +1623,7 @@
       return true;
     }).catch(function () {
       if (seq !== self.openSeq || self.dead) return false;
-      if (!opts.quiet) self.toast('That note isn’t available.');
+      if (!opts.quiet) self.toast('That note isn’t available.', { type: 'info' });
       if (load(self.prefix + 'last', '') === id) store(self.prefix + 'last', '');
       if (!self.active) self.setUrl(null);
       return false;
@@ -1710,7 +1709,7 @@
     if (this.pendingDelete && this.pendingDelete.ids.indexOf(a.id) !== -1) return;
     this.dirtyTitle = this.dirtyBody = false;
     this.closeNote();
-    this.toast('That note is no longer available to you.');
+    this.toast('That note is no longer available to you.', { type: 'info' });
   };
 
   // --- The editor ----------------------------------------------------------------------
@@ -2385,7 +2384,7 @@
         var who = self.lockedByOther();
         who = who ? self.memberName(who) : 'Someone';
         if (mine) self.offerOwnWords(who + ' is editing this note, so what you just typed was not added.', mine);
-        else self.toast(who + ' is editing this note.');
+        else self.toast(who + ' is editing this note.', { type: 'info' });
       });
     });
   };
@@ -2609,7 +2608,7 @@
     this.setFieldTokens([{ field: 'linksTo', value: id, kw: 'links', label: label }]);
     this.setDrawer(false);
     if (isPhone()) this.setPane('list');
-    this.toast('Filtered to notes linking to this.');
+    this.toast('Filtered to notes linking to this.', { type: 'info' });
   };
 
   Journal.prototype.loadHistory = function () {
@@ -2979,35 +2978,10 @@
     if (restore && anchor && anchor.isConnected) anchor.focus();
   };
 
-  /** A bottom-centre pill; with opts.undo it carries an Undo button. */
+  /** Says what was done; opts.undo adds an Undo button, opts.type its kind. */
   Journal.prototype.toast = function (msg, opts) {
     opts = opts || {};
-    var wrap = this.dom.toasts;
-    var el = document.createElement('div');
-    el.className = 'jnl-toast';
-    el.setAttribute('role', 'status');
-    el.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i><span></span>' + (opts.undo ? '<button type="button" class="undo">Undo</button>' : '');
-    el.querySelector('span').textContent = msg;
-    // Only the newest few stay: a burst of actions must not stack a wall.
-    while (wrap.children.length >= 3) wrap.removeChild(wrap.firstChild);
-    wrap.appendChild(el);
-    requestAnimationFrame(function () { el.classList.add('open'); });
-    var done = false;
-    function dismiss() {
-      if (done) return;
-      done = true;
-      el.classList.remove('open');
-      setTimeout(function () { el.remove(); }, reduced() ? 130 : 260);
-    }
-    if (opts.undo) {
-      el.querySelector('.undo').addEventListener('click', function () {
-        if (done) return;
-        done = true;
-        opts.undo();
-        el.remove();
-      });
-    }
-    setTimeout(dismiss, opts.duration || 2400);
+    window.Chronicle.notify(msg, opts.type || 'success', { duration: opts.duration, undo: opts.undo });
   };
 
   // --- Page-level keys, clicks and lifecycle ---------------------------------------------------------
@@ -3138,7 +3112,7 @@
     if (type === 'note.deleted') {
       this.dirtyTitle = this.dirtyBody = false;
       this.closeNote();
-      this.toast('That note was deleted.');
+      this.toast('That note was deleted.', { type: 'info' });
       return;
     }
     // Our own saves echo back; only someone else's change reloads the note,

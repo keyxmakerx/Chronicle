@@ -451,9 +451,9 @@ type Entity struct {
 	// picture; set by the handler that serves the page, never stored.
 	StandIn *StandIn `json:"standin,omitempty"`
 
-	// Opening is the page's first words as this reader is served them, set
-	// by the list handler for pages with no picture so the Gallery has
-	// something true to show. Never the stored text: it has had secrets and
+	// Opening is the page's first line as this reader is served it, set by
+	// the list handler for the rows, and for the Gallery's pages with no
+	// picture. Never the stored text: it has had secrets and
 	// links to hidden pages taken out.
 	Opening string `json:"-"`
 
@@ -850,7 +850,9 @@ type ClaimRoster struct {
 // player character's owner (empty for NPCs); IsViewer marks the card as
 // belonging to the viewing user so it can be highlighted and sorted first.
 type CastMember struct {
-	Entity    Entity
+	Entity Entity
+	// Picture is the game system's picture for a hero with none of their own.
+	Picture   *HeroPicture
 	OwnerName string
 	IsViewer  bool
 	// Unclaimed marks a playable hero nobody plays yet; its card says so
@@ -1085,6 +1087,7 @@ type BacklinkEntity struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	TypeName  string `json:"type_name"`
+	TypeSlug  string `json:"type_slug"`
 	TypeIcon  string `json:"type_icon"`
 	TypeColor string `json:"type_color"`
 }

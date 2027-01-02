@@ -49,8 +49,11 @@ func (h *Handler) CalloutHTML(c *echo.Context) (body string, ok bool) {
 	if err != nil {
 		return "", false
 	}
+	if asks, err := h.svc.ListMyUnreadAsks(ctx, userID); err == nil {
+		notes = withOlderAsks(notes, asks)
+	}
 	// Only asks that can still be answered raise the banner, judged on the
-	// reader's own day: the day the night's page marks it Played by.
+	// reader's own day: the day the night's chapter marks it Played by.
 	notes = h.svc.OpenAsks(ctx, notes, h.viewerDays(ctx, userID, time.Now()))
 
 	// storedTZ is the account-level zone. The availability zone is

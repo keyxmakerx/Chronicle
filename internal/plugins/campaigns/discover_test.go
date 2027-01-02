@@ -111,7 +111,7 @@ func TestDiscoverWorlds(t *testing.T) {
 		{ID: "e-1", Name: "Cinder <Quay>", Kind: "Location", Line: "Every boat pays."},
 		{ID: "e-2", Name: "The Debt", Kind: "Lore"},
 	}}
-	html := renderCard(t, DiscoverWorlds(v))
+	html := renderCard(t, DiscoverBand(v)) + renderCard(t, DiscoverWorlds(v))
 	cut := strings.Index(html, "More worlds")
 	if cut < 0 {
 		t.Fatal("the other worlds have no heading")
@@ -140,7 +140,7 @@ func TestDiscoverWorlds(t *testing.T) {
 		}
 	}
 
-	alone := renderCard(t, DiscoverWorlds(DiscoverView{Lead: &other}))
+	alone := renderCard(t, DiscoverBand(DiscoverView{Lead: &other})) + renderCard(t, DiscoverWorlds(DiscoverView{Lead: &other}))
 	for _, no := range []string{"More worlds", "Start reading", "dsc-desc"} {
 		if strings.Contains(alone, no) {
 			t.Errorf("a lone world with no pages or words still draws %q", no)
@@ -151,5 +151,47 @@ func TestDiscoverWorlds(t *testing.T) {
 	}
 	if got := renderCard(t, DiscoverWorlds(DiscoverView{})); strings.TrimSpace(got) != "" {
 		t.Errorf("no worlds draws %q", got)
+	}
+}
+
+// The band shows the leading world's own picture first, then its sky, then the
+// drawn hills; only a world with a calendar to read says what its sky shows.
+func TestDiscoverBand(t *testing.T) {
+	cover := "cover-1"
+	pictured := Campaign{ID: "c-1", Name: "The Ember Coast", IsPublic: true, BackdropPath: &cover}
+	bare := Campaign{ID: "c-2", Name: "Night <Trains>", IsPublic: true}
+	for _, tc := range []struct {
+		name      string
+		v         DiscoverView
+		wantsSky  bool
+		want, not []string
+	}{
+		{"its own picture, even with a calendar", DiscoverView{Lead: &pictured, SkyCalendarID: "cal"}, false,
+			[]string{"/media/cover-1"}, []string{"header-sky", "discover-sky", "dusk.webp", "stg-cover-drawn"}},
+		{"its sky", DiscoverView{Lead: &bare, SkyCalendarID: "cal"}, true,
+			[]string{"dusk.webp", `data-widget="header-sky"`, `data-calendar-id="cal"`, `data-campaign-id="c-2"`, `data-world="Night &lt;Trains&gt;"`},
+			[]string{"stg-cover-drawn"}},
+		{"no calendar a visitor may read", DiscoverView{Lead: &bare}, true,
+			[]string{"stg-cover-drawn"}, []string{"header-sky", "discover-sky", "dusk.webp"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.v.WantsSky(); got != tc.wantsSky {
+				t.Errorf("WantsSky = %v, want %v", got, tc.wantsSky)
+			}
+			html := renderCard(t, DiscoverBand(tc.v))
+			for _, w := range tc.want {
+				if !strings.Contains(html, w) {
+					t.Errorf("lacks %q", w)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(html, n) {
+					t.Errorf("should not have %q", n)
+				}
+			}
+		})
+	}
+	if (DiscoverView{}).WantsSky() {
+		t.Error("a site with no public world asks for a sky")
 	}
 }

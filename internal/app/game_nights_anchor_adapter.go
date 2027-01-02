@@ -122,7 +122,7 @@ func (a *sessionsDefaultCalendarAdapter) DefaultCalendarID(ctx context.Context, 
 
 // armoryNightsAdapter satisfies armory.NightLister: a hero's log groups its
 // lines under the campaign's game nights that have a date and were not
-// cancelled.
+// cancelled, each date of a series being a night of its own.
 type armoryNightsAdapter struct {
 	svc sessions.SessionService
 }
@@ -132,12 +132,15 @@ func (a *armoryNightsAdapter) Nights(ctx context.Context, campaignID string) ([]
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	out := make([]armory.Night, 0, len(list))
 	for _, s := range list {
 		if s.Status == sessions.StatusCancelled || s.ScheduledDate == nil || *s.ScheduledDate == "" {
 			continue
 		}
-		out = append(out, armory.Night{ID: s.ID, Name: s.Name, Date: *s.ScheduledDate})
+		for _, d := range sessions.BegunDates(s, now) {
+			out = append(out, armory.Night{ID: s.ID, Name: s.Name, Date: d})
+		}
 	}
 	return out, nil
 }

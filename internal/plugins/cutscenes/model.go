@@ -260,6 +260,16 @@ var Looks = map[string][]Look{
 		{"glass", "The broken world", "a lone cottage on a hill; the world round it cracks like glass, each piece shows a different adventure, and the edges burn out to white, with the words dark on it", ""},
 		{"time", "Time turns back", "a great clock slows and stops, its sand hangs in the air and the colour drains away, and then the same moment runs backwards", ""},
 		{"step", "The teleport", "through the traveller's own eyes: light climbs out of the floor, the hall comes apart, and they are pulled through a tunnel into the dark, so the next words can say where they are; fast movement", ""},
+		{"book", "The land stands up", "a book opens on a table and a painted land folds up out of its pages: mountains, a castle, a village and a paper sea; then night falls and the windows light, so the next words can name the place the party has reached", ""},
+		{"letter", "The sealed letter", "by candlelight a wax seal cracks and a letter unfolds, and the scene's words are written on its paper by hand, one line after another, as a letter the players read; a caption is its signature, at the right", ""},
+		{"secret", "The letter and the flame", "the same letter, but after nine seconds the candle leans in close; a line that starts then and burns in is a hidden one the heat brings up", ""},
+		{"doors", "The great doors", "two blows on tall bronze doors, light in the crack, the torches blow out, and a horned dragon with burning eyes is already standing there", ""},
+		{"window", "A great deed", "broken panes rise in a dark chapel and lock together into a stained glass window of a hero over a sea wyrm, and the sun comes through, for a deed worth remembering", ""},
+		{"fallen", "A hero falls", "the same stained glass window breaks, the candles go out one by one, and one piece stays lit, for a hero's death", ""},
+		{"treasure", "The treasure chest", "a chest opens, gold leaps out and a shining sword rises, turning", ""},
+		{"mimic", "The mimic", "the same chest and the same gold, until the gold sinks and it opens its eyes, licks its teeth and snaps shut", ""},
+		{"demon", "The alchemist turns", "an alchemist drinks a glowing green vial, the magic tears him open and horns rip out of his brow, and it ends on the dark outline of a demon with red eyes, for anyone who becomes a demon or something worse; body horror with a lot of blood", ""},
+		{"wolf", "The wolf rises", "a starving wolf drinks from a pool of raw magic, new limbs and bone tear out of it as it grows huge, and it ends on a dark outline with seven glowing eyes, for a monster made or woken by magic; body horror with some blood", ""},
 	},
 }
 

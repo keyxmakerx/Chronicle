@@ -7,7 +7,8 @@ internal/plugins/entities/service.go:entityService.UpdateEntry	direct	inputs=ent
 internal/plugins/entities/service.go:entityService.UpdatePlayerNotes	direct	inputs=notesHTML
 internal/plugins/entities/service.go:mentionTargets	allowlisted	inputs=entryHTML
 internal/plugins/entities/service.go:buildSearchText	allowlisted	inputs=entryHTML
-internal/plugins/sessions/service.go:sessionService.UpdateSessionRecap	direct	inputs=recapHTML
+internal/plugins/sessions/service.go:sessionService.UpdateSessionRecap	helper_depth=1	inputs=recapHTML
+internal/plugins/sessions/service.go:cleanRecap	direct	inputs=recapHTML
 internal/plugins/timeline/service.go:timelineService.UpdateTimeline	helper_depth=1	inputs=input(UpdateTimelineInput.DescriptionHTML)
 internal/plugins/timeline/service.go:timelineService.CreateStandaloneEvent	helper_depth=1	inputs=input(CreateTimelineEventInput.DescriptionHTML)
 internal/plugins/timeline/service.go:timelineService.UpdateStandaloneEvent	helper_depth=1	inputs=input(UpdateTimelineEventInput.DescriptionHTML)

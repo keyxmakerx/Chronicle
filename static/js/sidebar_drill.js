@@ -8,6 +8,10 @@
  * (SidebarDrillPanel), fetched with htmx.ajax so its hx-get search box and
  * lazy-loaded tree keep working exactly as the fragment declares them.
  *
+ * While it is open, everything above the categories stands aside as a strip
+ * of icons (input.css), and this file shows an icon's name on pointing,
+ * focusing or holding it. It also runs the panel's search and order icons.
+ *
  * A full page load on a category's own page (or a sub-category's) already
  * has the panel open and filled — NavActiveDrillSlug, rendered server-side
  * — so this only has to handle opening, switching straight from one
@@ -74,6 +78,7 @@
     if (!p || !url) return;
     lastOpener = opener || lastOpener;
     setInert(p, false);
+    if (!isOpen(p)) stripIn();
     p.classList.add('is-open');
     reveal(p.parentElement, true);
     if (window.htmx && htmx.ajax) {
@@ -98,6 +103,86 @@
     announce();
   }
 
+  // --- The strip of icons ------------------------------------------------------
+  // While a category is open, everything above it is a strip of icons down the
+  // side (input.css, "The strip"). The rows are the same rows, so their menus,
+  // pins and current mark need nothing here but a name to show.
+
+  function stripIn() {
+    var sb = document.getElementById('sidebar');
+    if (!sb) return;
+    sb.classList.add('nav-strip-in');
+    setTimeout(function () { sb.classList.remove('nav-strip-in'); }, 400);
+  }
+
+  var name = null, nameTimer = 0;
+  function hideName() { clearTimeout(nameTimer); if (name) name.hidden = true; }
+  function showName(row, wait) {
+    clearTimeout(nameTimer);
+    // Moving along the strip, the next name is there at once.
+    nameTimer = setTimeout(function () {
+      var lb = row.querySelector('.nav-lb');
+      var sb = document.getElementById('sidebar');
+      if (!lb || !sb || !row.isConnected) return;
+      if (!name || !sb.contains(name)) {
+        name = document.createElement('span');
+        name.className = 'nav-strip-name';
+        name.setAttribute('aria-hidden', 'true');
+        sb.appendChild(name);
+      }
+      var r = row.getBoundingClientRect(), s = sb.getBoundingClientRect();
+      name.textContent = lb.textContent;
+      name.style.left = Math.round(r.right - s.left + 8) + 'px';
+      name.style.top = Math.round(r.top - s.top + r.height / 2) + 'px';
+      name.hidden = false;
+    }, name && !name.hidden ? 0 : wait);
+  }
+  function stripRow(t) {
+    var row = t && t.closest && t.closest('#sidebar .nav-top .nav-row, #sidebar .nav-manage .nav-row, #sidebar .site-admin-row .nav-row');
+    return row && isOpen(panel()) && !row.closest('.sidebar-collapsed') && !document.body.classList.contains('nav-editing') ? row : null;
+  }
+  document.addEventListener('pointerover', function (e) {
+    var row = stripRow(e.target);
+    if (row) showName(row, e.pointerType === 'mouse' ? 120 : 200); else hideName();
+  });
+  document.addEventListener('focusin', function (e) {
+    var row = stripRow(e.target);
+    if (row && row.matches(':focus-visible')) showName(row, 0); else hideName();
+  });
+  ['pointerup', 'pointercancel', 'click', 'wheel'].forEach(function (t) { document.addEventListener(t, hideName, { passive: true, capture: true }); });
+
+  // --- The panel's own tools ----------------------------------------------------
+
+  // The search box waits behind its icon and closes empty, never on a search
+  // still filtering the list.
+  function openSearch(on) {
+    var box = document.getElementById('nav-drill-search'), btn = document.querySelector('[data-drill-search]');
+    if (!box || !btn) return;
+    var input = box.querySelector('input');
+    box.hidden = !on;
+    btn.setAttribute('aria-expanded', String(on));
+    if (on) { input.focus(); return; }
+    if (input.value) { input.value = ''; input.dispatchEvent(new Event('search', { bubbles: true })); }
+    btn.focus({ preventScroll: true });
+  }
+
+  /** The tree arrives with its order picker; it belongs beside the name. */
+  function settleTree(results) {
+    var slot = document.querySelector('[data-drill-order]'), order = results.querySelector('.tree-order');
+    if (slot && order) { slot.textContent = ''; slot.appendChild(order); }
+  }
+
+  // Opened deep in a long category, the menu starts at the page being read.
+  document.addEventListener('chronicle:sidebar-tree', function () {
+    var box = document.getElementById('sidebar-cat-content'), row = box && box.querySelector('.tree-row[aria-current="page"]');
+    var head = box && box.querySelector('.nav-drill-top');
+    // Once for each panel: a redraw after a move or a rename keeps the place.
+    if (!row || !row.offsetParent || !head || head.hasAttribute('data-settled')) return;
+    head.setAttribute('data-settled', '');
+    var r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.top < b.top + head.offsetHeight || r.bottom > b.bottom) box.scrollTop += r.top - b.top - b.height / 2;
+  });
+
   // --- Wiring ----------------------------------------------------------------
 
   document.addEventListener('click', function (e) {
@@ -113,7 +198,10 @@
     if (t.closest('[data-drill-back]')) {
       e.preventDefault();
       closeDrill();
+      return;
     }
+    var find = t.closest('[data-drill-search]');
+    if (find) openSearch(find.getAttribute('aria-expanded') !== 'true');
   });
 
   document.addEventListener('keydown', function (e) {
@@ -122,9 +210,19 @@
     if (isOpen(p) && p.contains(document.activeElement)) closeDrill();
   });
 
+  // In the search box Escape puts the search away, and nothing behind it: a
+  // phone's drawer would close too.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !e.target.closest || !e.target.closest('#nav-drill-search')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openSearch(false);
+  }, true);
+
   // Focus lands on Back once the fetched panel has actually settled in.
   document.addEventListener('htmx:afterSwap', function (e) {
     var target = e.detail && e.detail.target;
+    if (target && target.id === 'sidebar-cat-results') settleTree(target);
     if (!target || target.id !== 'sidebar-cat-content') return;
     var p = panel();
     if (!isOpen(p)) return;
@@ -160,6 +258,9 @@
     sc.src = url;
     document.head.appendChild(sc);
   });
+
+  // Arranging the menu needs the whole of it in view.
+  window.addEventListener('chronicle:nav-editing', function (e) { if (e.detail) closeDrill(); });
 
   function init() {
     var p = panel();

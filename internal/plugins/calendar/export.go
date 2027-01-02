@@ -208,6 +208,8 @@ type ExportEvent struct {
 	MovedFromYear  *int    `json:"moved_from_year,omitempty"`
 	MovedFromMonth *int    `json:"moved_from_month,omitempty"`
 	MovedFromDay   *int    `json:"moved_from_day,omitempty"`
+	// AskAfter is the event's bell; a file without it reads as silent.
+	AskAfter bool `json:"ask_after,omitempty"`
 }
 
 // BuildExport creates a ChronicleExport from a fully-loaded Calendar and
@@ -386,6 +388,7 @@ func BuildExport(cal *Calendar, events []Event, includeEvents bool) *ChronicleEx
 				MovedFromYear:            evt.MovedFromYear,
 				MovedFromMonth:           evt.MovedFromMonth,
 				MovedFromDay:             evt.MovedFromDay,
+				AskAfter:                 evt.AskAfter,
 			})
 		}
 	}

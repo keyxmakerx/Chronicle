@@ -68,21 +68,24 @@ export function roomBeside(x, dist, h, r) {
   var P = new T.Vector3(best.x, h, best.z); P.k = Math.max(0.45, Math.min(1, best.room / r)); return P;
 }
 
-// The grand die's moment. o: { sub, color, fumble, key, dark, life, e0, title, build(x) -> tick(x) }.
+// The grand die's moment. o: { title, sub, color, fumble, key, reach, dark, life, e0, slow, place, build(x) -> tick(x) }. reach is how far the key
+// light carries, in die sizes; slow is the speed of the short held beat at e0 (1 for none); place is where the title card sits.
 export function stage(o) {
-  return function (st, die, fi) {
+  return function (st, die, fi, th, how) {
     var c = at(die), s = die.size, t = 0, E0 = o.e0 == null ? 0.55 : o.e0, LIFE = o.life || 9, objs = [], drops = [], lit = false, flags = {};
     var dimmed = [], floor = null;
     st.scene.children.forEach(function (m) { if (m.isLight && !m.userData.ten) dimmed.push({ l: m, i: m.intensity }); if (m.material && m.material.isShadowMaterial) floor = { m: m.material, o: m.material.opacity }; });
-    var key = new T.PointLight(o.key || '#ffffff', 0, 16 * s, 1.1); key.userData.ten = 1; key.castShadow = st.q.detail !== 'basic'; key.shadow.mapSize.set(512, 512); key.shadow.bias = -0.002; key.shadow.radius = 4;
+    var key = new T.PointLight(o.key || '#ffffff', 0, (o.reach || 16) * s, 1.1); key.userData.ten = 1; key.castShadow = st.q.detail !== 'basic'; key.shadow.mapSize.set(512, 512); key.shadow.bias = -0.002; key.shadow.radius = 4;
     key.position.set(c.x + 0.35 * s, 2.4 * s, c.z + 0.5 * s); st.scene.add(key);
-    var card = titleCard(st, o.fumble ? 'NATURAL 1' : 'NATURAL 20', o.sub, o.color, !!o.fumble, o.title);
-    var x = { st: st, die: die, fi: fi, c: c, s: s, E0: E0, LIFE: LIFE, key: key, rest: die.group.position.y, q0: die.group.quaternion.clone(),
+    var card = titleCard(st, o.title || (o.fumble ? 'NATURAL 1' : 'NATURAL 20'), o.sub, o.color, !!o.fumble, o.place);
+    var x = { st: st, die: die, fi: fi, how: how || {}, c: c, s: s, E0: E0, LIFE: LIFE, key: key, rest: die.group.position.y, q0: die.group.quaternion.clone(),
       add: function (m) { if (m.isLight) m.userData.ten = 1; st.scene.add(m); objs.push(m); return m; }, drop: function (f) { drops.push(f); },
       once: function (k, f) { if (!flags[k]) { flags[k] = 1; f(); } }, fx: function (f) { st.fx.push(f); } };
     var tick = o.build(x);
+    // The frame that starts an effect is drawn before its first update, so its pieces take their places now.
+    x.t = x.dt = x.k = x.night = 0; x.e = -E0; tick(x);
     return { update: function (dt) {
-      var rate = t > E0 && t < E0 + 0.14 ? 0.1 : 1, d = dt * rate; t += d;
+      var rate = t > E0 && t < E0 + 0.14 ? o.slow || 0.1 : 1, d = dt * rate; t += d;
       x.t = t; x.dt = d; x.e = t - E0; x.k = smooth(0, 0.5, t) * (1 - smooth(LIFE - 1.2, LIFE, t));
       x.night = x.k * smooth(E0 - 0.3, E0 + 0.7, t) * (o.dark == null ? 1 : o.dark);
       dimmed.forEach(function (q) { q.l.intensity = q.i * (1 - 0.68 * x.night); }); if (floor) floor.m.opacity = floor.o + 0.4 * x.night;
@@ -114,6 +117,7 @@ export function echoStage(build, beat) {
       die._pullTo = P.clone(); x.drop(function () { die._pullTo = null; }); return P; };
     x.dir = new T.Vector3(x.p0.x - x.gc.x, 0, x.p0.z - x.gc.z); x.dist = x.dir.length(); x.dir.normalize(); x.side = new T.Vector3().crossVectors(UP, x.dir);
     var tick = build(x);
+    x.t = x.dt = 0; x.k = 1; tick(x);
     return { update: function (dt) {
       t += dt; x.t = t; x.dt = dt; x.k = 1 - smooth(end - 1.2, end - 0.1, t);
       tick(x);

@@ -85,17 +85,7 @@
     });
   }
 
-  function toast(msg) {
-    var old = document.querySelector('.ag-toast');
-    if (old) old.remove();
-    var t = document.createElement('div');
-    t.className = 'ag-toast';
-    t.setAttribute('role', 'status');
-    t.innerHTML = '<i class="fa-solid fa-circle-check"></i><span></span>';
-    t.querySelector('span').textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(function () { t.remove(); }, 3200);
-  }
+  function toast(msg) { Chronicle.notify(msg, 'success'); }
   H._toast = toast;
 
   // ---- what the form holds against what is saved ----

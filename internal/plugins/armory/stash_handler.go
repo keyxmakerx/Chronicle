@@ -511,6 +511,7 @@ func (h *StashHandler) AddLogNote(c *echo.Context) error {
 		Body:         c.FormValue("body"),
 		ItemID:       strings.TrimSpace(c.FormValue("item_id")),
 		DirectorOnly: c.FormValue("director_only") != "",
+		Audience:     c.FormValue("audience"),
 	})
 	if err != nil {
 		return err
@@ -524,11 +525,7 @@ func (h *StashHandler) DeleteLogNote(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	id, err := strconv.ParseInt(c.Param("nid"), 10, 64)
-	if err != nil {
-		return notFound("note")
-	}
-	if err := h.svc.DeleteLogNote(c.Request().Context(), cc.Campaign.ID, a, c.Param("eid"), id); err != nil {
+	if err := h.svc.DeleteLogNote(c.Request().Context(), cc.Campaign.ID, a, c.Param("eid"), c.Param("nid")); err != nil {
 		return err
 	}
 	return done(c, cc, "")

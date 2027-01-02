@@ -508,6 +508,8 @@
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg && msg.type === 'roll.made' && msg.payload) self.receive(msg.payload, true);
       if (msg && msg.type === 'table.shown' && msg.payload) self.receiveShown(msg.payload, true);
+      // The reader's own bell; carries the row's id, the bell reads the row.
+      if (msg && msg.type === 'bell.rang') W.dispatchEvent(new CustomEvent('chronicle:bell-rang', { detail: { id: msg.resourceId } }));
       // Both carry nothing: the fight runner and the Trackers block read
       // their own view.
       if (msg && msg.type === 'fight.changed') W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
@@ -599,6 +601,9 @@
     this.shown.push(it);
     if (!live) return;
     if (this.drawn()) this.renderSection('tonight');
+    // The Director showed it themselves; the list is record enough.
+    if (this.director) return;
+    if (it.entityId) this.glimpse(it);
     if (this.leafShowing('tonight')) {
       var li = $('#tt-tonight li[data-id="' + (W.CSS && CSS.escape ? CSS.escape(it.id) : it.id) + '"]');
       if (li) li.classList.add('tt-fresh');
@@ -722,6 +727,50 @@
 
   Table.prototype.shownWhat = function (it) {
     return it.label || (it.kind === 'note' ? 'A note' : 'A page');
+  };
+
+  // glimpse asks for a shown page's picture and first line. The server answers
+  // for this reader; a page closed to them since answers nothing.
+  Table.prototype.glimpse = function (it) {
+    if (it.seen) return it.seen;
+    it.seen = C.apiFetch(this.pageURL(it) + '/glimpse').then(function (r) {
+      if (!r.ok) throw new Error('status ' + r.status);
+      return r.json();
+    }).then(function (g) {
+      // The picture is fetched ahead, so the card grows with it in place.
+      if (g.image) { it.img = new Image(); it.img.src = g.image; }
+      it.glimpse = g;
+      return g;
+    }).catch(function () { it.seen = null; return null; });
+    return it.seen;
+  };
+
+  // pageCard is what the slip grows into: the page's picture, name and first
+  // line, and the way to it.
+  Table.prototype.pageCard = function (it) {
+    var g = it.glimpse || {};
+    return (g.image ? '<img class="tt-gl-pic" src="' + esc(g.image) + '" alt="">' : '') +
+      '<div class="tt-gl-words"><b class="tt-gl-name">' + esc(g.name || this.shownWhat(it)) + '</b>' +
+      (it.text ? '<p class="tt-note">' + esc(it.text) + '</p>' : '') +
+      (g.line ? '<p class="tt-gl-line">' + esc(g.line) + '</p>' : '') +
+      '<a class="tt-quiet tt-open" href="' + esc(this.pageURL(it)) + '">Open the page</a></div>';
+  };
+
+  // kept points at where a shown page can be found again.
+  Table.prototype.kept = function () {
+    var sheet = $('.tt-sheet'), old = $('.tt-kept');
+    if (old) old.remove();
+    var t = document.createElement('span');
+    t.className = 'tt-kept';
+    t.setAttribute('role', 'status');
+    t.textContent = 'Kept under Table, in Tonight';
+    document.body.appendChild(t);
+    // The Table is a sheet along the bottom on a phone, a tab in the bar elsewhere.
+    var r = (sheet || this.tab).getBoundingClientRect(), mid = W.innerWidth - (r.left + r.right) / 2 - t.offsetWidth / 2;
+    if (sheet) t.style.bottom = Math.round(W.innerHeight - r.top + 8) + 'px';
+    else t.style.top = Math.round(r.bottom + 8) + 'px';
+    t.style.right = Math.round(Math.max(10, mid)) + 'px';
+    setTimeout(function () { t.remove(); }, 3200);
   };
 
   // shownBody is the same under a Tonight row and under the island: the
@@ -2081,8 +2130,12 @@
       c.className = 'tt-isl-clip';
       this.header.appendChild(c);
     }
-    var right = this.header.getBoundingClientRect().right - this.tab.getBoundingClientRect().left;
-    c.style.right = Math.max(0, right) + 'px';
+    // The empty part of the bar, left of Search, where every notice from the
+    // table shows; just under the bar while it has too little room.
+    var bar = this.header.getBoundingClientRect(), gap = C.barGap && C.barGap();
+    var room = !!gap && gap.right - gap.left > 220;
+    c.classList.toggle('tt-under', !room);
+    c.style.right = (room ? Math.max(0, bar.right - gap.right) : 0) + 'px';
     return c;
   };
 
@@ -2243,7 +2296,7 @@
   };
 
   Table.prototype.hang = function (r, who, what, num) {
-    if (this.isl && this.isl.expanded) { this.queue.push(r); return; }
+    if ((this.isl && this.isl.expanded) || (C.arriving && C.arriving())) { this.queue.push(r); return; }
     this.retire(this.isl, true);
     var self = this, c = this.clip(), b = document.createElement('button');
     b.type = 'button';
@@ -2269,7 +2322,7 @@
     var who = 'The ' + this.gm + ' shows' + (it.to ? ' you' : '');
     var what = this.shownWhat(it);
     this.say(who + ': ' + what);
-    if (this.isl && this.isl.expanded) { this.queue.push(it); return; }
+    if ((this.isl && this.isl.expanded) || (C.arriving && C.arriving())) { this.queue.push(it); return; }
     this.retire(this.isl, true);
     var self = this, c = this.clip(), b = document.createElement('button');
     b.type = 'button';
@@ -2291,6 +2344,7 @@
     clearTimeout(me.timer);
     if (me === this.isl) this.isl = null;
     var b = me.el;
+    if (!instant && me.r.shown && me.r.entityId) this.kept();
     if (instant || motion() === 'off') { b.remove(); this.bump(); return; }
     b.classList.remove('tt-in');
     b.classList.add('tt-out');
@@ -2311,7 +2365,21 @@
     d.setAttribute('role', 'region');
     d.setAttribute('aria-label', 'Roll details');
     d.style.right = Math.max(10, W.innerWidth - a.right) + 'px';
+    if (me.el.parentNode.classList.contains('tt-under')) d.style.top = Math.round(a.bottom + 6) + 'px';
     var r = me.r;
+    if (r.shown && r.entityId) {
+      d.setAttribute('aria-label', 'What was shown');
+      d.classList.add('tt-glimpse');
+      d.innerHTML = this.pageCard(r);
+      document.body.appendChild(d);
+      me.detail = d;
+      // Tapped before the answer came: the card fills in when it does.
+      if (!r.glimpse) {
+        var self = this;
+        this.glimpse(r).then(function (g) { if (g && me.detail === d && me.expanded) d.innerHTML = self.pageCard(r); });
+      }
+      return;
+    }
     if (r.shown) {
       d.setAttribute('aria-label', 'What was shown');
       d.innerHTML = '<div class="tt-dhd"><b>' + esc(this.shownWhat(r)) + '</b></div>' + this.shownBody(r) +
@@ -2335,7 +2403,8 @@
       d.classList.add('tt-closing');
       setTimeout(function () { d.remove(); }, motion() === 'off' ? 0 : 120);
     }
-    me.timer = setTimeout(function () { self.retire(me); }, 900);
+    // A page's slip has said its piece once its card is closed.
+    me.timer = setTimeout(function () { self.retire(me); }, me.r.shown && me.r.entityId ? 120 : 900);
   };
 
 
@@ -2897,6 +2966,9 @@
         });
       }
     });
+
+    // A notice held while another stood in the bar takes its turn.
+    this.on(document, 'chronicle:bar-free', function () { self.next(); });
 
     // The drawer and a roll's details are pull-downs: a press anywhere off
     // them closes them, losing nothing. Pointerdown, not click, because a

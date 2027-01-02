@@ -178,12 +178,12 @@ func TestUpdateSession_NameRequiredOnlyWhenSent(t *testing.T) {
 // --- client-side pins: what the two templ surfaces actually send ---
 
 // The key set of the Mark Complete button's request body is read straight
-// out of sessions.templ, so a client that starts
+// out of logbook.templ, so a client that starts
 // sending more than it means reddens here rather than in production.
 func TestMarkCompleteClient_SendsOnlyStatus(t *testing.T) {
-	src, err := os.ReadFile("sessions.templ")
+	src, err := os.ReadFile("logbook.templ")
 	if err != nil {
-		t.Fatalf("read sessions.templ: %v", err)
+		t.Fatalf("read logbook.templ: %v", err)
 	}
 	keys := bodyKeysNear(t, string(src), "status:'completed'")
 	if !reflect.DeepEqual(keys, []string{"status"}) {
@@ -194,13 +194,13 @@ func TestMarkCompleteClient_SendsOnlyStatus(t *testing.T) {
 // The Edit modal must NOT send the in-world date or the day-of-week: it has
 // no inputs for them, so anything it sent would be invented.
 func TestEditModalClient_NeverSendsFieldsItHasNoInputsFor(t *testing.T) {
-	src, err := os.ReadFile("sessions.templ")
+	src, err := os.ReadFile("logbook.templ")
 	if err != nil {
-		t.Fatalf("read sessions.templ: %v", err)
+		t.Fatalf("read logbook.templ: %v", err)
 	}
 	for _, forbidden := range []string{"calendar_year", "calendar_month", "calendar_day", "recurrence_day_of_week"} {
 		if strings.Contains(string(src), forbidden+":") {
-			t.Errorf("sessions.templ sends %q, but the Edit modal has no input for it — it can only send a wrong value", forbidden)
+			t.Errorf("logbook.templ sends %q, but the Edit modal has no input for it — it can only send a wrong value", forbidden)
 		}
 	}
 }

@@ -1,6 +1,6 @@
-// sky_weathers.test.mjs — the six weathers drawn with a strong sky shape of
-// their own (hanging pouches, lens clouds, St Elmo's fire, ball lightning, an
-// eruption, sky leviathans): each resolves from its built-in preset into what
+// sky_weathers.test.mjs — the weathers drawn with a strong sky shape of their
+// own (hanging pouches, lens clouds, St Elmo's fire, ball lightning, an
+// eruption, sky leviathans, and the six wonders): each resolves from its built-in preset into what
 // the painter draws, finite everywhere; the lenses and the volcano stand on
 // the far range, the fire on the near wood's crowns, the balls low over the
 // land; a change of weather grows them in without a jump; particle sets of
@@ -61,10 +61,22 @@ const NEW = {
   'ball-lightning': { effect: 'ball-lightning', hour: 21.2 },
   eruption: { effect: 'volcano', hour: 21 },
   leviathans: { effect: 'leviathans', hour: 15 },
+  'storm-giant': { effect: 'storm-giant', hour: 17.5 },
+  'held-rain': { effect: 'held-rain', hour: 17.2 },
+  'blade-rain': { effect: 'blade-rain', hour: 17 },
+  cloudfall: { effect: 'cloudfall', hour: 18.3 },
+  'drowned-sky': { effect: 'drowned-sky', hour: 13 },
+  'page-storm': { effect: 'page-storm', hour: 17.6 },
+};
+// The six wonders: the shape each hands the painter, and the program and picture that draw it.
+const WONDER = {
+  'storm-giant': ['giant', 'figure', 'fx_giant'], 'held-rain': ['heldrain', 'figure', null], 'blade-rain': ['blades', 'sprite', 'fx_blades'],
+  cloudfall: ['cloudfall', 'figure', 'fx_smoke'], 'drowned-sky': ['drowned', 'water', null], 'page-storm': ['pages', 'figure', 'fx_pages'],
 };
 // What each weather hands the painter, from its frame state.
 function drawn(st, preset) {
   const lk = st.look;
+  if (WONDER[preset]) return st.fxItems.filter((f) => f.shape === WONDER[preset][0]);
   if (preset === 'mammatus-sky') return lk.air.filter((a) => a.t === 'pouch');
   if (preset === 'lenticular') return st.fxItems.filter((f) => f.shape === 'lens');
   if (preset === 'st-elmos-fire') return lk.parts.filter((p) => p.mode === 'ridge');
@@ -224,6 +236,47 @@ test('the sun takes a smoky tint by degrees through a change of weather', () => 
   const clear = L.resolve(L.spec({ preset_id: 'clear' })), er = L.resolve(L.spec({ preset_id: 'eruption' }));
   assert.equal(L.blend(clear, er, .3).sun.tk, .3);
   assert.equal(L.blend(clear, er, .3).sun.tint, er.sun.tint);
+});
+
+test('each wonder is drawn by its own program over every land and pane, and no other sky asks for one', () => {
+  const env = load();
+  for (const [id, [, p, t]] of Object.entries(WONDER)) {
+    for (const [i, [w, h]] of [[1665, 100], [360, 160], [700, 500], [280, 60]].entries()) for (const hour of [NEW[id].hour, 2]) for (const time of [0, 13.7, 26, 31.5, 4000]) {
+      const land = ['mountains', 'coast', 'desert', 'city'][i];
+      const st = state(env, id, hour, time, { width: w, height: h, calendar: Object.assign(cal(id, hour), { sky_land: land }) });
+      const F = env.SkyGL._frame(st), what = id + ' in ' + w + ' by ' + h + ' at ' + time;
+      finite(F.U, what + ' light'); finite(F.ops, what + ' layers');
+      assert.ok(F.ops.some((o) => o.p === p && (o.t || null) === t), what + ' is drawn');
+    }
+  }
+  for (const id of ['clear', 'thunderstorm', 'leviathans']) assert.ok(!env.SkyGL._frame(state(env, id, 12)).ops.some((o) => o.p === 'figure' || o.p === 'water'), id);
+});
+
+test('held rain hangs, falls and hangs again, and its lightning only fades', () => {
+  const env = load(), drops = (t) => env.SkyGL._frame(state(env, 'held-rain', 17.2, t));
+  const long = (t) => { const s = drops(t).ops.find((o) => o.p === 'figure').s; return s[3] / s[2]; };
+  assert.equal(long(10), 1, 'a held drop is round');
+  assert.ok(long(26) > 8, 'a falling one is a streak');
+  assert.equal(long(40), 1, 'and it stops again');
+  let prev = null, turns = 0, way = 0;
+  for (let t = 32; t < 64; t += 1 / 30) {
+    const k = drops(t).U.uFlash[2];
+    if (prev != null) { assert.ok(Math.abs(k - prev) < .03, 'no jump in its light at ' + t); const d = Math.abs(k - prev) > .004 ? Math.sign(k - prev) : 0; if (d && d !== way) { turns++; way = d; } }
+    prev = k;
+  }
+  assert.ok(turns <= 2, 'one fade out and one fade in, not ' + turns);
+});
+
+test('the giant is in view for most of his walk, on a wide pane and on a phone', () => {
+  const env = load();
+  for (const [w, h] of [[1200, 160], [360, 160]]) {
+    let seen = 0, n = 0;
+    for (let t = 0; t < 300; t += 2) {
+      const s = env.SkyGL._frame(state(env, 'storm-giant', 17.5, t, { width: w, height: h })).ops.find((o) => o.t === 'fx_giant'); n++;
+      if (s && s.s[0] > -h * .2 && s.s[0] < w + h * .4) seen++;
+    }
+    assert.ok(seen / n > .6, 'seen ' + Math.round(seen / n * 100) + '% of the time at ' + w);
+  }
 });
 
 test('reduced motion holds every new weather still; otherwise the moving ones move and the lenses stand', () => {

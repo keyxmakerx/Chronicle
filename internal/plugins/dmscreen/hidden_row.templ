@@ -15,7 +15,13 @@ templ HiddenRow(campaignID string, h HiddenView, csrf string) {
 		</span>
 		if h.Revealed {
 			<span class="dms-done-wrap">
-				<span class="dms-done" tabindex="-1" data-dms-done>Shown to players</span>
+				<span class="dms-done" tabindex="-1" data-dms-done>
+					if h.Told != "" {
+						{ h.Told }
+					} else {
+						Shown to players
+					}
+				</span>
 				if h.CanUndo {
 					<button
 						type="button"
@@ -35,6 +41,7 @@ templ HiddenRow(campaignID string, h HiddenView, csrf string) {
 				type="button"
 				hx-post={ fmt.Sprintf("/campaigns/%s/dm-screen/reveal/%s", campaignID, h.ID) }
 				hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, csrf) }
+				hx-include="[data-dms-tell]"
 				hx-target="closest .dms-row"
 				hx-swap="outerHTML"
 				hx-sync="this:drop"

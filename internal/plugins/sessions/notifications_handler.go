@@ -42,9 +42,19 @@ func (h *Handler) ListNotificationsAPI(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(apperror.SafeCode(err), map[string]string{"error": apperror.SafeMessage(err)})
 	}
-	settled := h.settledAsks(c.Request().Context(), userID, ns)
+	recent := len(ns)
+	if asks, err := h.svc.ListMyUnreadAsks(c.Request().Context(), userID); err == nil {
+		ns = withOlderAsks(ns, asks)
+	}
+	settled, reworded := h.settledAsks(c.Request().Context(), userID, ns)
 	out := make([]notifDTO, 0, len(ns))
-	for _, n := range ns {
+	for i, n := range ns {
+		if i >= recent && settled[n.ID] {
+			continue // an old row is listed only for what it still asks
+		}
+		if r, ok := reworded[n.ID]; ok {
+			n = r
+		}
 		d := notifDTO{
 			ID:   n.ID,
 			Type: n.Type,
@@ -63,6 +73,23 @@ func (h *Handler) ListNotificationsAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// withOlderAsks adds to the newest notifications the unread asks too old to
+// be among them. A series' row keeps the day it was first sent, so it would
+// sink out of reach while the badge still counts it. Both lists come newest
+// first, and so does the result.
+func withOlderAsks(recent, asks []Notification) []Notification {
+	have := make(map[string]bool, len(recent))
+	for _, n := range recent {
+		have[n.ID] = true
+	}
+	for _, n := range asks {
+		if !have[n.ID] {
+			recent = append(recent, n)
+		}
+	}
+	return recent
+}
+
 // NotificationBadgeAPI returns the unread-count badge as an HTML fragment for
 // the topbar bell's HTMX poll. Empty output means zero unread (nothing shown).
 // GET /notifications/badge
@@ -76,7 +103,8 @@ func (h *Handler) NotificationBadgeAPI(c *echo.Context) error {
 	// An ask about a night that is over is no longer waiting on anyone, so
 	// it leaves the count; a failed read leaves the count as it was.
 	if asks, err := h.svc.ListMyUnreadAsks(ctx, userID); err == nil {
-		n -= len(h.settledAsks(ctx, userID, asks))
+		settled, _ := h.settledAsks(ctx, userID, asks)
+		n -= len(settled)
 	}
 	if n <= 0 {
 		return c.HTML(http.StatusOK, "")
@@ -91,12 +119,14 @@ func (h *Handler) NotificationBadgeAPI(c *echo.Context) error {
 }
 
 // settledAsks returns the ids, among notes, of the member's unread "are you
-// coming?" asks whose night no longer takes an answer on the member's own
-// day. The bell lists them as read and leaves them out of its count; the
-// rows themselves are not changed, so an ask comes back if its night is
-// moved to a later date.
-func (h *Handler) settledAsks(ctx context.Context, userID string, notes []Notification) map[string]bool {
-	settled := map[string]bool{}
+// coming?" asks that are not to be counted: the night no longer takes an
+// answer, the member has given the one asked for, or a newer row (notes come
+// newest first) already asks about the same night. The bell lists them as
+// read; the rows themselves are not changed, so an ask comes back if its
+// night moves. reworded holds the open asks as they should be shown, with a
+// series' row naming its next night.
+func (h *Handler) settledAsks(ctx context.Context, userID string, notes []Notification) (settled map[string]bool, reworded map[string]Notification) {
+	settled, reworded = map[string]bool{}, map[string]Notification{}
 	var asks []Notification
 	for _, n := range notes {
 		if n.Type == NotifSessionScheduled && n.ReadAt == nil && sessionIDFromLink(n.Link) != "" {
@@ -104,18 +134,21 @@ func (h *Handler) settledAsks(ctx context.Context, userID string, notes []Notifi
 		}
 	}
 	if len(asks) == 0 {
-		return settled
+		return settled, reworded
 	}
-	open := map[string]bool{}
+	asked := map[string]bool{}
 	for _, n := range h.svc.OpenAsks(ctx, asks, h.viewerDays(ctx, userID, time.Now())) {
-		open[n.ID] = true
+		if n.Link != nil && !asked[*n.Link] {
+			asked[*n.Link] = true
+			reworded[n.ID] = n
+		}
 	}
 	for _, n := range asks {
-		if !open[n.ID] {
+		if _, ok := reworded[n.ID]; !ok {
 			settled[n.ID] = true
 		}
 	}
-	return settled
+	return settled, reworded
 }
 
 // MarkNotificationReadAPI marks one of the current user's notifications read.
