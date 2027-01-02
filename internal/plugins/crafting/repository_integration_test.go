@@ -423,6 +423,22 @@ func TestRepoIntegration_Turns(t *testing.T) {
 	if got, _ := store.TurnsTaken(ctx, f.campaign, mira, rid); len(got) != 0 || !take(TurnTry, "", rid) {
 		t.Fatalf("a new respite didn't give the turns back: %v", got)
 	}
+	// A respite Mira sat out gives her projects no roll and leaves her try
+	// spent; Tobin's are freed.
+	tobin := f.entity(t, "Tobin")
+	if ok, err := store.TakeTurn(ctx, f.campaign, tobin, TurnTry, "", rid); err != nil || !ok {
+		t.Fatalf("Tobin's turn: %v %v", ok, err)
+	}
+	if n, err := store.LogRespite(ctx, f.campaign, f.user, "", mira); err != nil {
+		t.Fatalf("respite without Mira: %d %v", n, err)
+	}
+	sat, _ := store.RespiteID(ctx, f.campaign)
+	if got, _ := store.TurnsTaken(ctx, f.campaign, mira, sat); len(got) != 1 {
+		t.Fatalf("Mira's spent turn came back from a respite she sat out: %v", got)
+	}
+	if got, _ := store.TurnsTaken(ctx, f.campaign, tobin, sat); len(got) != 0 {
+		t.Fatalf("Tobin rested but his turn stayed spent: %v", got)
+	}
 	if got, _ := store.TurnsTaken(ctx, f.other, mira, rid); len(got) != 0 {
 		t.Fatal("turns were read through another campaign")
 	}

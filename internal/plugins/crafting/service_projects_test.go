@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,10 +128,10 @@ func (f *fakeStore) CleanRolls(_ context.Context, campaignID, characterID, recip
 	}
 	return n, nil
 }
-func (f *fakeStore) LogRespite(_ context.Context, campaignID, _, dayLabel string) (int, error) {
+func (f *fakeStore) LogRespite(_ context.Context, campaignID, _, dayLabel string, leave ...string) (int, error) {
 	n := 0
 	for id, p := range f.projects {
-		if p.CampaignID == campaignID && p.Status == ProjectActive {
+		if p.CampaignID == campaignID && p.Status == ProjectActive && !slices.Contains(leave, p.CharacterID) {
 			p.RollsReady = min(p.RollsReady+1, maxRollsReady)
 			f.projects[id] = p
 			n++

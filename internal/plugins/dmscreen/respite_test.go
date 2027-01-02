@@ -15,8 +15,9 @@ type fakeRespite struct {
 	party    *fakeParty
 	writes   map[string]map[string]any
 	fail     map[string]bool
-	projects int
+	projects map[string]int
 	crafting bool
+	left     []string
 	logged   int
 	logErr   error
 }
@@ -39,11 +40,12 @@ func (f *fakeRespite) WriteHero(_ context.Context, _, heroID string, _ Viewer, p
 	return nil
 }
 
-func (f *fakeRespite) Projects(context.Context, string, Viewer) (int, bool, error) {
+func (f *fakeRespite) Projects(context.Context, string, Viewer) (map[string]int, bool, error) {
 	return f.projects, f.crafting, nil
 }
 
-func (f *fakeRespite) LogRespite(context.Context, string, Viewer) ([]string, error) {
+func (f *fakeRespite) LogRespite(_ context.Context, _ string, _ Viewer, leave []string) ([]string, error) {
+	f.left = leave
 	f.logged++
 	return nil, f.logErr
 }
@@ -67,7 +69,7 @@ func drawSteelRespite() *systems.RespiteDef {
 
 func respiteRig(heroes []Hero) (*service, *fakeRespite, *fakeWorld) {
 	party := &fakeParty{heroes: heroes}
-	rest := &fakeRespite{party: party, projects: 2, crafting: true}
+	rest := &fakeRespite{party: party, projects: map[string]int{"tyne": 1, "brin": 1}, crafting: true}
 	world := &fakeWorld{canStep: true}
 	sys := fakeSystem{m: &systems.SystemManifest{Name: "Draw Steel", DMScreen: &systems.DMScreenDef{Respite: drawSteelRespite()}}}
 	svc := &service{src: Sources{Party: livePartySource{party}, System: fakeSystemSource{sys}, Respite: rest, World: world}}
@@ -373,6 +375,22 @@ func TestUndoRespiteKeepsTheBankWhole(t *testing.T) {
 	}
 	if len(u.Kept) != 1 || u.Kept[0] != "Tyne" {
 		t.Errorf("undo result = %+v", u)
+	}
+}
+
+func TestTakeRespiteLeavesOutTheAbsentHerosProjects(t *testing.T) {
+	svc, rest, _ := respiteRig(tyneAndBrin())
+	rest.projects = map[string]int{"tyne": 1, "brin": 2}
+	rv, err := svc.PreviewRespite(context.Background(), "c", restDM)
+	if err != nil || rv.Projects != 3 || rv.Heroes[1].Projects != 2 {
+		t.Fatalf("preview = %+v, %v; want 3 projects, 2 of them Brin's", rv, err)
+	}
+	out, err := svc.TakeRespite(context.Background(), "c", restDM, RespiteInput{Leave: []string{"brin"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Projects != 1 || len(rest.left) != 1 || rest.left[0] != "brin" {
+		t.Errorf("projects = %d, left out of the rolls = %v; want 1 and brin", out.Projects, rest.left)
 	}
 }
 

@@ -76,18 +76,24 @@
 
     var dead = false, shown = false, blockEl = null, closeBtn = null;
 
+    function draw(D) {
+      if (dead) return;
+      var t = tiles(D);
+      list.innerHTML = t.html;
+      if (count) count.textContent = t.head;
+      el.classList.toggle('has-ready', t.ready > 0);
+    }
+
+    /* The open block reads the hero again after every roll, start and take,
+       so the tiles follow it instead of asking a second time. */
+    function onLoaded(e) { if (e.detail && e.detail.character) draw(e.detail.character); }
+
     function load() {
       var url = '/campaigns/' + encodeURIComponent(cid) + '/crafting/characters/' + encodeURIComponent(eid);
       return Chronicle.apiFetch(url).then(function (res) {
         if (!res.ok) throw new Error('status ' + res.status);
         return res.json();
-      }).then(function (D) {
-        if (dead) return;
-        var t = tiles(D);
-        list.innerHTML = t.html;
-        if (count) count.textContent = t.head;
-        el.classList.toggle('has-ready', t.ready > 0);
-      }).catch(function () {
+      }).then(draw).catch(function () {
         if (dead) return;
         list.innerHTML = '<span class="hp-empty">Crafting didn’t load.</span>';
       });
@@ -155,6 +161,7 @@
     }
 
     face.addEventListener('click', onFace);
+    drape.addEventListener('crafting:loaded', onLoaded);
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', seat);
 
@@ -165,6 +172,7 @@
       destroy: function () {
         dead = true;
         face.removeEventListener('click', onFace);
+        drape.removeEventListener('crafting:loaded', onLoaded);
         document.removeEventListener('keydown', onKey);
         window.removeEventListener('resize', seat);
         if (blockEl && Chronicle.destroyWidget) Chronicle.destroyWidget(blockEl);

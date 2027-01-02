@@ -83,7 +83,7 @@ type Service interface {
 	CancelProject(ctx context.Context, campaignID, id string, v Viewer) error
 
 	Projects(ctx context.Context, campaignID string, v Viewer) (*ProjectsPage, error)
-	LogRespite(ctx context.Context, campaignID string, v Viewer) (*RespiteResult, error)
+	LogRespite(ctx context.Context, campaignID string, v Viewer, leave ...string) (*RespiteResult, error)
 	RespitePressed(ctx context.Context, campaignID string, v Viewer) error
 	// RespiteSince says whether a respite was logged after a time.
 	RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error)

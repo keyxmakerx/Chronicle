@@ -821,13 +821,30 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 		slog.Error("crafting: a roll was saved but item names didn't load", slog.String("project_id", p.ID), slog.Any("error", err))
 		names = map[string]string{}
 	}
-	if res.Finished {
+	switch {
+	case res.Finished:
 		s.deliver(ctx, e, helper, &next, extra, x, day, names, v, res)
+	case res.Lost:
+		acting := e.ID
+		if helper != nil {
+			acting = helper.ID
+		}
+		// The materials are gone, never the hero's own item. The roll stands
+		// whatever happens here, so a failure is a note and not an error.
+		if gave, err := s.giveBaseBack(ctx, campaignID, v, acting, p, "was lost to a botched roll"); err != nil {
+			res.Notes = append(res.Notes, "The item being enchanted couldn’t be put back in "+e.Name+"’s pack. Tell your Director so they can give it.")
+		} else if gave {
+			res.Notes = append(res.Notes, "The item being enchanted is back in "+e.Name+"’s pack, as it was.")
+		}
 	}
-	// The roll log takes dice only, so a card draw is not logged.
+	rolled := res.Total
+	next = addRuleMoves(res, next, s.tellRolled(ctx, campaignID, p, e, recipe, res, v))
+	// The roll log takes dice only, so a card draw is not logged. Its total is
+	// the roll's own, and where the project stands counts what a rule added.
+	// A player who closed the page while the rules ran still rolled.
 	if s.projects.Rolls != nil && len(res.Dice) > 0 {
-		s.projects.Rolls.ProjectRolled(ctx, campaignID, v, ProjectRoll{
-			HeroID: roller.ID, Hero: roller.Name, Recipe: openRecipeName(p, recipe), Sides: res.Sides, Dice: res.Dice, Total: res.Total,
+		s.projects.Rolls.ProjectRolled(context.WithoutCancel(ctx), campaignID, v, ProjectRoll{
+			HeroID: roller.ID, Hero: roller.Name, Recipe: openRecipeName(p, recipe), Sides: res.Sides, Dice: res.Dice, Total: rolled,
 			From: res.From, To: res.To, Goal: p.Goal, Finished: res.Finished,
 		})
 	}
@@ -838,7 +855,6 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 			res.Look = l
 		}
 	}
-	s.tellRolled(ctx, campaignID, p, e, recipe, res, v)
 	return res, nil
 }
 
@@ -851,13 +867,15 @@ func openRecipeName(p Project, r *Recipe) string {
 	return "a recipe"
 }
 
-// tellRolled tells the Workshop a roll is stored, last of all, so a rule on
-// it sees a project that already holds the roll's points and, for a finished
-// one, its item. A refused roll returns before here and tells nothing. The
-// hero named is the project's owner, not a helper whose hand rolled.
-func (s *service) tellRolled(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, res *RollResult, v Viewer) {
+// tellRolled tells the Workshop a roll is stored, after everything the roll
+// itself does, so a rule on it sees a project that already holds the roll's
+// points and, for a finished one, its item. It returns what those rules did
+// to the project, when they ran in time. A refused roll returns before here
+// and tells nothing. The hero named is the project's owner, not a helper
+// whose hand rolled.
+func (s *service) tellRolled(ctx context.Context, campaignID string, p Project, e *EntityInfo, recipe *Recipe, res *RollResult, v Viewer) []ruleMove {
 	if s.projects.Events == nil {
-		return
+		return nil
 	}
 	ev := ProjectEvent{ProjectID: p.ID, HeroID: e.ID, Recipe: p.RecipeName, Total: res.Total, Finished: res.Finished}
 	if recipe != nil {
@@ -866,7 +884,9 @@ func (s *service) tellRolled(ctx context.Context, campaignID string, p Project, 
 	if c := res.Card; c != nil {
 		ev.HasCard, ev.Deck, ev.Card, ev.Kind, ev.Number = true, c.deck, c.Name, c.Kind, c.Number
 	}
-	s.projects.Events.Rolled(ctx, campaignID, v, ev)
+	moves := &ruleMoves{}
+	done := s.projects.Events.Rolled(context.WithValue(ctx, ruleMovesKey{}, moves), campaignID, v, ev)
+	return waitRules(ctx, done, moves, p.ID)
 }
 
 // rollMoment is which of the How it looks moments a roll was: a mishap from
@@ -1170,20 +1190,30 @@ func (s *service) CancelProject(ctx context.Context, campaignID, id string, v Vi
 	if !ok {
 		return errConflict()
 	}
-	// An item taken to be enchanted is the hero's own, not a material, so
-	// cancelling gives it back as it was. The project is marked cancelled
-	// first, so two presses can't both give it back.
-	if b := p.Details.Base; b != nil && p.Details.BaseItem != "" {
-		k := *b
-		k.ID, k.Qty = 0, 0
-		why := "Given back: " + p.RecipeName + " was cancelled"
-		if err := s.projects.Armory.GiveFor(ctx, campaignID, v, p.CharacterID, p.CharacterID, p.Details.BaseItem, 1, why, k); err != nil {
-			slog.Error("crafting: AN ENCHANTING PROJECT WAS CANCELLED BUT ITS ITEM WAS NOT GIVEN BACK",
-				slog.String("project_id", p.ID), slog.String("character_id", p.CharacterID), slog.Any("error", err))
-			return apperror.NewInternal(fmt.Errorf("crafting: the project was cancelled but the item wasn't given back; tell your Director so they can give it: %w", err))
-		}
+	if _, err := s.giveBaseBack(ctx, campaignID, v, p.CharacterID, p, "was cancelled"); err != nil {
+		return apperror.NewInternal(fmt.Errorf("crafting: the project was cancelled but the item wasn't given back; tell your Director so they can give it: %w", err))
 	}
 	return nil
+}
+
+// giveBaseBack returns the item an enchanting project took, as it was: it is
+// the hero's own, not a material, so no way of ending the project unfinished
+// may keep it. Call it only once the project is saved as cancelled, so two
+// presses can't both give it back. It reports whether there was one to give.
+func (s *service) giveBaseBack(ctx context.Context, campaignID string, v Viewer, actingFor string, p Project, ended string) (bool, error) {
+	b := p.Details.Base
+	if b == nil || p.Details.BaseItem == "" {
+		return false, nil
+	}
+	k := *b
+	k.ID, k.Qty = 0, 0
+	why := "Given back: " + p.RecipeName + " " + ended
+	if err := s.projects.Armory.GiveFor(ctx, campaignID, v, actingFor, p.CharacterID, p.Details.BaseItem, 1, why, k); err != nil {
+		slog.Error("crafting: AN ENCHANTING PROJECT ENDED BUT ITS ITEM WAS NOT GIVEN BACK",
+			slog.String("project_id", p.ID), slog.String("character_id", p.CharacterID), slog.Any("error", err))
+		return false, err
+	}
+	return true, nil
 }
 
 // ---------- The Director's Projects tab ----------
@@ -1244,8 +1274,10 @@ func (s *service) Projects(ctx context.Context, campaignID string, v Viewer) (*P
 
 // LogRespite is the Crafting app's button: every project in progress gets
 // one roll, and Homebrew rules set off by a respite run as from the drawer.
-func (s *service) LogRespite(ctx context.Context, campaignID string, v Viewer) (*RespiteResult, error) {
-	n, warn, err := s.logRespite(ctx, campaignID, v)
+// Heroes in leave didn't rest: their projects get no roll and the turns they
+// spent stay spent.
+func (s *service) LogRespite(ctx context.Context, campaignID string, v Viewer, leave ...string) (*RespiteResult, error) {
+	n, warn, err := s.logRespite(ctx, campaignID, v, leave)
 	if err != nil {
 		return nil, err
 	}
@@ -1265,7 +1297,7 @@ func (s *service) LogRespite(ctx context.Context, campaignID string, v Viewer) (
 // RespitePressed records a respite logged from the Homebrew drawer, whose
 // own rules are already running.
 func (s *service) RespitePressed(ctx context.Context, campaignID string, v Viewer) error {
-	_, _, err := s.logRespite(ctx, campaignID, v)
+	_, _, err := s.logRespite(ctx, campaignID, v, nil)
 	return err
 }
 
@@ -1284,7 +1316,7 @@ func (s *service) RespiteSince(ctx context.Context, campaignID string, since tim
 
 // logRespite logs the respite and turns what is due to go off. warn names
 // a go-off that failed; it never undoes the respite.
-func (s *service) logRespite(ctx context.Context, campaignID string, v Viewer) (n int, warn string, err error) {
+func (s *service) logRespite(ctx context.Context, campaignID string, v Viewer, leave []string) (n int, warn string, err error) {
 	if err := directorOnly(v); err != nil {
 		return 0, "", err
 	}
@@ -1296,7 +1328,7 @@ func (s *service) logRespite(ctx context.Context, campaignID string, v Viewer) (
 	if d != nil {
 		label = d.Label
 	}
-	n, err = s.projects.Store.LogRespite(ctx, campaignID, v.UserID, label)
+	n, err = s.projects.Store.LogRespite(ctx, campaignID, v.UserID, label, leave...)
 	if err != nil {
 		return 0, "", errInternal(err)
 	}

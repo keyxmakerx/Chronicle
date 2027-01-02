@@ -96,22 +96,25 @@ type craftingPayload struct {
 
 // Rolled fires, in this order, "a card is drawn" (when the roll drew one),
 // "a roll is made", and "a project is finished" (when it was). It never
-// blocks and never fails: the roll is stored and answered for, so it runs on
-// its own short context, logs what goes wrong, and survives a panic in a rule.
-func (s *craftingStory) Rolled(_ context.Context, campaignID string, v crafting.Viewer, e crafting.ProjectEvent) {
+// blocks and never fails: the roll is stored, so it runs on its own short
+// context, logs what goes wrong, and survives a panic in a rule. The channel
+// it returns closes when the rules are done.
+func (s *craftingStory) Rolled(roll context.Context, campaignID string, v crafting.Viewer, e crafting.ProjectEvent) <-chan struct{} {
 	s.mu.RLock()
 	hb := s.homebrew
 	s.mu.RUnlock()
 	if hb == nil || campaignID == "" {
-		return
+		return nil
 	}
+	done := make(chan struct{})
 	s.spawn(func() {
+		defer close(done)
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("crafting: a rule panicked", slog.Any("panic", r), slog.String("campaign_id", campaignID))
 			}
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), craftingStoryBudget)
+		ctx, cancel := context.WithTimeout(crafting.CarryRuleMoves(context.Background(), roll), craftingStoryBudget)
 		defer cancel()
 		cp := craftingPayload{ProjectID: e.ProjectID, HeroID: e.HeroID, Recipe: e.Recipe,
 			Deck: e.Deck, Card: e.Card, Kind: e.Kind, Total: e.Total}
@@ -142,6 +145,7 @@ func (s *craftingStory) Rolled(_ context.Context, campaignID string, v crafting.
 			}
 		}
 	})
+	return done
 }
 
 // craftingCarries is what every crafting event carries.

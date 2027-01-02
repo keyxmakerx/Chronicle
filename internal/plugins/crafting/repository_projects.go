@@ -32,7 +32,7 @@ type ProjectStore interface {
 	// LogRespite gives every project in progress one more roll and records
 	// the respite, in one transaction, and says how many projects it
 	// reached.
-	LogRespite(ctx context.Context, campaignID, loggedBy, dayLabel string) (int, error)
+	LogRespite(ctx context.Context, campaignID, loggedBy, dayLabel string, leave ...string) (int, error)
 	LastRespite(ctx context.Context, campaignID string) (*Respite, error)
 	TurnStore
 }
@@ -173,15 +173,30 @@ func (r *sqlRepository) CleanRolls(ctx context.Context, campaignID, characterID,
 	return n, nil
 }
 
-func (r *sqlRepository) LogRespite(ctx context.Context, campaignID, loggedBy, dayLabel string) (int, error) {
+func (r *sqlRepository) LogRespite(ctx context.Context, campaignID, loggedBy, dayLabel string, leave ...string) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("log respite: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx,
-		`UPDATE crafting_projects SET rolls_ready = LEAST(rolls_ready + 1, ?), version = version + 1 WHERE campaign_id = ? AND status = ?`,
-		maxRollsReady, campaignID, ProjectActive)
+	query := `UPDATE crafting_projects SET rolls_ready = LEAST(rolls_ready + 1, ?), version = version + 1 WHERE campaign_id = ? AND status = ?`
+	args := []any{maxRollsReady, campaignID, ProjectActive}
+	away, awayArgs := "", []any{}
+	if len(leave) > 0 {
+		away = "(?" + strings.Repeat(", ?", len(leave)-1) + ")"
+		for _, id := range leave {
+			awayArgs = append(awayArgs, id)
+		}
+		query += " AND character_id NOT IN " + away
+		args = append(args, awayArgs...)
+	}
+	var before int64
+	if away != "" {
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM crafting_respites WHERE campaign_id = ?`, campaignID).Scan(&before); err != nil {
+			return 0, fmt.Errorf("log respite: %w", err)
+		}
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, fmt.Errorf("log respite: %w", err)
 	}
@@ -189,10 +204,26 @@ func (r *sqlRepository) LogRespite(ctx context.Context, campaignID, loggedBy, da
 	if err != nil {
 		return 0, fmt.Errorf("log respite: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx,
+	logged, err := tx.ExecContext(ctx,
 		`INSERT INTO crafting_respites (campaign_id, logged_by, day_label, projects) VALUES (?, ?, ?, ?)`,
-		campaignID, nullString(loggedBy), clipText(dayLabel, 80), n); err != nil {
+		campaignID, nullString(loggedBy), clipText(dayLabel, 80), n)
+	if err != nil {
 		return 0, fmt.Errorf("log respite: %w", err)
+	}
+	// A new respite frees every turn, so an absent hero's spent turns are
+	// carried over to it.
+	if away != "" {
+		id, err := logged.LastInsertId()
+		if err != nil {
+			return 0, fmt.Errorf("log respite: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT IGNORE INTO crafting_turns (campaign_id, character_id, respite_id, kind, project_id)
+			 SELECT campaign_id, character_id, ?, kind, project_id FROM crafting_turns
+			 WHERE campaign_id = ? AND respite_id = ? AND character_id IN `+away,
+			append([]any{id, campaignID, before}, awayArgs...)...); err != nil {
+			return 0, fmt.Errorf("log respite: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("log respite: %w", err)

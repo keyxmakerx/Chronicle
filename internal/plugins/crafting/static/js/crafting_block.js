@@ -357,7 +357,7 @@
         (lookEl ? '<div data-look></div>' : '') + '<div class="crp-result">' +
         (R.dice.length ? '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' : drawnCard(R.card)) +
         '<ul class="crp-terms">' + rows.map(function (t) { return '<li><span>' + esc(t.text) + '</span><span>' + esc(t.n) + '</span></li>'; }).join('') +
-        '<li class="is-tot"><span>Project points</span><span>+' + R.total + '</span></li></ul>' +
+        '<li class="is-tot"><span>Project points</span><span>' + signed(R.total) + '</span></li></ul>' +
         '<div class="crp-outcome">' + progress(R.to, p.goal, R.from + ' → ' + R.to, p.name);
       if (R.look && R.look.words) h += '<p class="crp-said">“' + esc(R.look.words) + '”</p>';
       h += befell(R, p.name, who);
@@ -460,6 +460,8 @@
         D = got;
         if (!keep) open = null;
         render();
+        // The bench box above this block shows the same projects.
+        el.dispatchEvent(new CustomEvent('crafting:loaded', {bubbles: true, detail: {character: D}}));
       });
     }
     function fail(err) {

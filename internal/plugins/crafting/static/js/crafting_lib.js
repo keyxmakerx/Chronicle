@@ -256,6 +256,25 @@
     r.materials.splice(i, 1);
     r.steps.forEach(function (s) { if (s.material === i) delete s.material; else if (s.material > i) s.material--; });
   }
+  /* followMaterials moves what a recipe's extras say about a material, which
+     they name by its place in the list, from the list they were written
+     against to the one there is now, and drops what was about a material no
+     longer on it. It is the server's FollowMaterials; the two must agree. */
+  function followMaterials(x, before, after) {
+    if (!x) return x;
+    function key(m) { return m.itemId ? 'i:' + m.itemId : 't:' + m.tag; }
+    var at = {}, seen = {}, out = clone(x);
+    (after || []).forEach(function (m, i) { if (!(key(m) in at)) at[key(m)] = i; });
+    function now(i) { var m = (before || [])[i]; return m && key(m) in at ? at[key(m)] : -1; }
+    if (out.enchant) { var line = now(out.enchant.line); if (line < 0) out.enchant = null; else out.enchant.line = line; }
+    out.substitutes = (out.substitutes || []).filter(function (s) {
+      var i = now(s['for']);
+      if (i < 0 || seen[i]) return false;
+      seen[i] = true; s['for'] = i;
+      return true;
+    });
+    return out;
+  }
   /* What a material wears, {picture, tint}: a kind's picture as the campaign
      set it (lib.tags), or an item's own, else its first kind's. Pass an
      item from the catalog ({tags, picture}), a kind key, or a recipe's
@@ -314,6 +333,6 @@
 
   window.CraftingLib = {esc: esc, clone: clone, find: find, num: num, tagLabel: tagLabel, matTags: matTags, matName: matName, stepKind: stepKind, benchKind: benchKind,
     toolName: toolName, stepTool: stepTool, stepCheck: stepCheck, checks: checks, methodLine: methodLine, rollWords: rollWords, templateName: templateName,
-    book: book, bookHTML: bookHTML, ruleSentence: ruleSentence, money: money, applyTemplate: applyTemplate, newStep: newStep, removeMaterial: removeMaterial, input: input,
+    book: book, bookHTML: bookHTML, ruleSentence: ruleSentence, money: money, applyTemplate: applyTemplate, newStep: newStep, removeMaterial: removeMaterial, followMaterials: followMaterials, input: input,
     matPicture: matPicture, BENCH_COLORS: BENCH_COLORS, benchRecipe: benchRecipe, progress: progress};
 })();
