@@ -5534,6 +5534,7 @@ func (a *App) RegisterRoutes() {
 	notePages := &notesPagesAdapter{svc: entityService}
 	noteHandler.SetPageNamer(notePages)
 	noteHandler.SetPageLinker(notePages)
+	noteHandler.SetPlayerNotes(&pageNotesAdapter{players: entityNotesService, addons: addonService})
 	// Each game night gives every member a Journal entry; the night's log
 	// reads the ones the DM can read for the check-in.
 	nightEntries := sessions.NewNightEntryService(sessionsRepo, sessions.NewNightEntryRepository(a.DB),
@@ -5662,6 +5663,9 @@ func (a *App) RegisterRoutes() {
 		return addonService.IsEnabledForCampaign(ctx, campaignID, addons.JotNotesAddonSlug)
 	})
 	notesApp := notes.RegisterAppGrantRoutes(e, noteHandler, noteGrantHandler, noteGrants, notesAppGate, campaignService, authService)
+	// The jot panel lists a page's Player Notes too, each kind over its own
+	// routes and rules.
+	entity_notes.RegisterAppRoutes(notesApp, entityNotesHandler, addonService)
 	// The editor's @ page picker, as the player sees pages.
 	notesApp.GET("/entities/search", entityHandler.SearchAPI, campaigns.RequireViewAccess())
 	notesApp.GET("/entities/:eid/preview", entityHandler.PreviewAPI, campaigns.RequireViewAccess())
@@ -7345,13 +7349,14 @@ func (a *App) RegisterRoutes() {
 	levelUpLive := &levelUpLivePublisher{}
 	// The respite reaches Crafting and Homebrew, wired further down.
 	dmRespite := &dmRespiteAdapter{entities: entityService}
+	dmNotes := &dmNotesAdapter{notes: noteSvc, members: campaignService}
 	dmSources := dmscreen.Sources{
 		Respite:  dmRespite,
 		Downtime: &dmDowntimeAdapter{stash: stashSvc, addons: addonService},
-		Notes:    &dmNotesAdapter{notes: noteSvc, members: campaignService},
+		Notes:    dmNotes,
 		Requests: &dmRequestsAdapter{stash: stashSvc, addons: addonService},
 		World:    &dmWorldAdapter{svc: calendarService},
-		Nights:   &dmNightAdapter{svc: sessionsService, members: campaignService},
+		Nights:   &dmNightAdapter{svc: sessionsService, members: campaignService, kept: dmNotes.kept},
 		Foundry:  wsHub,
 		Presence: &dmPresenceAdapter{members: campaignService, hub: wsHub, foundry: foundryPlayerRepo},
 		Party:    &dmPartyAdapter{entities: entityService, campaigns: campaignService},
@@ -8297,6 +8302,11 @@ func (a *App) RegisterRoutes() {
 		}); ok {
 			d.SetSceneDirectory(scenes)
 		}
+		if d, ok := encounterSvc.(interface {
+			SetMonsterDirectory(encounters.MonsterDirectory)
+		}); ok {
+			d.SetMonsterDirectory(encountersMonsterAdapter{repo: foundryMonsterRepo, matcher: foundryMatcher})
+		}
 		if r, ok := runSvc.(interface {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {
@@ -8449,6 +8459,10 @@ func (a *App) RegisterRoutes() {
 		Decks:           aiDecks,
 		Cutscenes:       aiCutscenes,
 		Workshop:        aiWorkshop,
+		PageCards:       entities.NewPageCards(a.DB),
+		Mysteries:       mysterySrc.svc,
+		HeroThreads:     heroThreadSrc.svc,
+		WorldTurn:       turnSrc.svc,
 		Timelines:       aiTimelines,
 		LookDrafts:      customizeDrafts,
 		FieldSwitch: aiFieldSwitchAdapter{
@@ -8653,6 +8667,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "npc-talk-box", Scripts: []string{"/static/js/widgets/npc_talk_view.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
+	{Name: "notes", Scripts: []string{"/static/js/widgets/notes.js"}},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
 	{Name: "tag-picker", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/tag_picker.js"}},

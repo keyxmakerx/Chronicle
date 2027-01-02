@@ -140,7 +140,7 @@ func (t aiTrackersAdapter) Page(ctx context.Context, campaignID, pageID string, 
 			on.Steps = append(on.Steps, records.TrackerStep{Name: s.Name, Text: s.Text})
 		}
 		for _, e := range tv.Log {
-			on.Log = append(on.Log, records.TrackerLogLine{Op: e.Op, Amount: e.Amount, Note: e.Note, When: e.When, Struck: e.Struck})
+			on.Log = append(on.Log, records.TrackerLogLine{Op: e.Op, Amount: e.Amount, Note: e.Note, When: e.When, By: trackerLineBy(e), Struck: e.Struck})
 		}
 		out.Trackers = append(out.Trackers, on)
 	}
@@ -243,4 +243,13 @@ func (t aiTrackersAdapter) claimedHeroes(ctx context.Context, campaignID string,
 		}
 	}
 	return out
+}
+
+// trackerLineBy says what made one change: a Homebrew rule, a named player,
+// or "" for the Director's own hand.
+func trackerLineBy(e trackers.EntryView) string {
+	if e.Source == trackers.SourceRule {
+		return "a Homebrew rule"
+	}
+	return e.By
 }

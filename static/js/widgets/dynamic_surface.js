@@ -309,6 +309,18 @@
 
   function popAllOverlays() { while (stack.length) popOverlay(); }
 
+  // A page change leaves the overlays behind with the page they belonged to.
+  // Back swaps the whole body, which takes the layers off the screen but not
+  // off the stack, and a layer nobody can see would go on holding Tab.
+  function dropOverlays() {
+    stack.length = 0;
+    if (overlayRoot && overlayRoot.parentNode) overlayRoot.parentNode.removeChild(overlayRoot);
+    overlayRoot = null;
+  }
+  ['htmx:pushedIntoHistory', 'htmx:historyRestore'].forEach(function (n) {
+    document.addEventListener(n, dropOverlays);
+  });
+
   // launch(fromEl, content, opts) — the mini→full move: capture fromEl's screen
   // rect and open `content` as an overlay that GROWS from it (container-transform).
   // The mini card and the full surface should share one provider (same key) so

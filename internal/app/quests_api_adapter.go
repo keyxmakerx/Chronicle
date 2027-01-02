@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"path"
 	"strconv"
@@ -133,11 +134,50 @@ func (a *syncQuestAPIAdapter) Pay(ctx context.Context, campaignID, userID string
 	if err != nil {
 		return nil, err
 	}
-	return a.stash.Pay(ctx, campaignID, actor, armory.PayInput{
-		CharacterID: in.CharacterID,
-		Amount:      armory.Cents(math.Round(in.Amount * 100)),
-		Reason:      in.Reason,
+	cents := math.Round(in.Amount * 100)
+	step := quests.PaidStep{RewardID: in.RewardID, CharacterID: in.CharacterID, Amount: int64(cents)}
+	return a.once(ctx, campaignID, userID, in.QuestID, step, func(ctx context.Context) (any, error) {
+		return a.stash.Pay(ctx, campaignID, actor, armory.PayInput{
+			CharacterID: in.CharacterID,
+			Amount:      armory.Cents(cents),
+			Reason:      in.Reason,
+		})
 	})
+}
+
+// questStepPaid answers a step the quest already records as paid.
+type questStepPaid struct {
+	AlreadyPaid bool `json:"alreadyPaid"`
+}
+
+// once pays a hand-out step unless the quest already records it. The step is
+// recorded before it is paid, as on the quest's own page, so a module that
+// lost the answer and asks again pays nobody twice. Only a refusal takes the
+// record back: after a server fault the payment may have gone through.
+func (a *syncQuestAPIAdapter) once(ctx context.Context, campaignID, userID, questID string, step quests.PaidStep, pay func(context.Context) (any, error)) (any, error) {
+	if questID == "" {
+		return pay(ctx)
+	}
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	v := questAPIViewer(userID, false)
+	claim, err := a.quests.ClaimStep(ctx, campaignID, questID, v, step)
+	if err != nil {
+		return nil, err
+	}
+	if !claim.Claimed {
+		return questStepPaid{AlreadyPaid: true}, nil
+	}
+	// A caller that hangs up now must not leave a step recorded but unpaid.
+	ctx = context.WithoutCancel(ctx)
+	out, err := pay(ctx)
+	if code := apperror.SafeCode(err); err != nil && code >= 400 && code < 500 {
+		if _, rerr := a.quests.ReleaseStep(ctx, campaignID, questID, v, step); rerr != nil {
+			slog.Error("quest hand-out: refused step is still recorded as paid", slog.String("quest_id", questID), slog.Any("error", rerr))
+		}
+	}
+	return out, err
 }
 
 type questGiveAnswer struct {
@@ -150,9 +190,12 @@ func (a *syncQuestAPIAdapter) Give(ctx context.Context, campaignID, userID strin
 	if err != nil {
 		return nil, err
 	}
-	out, err := a.stash.Give(ctx, campaignID, actor, armory.GiveInput{CharacterID: in.CharacterID, ItemID: in.ItemID, Quantity: 1})
-	if err != nil {
-		return nil, err
-	}
-	return questGiveAnswer{ItemName: out.ItemName, CharacterName: out.CharacterName}, nil
+	step := quests.PaidStep{RewardID: in.RewardID, CharacterID: in.CharacterID}
+	return a.once(ctx, campaignID, userID, in.QuestID, step, func(ctx context.Context) (any, error) {
+		out, err := a.stash.Give(ctx, campaignID, actor, armory.GiveInput{CharacterID: in.CharacterID, ItemID: in.ItemID, Quantity: 1})
+		if err != nil {
+			return nil, err
+		}
+		return questGiveAnswer{ItemName: out.ItemName, CharacterName: out.CharacterName}, nil
+	})
 }

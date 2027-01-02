@@ -1369,16 +1369,17 @@ func (s *authService) ChangePassword(ctx context.Context, userID, currentPasswor
 	if !verifyPassword(currentPassword, user.PasswordHash) {
 		return "", apperror.NewBadRequest("current password is incorrect")
 	}
-	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
-		return "", err
-	}
 
-	// Validate new password.
+	// Before the code: checking one spends it, and a recovery code works once.
 	if len(newPassword) < 8 {
 		return "", apperror.NewBadRequest("new password must be at least 8 characters")
 	}
 	if len(newPassword) > 128 {
 		return "", apperror.NewBadRequest("new password must be at most 128 characters")
+	}
+
+	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
+		return "", err
 	}
 
 	// Hash and store.
@@ -1424,9 +1425,6 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 	if !verifyPassword(currentPassword, user.PasswordHash) {
 		return apperror.NewBadRequest("current password is incorrect")
 	}
-	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
-		return err
-	}
 
 	// Don't allow changing to the same email.
 	if newEmail == user.Email {
@@ -1440,6 +1438,11 @@ func (s *authService) RequestEmailChange(ctx context.Context, userID, newEmail, 
 	}
 	if exists {
 		return apperror.NewConflict("an account with this email already exists")
+	}
+
+	// Last, since a recovery code works once.
+	if err := s.verifySecondFactorIfOn(ctx, user, code); err != nil {
+		return err
 	}
 
 	// Generate verification token.

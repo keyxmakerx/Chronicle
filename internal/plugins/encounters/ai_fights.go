@@ -17,10 +17,17 @@ import (
 // What a reader may see is decided here from who is asking, never by the
 // sender of a record: the Director team reads everything; anyone else reads
 // what the table saw (see forTable).
-type AIFights struct{ svc FightRecordService }
+type AIFights struct {
+	svc  FightRecordService
+	zone aiplug.NightZone
+}
 
 // NewAIFights builds the lookup over the fight log.
 func NewAIFights(svc FightRecordService) *AIFights { return &AIFights{svc: svc} }
+
+// WithNightZone sets how the `night` key finds the table's time zone; without
+// it a night is read in UTC.
+func (l *AIFights) WithNightZone(z aiplug.NightZone) *AIFights { l.zone = z; return l }
 
 var _ aiplug.Lookup = (*AIFights)(nil)
 
@@ -36,14 +43,15 @@ func (*AIFights) LookupInfo() aiplug.LookupInfo {
 	return aiplug.LookupInfo{
 		What:    "fights",
 		Aliases: []string{"fight-log", "combats", "past-fights"},
-		Keys:    "`name` (part of a fight's name), `date` (YYYY-MM-DD, UTC)",
-		Brief:   "the fights that have been played, from Foundry and the DM Screen's Fight tab. With no keys, the newest 20; with `name` or `date`, one fight in full, round by round: who was in it, who used what on whom, damage, conditions and who went down. A player's key reads only what the table saw: no hidden creatures, no Malice and no monster Stamina",
+		Keys:    "`name` (part of a fight's name), `night` (a game night's date, YYYY-MM-DD), `date` (YYYY-MM-DD, UTC)",
+		Brief:   "the fights that have been played, from Foundry and the DM Screen's Fight tab. With no keys, the newest 20; with `name`, `night` or `date`, one fight in full, round by round: who was in it, who used what on whom, damage, conditions and who went down. A player's key reads only what the table saw: no hidden creatures, no Malice and no monster Stamina",
 		Tool: aiplug.Tool{
 			Name: "fights", Title: "Fights", Did: "Looked at past fights",
 			Desc:       "The fights that have been played, newest first, from Foundry and the Fight tab. With no arguments, the newest 20: name, day, where it was played, whether it is over, rounds, outcome and who went down. With `name` (part of a fight's name) or `date` (the day it started, YYYY-MM-DD, UTC), one fight in full, written round by round and turn by turn. A fight still running says so at the top. The Director's key reads everything, including hidden creatures, Malice and monsters' Stamina left.",
 			PlayerDesc: "The fights that have been played, newest first. With no arguments, the newest 20. With `name` (part of a fight's name) or `date` (the day it started, YYYY-MM-DD, UTC), one fight round by round. You read what the table saw: creatures the table had not met, the Director's Malice and monsters' Stamina left are left out.",
 			Args: []aiplug.Arg{
 				{Key: "name", Desc: "Part of the fight's name."},
+				{Key: "night", Desc: "A game night's date, YYYY-MM-DD: the fights started from noon that day to noon the next, where the table plays. Use this for an evening game, which a UTC day can split."},
 				{Key: "date", Desc: "The day the fight started, as YYYY-MM-DD in UTC."},
 			},
 		},
@@ -65,15 +73,23 @@ func (l *AIFights) Answer(ctx context.Context, campaignID string, a aiplug.Actor
 		}
 		day = t
 	}
+	from, to, isNight, err := aiplug.Night(ctx, campaignID, r, l.zone)
+	if err != nil {
+		return "Fights", "", err
+	}
+	if isNight && !day.IsZero() {
+		return "Fights", "", aiplug.BadRequestf("give `night` or `date`, not both")
+	}
+	when := FightFilter{Day: day, From: from, To: to}
 	director := a.CanAuthorDmOnly()
-	if name == "" && day.IsZero() {
+	if name == "" && day.IsZero() && !isNight {
 		recs, err := l.svc.Find(ctx, campaignID, FightFilter{}, aiFightsListed)
 		if err != nil {
 			return "Fights", "", err
 		}
 		return "Fights", writeFightList(recs, director), nil
 	}
-	recs, err := l.match(ctx, campaignID, name, day, director)
+	recs, err := l.match(ctx, campaignID, name, when, director)
 	if err != nil {
 		return "Fights", "", err
 	}
@@ -81,7 +97,10 @@ func (l *AIFights) Answer(ctx context.Context, campaignID string, a aiplug.Actor
 	if len(recs) == 0 {
 		what := aiplug.Quote(name)
 		if name == "" {
-			what = day.Format("2006-01-02")
+			what = r.Date("date")
+			if isNight {
+				what = "the night of " + r.Date("night")
+			}
 		}
 		return chip, "", aiplug.BadRequestf("no fight matches %s", what)
 	}
@@ -111,11 +130,12 @@ func (l *AIFights) Answer(ctx context.Context, campaignID string, a aiplug.Actor
 // matched against the stored one. Anyone else is matched only against the name
 // they are shown (forTable), in code, so the search cannot be used to probe
 // the Director's fight names.
-func (l *AIFights) match(ctx context.Context, campaignID, name string, day time.Time, director bool) ([]FightRecord, error) {
+func (l *AIFights) match(ctx context.Context, campaignID, name string, when FightFilter, director bool) ([]FightRecord, error) {
 	if director {
-		return l.svc.Find(ctx, campaignID, FightFilter{Name: name, Day: day}, aiFightsMatches)
+		when.Name = name
+		return l.svc.Find(ctx, campaignID, when, aiFightsMatches)
 	}
-	recs, err := l.svc.Find(ctx, campaignID, FightFilter{Day: day}, MaxFightRecords)
+	recs, err := l.svc.Find(ctx, campaignID, when, MaxFightRecords)
 	if err != nil {
 		return nil, err
 	}

@@ -132,6 +132,10 @@ func (r *repository) Search(ctx context.Context, campaignID string, v Viewer, f 
 		q += ` AND created_at >= ? AND created_at < ?`
 		args = append(args, day, day.AddDate(0, 0, 1))
 	}
+	if !f.From.IsZero() && !f.To.IsZero() {
+		q += ` AND created_at >= ? AND created_at < ?`
+		args = append(args, f.From.UTC(), f.To.UTC())
+	}
 	if f.Who != "" {
 		q += ` AND roller_name LIKE ? ESCAPE '!'`
 		args = append(args, "%"+likeEscaper.Replace(f.Who)+"%")

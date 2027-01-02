@@ -79,6 +79,11 @@ func (s *stubRepo) ListByCampaign(_ context.Context, viewer ViewerContext) ([]No
 	return s.listNotes, s.listErr
 }
 
+func (s *stubRepo) ListByAuthor(_ context.Context, viewer ViewerContext) ([]Note, error) {
+	s.listViewer = viewer
+	return s.listNotes, s.listErr
+}
+
 func (s *stubRepo) Update(_ context.Context, n *Note) error {
 	s.updated = append(s.updated, *n)
 	return nil

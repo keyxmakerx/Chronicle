@@ -233,6 +233,9 @@ type ReportInput struct {
 	Mode       string
 	// CritTags are the reporter's tags for the system's when-gated crit rules.
 	CritTags []string
+	// Outcome is the reporter's words for the result. A system whose pair rule
+	// names the outcome itself wins over it.
+	Outcome string
 }
 
 // LogInput is a roll another plugin made on the server and adds to the log.
@@ -261,7 +264,9 @@ type Page struct {
 // roller's name; empty fields match everything.
 type Filter struct {
 	Day time.Time
-	Who string
+	// From and To, when both are set, keep the rolls from From up to To.
+	From, To time.Time
+	Who      string
 }
 
 // Quality is how much detail the 3D dice draw. Empty means Auto, which the

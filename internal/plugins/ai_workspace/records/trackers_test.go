@@ -261,7 +261,7 @@ func TestTrackerKind_ExportAndLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(ans.Text, "- Counsel on Orrin: 2; who sees it: Director only") || !strings.Contains(ans.Text, "add 1 on 3 Quickening 100: At the gate") {
+	if !strings.Contains(ans.Text, "- Counsel on Orrin: 2; who sees it: Director only") || !strings.Contains(ans.Text, "add 1 on 3 Quickening 100 by hand: At the gate") {
 		t.Fatalf("lookup %q", ans.Text)
 	}
 	run.a = player

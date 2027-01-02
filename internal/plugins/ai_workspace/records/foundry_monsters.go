@@ -31,7 +31,7 @@ type FoundryMonsterReport struct {
 // looks like, while Suggested). FoundryNumbers says Foundry's numbers play,
 // so the page holds the lore and its stat block is not used in play.
 type CreatureMatch struct {
-	PageName                 string
+	PageID, PageName         string
 	MonsterName, MonsterPack string
 	Suggested                bool
 	FoundryNumbers           bool
@@ -43,6 +43,22 @@ func (r FoundryMonsterReport) MatchFor(m FoundryMonster) *CreatureMatch {
 		c := &r.Matches[i]
 		if !c.Suggested && sameName(c.MonsterName, m.Name) && c.MonsterPack == m.Pack {
 			return c
+		}
+	}
+	return nil
+}
+
+// MatchedTo is the monster a creature page is matched to, or nil; one only
+// suggested doesn't count.
+func (r FoundryMonsterReport) MatchedTo(pageID string) *FoundryMonster {
+	for _, c := range r.Matches {
+		if c.Suggested || c.PageID != pageID {
+			continue
+		}
+		for i := range r.Monsters {
+			if m := &r.Monsters[i]; sameName(m.Name, c.MonsterName) && m.Pack == c.MonsterPack {
+				return m
+			}
 		}
 	}
 	return nil
@@ -73,6 +89,8 @@ type FoundryMonster struct {
 	Level, Role, Organization, EV string
 	// Linked is true for an actor creature sync made from a Chronicle page.
 	Linked bool
+	// EVOnPage is true when Foundry's EV can't be trusted over the page's.
+	EVOnPage bool
 }
 
 // Where says where Foundry keeps it, for the AI and the review.
@@ -117,7 +135,13 @@ func (m FoundryMonster) line() string {
 		}
 	}
 	if m.EV != "" {
-		parts = append(parts, "EV "+m.EV)
+		ev := "EV " + m.EV
+		if isMinion(m.Organization) {
+			ev += fmt.Sprintf(" for %d minions", minionSet)
+		}
+		parts = append(parts, ev)
+	} else if m.EVOnPage {
+		parts = append(parts, "EV as its page says")
 	}
 	return strings.Join(parts, " · ") + " (" + m.Where() + ")"
 }

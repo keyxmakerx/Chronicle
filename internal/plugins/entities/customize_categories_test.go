@@ -180,6 +180,26 @@ func TestApplyCustomizeCategories_OrderAndIDs(t *testing.T) {
 	}
 }
 
+func TestApplyCustomizeCategories_MovedOutThenGivenASubCategory(t *testing.T) {
+	w, svc := newCategoryWorld(typ(1, "c1", "Places", nil), typ(2, "c1", "Towns", ptrInt(1)))
+	res, err := svc.ApplyCustomizeCategories(context.Background(), "c1", patchOf(map[string]CustomizeCategoryItem{
+		"2":     {Name: "Cities", NamePlural: "Cities", ClearParent: true},
+		"new-a": {New: true, Name: "Port", NamePlural: "Ports", Parent: "2"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Applied) != 2 {
+		t.Errorf("applied %v, want both", res.Applied)
+	}
+	if got := w.types[2]; got.ParentTypeID != nil || got.Name != "Cities" {
+		t.Errorf("moved category = %+v", got)
+	}
+	if got := w.types[res.Created["new-a"]]; got == nil || got.ParentTypeID == nil || *got.ParentTypeID != 2 {
+		t.Errorf("new sub-category = %+v", got)
+	}
+}
+
 func TestApplyCustomizeCategories_DeletesChildrenBeforeParents(t *testing.T) {
 	w, svc := newCategoryWorld(
 		typ(1, "c1", "Parent", nil),

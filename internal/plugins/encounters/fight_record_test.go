@@ -158,6 +158,9 @@ func (m *memFightRepo) Find(_ context.Context, _ string, f FightFilter, limit in
 		if f.Name != "" && !strings.Contains(strings.ToLower(r.Name), strings.ToLower(f.Name)) {
 			continue
 		}
+		if !f.From.IsZero() && (r.StartedAt.Before(f.From) || !r.StartedAt.Before(f.To)) {
+			continue
+		}
 		if !f.Day.IsZero() && r.StartedAt.Format("2006-01-02") != f.Day.Format("2006-01-02") {
 			continue
 		}

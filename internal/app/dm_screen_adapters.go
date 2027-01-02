@@ -169,6 +169,12 @@ func (a *dmNotesAdapter) lookup(ctx context.Context, campaignID, nightKey string
 	return n, ownerID, n.CampaignID != campaignID || n.UserID != ownerID, nil
 }
 
+// kept reports whether the screen's own note exists under nightKey.
+func (a *dmNotesAdapter) kept(ctx context.Context, campaignID, nightKey string) bool {
+	n, _, foreign, err := a.lookup(ctx, campaignID, nightKey)
+	return err == nil && n != nil && !foreign
+}
+
 func (a *dmNotesAdapter) Find(ctx context.Context, campaignID, nightKey string, v dmscreen.Viewer) (*dmscreen.ScreenNote, error) {
 	n, _, foreign, err := a.lookup(ctx, campaignID, nightKey)
 	if err != nil || n == nil || foreign {
@@ -339,6 +345,8 @@ func weatherLine(d calendar.DayWeather) string {
 type dmNightAdapter struct {
 	svc     sessions.SessionService
 	members campaigns.CampaignService
+	// kept reports whether a note is kept under a night's key.
+	kept func(ctx context.Context, campaignID, nightKey string) bool
 }
 
 func (a *dmNightAdapter) NextNight(ctx context.Context, campaignID string, _ dmscreen.Viewer) (*dmscreen.NightView, error) {
@@ -363,12 +371,32 @@ func (a *dmNightAdapter) NextNight(ctx context.Context, campaignID string, _ dms
 			continue
 		}
 		return &dmscreen.NightView{
-			Key:  nightNoteKey(n),
+			Key:  a.noteKey(ctx, campaignID, n),
 			Name: n.Name, When: nightWhen(n.Date, n.Time),
 			Going: n.Tally.Going, Maybe: n.Tally.Maybe, Cant: n.Tally.Cant, NoAnswer: n.Tally.NoAnswer,
 		}, nil
 	}
 	return nil, nil
+}
+
+// noteKey is where a night's note is kept. Marking a repeating night played
+// gives the nights after it a new session id, so a note written for one of them
+// before that is still under the played row's id, and stays there.
+func (a *dmNightAdapter) noteKey(ctx context.Context, campaignID string, n sessions.GameNight) string {
+	key := nightNoteKey(n)
+	if !n.Recurring || a.kept == nil || a.kept(ctx, campaignID, key) {
+		return key
+	}
+	before, err := a.svc.SeriesBefore(ctx, campaignID, n.SessionID)
+	if err != nil {
+		return key
+	}
+	for _, id := range before {
+		if was := id + ":" + n.Date; a.kept(ctx, campaignID, was) {
+			return was
+		}
+	}
+	return key
 }
 
 // nightNoteKey names a night for keeping a note with it: its session id, plus

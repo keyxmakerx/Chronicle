@@ -28,6 +28,8 @@ type RollReport struct {
 	// CritTags name what kind of roll this was (e.g. "main-action"), for a
 	// game system whose crits count only on some rolls.
 	CritTags []string `json:"critTags,omitempty"`
+	// Outcome is the result in the game system's words, such as "Tier 2".
+	Outcome string `json:"outcome,omitempty"`
 }
 
 // RollsProvider records rolls into the campaign's roll log, so this plugin

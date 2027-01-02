@@ -12,10 +12,17 @@ import (
 // AIRolls is the `rolls` lookup (aiplug): the campaign's roll log for the AI.
 // It reads through Service.Search, so the log's own audience rule decides
 // what each key sees; nothing here widens it. It only reads.
-type AIRolls struct{ svc Service }
+type AIRolls struct {
+	svc  Service
+	zone aiplug.NightZone
+}
 
 // NewAIRolls builds the lookup over the roll log service.
 func NewAIRolls(svc Service) *AIRolls { return &AIRolls{svc: svc} }
+
+// WithNightZone sets how the `night` key finds the table's time zone; without
+// it a night is read in UTC.
+func (l *AIRolls) WithNightZone(z aiplug.NightZone) *AIRolls { l.zone = z; return l }
 
 var _ aiplug.Lookup = (*AIRolls)(nil)
 
@@ -29,13 +36,14 @@ func (*AIRolls) LookupInfo() aiplug.LookupInfo {
 	return aiplug.LookupInfo{
 		What:    "rolls",
 		Aliases: []string{"roll-log", "dice-log"},
-		Keys:    "`date` (YYYY-MM-DD, UTC), `who` (part of the roller's name)",
-		Brief:   "the roll log, newest first: when, who rolled, what for, the formula and dice, the total and any crit. With no keys the newest 100; with `date` up to 300 from that UTC day. A key reads the rolls its person may see in the log: everyone's public rolls, and only the Director's key reads Director-only and blind rolls",
+		Keys:    "`night` (a game night's date, YYYY-MM-DD), `date` (YYYY-MM-DD, UTC), `who` (part of the roller's name)",
+		Brief:   "the roll log, newest first: when, who rolled, what for, the formula and dice, the total and any crit. With no keys the newest 100; with `night` up to 300 from that game night, which runs from noon to noon where the table plays; with `date` up to 300 from that UTC day. A key reads the rolls its person may see in the log: everyone's public rolls, and only the Director's key reads Director-only and blind rolls",
 		Tool: aiplug.Tool{
 			Name: "rolls", Title: "Rolls", Did: "Looked at the roll log",
 			Desc:       "The campaign's roll log, newest first: when, who rolled, what for, the formula, the dice, the total, and any crit. With no arguments, the newest 100. With `date` (YYYY-MM-DD, a UTC day), up to 300 rolls from that day. `who` keeps rolls whose roller's name contains it. The Director's key also reads Director-only and blind rolls, with each roll's mode.",
 			PlayerDesc: "The roll log as you see it in Chronicle, newest first: when, who rolled, what for, the formula, the dice, the total, and any crit. With no arguments, the newest 100. With `date` (YYYY-MM-DD, a UTC day), up to 300 rolls from that day. `who` keeps rolls whose roller's name contains it. A blind roll shows only that it was made.",
 			Args: []aiplug.Arg{
+				{Key: "night", Desc: "A game night's date, YYYY-MM-DD: the rolls from noon that day to noon the next, where the table plays. Use this for an evening game, which a UTC day can split."},
 				{Key: "date", Desc: "One day, YYYY-MM-DD, in UTC."},
 				{Key: "who", Desc: "Part of the roller's name."},
 			},
@@ -69,6 +77,16 @@ func (l *AIRolls) Answer(ctx context.Context, campaignID string, a aiplug.Actor,
 		}
 		f.Day, limit = t, aiRollsDay
 	}
+	from, to, isNight, err := aiplug.Night(ctx, campaignID, r, l.zone)
+	if err != nil {
+		return chip, "", err
+	}
+	if isNight {
+		if r.Has("date") {
+			return chip, "", aiplug.BadRequestf("give `night` or `date`, not both")
+		}
+		f.From, f.To, limit = from, to, aiRollsDay
+	}
 	v := viewerFor(a)
 	page, err := l.svc.Search(ctx, campaignID, v, f, limit)
 	if err != nil {
@@ -78,6 +96,9 @@ func (l *AIRolls) Answer(ctx context.Context, campaignID string, a aiplug.Actor,
 	b.WriteString("## Rolls")
 	if !f.Day.IsZero() {
 		b.WriteString(" · " + f.Day.Format("2 Jan 2006"))
+	}
+	if isNight {
+		b.WriteString(" · the night of " + r.Date("night"))
 	}
 	if f.Who != "" {
 		b.WriteString(" · " + aiplug.Quote(f.Who))
@@ -96,7 +117,7 @@ func (l *AIRolls) Answer(ctx context.Context, campaignID string, a aiplug.Actor,
 		lines = append(lines, rollLine(rl, layout, v.Director))
 	}
 	if page.More {
-		lines = append(lines, "- …and older rolls; give `date` to read one day at a time")
+		lines = append(lines, "- …and older rolls; give `night` or `date` to read one at a time")
 	}
 	aiplug.WriteLines(&b, lines)
 	return chip, b.String(), nil

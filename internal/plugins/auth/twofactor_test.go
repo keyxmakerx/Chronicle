@@ -404,3 +404,35 @@ func TestSignOutEverywhereForgetsRememberedDevices(t *testing.T) {
 	// The device that was remembered is asked for a code again.
 	r.passwordStep(t, "mara", res.TrustedDevice)
 }
+
+// A recovery code works once, so a change that can't be made must be turned
+// down before the code is looked at.
+func TestARefusedChangeKeepsTheRecoveryCode(t *testing.T) {
+	r := newTwoFactorRig(t)
+	ctx := context.Background()
+	_, codes := r.turnOn(t, "mara")
+	before, err := r.svc.TwoFactorStatus(ctx, "mara")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"short", strings.Repeat("x", 129)} {
+		_, err := r.svc.ChangePassword(ctx, "mara", "correct horse", next, codes[0], "", "")
+		assertAppError(t, err, http.StatusBadRequest)
+	}
+	// The same rule where the new address can't be used.
+	if u, err := r.svc.GetUser(ctx, "mara"); err != nil {
+		t.Fatal(err)
+	} else {
+		assertAppError(t, r.svc.RequestEmailChange(ctx, "mara", u.Email, "correct horse", codes[0]), http.StatusBadRequest)
+	}
+	after, err := r.svc.TwoFactorStatus(ctx, "mara")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.CodesLeft != before.CodesLeft {
+		t.Fatalf("codes left = %d, want %d", after.CodesLeft, before.CodesLeft)
+	}
+	if _, err := r.svc.ChangePassword(ctx, "mara", "correct horse", "another horse", codes[0], "", ""); err != nil {
+		t.Fatalf("the code should still work: %v", err)
+	}
+}

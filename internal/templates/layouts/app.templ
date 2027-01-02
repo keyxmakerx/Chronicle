@@ -1781,6 +1781,7 @@ templ NotesWidget() {
 		data-campaign-id={ GetCampaignID(ctx) }
 		data-entity-id={ extractEntityID(ctx) }
 		data-user-id={ GetUserID(ctx) }
+		data-player-notes={ fmt.Sprint(IsAddonEnabled(ctx, "player-notes")) }
 	></div>
 }
 

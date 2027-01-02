@@ -20,9 +20,11 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/fieldrules"
+	"github.com/keyxmakerx/chronicle/internal/plugins/herothreads"
 	"github.com/keyxmakerx/chronicle/internal/plugins/history"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/maps"
+	"github.com/keyxmakerx/chronicle/internal/plugins/mysteries"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pageblocks"
 	"github.com/keyxmakerx/chronicle/internal/plugins/pagetests"
 	"github.com/keyxmakerx/chronicle/internal/plugins/quests"
@@ -34,6 +36,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/timeline"
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
+	"github.com/keyxmakerx/chronicle/internal/plugins/worldturn"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	"github.com/keyxmakerx/chronicle/internal/widgets/entity_notes"
 	"github.com/keyxmakerx/chronicle/internal/widgets/notes"
@@ -93,6 +96,10 @@ type aiDeps struct {
 	Designs         records.DesignsAPI               // nil while the designs plugin is degraded
 	Decks           decks.Service                    // nil while the decks plugin is degraded
 	Cutscenes       cutscenes.Service                // nil while the cutscenes plugin is degraded
+	PageCards       entities.PageCards               // names the heroes' pages for the hero threads' lookup
+	Mysteries       mysteries.Service                // nil while the mysteries plugin is degraded
+	HeroThreads     herothreads.Service              // nil while the hero threads plugin is degraded
+	WorldTurn       worldturn.Service                // nil while the world turn plugin is degraded
 	Workshop        homebrew.Service                 // nil while the homebrew plugin is degraded
 	Timelines       timeline.TimelineService         // nil while the timeline plugin is degraded
 	LookDrafts      campaigns.CustomizeDraftService  // the owner's unpublished Customize draft; nil in tests
@@ -112,8 +119,9 @@ type aiDeps struct {
 	LayersAI   *transformations.AILayers // the transformations' own AI part; nil without the plugin
 	DecksAI    *decks.AI                 // the card decks' own AI part; nil without the plugin
 	CutsAI     *cutscenes.AI             // the cut scenes' own AI part; nil without the plugin
-	WorkshopAI *homebrew.AI              // the Homebrew Workshop's own AI part; nil without the plugin
-	HistoryAI  *history.AI               // save points' own AI part; nil while the history schema is unhealthy
+	plansAI
+	WorkshopAI *homebrew.AI // the Homebrew Workshop's own AI part; nil without the plugin
+	HistoryAI  *history.AI  // save points' own AI part; nil while the history schema is unhealthy
 	// SheetHistory is each page's kept sheet changes; nil while its schema
 	// is unhealthy.
 	SheetHistory *entities.SheetHistoryService
@@ -176,6 +184,7 @@ func newAIDeps(d aiDeps) *aiDeps {
 	if d.Workshop != nil {
 		d.WorkshopAI = homebrew.NewAI(d.Workshop)
 	}
+	d.plansAI = newPlansAI(&d)
 	d.CalLookups = &calendarai.Lookups{Cal: d.Calendar, Weather: d.Calendar, Rolls: d.Rolls, Tiers: d.Campaigns, Places: d.Places}
 	if d.PageBlocks != nil {
 		d.PageMaps = aiPageMapsAdapter{svc: d.PageBlocks}
@@ -315,6 +324,7 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 	if d.WorkshopAI != nil {
 		out = append(out, d.WorkshopAI)
 	}
+	out = append(out, d.lookups()...)
 	if d.HistoryAI != nil {
 		out = append(out, d.HistoryAI.Lookup())
 	}
@@ -332,10 +342,10 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 		}))
 	}
 	if d.FightLog != nil {
-		out = append(out, encounters.NewAIFights(d.FightLog))
+		out = append(out, encounters.NewAIFights(d.FightLog).WithNightZone(nightZone(d.Sessions)))
 	}
 	if d.RollLog != nil {
-		out = append(out, rolls.NewAIRolls(d.RollLog))
+		out = append(out, rolls.NewAIRolls(d.RollLog).WithNightZone(nightZone(d.Sessions)))
 	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))
@@ -423,6 +433,9 @@ func init() {
 // aiLayerPages finds a hero's page by the name an AI wrote; the
 // transformations service then applies the page's own view and edit rules.
 type aiLayerPages struct{ pages entities.EntityService }
+
+// Slug implements aiplug.PageFinder.
+func (aiLayerPages) Slug(name string) string { return entities.Slugify(name) }
 
 func (p aiLayerPages) FindPage(ctx context.Context, campaignID, name string) (string, string, bool, error) {
 	e, err := p.pages.GetBySlug(ctx, campaignID, entities.Slugify(name))
@@ -595,6 +608,15 @@ func aiFeatureGate(addons aiAddonChecker) func(ctx context.Context, campaignID s
 		}
 		if off(cutscenes.AddonSlug) {
 			out[cutscenes.KindName] = "Cut scenes"
+		}
+		if off(mysteries.AddonSlug) {
+			out[mysteries.AIKind] = "Mysteries"
+		}
+		if off(herothreads.AddonSlug) {
+			out[herothreads.AIKind] = "Hero threads"
+		}
+		if off(worldturn.AddonSlug) {
+			out[worldturn.AIKind] = "World turn"
 		}
 		if off("maps") {
 			out["map"], out["hex-map"], out["road"], out["pin"] = "Maps", "Maps", "Maps", "Maps"

@@ -35,13 +35,16 @@ func (*AISheetHistory) LookupInfo() aiplug.LookupInfo {
 	return aiplug.LookupInfo{
 		What:    "sheet-history",
 		Aliases: []string{"sheet-changes", "sheet-log"},
-		Keys:    "`page` (the page's name)",
+		Keys:    "`page` (the page's name), `older` (the number an earlier answer ended with, for the changes before it)",
 		Brief:   "a page's sheet history, newest first: who changed which sheet values, from what to what, and through which door (by hand, with AI, Foundry, a shop, crafting). The Director team always; a Scribe or a hero's own player only while the Director has opened the sheet history to them, and never a value they may not see",
 		Tool: aiplug.Tool{
 			Name: "sheet_history", Title: "Sheet history", Did: "Read a page's sheet history",
 			Desc:       "A page's sheet history, newest first: when, who and through which door (by hand, with AI, Foundry, a shop, crafting, put back from history), and each sheet value that changed, from what to what, by the field's name and key. Values the reader may not see are left out. Undoing a change or putting a value back is done on the page, never by the AI.",
 			PlayerDesc: "Your hero's sheet history, newest first, when the Director has opened it to players: when, who, and each value that changed from what to what. Values you may not see are left out.",
-			Args:       []aiplug.Arg{{Key: "page", Desc: "The page's name.", Required: true}},
+			Args: []aiplug.Arg{
+				{Key: "page", Desc: "The page's name.", Required: true},
+				{Key: "older", Desc: "The number an earlier answer ended with, to read the changes before it."},
+			},
 		},
 	}
 }
@@ -89,13 +92,18 @@ func (l *AISheetHistory) Answer(ctx context.Context, campaignID string, a aiplug
 	if reader == nil {
 		return chip, "", aiplug.BadRequestf("the sheet history of %s is not open to this key", aiplug.Quote(e.Name))
 	}
-	rows, err := l.history.List(ctx, e.ID)
+	older, paged, err := r.Int("older")
+	if err != nil || (paged && older < 1) {
+		return chip, "", aiplug.BadRequestf("older: give the number an earlier answer ended with")
+	}
+	rows, err := l.history.ListBefore(ctx, e.ID, int64(older))
 	if err != nil {
 		return chip, "", err
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Sheet history · %s\n\nNewest first. Times are UTC.\n\n", e.Name)
 	var lines []string
+	last, more := int64(0), "- …and older changes; ask again with `older: %d`"
 	for _, row := range rows {
 		var parts []string
 		for _, c := range row.Changes {
@@ -115,11 +123,17 @@ func (l *AISheetHistory) Answer(ctx context.Context, campaignID string, a aiplug
 			continue
 		}
 		if len(lines) == aiSheetRows {
-			lines = append(lines, "- …and older changes, on the page's Sheet history")
+			lines, last = append(lines, fmt.Sprintf(more, last)), 0
 			break
 		}
 		lines = append(lines, fmt.Sprintf("- %s, %s: %s", row.UpdatedAt.UTC().Format("2 Jan 2006 15:04"),
 			sheetHistoryWho(row, ""), strings.Join(parts, "; ")))
+		last = row.ID
+	}
+	// A full read may have stopped short of the kept rows, whether or not this
+	// reader may see them.
+	if last > 0 && len(rows) == sheetHistoryShown {
+		lines = append(lines, fmt.Sprintf(more, rows[len(rows)-1].ID))
 	}
 	if len(lines) == 0 {
 		b.WriteString("No sheet changes kept.\n")

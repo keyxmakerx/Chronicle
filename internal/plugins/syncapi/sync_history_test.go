@@ -174,6 +174,10 @@ func TestToEvent_ClampsAndNamesEditor(t *testing.T) {
 			}
 		})
 	}
+	h.editors = fixedEditor{}
+	if ev, err := h.toEvent(context.Background(), "c1", key, reportedEvent{Direction: DirToFoundry, Kind: "note", ResourceID: "n1", At: now}, now); err != nil || ev.UserID != nil {
+		t.Fatalf("a change nobody is known for: who = %v, err = %v; want nobody, not the key's owner", ev.UserID, err)
+	}
 	named, _ := h.toEvent(context.Background(), "c1", key, reportedEvent{Direction: DirToFoundry, Kind: "page", ResourceID: "e1"}, now)
 	kept, _ := h.toEvent(context.Background(), "c1", key, reportedEvent{Direction: DirToFoundry, Kind: "page", ResourceID: "e1", Name: "Sent"}, now)
 	if named.ResourceName != "Harbour" || kept.ResourceName != "Sent" {

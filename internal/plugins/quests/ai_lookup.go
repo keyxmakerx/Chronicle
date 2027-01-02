@@ -39,14 +39,15 @@ func (*AIQuests) LookupInfo() aiplug.LookupInfo {
 		Brief: "every quest with its status and the notice board it is on (the Director team); anyone else gets the notices on boards they can see",
 		Tool: aiplug.Tool{
 			Name: "quests", Title: "Quests", Did: "Looked at the quests",
-			Desc:       "Every quest in the campaign with its status (not started, active, done or failed) and the notice board it is pinned on, if any.",
+			Desc:       "Every quest in the campaign with its status (open, taken, done or failed) and the notice board it is pinned on, if any.",
 			PlayerDesc: "The quest notices on the boards you can see, each with its status.",
 		},
 	}
 }
 
-// questWords is the plain word for a stored status.
-var questWords = map[string]string{StatusNotStarted: "not started", StatusActive: "active", StatusDone: "done", StatusFailed: "failed"}
+// questWords is the plain word for a stored status, the same ones a quest
+// block writes, so an AI doesn't read one quest as having two statuses.
+var questWords = map[string]string{StatusNotStarted: "open", StatusActive: "taken", StatusDone: "done", StatusFailed: "failed"}
 
 func aiViewer(a aiplug.Actor) Viewer {
 	if a.CanAuthorDmOnly() {

@@ -92,9 +92,6 @@ func (s *authService) DeleteOwnAccount(ctx context.Context, userID string, in De
 	if !verifyPassword(in.Password, user.PasswordHash) {
 		return apperror.NewBadRequest("that password isn't right")
 	}
-	if err := s.verifySecondFactorIfOn(ctx, user, in.Code); err != nil {
-		return err
-	}
 	if user.IsAdmin {
 		n, err := s.repo.CountAdmins(ctx)
 		if err != nil {
@@ -110,6 +107,10 @@ func (s *authService) DeleteOwnAccount(ctx context.Context, userID string, in De
 	}
 	if len(owned) > 0 {
 		return apperror.NewConflict("hand over or delete the campaigns you own first")
+	}
+	// After every other refusal, since a recovery code works once.
+	if err := s.verifySecondFactorIfOn(ctx, user, in.Code); err != nil {
+		return err
 	}
 	if err := s.accountDeletion.LeaveAllCampaigns(ctx, userID); err != nil {
 		return err

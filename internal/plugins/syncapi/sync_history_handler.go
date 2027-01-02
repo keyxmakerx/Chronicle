@@ -234,11 +234,15 @@ func (h *SyncHistoryHandler) toEvent(ctx context.Context, campaignID string, key
 			ev.ResourceName = truncate(name, 200)
 		}
 	}
-	// A change applied in Foundry was made by someone in Chronicle; name them
-	// when the page's own change log says who.
-	if ev.Direction == DirToFoundry && ev.ResourceID != "" && h.editors != nil {
-		if uid, found := h.editors.LastEditor(ctx, campaignID, ev.ResourceID, at); found {
-			ev.UserID = &uid
+	// A change applied in Foundry was made by someone in Chronicle, not by the
+	// key's owner whose Foundry applied it. Name them when the page's own
+	// change log says who, and nobody when it doesn't (a note, a map).
+	if ev.Direction == DirToFoundry {
+		ev.UserID = nil
+		if ev.ResourceID != "" && h.editors != nil {
+			if uid, found := h.editors.LastEditor(ctx, campaignID, ev.ResourceID, at); found {
+				ev.UserID = &uid
+			}
 		}
 	}
 	return ev, nil
