@@ -100,7 +100,7 @@
     var u;
     try { u = new URL(href, window.location.origin); } catch (err) { return; }
     e.preventDefault();
-    if (u.origin === window.location.origin) go(u.pathname + u.search);
+    if (u.origin === window.location.origin) go(u.pathname + u.search + u.hash);
     else window.open(u.href, '_blank', 'noopener');
   });
 

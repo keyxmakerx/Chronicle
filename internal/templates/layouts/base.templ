@@ -264,10 +264,9 @@ templ Base(title string) {
 		     and system widgets (loads first so both can call it) -->
 		<script src={ AssetURL("/static/js/widgets/choice_picker.js") } defer></script>
 
-		<!-- Notes widget (floating personal notes panel); jot_place.js holds
-		     its placement rules and loads first -->
+		<!-- Which page a jot belongs to and where its panel sits: Quick Capture
+		     asks on every page. The panel itself (notes.js) loads on sight. -->
 		<script src={ AssetURL("/static/js/widgets/jot_place.js") } defer></script>
-		<script src={ AssetURL("/static/js/widgets/notes.js") } defer></script>
 
 		<!-- Player call-to-action: the banner above the page for the
 		     one thing a player must ACT on. Server-rendered and polled; this

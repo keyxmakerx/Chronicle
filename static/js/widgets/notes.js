@@ -73,15 +73,17 @@ Chronicle.register('notes', {
     };
 
     // What is being written in the line at the foot stays in this tab until it
-    // is saved, so a page change or a reload never loses it. Signing out
+    // is saved, so a page change or a reload never loses it. The key names the
+    // writer, so the next person to sign in here never meets it. Signing out
     // clears every key with this prefix (boot.js).
-    function draftKey() { return 'chronicle-draft:jot:' + campaignId + ':' + entityId; }
+    function emptyDraft() { return { id: 'new', text: '', visibility: 'private', sharedWith: [] }; }
+    function draftKey() { return 'chronicle-draft:jot:' + campaignId + ':' + entityId + ':' + currentUserId; }
     function readDraft() {
       var d = null;
       try { d = JSON.parse(sessionStorage.getItem(draftKey())); } catch (e) { /* none kept */ }
       return d && typeof d.text === 'string'
         ? { id: 'new', text: d.text, visibility: d.visibility || 'private', sharedWith: Array.isArray(d.sharedWith) ? d.sharedWith : [] }
-        : { id: 'new', text: '', visibility: 'private', sharedWith: [] };
+        : emptyDraft();
     }
     function keepDraft() {
       try {
@@ -609,6 +611,15 @@ Chronicle.register('notes', {
       }, 100);
     });
 
+    // A note on the page already open needs no page load to show it there.
+    notesList.addEventListener('click', function (e) {
+      var link = e.target.closest('.jot-page[data-here]');
+      if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      setTab('page');
+      showNote(link.closest('.note-card').getAttribute('data-id'));
+    });
+
     closeBtn.addEventListener('click', closePanel);
 
     if (embedded) {
@@ -1063,6 +1074,7 @@ Chronicle.register('notes', {
       if (!entityId || creating || (!text && !edit)) return;
       if (edit) leaveEditing(null);
       creating = true;
+      var sent = state.draft.text;
       var body = { title: '', entityId: entityId, content: [{ type: 'text', value: text }], visibility: state.draft.visibility };
       if (body.visibility === 'custom') body.sharedWith = state.draft.sharedWith;
       Chronicle.apiFetch(apiUrl(), { method: 'POST', body: body }).then(function (r) {
@@ -1072,9 +1084,12 @@ Chronicle.register('notes', {
         creating = false;
         // The next note starts private again, so one shared note never
         // shares the ones after it.
-        state.draft = { id: 'new', text: '', visibility: 'private', sharedWith: [] };
+        // Words typed while this one was on its way begin the next note.
+        var typed = state.draft.text;
+        state.draft = emptyDraft();
+        if (typed !== sent) state.draft.text = typed.indexOf(sent) === 0 ? typed.slice(sent.length).replace(/^\s+/, '') : typed;
         keepDraft();
-        composeInput.value = '';
+        composeInput.value = state.draft.text;
         paintCompose();
         addNoteToState(note);
         if (!edit) { renderNotes(); notesList.scrollTop = 0; return; }
@@ -1599,7 +1614,7 @@ Chronicle.register('notes', {
       html += '<div class="note-foot"><span class="note-foot-words">';
       if (state.tab === 'mine') {
         var pageName = note.entityId === entityId ? 'this page' : state.pageNames[note.entityId];
-        html += '<a class="jot-page" href="/campaigns/' + Chronicle.escapeAttr(encodeURIComponent(campaignId)) + '/entities/' + Chronicle.escapeAttr(encodeURIComponent(note.entityId)) +
+        html += '<a class="jot-page"' + (note.entityId === entityId ? ' data-here' : '') + ' href="/campaigns/' + Chronicle.escapeAttr(encodeURIComponent(campaignId)) + '/entities/' + Chronicle.escapeAttr(encodeURIComponent(note.entityId)) +
           '#note=' + Chronicle.escapeAttr(encodeURIComponent(note.id)) + '">On ' + Chronicle.escapeHtml(pageName || 'a page') + '</a> · ';
       }
       html += '<span class="note-who" title="' + Chronicle.escapeAttr(whoReads(note)) + '">' + Chronicle.escapeHtml(whoReads(note)) + '</span></span>';
@@ -1922,6 +1937,8 @@ Chronicle.register('notes', {
           var membersDiv = popover.querySelector('.note-share-members');
           if (val === 'specific') {
             if (membersDiv) membersDiv.classList.remove('note-share-hidden');
+            // Nobody is picked yet, so the line must not keep a wider audience.
+            if (target.note === state.draft && state.draft.visibility !== 'custom') target.set({ visibility: 'private' });
             loadShareMembers(popover);
             return;
           }

@@ -171,6 +171,41 @@ test('the writing line saves for who it says, then is private again', async () =
   bo.assertClean();
 });
 
+test('the writing line never mixes two notes, two people or two audiences', async () => {
+  const t = await table();
+  const { bo, cid, gate } = t;
+  await panel(bo, cid, gate);
+  const line = bo.page.locator('.jot-compose');
+  const input = line.locator('.jot-compose-input');
+  // "Specific people" with nobody picked yet is private, never the party.
+  await input.fill('Rope frays');
+  await line.locator('.note-share-btn').click();
+  await line.locator('input[value="everyone"], input[value="party"]').first().check();
+  await line.locator('input[value="specific"]').check();
+  await bo.page.waitForFunction(() => Object.keys(sessionStorage).some((k) => k.startsWith('chronicle-draft:jot:') && sessionStorage.getItem(k).includes('"private"')));
+  const me = await bo.page.evaluate(() => document.querySelector('[data-widget="notes"]').dataset.userId);
+  const keys = await bo.page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('chronicle-draft:jot:')));
+  assert.ok(me && keys.length === 1 && keys[0].endsWith(':' + me), 'the kept words name their writer: ' + keys);
+  // Words typed while a note is being saved stay for the next one.
+  await bo.page.route('**/notes', async (r) => {
+    if (r.request().method() === 'POST') await new Promise((d) => setTimeout(d, 700));
+    await r.continue();
+  });
+  await input.press('Enter');
+  await input.pressSequentially(' and then a bell');
+  await bo.page.locator('.note-card', { hasText: 'Rope frays' }).waitFor();
+  assert.equal(await input.inputValue(), 'and then a bell');
+  await input.fill('');
+  const made = (await ok(bo.api(`/campaigns/${cid}/notes?scope=entity&entity_id=${gate}`))).find((n) => JSON.stringify(n.content).includes('Rope frays'));
+  assert.equal(made.visibility, 'private');
+  // A note of this page under All my notes opens on This page, with no reload.
+  await bo.page.locator('.notes-tab', { hasText: 'All my notes' }).click();
+  await bo.page.locator('.note-card', { hasText: 'Rope frays' }).locator('.jot-page').click();
+  await bo.page.locator('.note-card.note-highlight', { hasText: 'Rope frays' }).waitFor();
+  assert.match(await bo.page.locator('.notes-tab-active').textContent(), /This page/);
+  bo.assertClean();
+});
+
 test('the Journal\'s rows open the page with the panel at the note', async () => {
   const t = await table();
   const { ana, cid, gate } = t;

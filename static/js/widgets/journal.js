@@ -264,17 +264,22 @@
     return this.members[id] || 'Someone';
   };
 
-  /** The notes the viewer left on pages. A failed load keeps the last list. */
+  /**
+   * The notes the viewer left on pages, drawn when they come so the Journal's
+   * own list never waits for them. A failed load keeps the last list.
+   */
   Journal.prototype.loadPageNotes = function () {
     var self = this;
     return Chronicle.apiFetch(this.api('/on-pages')).then(json).then(function (rows) {
+      if (self.dead) return;
       self.pageNotes = rows || [];
+      if (self.indexAt) self.renderList();
     }).catch(function () { /* the Journal's own notes still list */ });
   };
 
   Journal.prototype.loadIndex = function () {
     var self = this;
-    var pages = this.loadPageNotes();
+    this.loadPageNotes();
     return Chronicle.apiFetch(this.api('/index')).then(json).then(function (data) {
       self.setIndex((data && data.notes) || []);
       // The server names a night only while the viewer has no entry for it.
@@ -283,7 +288,7 @@
       self.loadFailed = false;
     }).catch(function () {
       self.loadFailed = true;
-    }).then(function () { return pages; });
+    });
   };
 
   /** "7pm", "7:30pm": a night's start as the table says it. */
