@@ -182,6 +182,9 @@ func TestSheetFoldsInto(t *testing.T) {
 	}{
 		{"a Foundry tick on the same field folds", last, changesource.KindFoundry, "key", stamina, now, true},
 		{"a person's press never folds", &SheetHistoryEntry{SourceKind: changesource.KindWeb, UserID: "u", Changes: stamina, CreatedAt: now, UpdatedAt: now}, changesource.KindWeb, "u", stamina, now, false},
+		{"a shop buy never folds", &SheetHistoryEntry{SourceKind: changesource.KindShop, UserID: "u", Changes: stamina, CreatedAt: now, UpdatedAt: now}, changesource.KindShop, "u", stamina, now, false},
+		{"a stash move never folds", &SheetHistoryEntry{SourceKind: changesource.KindStash, UserID: "u", Changes: stamina, CreatedAt: now, UpdatedAt: now}, changesource.KindStash, "u", stamina, now, false},
+		{"a crafting step never folds", &SheetHistoryEntry{SourceKind: changesource.KindCraft, UserID: "u", Changes: stamina, CreatedAt: now, UpdatedAt: now}, changesource.KindCraft, "u", stamina, now, false},
 		{"a push touching a new field starts a row", last, changesource.KindFoundry, "key", []SheetFieldChange{{Key: "domains"}}, now, false},
 		{"another account starts a row", last, changesource.KindFoundry, "other", stamina, now, false},
 		{"after the window it starts a row", last, changesource.KindFoundry, "key", stamina, now.Add(15 * time.Minute), false},
@@ -525,6 +528,46 @@ func TestSheetHistoryHandler_PlayerUndoKeepsPicks(t *testing.T) {
 	loc := rec.Header().Get("HX-Redirect")
 	if !strings.HasPrefix(loc, "/campaigns/c1/entities/e1?sheet_put=") || !strings.HasSuffix(loc, "#sheet-history") || strings.Contains(loc, "sheet_skipped") {
 		t.Errorf("redirect = %q", loc)
+	}
+}
+
+// TestSheetHistoryHandler_NothingTicked: the form with tick boxes, sent with
+// none ticked, puts nothing back; the plain Undo still means all of it, and a
+// put-back that changed nothing says so.
+func TestSheetHistoryHandler_NothingTicked(t *testing.T) {
+	owner := "gm"
+	send := func(form url.Values, age string) (*recordingWriter, *httptest.ResponseRecorder, error) {
+		ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, FieldsData: map[string]any{"title": "two", "age": age}}
+		et := &EntityType{ID: 7, Fields: []FieldDefinition{{Key: "title", Label: "Title"}, {Key: "age", Label: "Age"}}}
+		store := &memSheetHistory{rows: []SheetHistoryEntry{{ID: 1, EntityID: "e1", CampaignID: "c1", Changes: []SheetFieldChange{{Key: "age", Old: "uno", New: "dos"}}}}}
+		w := &recordingWriter{}
+		h := &Handler{service: &stubSvcForPeek{entity: ent, etype: et, canView: true}, sheetHistory: NewSheetHistoryService(store, w)}
+		req := httptest.NewRequest(http.MethodPost, "/campaigns/c1/entities/e1/sheet-history/1/undo", strings.NewReader(form.Encode()))
+		req.Header.Set("HX-Request", "true")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(req, rec)
+		c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e1"}, {Name: "hid", Value: "1"}})
+		c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RoleOwner})
+		auth.SetSession(c, &auth.Session{UserID: owner})
+		return w, rec, h.UndoSheetChange(c)
+	}
+
+	w, _, err := send(url.Values{"ticked": {"1"}}, "dos")
+	if apperror.SafeCode(err) != http.StatusUnprocessableEntity || len(w.patches) != 0 {
+		t.Errorf("nothing ticked: %v, wrote %v", err, w.patches)
+	}
+	w, rec, err := send(url.Values{"ticked": {"1"}, "key": {"age"}}, "dos")
+	if err != nil || len(w.patches) != 1 || strings.Contains(rec.Header().Get("HX-Redirect"), "sheet_none") {
+		t.Errorf("one ticked: %v, wrote %v, %s", err, w.patches, rec.Header().Get("HX-Redirect"))
+	}
+	w, _, err = send(url.Values{}, "dos")
+	if err != nil || len(w.patches) != 1 {
+		t.Errorf("plain Undo: %v, wrote %v", err, w.patches)
+	}
+	w, rec, err = send(url.Values{}, "tres")
+	if loc := rec.Header().Get("HX-Redirect"); err != nil || len(w.patches) != 0 || !strings.Contains(loc, "sheet_none=1") || !strings.Contains(loc, "sheet_skipped=1") {
+		t.Errorf("changed again since: %v, wrote %v, %s", err, w.patches, loc)
 	}
 }
 

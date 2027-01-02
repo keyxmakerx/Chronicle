@@ -298,8 +298,15 @@ func (h *Handler) SheetHistory(c *echo.Context) error {
 		return err
 	}
 	view.Still = c.QueryParam("tab") == "1"
+	none := c.QueryParam("none") == "1"
+	if none {
+		view.Note = "Nothing was put back."
+	}
 	if n, _ := strconv.Atoi(c.QueryParam("skipped")); n > 0 {
-		view.Note = fmt.Sprintf("Put back. %s changed again since, so %s left as %s.",
+		if !none {
+			view.Note = "Put back."
+		}
+		view.Note += fmt.Sprintf(" %s changed again since, so %s left as %s.",
 			pluralWord(n, "One part", fmt.Sprintf("%d parts", n)), pluralWord(n, "it was", "they were"), pluralWord(n, "it is", "they are"))
 	}
 	if n, _ := strconv.Atoi(c.QueryParam("held")); n > 0 {
@@ -339,8 +346,11 @@ func (h *Handler) afterPutBack(c *echo.Context, cc *campaigns.CampaignContext, e
 	}
 	// sheet_put makes every put-back a new address, so the browser loads the
 	// page afresh (a change to the hash alone would leave the sheet stale);
-	// page_safety.js drops both parameters as it reopens the drawer.
+	// page_safety.js drops these parameters as it reopens the drawer.
 	q := url.Values{"sheet_put": {strconv.FormatInt(time.Now().UnixMilli(), 10)}}
+	if len(res.Put) == 0 {
+		q.Set("sheet_none", "1")
+	}
 	if len(res.Skipped) > 0 {
 		q.Set("sheet_skipped", strconv.Itoa(len(res.Skipped)))
 	}
@@ -352,7 +362,8 @@ func (h *Handler) afterPutBack(c *echo.Context, cc *campaigns.CampaignContext, e
 
 // UndoSheetChange puts back what one change did
 // (POST .../entities/:eid/sheet-history/:hid/undo). key, repeated, puts back
-// only those fields.
+// only those fields. No key means all of it, so the form with tick boxes
+// sends ticked, and one sent with nothing ticked is refused.
 func (h *Handler) UndoSheetChange(c *echo.Context) error {
 	cc, entity, v, err := h.sheetHistoryEntity(c)
 	if err != nil {
@@ -362,13 +373,18 @@ func (h *Handler) UndoSheetChange(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	form, err := c.FormValues()
+	if err != nil {
+		return apperror.NewBadRequest("That form could not be read.")
+	}
 	var keys []string
-	if form, err := c.FormValues(); err == nil {
-		for _, k := range form["key"] {
-			if k = strings.TrimSpace(k); k != "" {
-				keys = append(keys, k)
-			}
+	for _, k := range form["key"] {
+		if k = strings.TrimSpace(k); k != "" {
+			keys = append(keys, k)
 		}
+	}
+	if len(keys) == 0 && form.Get("ticked") != "" {
+		return apperror.NewValidation("Nothing is ticked, so nothing was put back. Tick a part first.")
 	}
 	res, err := h.sheetHistory.Undo(c.Request().Context(), entity, id, keys, auth.GetUserID(c), v.gate())
 	if err != nil {

@@ -112,8 +112,10 @@
     var held = parseInt(params.get('sheet_held') || '', 10);
     if (skipped > 0) note.set('skipped', String(skipped));
     if (held > 0) note.set('held', String(held));
+    if (params.get('sheet_none') === '1') note.set('none', '1');
     params.delete('sheet_skipped');
     params.delete('sheet_held');
+    params.delete('sheet_none');
     params.delete('sheet_put');
     var rest = params.toString(), q = note.toString();
     history.replaceState(history.state, '', window.location.pathname + (rest ? '?' + rest : ''));
