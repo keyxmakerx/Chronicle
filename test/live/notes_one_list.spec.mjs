@@ -152,7 +152,8 @@ test('a player can read a shared Player Note but gets no way to change it', asyn
   await panel(t.bo, t.cid, t.gate);
   const card = t.bo.page.locator('.note-card', { has: t.bo.page.locator('.note-title', { hasText: 'player party' }) });
   assert.equal(await card.locator('.note-edit-btn, .note-delete-btn, .note-share-btn, .note-pin-btn').count(), 0);
-  assert.equal(await card.locator('.note-who').textContent(), 'Priya, for the party');
+  // The name is filled in once the member list has loaded.
+  await card.locator('.note-who', { hasText: 'Priya, for the party' }).waitFor();
 });
 
 test('the writing line saves for who it says, then is private again', async () => {
