@@ -109,6 +109,41 @@ a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; }
 .hbw-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; padding: 2px;
   background: var(--hb-panel); border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); box-shadow: var(--hb-elev); }
 
+/* The recipe written out: the same parts and rules as the map, as sentences. */
+.hbw[data-view="list"] .hbw-wrap, .hbw:not([data-view="list"]) .hbw-rules, .hbw[data-view="list"] .hbw-palette { display: none; }
+.hbw-tabs { display: flex; gap: 14px; padding-right: 6px; }
+.hbw-tab { min-height: 32px; padding: 0 2px; border: 0; background: none; box-shadow: inset 0 -1px 0 var(--hb-line); font: inherit; font-size: 11px; font-weight: 600;
+  letter-spacing: .09em; text-transform: uppercase; color: var(--hb-muted); cursor: pointer; }
+.hbw-tab:hover { color: var(--hb-ink); }
+.hbw-tab[aria-pressed="true"] { color: var(--hb-acc-ink); box-shadow: inset 0 -2px 0 var(--hb-acc); }
+.hbw-rules { padding: 16px 20px 24px; }
+.hbw-rsec { max-width: 720px; margin: 0 auto 24px; }
+.hbw-rsec > .hbw-lab { margin-bottom: 6px; }
+.hbw-rule { padding: 8px 0; border-bottom: 1px solid var(--hb-line); }
+.hbw-rule.warn .hbw-lwhen .hbw-det { color: var(--hb-dm-ink); }
+.hbw-line { display: flex; gap: 10px; align-items: baseline; width: 100%; min-height: 36px; padding: 7px 8px; border: 0; border-radius: var(--hb-r-sm); background: none;
+  font: inherit; font-size: 14.5px; line-height: 1.45; text-align: left; color: var(--hb-ink); cursor: pointer; scroll-margin-top: 72px; }
+.hbw-line:hover { background: var(--hb-tint); }
+.hbw-line[aria-pressed="true"] { background: var(--hb-tint); box-shadow: inset 2px 0 0 var(--hb-acc); }
+.hbw-line.peek, .hbw-line.flash { box-shadow: 0 0 0 2px var(--hb-acc); }
+.hbw-line > i { width: 16px; flex: none; color: var(--hb-muted); }
+.hbw-lead { flex: none; width: 46px; color: var(--hb-muted); }
+.hbw-lwhen .hbw-lead { color: var(--hb-acc-ink); font-weight: 600; }
+.hbw-lthen .hbw-lead { text-align: right; }
+/* Two lines, as on the map's cards; the form holds the rest. */
+.hbw-say { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hbw-what { font-weight: 600; } .hbw-lthen .hbw-what { font-weight: 500; }
+.hbw-det { color: var(--hb-muted); }
+.hbw-outs { list-style: none; margin: 0 8px 6px 64px; padding: 2px 0 2px 12px; border-left: 2px solid var(--hb-line); font-size: 13px; color: var(--hb-body); display: grid; gap: 4px; }
+.hbw-adder { padding-left: 4px; } .hbw-adder > .hbw-q i { margin-right: 6px; font-size: 11px; }
+.hbw-rule .hbw-adder { padding-left: 60px; }
+.hbw-picker { display: grid; gap: 6px; margin: 4px 0 8px; padding: 8px; border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); background: var(--hb-panel); box-shadow: var(--hb-elev-hover); }
+.hbw-names { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; overscroll-behavior: contain; }
+.hbw-name { display: block; width: 100%; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13.5px; text-align: left; color: var(--hb-ink); cursor: pointer; }
+.hbw-name:hover { background: var(--hb-tint); }
+.hbw-done { display: none; }
+.hbw[data-view="list"][data-sel] .hbw-done { display: inline-flex; align-items: center; padding: 0 10px; }
+
 /* Inspector. */
 .hbw-insp { padding: 12px; display: grid; gap: 12px; align-content: start; }
 .hbw-f { display: grid; gap: 4px; min-width: 0; }
@@ -165,8 +200,23 @@ textarea.hbw-in { resize: vertical; }
   .hbw-work { grid-template-columns: minmax(0, 1fr); height: auto; }
   .hbw-lib .hbw-scroll { max-height: 280px; }
   .hbw-cvpane { height: 70vh; }
+  /* Written out, the recipe is as long as it is and the page scrolls. The form
+   * of a pressed line is a sheet at the foot, over the table's own. */
+  .hbw[data-view="list"] .hbw-cvpane { height: auto; }
+  .hbw[data-view="list"] .hbw-lib .hbw-scroll { max-height: 200px; }
+  .hbw-rules { padding: 12px 8px 16px; }
+  .hbw-outs { margin-left: 24px; } .hbw-rule .hbw-adder { padding-left: 4px; } .hbw-lead { width: 40px; }
+  .hbw[data-view="list"][data-sel]:not([data-own]) { padding-bottom: 62vh; }
+  .hbw[data-view="list"][data-sel]:not([data-own]) .hbw-inspane { position: fixed; inset: auto 0 0 var(--hb-left, 0); max-height: 62vh; z-index: calc(var(--z-sheet, 60) + 1);
+    border-radius: var(--hb-r) var(--hb-r) 0 0; box-shadow: 0 -8px 28px rgb(0 0 0 / .22); animation: var(--hb-in, hbw-up) var(--dur-standard, .25s) var(--ease-standard, ease-out); }
+  .hbw[data-view="list"][data-sel]:not([data-own]) .hbw-inspane .hbw-scroll { overscroll-behavior: contain; }
+  .hbw[data-view="list"][data-own] .hbw-cvpane { height: 70vh; }
 }
-@media (prefers-reduced-motion: reduce) { .hbw-page * { transition: none !important; } }
+@keyframes hbw-up { from { transform: translateY(100%); } }
+@keyframes hbw-fade { from { opacity: 0; } }
+html[data-motion="calm"] .hbw { --hb-in: hbw-fade; }
+html[data-motion="off"] .hbw { --hb-in: none; }
+@media (prefers-reduced-motion: reduce) { .hbw-page * { transition: none !important; animation: none !important; } }
 
 /* A part drawn by its own plugin opens over the canvas as a sheet of its
  * own; the dotted ground stays at its edges so the Director still reads it
@@ -191,7 +241,8 @@ textarea.hbw-in { resize: vertical; }
 
 /* A finger needs 44px, and has no use for the note about dragging. */
 @media (pointer: coarse) {
-  .hbw-btn, .hbw-chip, .hbw-in, .hbw-seg button, .hbw-check, .hbw-q { min-height: 44px; }
+  .hbw-btn, .hbw-chip, .hbw-in, .hbw-seg button, .hbw-check, .hbw-q, .hbw-tab, .hbw-line, .hbw-name { min-height: 44px; }
   .hbw-ic { width: 44px; height: 44px; }
   .hbw-hint { display: none; }
+  .hbw-focus { top: 61px; }
 }
