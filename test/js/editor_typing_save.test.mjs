@@ -54,3 +54,17 @@ test('a save only marks the page clean when nothing was typed during it', () => 
   assert.match(src, /if \(state\.editSeq !== savedSeq\) \{\s*if \(state\.isEditing[^)]*\) scheduleTypingSave\(state\);[^}]*return;/);
   assert.match(src, /state\.editSeq\+\+;[\s\S]{0,200}scheduleTypingSave\(state\);/);
 });
+
+test('unsaved words go out when the connection comes back, and the listener leaves with the editor', () => {
+  const body = src.match(/state\.onOnline = function \(\) \{([\s\S]*?)\n        \};/);
+  assert.ok(body, 'the online handler was not found');
+  const saves = [];
+  const run = (state) => new Function('state', 'saveContent', body[1])(state, (st) => saves.push(st));
+  run({ isEditing: true, autosaveInterval: 30, dirty: true, saving: false });
+  assert.equal(saves.length, 1);
+  run({ isEditing: true, autosaveInterval: 30, dirty: false, saving: false });
+  run({ isEditing: true, autosaveInterval: 30, dirty: true, saving: true });
+  run({ isEditing: true, autosaveInterval: 0, dirty: true, saving: false });
+  assert.equal(saves.length, 1, 'nothing to save, a save running, or no autosave: leave it');
+  assert.match(src, /window\.removeEventListener\('online', state\.onOnline\)/);
+});

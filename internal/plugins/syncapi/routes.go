@@ -166,6 +166,9 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	cg.GET("/dm-screen", api.GetDMScreen, RequirePermission(PermRead))
 	cg.POST("/dm-screen/reveal/:entityID", api.RevealDMScreenCharacter, RequirePermission(PermWrite))
 	cg.POST("/dm-screen/downtime", api.SetDMScreenDowntime, RequirePermission(PermWrite))
+	cg.GET("/dm-screen/respite", api.GetDMScreenRespite, RequirePermission(PermRead))
+	cg.POST("/dm-screen/respite", api.TakeDMScreenRespite, RequirePermission(PermWrite))
+	cg.POST("/dm-screen/respite/undo", api.UndoDMScreenRespite, RequirePermission(PermWrite))
 
 	// Transformation layers on a page, for the module's one Active Effect
 	// per layer. The reader checks the page; while the add-on is off the
