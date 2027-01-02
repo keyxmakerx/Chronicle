@@ -27,9 +27,9 @@
   var LAYERS = {
     firelight: { on: 'FIRE', tex: { fireT: 'fire*.webp', fireM: 'fire_m.png', bedT: 'fire_bed.webp' } },
     embers: { on: 'EMBER', tex: {} },
-    fog: { on: 'FOG', tex: {} },
+    fog: { on: 'FOG', tex: {}, paint: 'fog' },
     rain: { on: 'RAIN', tex: {} },
-    snow: { on: 'SNOW', tex: {} },
+    snow: { on: 'SNOW', tex: {}, paint: 'fog' },
     dust: { on: 'DUST', tex: { smokeT: 'smoke.webp' } },
     stars: { on: 'STARS', tex: { milkyT: 'milky.webp' } },
     lightning: { on: 'STORM', tex: { stormT: 'storm.webp' } },
@@ -37,6 +37,16 @@
     eye: { on: '', tex: {} },
     letterbox: { on: '', tex: {} }
   };
+  // Painted grey pictures, all one size, held as the slices of one texture so
+  // a full scene stays within the sixteen a phone can read at once.
+  var PAINTS = ['char', 'fog'];
+  // Which paintings a scene needs.
+  function paintsOf(scene) {
+    var bg = scene.background || {}, burns = bg.kind === 'fade-to-black' && !!bg.params && bg.params.look === 'burn';
+    return PAINTS.filter(function (n) {
+      return (n === 'char' && burns) || (scene.overlays || []).some(function (o) { return LAYERS[o.kind] && LAYERS[o.kind].paint === n; });
+    });
+  }
   // The eyes: a number for the shader, and whether each is worked out in it
   // (DARK, from one picture of an iris) or starts from a film (FILM).
   var EYES = { original: [0, 'DARK'], sky: [1, 'DARK'], god: [2, 'FILM'], remnant: [3, 'FILM'], plain: [4, 'FILM'] };
@@ -65,6 +75,11 @@
     'uniform float t,asp,letter,bgLook,bgP,dim,seed;',
     'uniform vec4 fire,ember,fog,rain,dust,snow,stars,storm,sigil,eye;uniform vec4 has,has2;',
     'uniform float fogRise,flash,boltOn,own,unseen;uniform vec4 fireBox;uniform vec4 eyeBox;uniform vec4 eyeSt;uniform vec4 eyeC;uniform vec4 eye2;uniform vec4 eyeK;uniform vec4 eyeP;uniform vec4 eyeG;uniform vec4 eyeH;uniform vec4 sigBox;uniform vec4 sigP;uniform float sigTurn;uniform vec4 fall;',
+    '#ifdef PAINT',
+    'precision highp sampler2DArray;uniform sampler2DArray paint;uniform vec2 drawn;',
+    // A painting, tiled either as it is (P) or mirrored at each edge (PM).
+    'float P(vec2 u,float l){return texture(paint,vec3(u,l)).r;}float PM(vec2 u,float l){return texture(paint,vec3(1.-abs(fract(u*.5)*2.-1.),l)).r;}float PB(vec2 u,float l,float b){return texture(paint,vec3(1.-abs(fract(u*.5)*2.-1.),l),b).r;}',
+    '#endif',
     'float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}',
     'float N(vec2 p){return texture(nz,p*.125).r;}float N3(vec2 p){return texture(nz,p*.125).g;}',
     // The colour of a heat in a chosen hue, as filmed fire has it: deep and
@@ -80,13 +95,22 @@
     // and the light its edge gives off (rgb), premultiplied.
     'vec4 change(vec2 p){float k=bgP;if(k>=1.)return vec4(0,0,0,1);if(bgLook<.5)return vec4(0);',
     ' if(bgLook<1.5){',
-    // Burns away: the edge follows a grain, glows like an ember and chars
-    // the page just ahead of it.
-    '  float n=N(p*3.2)*.5+.5+(uv.x-.5)*.45+N(p*17.)*.05;float e=n-mix(-.06,1.06,k);',
-    '  float black=1.-smoothstep(0.,.004,e);float charr=(1.-smoothstep(0.,.07,e))*.85;',
-    '  vec3 glow=heatRamp(1.-clamp(e/.03,0.,1.))*step(0.,e)*2.4*step(.001,k);',
-    '  glow+=vec3(1.,.3,.06)*exp(-max(e,0.)*90.)*.25*step(.001,k);',
-    '  float a=max(black,charr);return vec4(glow*(1.-black)+vec3(.06,.025,.006)*charr*(1.-black),max(a,lum(glow)));}',
+    // Burns away: heavy paper chars ahead of a thin, broken line of fire. The
+    // edge runs along the flakes of the painted char, and smoke lifts off it.
+    '  float n=N(p*1.5)*.30+N(p*4.5+2.)*.13+.5+(uv.x-.5)*.62+N(p*23.)*.018;float fl=.5;',
+    '#ifdef BURN',
+    '  fl=mix(.5,P(p*.62+vec2(.1,.3),L_CHAR),drawn.x);n+=(fl-.45)*.10*drawn.x;',
+    '#endif',
+    '  float on=step(.001,k),e=n-mix(-.12,1.20,k);float black=1.-smoothstep(0.,.005,e);float patchy=smoothstep(-.35,.35,N(p*5.+vec2(0.,t*.35))+.35*N(p*19.-t*.4));',
+    // Just ahead of the fire the page is black flakes; further out it browns.
+    '  float charr=1.-smoothstep(.015,.085+.05*fl,e),scorch=1.-smoothstep(.03,.24,e);vec3 ash=vec3(.052,.040,.034)*pow(fl*1.7,2.6);',
+    '  float heat=exp(-max(e,0.)*13.)*patchy;vec3 lit=ash+vec3(1.,.26,.05)*heat*fl*fl*.30;',
+    '  float line=exp(-pow(e/(.0045+.006*patchy),2.))*(.25+1.1*patchy);float seam=exp(-pow((fl-.33)/.022,2.))*smoothstep(.11,.01,e)*step(0.,e)*patchy;',
+    '  vec3 glow=(heatRamp(clamp(line*.86,0.,1.))*line*1.9+vec3(1.,.22,.03)*seam*.55)*on;',
+    '  vec2 sq=vec2(p.x*2.1-t*.10,uv.y*1.5-t*.42);sq+=.5*vec2(N3(sq+t*.1),N3(sq+5.));float smo=smoothstep(-.05,.6,N(sq))*exp(-abs(e-.02)*5.5)*on*sin(min(k,1.)*3.1416);',
+    '  float cover=max(charr*.97,scorch*.62)*on;vec3 page=mix(vec3(.030,.014,.006)*scorch*.5,lit,charr)*on;',
+    '  vec3 c0=mix(page*(1.-black),vec3(.050,.045,.042)*(1.+1.3*heat),smo*.45*(1.-black*.55));float a=max(black,cover);a=a+(1.-a)*smo*.5;',
+    '  return vec4(c0+glow*(1.-black*.7),max(a,min(lum(glow),1.)));}',
     ' if(bgLook<2.5){',
     // Ink spills: from the middle, pushed out of round by a slow swirl, with
     // a wet stain spreading through the page ahead of it.
@@ -112,13 +136,16 @@
     '  float gr=smoothstep(.82,1.,gnoise(vec2(p.x*26.-t*9.,uv.y*110.))*.5+.5)*(1.-smoothstep(0.,.3,abs(e)))*on*end;',
     '  vec3 l=amber*rim*.35+vec3(1.,.75,.45)*gr*.25;float haze=(1.-smoothstep(0.,.45,e))*.45*on;',
     '  return vec4(dc*body+amber*.05*haze*(1.-body)+l,clamp(max(max(body,haze*(1.-body)),lum(l)*.8),0.,1.));}',
-    // Light sweeps: a band of light crosses the page and leaves the dark
-    // scene behind it.
-    ' float e=uv.x*.72+(1.-uv.y)*.25+N3(p*2.)*.05-mix(-.16,1.14,k);float s=sin(k*3.14159);',
-    ' float black=max(1.-smoothstep(-.06,.02,e),.4*smoothstep(0.,.35,k));',
-    ' vec3 l=vec3(1.,.78,.48)*(exp(-e*e/.0006)*1.8+exp(-e*e/.006)*.35)*s;',
-    ' l*=.55+.9*N3(vec2((uv.x*.25-uv.y*.72)*28.,t*.4));l+=vec3(1.,.9,.75)*exp(-e*e/.0003)*exp(-(uv.y-.5)*(uv.y-.5)*9.)*.8*s;',
-    ' return vec4(l*(1.-black*.6),clamp(max(black,lum(l)*.8),0.,1.));}',
+    // Light sweeps: a light crosses the page and leaves the dark behind it.
+    // It is a shaft of light through dusty air: many uneven rays along its
+    // length, dust turning in it, and motes that shine only while it passes.
+    ' vec2 along=vec2(uv.x*.28-uv.y*.74,uv.x*.72+(1.-uv.y)*.25);float e=along.y+N3(p*1.4)*.035-mix(-.30,1.28,k);float s=sin(k*3.14159);',
+    ' float black=max(1.-smoothstep(-.20,.02,e),.45*smoothstep(0.,.4,k));',
+    ' float ray=.18+.95*smoothstep(-.3,.6,N3(vec2(e*13.+3.,along.x*.7+t*.05)))*(.45+.75*smoothstep(-.4,.5,N(vec2(e*41.,along.x*1.1-t*.04))));',
+    ' vec2 dq=p*2.2+vec2(t*.10,-t*.06);dq+=.6*vec2(N3(dq+t*.08),N3(dq+6.));float dus=.40+.95*smoothstep(-.4,.6,N(dq)+.35*N(dq*3.1));',
+    ' float env=exp(-e*e/.012)+.30*exp(-e*e/.06);vec3 l=vec3(1.,.80,.52)*env*ray*dus*.80*s;',
+    ' if(env>.02)for(int i=0;i<2;i++){float fi=float(i);vec2 z=(p+vec2(t*.018,t*-.012)*(1.+fi)+.02*vec2(N3(p*3.+t*.12),N3(p*3.+4.+t*.1)))*(9.+fi*9.);vec2 id=floor(z),f=fract(z)-.5,h=hash22(id+fi*31.);f-=(h-.5)*.7;float b=hash12(id+9.+fi);l+=vec3(1.,.88,.68)*exp(-dot(f,f)/(.0010+.0022*b*b))*step(.66,b)*(.15+1.1*b*b)*env*s*(.6+.4*sin(t*2.+h.x*30.));}',
+    ' return vec4(l,clamp(max(black,lum(l)*1.1),0.,1.));}',
     '#ifdef EYEFILM',
     // Where the lids meet the eye in the film, as (upper edge, lower edge) in
     // the picture, for how open it is: one curve shut, parting into two.
@@ -303,16 +330,25 @@
     '   float e=pow(v,2.2);fl=bc*br*1.35+hot(c,v*.92)*(e*2.+e*e*2.)*(.9+.15*flick);lit*=1.-bd.a;air*=1.-bd.a*.75;}',
     '  vec3 all=(fl+(lit+air)*smoothstep(0.,.7,d))*mix(d,1.,step(1.,d));col+=all;a=max(a,clamp(max(all.r,max(all.g,all.b))*1.3,0.,1.));}',
     '#endif',
-    // Fog: three banks of warped mist at three depths, densest low, lit warm
-    // from below when a fire burns.
+    // Fog: banks of mist at three depths, densest low, lit warm from below
+    // when a fire burns; worked-out mist stands in until the painting is here.
     '#ifdef FOG',
     ' {float d=fog.a;vec3 c=fog.rgb;float veil=.2*d;col*=1.-veil;a=a+(1.-a)*veil;float tot=0.;vec3 lit=vec3(0);',
-    '  for(int i=0;i<3;i++){float fi=float(i);float sp=(fi==1.?-.025:.018+fi*.012);',
+    '  float ds=0.;',
+    '#ifdef PAINT',
+    // Painted banks at three depths: the far ones small, high and faint, the
+    // near one wide and low, each drifting at its own pace and slowly turning.
+    '  ds=drawn.y;if(uv.y<.86+fogRise)for(int i=0;i<3;i++){float fi=float(i),w=1.05+fi*.62,h=(.62+fi*.16)*(1.+.30*N3(vec2(p.x*.9+fi*5.+t*.03,fi))),base=.17-fi*.16;float dr=(i==1?-.020:.016+fi*.017)*t+fi*.63;',
+    '   vec2 q=vec2(p.x/w+dr,(uv.y-fogRise-base)/h);q+=vec2(.050,.045)*vec2(N3(vec2(q.x*3.+t*.05,q.y*3.+fi*5.)),N3(vec2(q.x*3.+4.-t*.04,q.y*4.+fi)));',
+    '   float v=PM(vec2(q.x,clamp(q.y,.12,.985)),L_FOG);v*=smoothstep(1.,.72,q.y);float solid=smoothstep(.55,.1,q.y);float m=clamp(max(smoothstep(.02,.42,v),solid*.55),0.,1.)*(.50+fi*.17);',
+    '   float lt=pow(v,1.25)*1.35+.035*solid;m*=d*ds;tot=1.-(1.-tot)*(1.-m);lit=lit*(1.-m*.75)+c*lt*(.24+.25*fi)*m*1.35;}',
+    '#endif',
+    '  for(int i=0;i<3;i++){if(ds>.999)break;float fi=float(i);float sp=(fi==1.?-.025:.018+fi*.012);',
     '   vec2 q=vec2(p.x*(1.1+fi*.55)+t*sp*(1.+fi),(uv.y-fogRise)*(2.2+fi*.9)+fi*3.1);',
     '   q+=.55*vec2(N3(q*.8+vec2(t*.03,fi)),N3(q*.8+vec2(4.2,-t*.025)));',
     '   float hgt=1.-smoothstep(.08+fi*.12,.42+fi*.17,uv.y-fogRise);float n=N(q);',
     // Each bank is lit from above: brighter where it thins toward the light.
-    '   float m=smoothstep(-.15,.55,n+.12)*hgt*(.45+fi*.18);float up=clamp(.55+(n-N(q+vec2(.05,.16)))*1.7,.12,1.2);',
+    '   float m=smoothstep(-.15,.55,n+.12)*hgt*(.45+fi*.18)*(1.-ds);float up=clamp(.55+(n-N(q+vec2(.05,.16)))*1.7,.12,1.2);',
     '   tot=1.-(1.-tot)*(1.-m*d);lit+=c*m*up*(.42+.2*fi);}',
     '  lit+=fire.rgb*fire.a*.22*exp(-length(vec2(p.x*.8,p.y-.2))*3.6)*tot*flick;',
     '  col=col*(1.-tot*.7)+lit*d*.5;a=a+(1.-a)*tot*.7;}',
@@ -341,10 +377,20 @@
     // Rain and snow fall as sprites (BITS); here is only the air they fall in.
     '#ifdef RAIN',
     ' {float d=rain.a;float dk=.35*d;col*=1.-dk;a=a+(1.-a)*dk;float mist=(N(vec2(p.x*1.6+t*.12,uv.y*2.2-t*.05))*.5+.55)*(1.-smoothstep(0.,.42,uv.y));',
-    '  float sheet=smoothstep(.1,.6,N3(vec2(p.x*1.1+uv.y*.35+t*.35,uv.y*.35+t*.8)));vec3 l=rain.rgb*(mist*.085+sheet*.022)*d;l+=fire.rgb*fire.a*mist*.12;col+=l;a=max(a,clamp(lum(l)*2.,0.,1.));}',
+    '  float sheet=smoothstep(.1,.6,N3(vec2(p.x*1.1+uv.y*.35+t*.35,uv.y*.35+t*.8)));vec3 l=rain.rgb*(mist*.085+sheet*.022)*d;l+=fire.rgb*fire.a*mist*.12;',
+    // Where it lands: rings opening on wet ground, smaller further back.
+    '  if(uv.y<.27){float sp=0.;for(int i=0;i<3;i++){float fi=float(i),zz=1./(.06+uv.y+fi*.004);vec2 g=vec2(p.x*zz*2.1+fi*3.7,zz*1.5+fi*.41);vec2 id=floor(g),f=fract(g)-.5;vec2 h=hash22(id+fi*17.);float per=.55+.5*h.x,ph=t/per+h.y*9.,ag=fract(ph);vec2 j=(hash22(id+floor(ph)*3.1+fi)-.5)*.5;f-=j;float rr=length(f*vec2(1.,1.35));',
+    '    float ring=exp(-pow((rr-ag*.30)/(.018+.02*ag),2.))*(1.-ag)*(1.-ag);float spk=exp(-dot(f*vec2(3.2,1.1),f*vec2(3.2,1.1))*90.)*smoothstep(.22,.0,ag);sp+=(ring*.55+spk*1.3)*step(.25,h.y);}',
+    '   float back=smoothstep(.27,.12,uv.y);l+=rain.rgb*(sp*.17+.010*(1.+N(vec2(p.x*9.,40.*uv.y))))*back*d;}',
+    '  col+=l;a=max(a,clamp(lum(l)*2.,0.,1.));}',
     '#endif',
     '#ifdef SNOW',
-    ' {float d=snow.a;vec2 q=vec2(p.x*1.1+t*.05,uv.y*2.4);q+=.4*vec2(N3(q+t*.05),N3(q+3.));float m=(N(q)*.5+.5)*(1.-smoothstep(0.,.45,uv.y));vec3 l=snow.rgb*m*m*.05*d;col+=l;a=max(a,clamp(lum(l)*2.,0.,1.));}',
+    ' {float d=snow.a;vec2 q=vec2(p.x*1.1+t*.05,uv.y*2.4);q+=.4*vec2(N3(q+t*.05),N3(q+3.));float m=(N(q)*.5+.5)*(1.-smoothstep(0.,.45,uv.y));vec3 l=snow.rgb*m*m*.05*d;',
+    '#ifdef PAINT',
+    // Spindrift: the wind lifts loose snow off the ground in long torn sheets.
+    '  float gu=.55+.45*sin(t*.31+1.)+.25*sin(t*.83);if(uv.y<.50)for(int i=0;i<2;i++){float fi=float(i);vec2 s=vec2(p.x/(1.2+fi*.5)+t*(.13+.12*fi)+fi*.4,(uv.y+.10+fi*.10)/(.50+fi*.10));s+=vec2(.05,.05)*vec2(N3(s*vec2(3.,4.)+t*.14),N3(s*vec2(3.,4.)+vec2(5.,-t*.12)));float v=PB(vec2(s.x,clamp(s.y,.2,.98)),L_FOG,2.4)*smoothstep(1.,.6,s.y);l+=snow.rgb*pow(v,2.)*(.085+.06*fi)*gu*(.35+.9*smoothstep(-.4,.6,N3(vec2(p.x*1.6-t*.5,fi*4.+t*.1))))*d*drawn.y;}',
+    '#endif',
+    '  col+=l;a=max(a,clamp(lum(l)*2.,0.,1.));}',
     '#endif',
     // The glow embers rise out of, caught in slow smoke so it reads as light
     // on haze rather than a flat band.
@@ -367,9 +413,9 @@
     ' float x0=src.z>0.?src.x+(r1-.5)*src.z:(r1-.5)*asp*1.1;float vy=mix(.07,.2,r2)*(1.+lens*.8);float w=a*mix(.9,2.6,r3);',
     ' float x=x0+.05*sin(w+r1*40.)*min(a,3.)+.018*sin(w*2.9+r2*50.)+(r3-.5)*.04*a;',
     ' return vec2(x,(src.z>0.?src.y:-.04)+vy*a+.01*sin(w*1.7+r3*30.));}',
-    'vec2 fly(float id,float t,float z){float r1=h1(id),r2=h1(id+.37),r3=h1(id+.71);vec2 v=kind<1.5?vec2(-.035,-.115)*(.45+1.5*z):kind<2.5?vec2(-.3,-1.75)*(.6+.75*z):vec2(1.25,-.07)*(.5+z);',
-    ' float gust=kind<1.5?.03*sin(t*.31)+.012*sin(t*.83+1.):0.;vec2 m=kind>1.5&&kind<2.5?vec2(.12):vec2(.06);vec2 box=vec2(asp,1.)+2.*m;',
-    ' vec2 s=kind<1.5?vec2(.016*sin(t*mix(.6,1.6,r3)+r1*40.)+gust*(.5+z),.006*sin(t*1.3+r2*30.)):kind<2.5?vec2(0):vec2(0.,.02*sin(t*3.+r2*40.));',
+    'vec2 fly(float id,float t,float z){float r1=h1(id),r2=h1(id+.37),r3=h1(id+.71);vec2 v=kind<1.5?vec2(-.085,-.105)*(.45+1.7*z):kind<2.5?vec2(-.3,-1.75)*(.6+.75*z):vec2(1.25,-.07)*(.5+z);',
+    ' float gust=kind<1.5?.09*sin(t*.31)+.04*sin(t*.83+1.):0.;vec2 m=kind>1.5&&kind<2.5?vec2(.12):vec2(.06);vec2 box=vec2(asp,1.)+2.*m;',
+    ' vec2 s=kind<1.5?vec2(.024*sin(t*mix(.6,1.9,r3)+r1*40.)+gust*(.4+z),.016*sin(t*mix(.7,1.5,r2)+r1*31.)):kind<2.5?vec2(0):vec2(0.,.02*sin(t*3.+r2*40.));',
     ' return mod(vec2(r1,r2)*box+v*t+s,box)-m-vec2(asp*.5,0.);}',
     'void main(){float id=float(gl_InstanceID);vec2 c=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1))*2.-1.;q=c;vec2 pos;',
     ' if(kind<.5){float lens=step(.95,h1(id+.81));float life=mix(3.,7.,h1(id+.11));',
@@ -380,10 +426,14 @@
     '  pos=lens>.5?p+c*size:mix(p0,p,c.y*.5+.5)+dir*c.y*size+nr*c.x*size;',
     '  float tw=.6+.4*sin(tt*mix(8.,21.,h1(uid+.61))+uid);',
     '  heat=mix(1.,.28,pow(k,.7))*tw;fade=smoothstep(0.,.07,k)*(1.-smoothstep(.7,1.,k))*amt*(lens>.5?.035:size/(size+len*.5))*step(h1(uid+.9),amt);',
-    ' }else{float z=h1(id+.13);z*=z;float lens=kind<1.5?step(.982,h1(id+.81)):0.;z=mix(z,1.3,lens);vec2 p=fly(id,t,z);soft=lens;float on=step(h1(id+.9),amt);heat=1.;',
-    '  if(kind<1.5){float s=lens>.5?mix(.014,.034,h1(id+.23)):mix(.001,.005,z*z+.12*h1(id+.29));pos=p+c*s*vec2(1.,mix(.8,1.15,h1(id+.5)));fade=on*(lens>.5?.035:mix(.07,.6,z)*(.5+h1(id+.17)))*min(1.,s/px);}',
+    ' }else{float z=h1(id+.13);z*=z;float lens=kind<1.5?step(.985,h1(id+.81)):kind<2.5?step(.975,h1(id+.81)):0.;z=mix(z,1.3,lens);vec2 p=fly(id,t,z);soft=lens;float on=step(h1(id+.9),amt);heat=1.;',
+    '  if(kind<1.5){float s=lens>.5?mix(.014,.034,h1(id+.23)):mix(.001,.005,z*z+.12*h1(id+.29));pos=p+c*s*vec2(1.,mix(.62,1.25,h1(id+.5)));',
+    // It comes in flurries: thick here, thin there, and the thick part moves.
+    '   float fl=.35+.95*smoothstep(-.7,1.1,sin(p.x*2.1+t*.5+p.y*1.3)+.7*sin(p.y*3.7-t*.35+p.x*1.1));fade=on*fl*(lens>.5?.030:mix(.07,.6,z)*(.5+h1(id+.17)))*min(1.,s/px);}',
     '  else{vec2 dir=normalize(kind<2.5?vec2(-.3,-1.75):vec2(1.25,-.07+.12*(h1(id+.4)-.5)));vec2 nr=vec2(-dir.y,dir.x);float l=kind<2.5?mix(.018,.075,z)*(.6+.8*h1(id+.3)):mix(.002,.011,z)*(.5+h1(id+.3));float s=kind<2.5?mix(.0007,.0017,z):mix(.0007,.002,z);',
-    '   float w=max(s,px*.75);pos=p+dir*c.y*l+nr*c.x*w;float g=kind<2.5?1.:smoothstep(-.3,.8,sin(p.x*3.1-t*2.7)+sin(p.y*7.+t*1.1+p.x*2.));fade=on*g*(s/w)*(kind<2.5?mix(.1,.42,z):mix(.25,.7,z));}',
+    '   float w=max(s,px*.75);pos=p+dir*c.y*l+nr*c.x*w;float g=kind<2.5?1.:smoothstep(-.3,.8,sin(p.x*3.1-t*2.7)+sin(p.y*7.+t*1.1+p.x*2.));fade=on*g*(s/w)*(kind<2.5?mix(.06,.40,z)*(.45+.75*smoothstep(-1.,1.,sin(p.x*1.7+t*1.3)+sin(p.y*1.1-t*2.1+p.x*.6))):mix(.25,.7,z));',
+    // A few drops fall right past the eye: long, wide and soft.
+    '   if(kind<2.5&&lens>.5){pos=p+dir*c.y*.16+nr*c.x*.006;fade=on*.045;}}',
     ' }gl_Position=vec4(pos.x/asp*2.,pos.y*2.-1.,0.,1.);}'].join('\n');
   var BITS_FS = ['#version 300 es', 'precision highp float;uniform vec3 col;uniform float letter,kind;uniform vec2 res;uniform vec4 warm;',
     'in vec2 q;in float heat;in float fade;in float soft;out vec4 o;',
@@ -534,6 +584,10 @@
     this.best = mid; this.i++;
   };
 
+  // The paintings sit in the last unit every device has, out of the way of
+  // the pictures the engine hands out from the first.
+  var PAINT_UNIT = 15;
+
   function Renderer(el, flat, scene) {
     var self = this, doc = flat.ownerDocument;
     this.flat = flat;
@@ -549,9 +603,15 @@
       var defs = '';
       kinds.forEach(function (k) { var on = LAYERS[k] && LAYERS[k].on; if (on && defs.indexOf('#define ' + on + '\n') < 0) defs += '#define ' + on + '\n'; });
       (scene.overlays || []).forEach(function (o) { var on = o.kind === 'eye' && '#define EYE' + eyeOf(o.params)[1] + '\n'; if (on && defs.indexOf(on) < 0) defs += on; });
+      this.paints = paintsOf(scene);
+      if (this.paints.length) defs += '#define PAINT\n';
+      // Which slice each painting is in; only the ones the scene needs are held.
+      this.paints.forEach(function (n, i) { defs += '#define L_' + n.toUpperCase() + ' ' + i + '.\n'; });
+      var look = scene.background && scene.background.params && scene.background.params.look;
+      if (look === 'burn' && this.paints.indexOf('char') >= 0) defs += '#define BURN\n';
       this.kinds = kinds;
       this.pr = fx.prog(defs + SRC);
-      if (/embers|firelight|snow|rain|dust|eye/.test(kinds.join())) this.bp = fx.prog(BITS_FS, BITS_VS);
+      if (/embers|firelight|snow|rain|dust|eye/.test(kinds.join()) || look === 'burn') this.bp = fx.prog(BITS_FS, BITS_VS);
       this.nz = this.noise();
       this.blank = this.dot();
     } catch (e) {
@@ -562,7 +622,9 @@
     flat.parentNode.insertBefore(this.canvas, flat);
     this.dead = false;
     this.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); self.lose(); });
-    this.T = {}; this.ready = {};
+    this.T = {}; this.ready = {}; this.painted = {};
+    if (this.paints.length) this.shelve();
+    this.paints.forEach(function (n) { self.paint(n); });
     (scene.overlays || []).forEach(function (o) {
       var L = LAYERS[o.kind];
       if (!L) return;
@@ -619,6 +681,42 @@
       if (self.dead) return;
       self.T[key] = self.put(im, { colour: key === 'milkyT' || key === 'bedT' || /M$/.test(key), repeat: key === 'smokeT' || key === 'milkyT' || key === 'irisT', mips: key === 'eyeO' || key === 'irisT' || key === 'milkyT' });
     }).catch(function () { self.T[key] = false; });
+  };
+  // The empty slices, made before the first frame: a driver may build the
+  // shader again when a texture first appears, a second pause mid-scene.
+  Renderer.prototype.shelve = function () {
+    var gl = this.fx.gl, A = gl.TEXTURE_2D_ARRAY, side = this.small ? 512 : 1024;
+    this.paintT = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + PAINT_UNIT);
+    gl.bindTexture(A, this.paintT);
+    gl.texStorage3D(A, Math.round(Math.log2(side)) + 1, gl.R8, side, side, this.paints.length);
+    gl.texParameteri(A, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(A, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  // One painting, put in its slice when it arrives. A slice nobody asked for
+  // stays empty and is never read.
+  Renderer.prototype.paint = function (name) {
+    var self = this, side = this.small ? 512 : 1024;
+    load('paint_' + name + (this.small ? '_s' : '') + '.webp').then(function (im) {
+      if (self.dead) return;
+      var gl = self.fx.gl, A = gl.TEXTURE_2D_ARRAY, n = self.paints.indexOf(name);
+      gl.activeTexture(gl.TEXTURE0 + PAINT_UNIT);
+      gl.bindTexture(A, self.paintT);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texSubImage3D(A, 0, 0, 0, n, side, side, 1, gl.RED, gl.UNSIGNED_BYTE, im);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+      gl.generateMipmap(A);
+      gl.activeTexture(gl.TEXTURE0);
+      self.painted[name] = true;
+    }).catch(function () { /* the layer keeps what it draws without it */ });
+  };
+  // drawn is how far a painting has eased in, 0 until it is here.
+  Renderer.prototype.drawn = function (name, dt) {
+    if (!this.painted[name]) return 0;
+    this.ready[name] = Math.min(1, (this.ready[name] || 0) + dt / 0.6);
+    return sm(0, 1, this.ready[name]);
   };
   // has eases from 0 to 1 once a layer's pictures are in, so a slow line
   // makes a fire catch late rather than pop into view.
@@ -831,9 +929,17 @@
       U.sigil = [u.sigil[0], u.sigil[1], u.sigil[2], u.sigil[3] * (s > 0 ? 0.88 + 0.12 * Math.sin(s * 1.6 + 1.57) : 1)];
     }
     for (k in { bedT: 1, fireT: 1, fireM: 1, smokeT: 1, milkyT: 1, stormT: 1, eyeT: 1, eyeM: 1, eyeO: 1, irisT: 1, sigT: 1, boltT: 1 }) U[k] = this.T[k] || this.blank;
+    U.drawn = PAINTS.map(function (n) { return this.drawn(n, dt); }, this);
+    if (this.paints.length) {
+      gl.useProgram(this.pr.p);
+      if (this.paintAt === undefined) this.paintAt = gl.getUniformLocation(this.pr.p, 'paint');
+      gl.uniform1i(this.paintAt, PAINT_UNIT);
+    }
     fx.draw(this.pr, this.hdr, U);
     var area = Math.min(1, w * h / 9e5), warm = [u.fire[0], u.fire[1], u.fire[2], u.fire[3]];
     if (u.ember[3] > 0) this.bits(0, 170 + 250 * area, u.ember[3], u.ember.slice(0, 3), null, null, t, w, h);
+    // Sparks fly up while the page burns, and are gone with it.
+    if (this.bgLook === 1 && this.bgP > 0 && this.bgP < 1) this.bits(0, 130, Math.sin(Math.PI * this.bgP), [1, 0.3, 0.06], [(this.bgP * 1.1 - 0.5) * asp, 0.02, 0.5 * asp, 0], null, t * 1.7, w, h);
     if (u.fire[3] > 0) this.bits(0, 34, u.fire[3] * U.has[0], u.fire.slice(0, 3), [box[0], box[1] + box[3] * 0.25, box[2] * 0.42, 0], null, t * 1.5, w, h);
     if (this.gather && this.gather.amt > 0) this.bits(0, 150, this.gather.amt, u.eye.slice(0, 3), [U.eyeBox[0], U.eyeBox[1] - U.eyeBox[3] * 0.55, U.eyeBox[2] * 0.5, 0], null, t, w, h);
     var sparks = this.at.eye ? SPARKS[this.at.eye.i.sparks] || 0 : 0;
