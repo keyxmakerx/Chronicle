@@ -125,5 +125,25 @@ test('a sidebar-width frame keeps the icon bar, follows the app\'s theme and ope
   await frame.waitForFunction(() => document.activeElement?.matches?.('[data-dms-filter]'), null, { timeout: 5000 }).catch(() => {});
   await owner.page.waitForTimeout(500);
   await picture(owner.page, 'screen-embed-sidebar-light');
+
+  // Foundry's own screen frames one card as a panel: nothing else shows. A
+  // card this screen has not got leaves the whole screen there.
+  const shown = () => frame.$$eval('[data-dms-sec], .dms-rail, .dms-colhead', (l) => l.filter((e) => e.getClientRects().length).map((e) => e.getAttribute('data-dms-sec') || e.className.split(' ')[0]));
+  const ask = (section) => owner.page.evaluate((id) => window.__frame.contentWindow.postMessage({ type: 'chronicle:screen-open', section: id, alone: true }, '*'), section);
+  await ask('no-such-card');
+  await owner.page.waitForTimeout(400);
+  assert.ok((await shown()).includes('dms-rail'), 'an unknown card emptied the frame');
+  for (const id of ['worldturn', 'reveal']) {
+    await ask(id);
+    await frame.waitForSelector(`.dms-alone[data-dms-sec="${id}"]`);
+    assert.deepEqual(await shown(), [id]);
+    assert.ok(await frame.$eval('.dms-alone .dms-sec-b', (b) => b.getClientRects().length && b.scrollWidth <= b.clientWidth + 1), `${id} does not fit a narrow panel`);
+  }
+  await picture(owner.page, 'screen-embed-one-card');
+  // A redraw replaces every card; the one asked for is still there, alone.
+  await frame.$eval('.dms-alone', (c) => { c.dataset.old = '1'; });
+  await frame.evaluate(() => htmx.trigger(document.body, 'dms-refresh'));
+  await frame.waitForSelector('.dms-alone[data-dms-sec="reveal"]:not([data-old]):not([hidden])');
+  assert.deepEqual(await shown(), ['reveal']);
   owner.assertClean();
 });

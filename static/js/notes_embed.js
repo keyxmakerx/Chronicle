@@ -17,7 +17,7 @@
  *   parent -> frame  chronicle:jot-target      {entityId, source}  where a new jot goes
  *   parent -> frame  chronicle:open-note       {noteId}    show this note (Journal)
  *   parent -> frame  chronicle:theme           {dark}      which theme the app shows
- *   parent -> frame  chronicle:screen-open     {section, focus?}  open this part (screen)
+ *   parent -> frame  chronicle:screen-open     {section, focus?, alone?}  open this part (screen); alone, show nothing else
  *   frame -> parent  chronicle:open-note       {noteId}    open in the notebook
  *   frame -> parent  chronicle:grant-rejected  {}          token no longer works
  *   frame -> parent  chronicle:build-needed    {}          the token may not build
@@ -360,13 +360,30 @@
   // The parent asks for one of the screen's cards (Foundry's Find a rule and
   // Encounters buttons). An ask that comes before the dock has mounted waits
   // for it; the card's search takes focus when asked.
-  var pendingCard = null;
-  function openScreenCard(section, search) {
+  var pendingCard = null, aloneId = '', aloneWatch = null;
+  // The screen redraws by replacing its cards, so the mark is put back on each
+  // new one before the next paint.
+  function markAlone() {
+    var card = null;
+    document.querySelectorAll('[data-dms-sec]').forEach(function (c) {
+      var on = !!aloneId && c.getAttribute('data-dms-sec') === aloneId;
+      if (on) card = c;
+      if (on !== c.classList.contains('dms-alone')) c.classList.toggle('dms-alone', on);
+    });
+    document.documentElement.classList.toggle('dms-one-card', !!card);
+    if (!aloneId || aloneWatch) return;
+    aloneWatch = new MutationObserver(markAlone);
+    aloneWatch.observe(document.body, { childList: true, subtree: true });
+  }
+  // Alone, the frame is that one card: no icons, no other cards. A card this
+  // screen does not have leaves the whole screen there, never an empty frame.
+  function openScreenCard(section, search, alone) {
     var host = body.querySelector('[data-dms-embed]');
     var api = host && host._dmsApi;
-    if (!api) { pendingCard = { section: section, search: search }; waitForDock(50); return; }
+    if (!api) { pendingCard = { section: section, search: search, alone: alone }; waitForDock(50); return; }
     pendingCard = null;
     api.open(section).then(function (card) {
+      if (card) { aloneId = alone ? section : ''; markAlone(); }
       var input = card && search && card.querySelector('[data-dms-filter]');
       if (input) { input.focus(); input.select(); }
     });
@@ -375,7 +392,7 @@
   function waitForDock(tries) {
     if (!pendingCard) return;
     var host = body.querySelector('[data-dms-embed]');
-    if (host && host._dmsApi) { openScreenCard(pendingCard.section, pendingCard.search); return; }
+    if (host && host._dmsApi) { openScreenCard(pendingCard.section, pendingCard.search, pendingCard.alone); return; }
     if (tries > 0) setTimeout(function () { waitForDock(tries - 1); }, 100);
   }
 
@@ -409,7 +426,7 @@
     } else if (d.type === 'chronicle:theme' && typeof d.dark === 'boolean') {
       document.documentElement.classList.toggle('dark', d.dark);
     } else if (d.type === 'chronicle:screen-open' && mode === 'screen' && typeof d.section === 'string' && /^[a-z-]{1,32}$/.test(d.section)) {
-      openScreenCard(d.section, d.focus === 'search');
+      openScreenCard(d.section, d.focus === 'search', d.alone === true);
     } else if (d.type === 'chronicle:build-ask' && mode === 'monster' && typeof d.act === 'string') {
       document.dispatchEvent(new CustomEvent('chronicle:build-ask', { detail: d }));
     } else if (d.type === 'chronicle:open-note' && mode === 'journal' && typeof d.noteId === 'string' && d.noteId) {
