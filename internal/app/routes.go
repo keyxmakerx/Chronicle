@@ -3727,6 +3727,7 @@ func (a *App) RegisterRoutes() {
 	// Reuses the same entityVisibilityFilterAdapter sessions, npcs and
 	// armory wire above/below — never a second copy of the predicate.
 	mediaHandler.SetEntityVisibilityFilter(&entityVisibilityFilterAdapter{svc: entityService})
+	mediaHandler.SetPagePictures(entities.NewPagePictures(a.DB, entityService))
 	mediaHandler.AddHiddenPictureUses(media.NewDirectorPictureUses(a.DB))
 	// A degraded plugin has no tables to ask, and its failure must not take
 	// the whole picture list down.
