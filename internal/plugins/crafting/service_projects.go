@@ -821,8 +821,21 @@ func (s *service) rollOn(ctx context.Context, campaignID string, p Project, e, h
 		slog.Error("crafting: a roll was saved but item names didn't load", slog.String("project_id", p.ID), slog.Any("error", err))
 		names = map[string]string{}
 	}
-	if res.Finished {
+	switch {
+	case res.Finished:
 		s.deliver(ctx, e, helper, &next, extra, x, day, names, v, res)
+	case res.Lost:
+		acting := e.ID
+		if helper != nil {
+			acting = helper.ID
+		}
+		// The materials are gone, never the hero's own item. The roll stands
+		// whatever happens here, so a failure is a note and not an error.
+		if gave, err := s.giveBaseBack(ctx, campaignID, v, acting, p, "was lost to a botched roll"); err != nil {
+			res.Notes = append(res.Notes, "The item being enchanted couldn’t be put back in "+e.Name+"’s pack. Tell your Director so they can give it.")
+		} else if gave {
+			res.Notes = append(res.Notes, "The item being enchanted is back in "+e.Name+"’s pack, as it was.")
+		}
 	}
 	// The roll log takes dice only, so a card draw is not logged.
 	if s.projects.Rolls != nil && len(res.Dice) > 0 {
@@ -1170,20 +1183,30 @@ func (s *service) CancelProject(ctx context.Context, campaignID, id string, v Vi
 	if !ok {
 		return errConflict()
 	}
-	// An item taken to be enchanted is the hero's own, not a material, so
-	// cancelling gives it back as it was. The project is marked cancelled
-	// first, so two presses can't both give it back.
-	if b := p.Details.Base; b != nil && p.Details.BaseItem != "" {
-		k := *b
-		k.ID, k.Qty = 0, 0
-		why := "Given back: " + p.RecipeName + " was cancelled"
-		if err := s.projects.Armory.GiveFor(ctx, campaignID, v, p.CharacterID, p.CharacterID, p.Details.BaseItem, 1, why, k); err != nil {
-			slog.Error("crafting: AN ENCHANTING PROJECT WAS CANCELLED BUT ITS ITEM WAS NOT GIVEN BACK",
-				slog.String("project_id", p.ID), slog.String("character_id", p.CharacterID), slog.Any("error", err))
-			return apperror.NewInternal(fmt.Errorf("crafting: the project was cancelled but the item wasn't given back; tell your Director so they can give it: %w", err))
-		}
+	if _, err := s.giveBaseBack(ctx, campaignID, v, p.CharacterID, p, "was cancelled"); err != nil {
+		return apperror.NewInternal(fmt.Errorf("crafting: the project was cancelled but the item wasn't given back; tell your Director so they can give it: %w", err))
 	}
 	return nil
+}
+
+// giveBaseBack returns the item an enchanting project took, as it was: it is
+// the hero's own, not a material, so no way of ending the project unfinished
+// may keep it. Call it only once the project is saved as cancelled, so two
+// presses can't both give it back. It reports whether there was one to give.
+func (s *service) giveBaseBack(ctx context.Context, campaignID string, v Viewer, actingFor string, p Project, ended string) (bool, error) {
+	b := p.Details.Base
+	if b == nil || p.Details.BaseItem == "" {
+		return false, nil
+	}
+	k := *b
+	k.ID, k.Qty = 0, 0
+	why := "Given back: " + p.RecipeName + " " + ended
+	if err := s.projects.Armory.GiveFor(ctx, campaignID, v, actingFor, p.CharacterID, p.Details.BaseItem, 1, why, k); err != nil {
+		slog.Error("crafting: AN ENCHANTING PROJECT ENDED BUT ITS ITEM WAS NOT GIVEN BACK",
+			slog.String("project_id", p.ID), slog.String("character_id", p.CharacterID), slog.Any("error", err))
+		return false, err
+	}
+	return true, nil
 }
 
 // ---------- The Director's Projects tab ----------
