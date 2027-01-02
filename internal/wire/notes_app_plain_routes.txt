@@ -11,6 +11,7 @@ DELETE /api/notes-app/campaigns/:id/decks/:did/cards/:cid
 DELETE /api/notes-app/campaigns/:id/dm-screen/adventures/items/:itemID
 DELETE /api/notes-app/campaigns/:id/encounter-run
 DELETE /api/notes-app/campaigns/:id/hero-threads/:tid/follows/:eid
+GET /api/notes-app/campaigns/:id/homebrew/choices/:name
 DELETE /api/notes-app/campaigns/:id/homebrew/recipes/:rid
 DELETE /api/notes-app/campaigns/:id/mysteries/:mid
 DELETE /api/notes-app/campaigns/:id/mysteries/answers/:aid

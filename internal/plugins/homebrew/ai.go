@@ -98,6 +98,9 @@ func writeCatalog(b *strings.Builder, c Catalog) {
 		if p.ForceSee != "" {
 			line += "; always `see: " + p.ForceSee + "`"
 		}
+		if len(p.Fields) > 0 {
+			line += "; `data` holds " + fieldsWords(p.Fields)
+		}
 		b.WriteString(line + "\n")
 	}
 	b.WriteString("\nEvents (`when.event`):\n")
@@ -121,6 +124,63 @@ func writeCatalog(b *strings.Builder, c Catalog) {
 	b.WriteString("\n")
 }
 
+// fieldsWords lists fields as a writer of a block needs them: each key, what
+// it means and what it may hold.
+func fieldsWords(fields []Field) string {
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, "`"+f.Name+"` ("+f.Label+", "+fieldWords(f)+")")
+	}
+	return strings.Join(out, ", ")
+}
+
+func fieldWords(f Field) string {
+	kind := "text"
+	switch f.Type {
+	case FieldWhole:
+		kind = "a whole number"
+	case FieldNumber:
+		kind = "a number"
+	case FieldValue:
+		kind = "text or a number"
+	case FieldYes:
+		kind = "true or false"
+	case FieldList:
+		kind = "a list of objects"
+	case FieldLines:
+		kind = "a list of texts"
+	case FieldMany:
+		kind = "a list, each one of the campaign's " + fromWords(f.From)
+	case FieldRows:
+		kind = "a list of objects with " + fieldsWords(f.Fields)
+	case FieldGroup:
+		kind = "an object with " + fieldsWords(f.Fields)
+	case FieldChoice:
+		if f.From == FromCarried {
+			kind = "the name of a value the When carries"
+			break
+		}
+		kind = "one of the campaign's " + fromWords(f.From)
+		if len(f.Options) > 0 {
+			var vals []string
+			for _, o := range f.Options {
+				vals = append(vals, "`"+o.Value+"`")
+			}
+			kind = "one of " + strings.Join(vals, ", ")
+		}
+	}
+	if f.Show != nil {
+		kind += ", only when `" + f.Show.Field + "` is " + strings.Join(f.Show.In, " or ")
+	}
+	if f.Optional {
+		kind += ", optional"
+	}
+	return kind
+}
+
+// fromWords is a list's name in words: "deck-names" reads "deck names".
+func fromWords(from string) string { return strings.ReplaceAll(from, "-", " ") }
+
 // catalogTail is the part kinds and args an event or action takes.
 func catalogTail(e CatalogEntry) string {
 	var out string
@@ -130,21 +190,7 @@ func catalogTail(e CatalogEntry) string {
 		out += "; no `part`"
 	}
 	if len(e.Fields) > 0 {
-		var args []string
-		for _, f := range e.Fields {
-			kind := "text"
-			switch f.Type {
-			case FieldWhole:
-				kind = "a whole number"
-			case FieldList:
-				kind = "a list of objects"
-			}
-			if f.Optional {
-				kind += ", optional"
-			}
-			args = append(args, "`"+f.Name+"` ("+f.Label+", "+kind+")")
-		}
-		out += "; args " + strings.Join(args, ", ")
+		out += "; args " + fieldsWords(e.Fields)
 	}
 	if testable(e.Carries) {
 		var names []string
@@ -159,6 +205,9 @@ func catalogTail(e CatalogEntry) string {
 			names = append(names, n)
 		}
 		out += "; carries " + strings.Join(names, ", ") + " for an `only-if` step to test"
+	}
+	if e.After != nil {
+		out += "; only after the events " + strings.Join(e.After, ", ")
 	}
 	if e.Inner {
 		out += "; `skills` is a list of skill names (each adds the game system's skill bonus when the hero's sheet lists it), `difficulty` is a difficulty key the game system declares (omit it when the system has none), `retry` is `manual` (the Director allows another try), `respite` or `any`, and `results` maps a result key (`fail_cost`, `fail`, `success_cost`, `success`, `success_reward`; the ones that exist depend on the difficulty) to a list of `{action, part, args}` steps that run when the roll lands there, so every other action works inside one; a `tell` under a failing result is the wrong answer the hero reads as true. The step stops the rule until the hero rolls; the steps after it in the rule run after the result's steps"
@@ -260,7 +309,7 @@ func (*AI) Brief() string {
 }
 
 func (*AI) Doc() string {
-	return "A Homebrew Workshop recipe: parts wired by When/Then rules. Matched by `name`. Keys: `parts`, a list of `{key, kind, label, see, data}` (`key` is short, lower-case letters, digits and dashes, unique in the recipe; `kind` is a part kind the `homebrew_workshop` tool lists; `see` is `party`, `name` (players see it exists, not its details) or `director`; `data` is the kind's own settings: a `tracker` takes `{shape: count, min, max}`, a `clock` `{max}`, or either `{link: <name>}` to use a tracker already on pages), and `rules`, a list of `{when: {event, part, args, test}, timing, then: [{action, part, args}]}` (`event` and `action` from the tool's lists; `part` names a part of this recipe, given exactly when the event or action needs one; `args` holds the fields it lists; `timing` is `now`, `encounter_end` or `held`, which waits in the Homebrew drawer; an `only-if` step with `args: {test, is}` tests one value the When's catalog line says it carries, and when it isn't met the rest of that rule is skipped, so put it before the steps it guards). An update gives the whole recipe: both lists replace what is there, so send back every part and rule you keep. A new name with `rename`. `action: delete` removes the recipe; trackers it kept stay as hand-made trackers. Read the recipes and the lists first with the `homebrew_workshop` tool (`what: workshop`). Only Directors change recipes.\n\n```\n---\nkind: workshop-recipe\nname: The Hunger\nparts:\n  - {key: respites, kind: tracker, label: Respites, see: director, data: {shape: count, min: 0, max: 3}}\n  - {key: hunger, kind: tracker, label: The Hunger, see: party, data: {shape: count, min: 0, max: 5}}\nrules:\n  - when: {event: respite.logged}\n    timing: now\n    then:\n      - {action: step, part: respites, args: {by: 1}}\n  - when: {event: tracker.reached, part: respites, args: {value: 3}}\n    timing: now\n    then:\n      - {action: step, part: hunger, args: {by: 1}}\n      - {action: set, part: respites, args: {to: 0}}\n---\n```"
+	return "A Homebrew Workshop recipe: parts wired by When/Then rules. Matched by `name`. Keys: `parts`, a list of `{key, kind, label, see, data}` (`key` is short, lower-case letters, digits and dashes, unique in the recipe; `kind` is a part kind the `homebrew_workshop` tool lists; `see` is `party`, `name` (players see it exists, not its details) or `director`; `data` is the kind's own settings: a `tracker` takes `{shape: count, min, max}`, a `clock` `{max}`, or either `{link: <name>}` to use a tracker already on pages; the tool lists the settings of the other kinds), and `rules`, a list of `{when: {event, part, args, test}, timing, then: [{action, part, args}]}` (`event` and `action` from the tool's lists; `part` names a part of this recipe, given exactly when the event or action needs one; `args` holds the fields it lists; `timing` is `now`, `encounter_end` (waits for the end of the fight) or `held` (waits in the Homebrew drawer for the Director); a rule started by a moon, a calendar roll or the end of a fight runs at most once for that day or fight; an `only-if` step with `args: {test, is}` tests one value the When's catalog line says it carries, and when it isn't met the rest of that rule is skipped, so put it before the steps it guards). An update gives the whole recipe: both lists replace what is there, so send back every part and rule you keep. A new name with `rename`. `action: delete` removes the recipe; trackers it kept stay as hand-made trackers. Read the recipes and the lists first with the `homebrew_workshop` tool (`what: workshop`). Only Directors change recipes.\n\n```\n---\nkind: workshop-recipe\nname: The Hunger\nparts:\n  - {key: respites, kind: tracker, label: Respites, see: director, data: {shape: count, min: 0, max: 3}}\n  - {key: hunger, kind: tracker, label: The Hunger, see: party, data: {shape: count, min: 0, max: 5}}\nrules:\n  - when: {event: respite.logged}\n    timing: now\n    then:\n      - {action: step, part: respites, args: {by: 1}}\n  - when: {event: tracker.reached, part: respites, args: {value: 3}}\n    timing: now\n    then:\n      - {action: step, part: hunger, args: {by: 1}}\n      - {action: set, part: respites, args: {to: 0}}\n---\n```"
 }
 
 // findRecipe is the campaign's recipe of that name, or nil.

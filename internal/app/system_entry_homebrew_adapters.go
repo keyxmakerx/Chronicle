@@ -31,6 +31,8 @@ func registerAncestryParts(reg *homebrew.Registry, entries ancestryEntries) erro
 		Slug string `json:"slug"`
 	}
 	return reg.RegisterPart(homebrew.PartKind{Name: "ancestry", Label: "Ancestry", Share: shareAncestry,
+		Fields: []homebrew.Field{{Name: "slug", Label: "Which ancestry", Type: homebrew.FieldChoice, From: pickFromAncestries,
+			Hint: "One of the ancestries under Own entries."}},
 		Check: func(ctx context.Context, campaignID string, raw json.RawMessage) (json.RawMessage, error) {
 			var d ancestryData
 			if err := strictJSON(raw, &d); err != nil {

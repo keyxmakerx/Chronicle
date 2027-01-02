@@ -350,4 +350,31 @@ func TestFightRecordRepositoryIntegration(t *testing.T) {
 	if got, _ := repo.Find(ctx, fx.other, FightFilter{}, 10); len(got) != 1 {
 		t.Errorf("pruning reached another campaign: %+v", got)
 	}
+
+	// What the other program reported as over at the same time.
+	enc := "11111111-1111-1111-1111-111111111111"
+	named := row("kNamed", "Named", FightEnded, base.AddDate(0, 1, 0))
+	named.EncounterID = enc
+	for _, r := range []FightRow{named, row("kBare", "Bare", FightEnded, base.AddDate(0, 1, 0)), row("kOpen", "Open", FightRunning, base.AddDate(0, 1, 0))} {
+		if _, _, err := repo.Upsert(ctx, fx.other, r, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	from := base.AddDate(0, 1, 0).Add(30 * time.Minute)
+	for _, tt := range []struct {
+		name, campaign, origin, enc string
+		from, to                    time.Time
+		want                        int
+	}{
+		{"both that ended", fx.other, FightOriginChronicle, enc, from, from.Add(time.Hour), 2},
+		{"a report with no encounter", fx.other, FightOriginChronicle, "", from, from.Add(time.Hour), 2},
+		{"another encounter", fx.other, FightOriginChronicle, "22222222-2222-2222-2222-222222222222", from, from.Add(time.Hour), 1},
+		{"its own program's", fx.other, FightOriginFoundry, enc, from, from.Add(time.Hour), 0},
+		{"later the same evening", fx.other, FightOriginChronicle, enc, from.Add(time.Hour), from.Add(2 * time.Hour), 0},
+		{"another campaign", fx.campaign, FightOriginChronicle, enc, from, from.Add(time.Hour), 0},
+	} {
+		if got, err := repo.Alongside(ctx, tt.campaign, tt.origin, tt.enc, tt.from, tt.to, 10); err != nil || len(got) != tt.want {
+			t.Errorf("alongside, %s: %+v %v, want %d", tt.name, got, err, tt.want)
+		}
+	}
 }

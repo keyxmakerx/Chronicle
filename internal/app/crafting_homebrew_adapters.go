@@ -106,7 +106,7 @@ func registerCraftingParts(reg *homebrew.Registry, svc crafting.Service) error {
 	}
 	return reg.RegisterAction(homebrew.ActionDef{
 		Name: "crafting.teach", Label: "Teach the party a crafting recipe", PartKinds: []string{craftingPartKind},
-		Fields: []homebrew.Field{{Name: "recipe", Label: "Recipe", Type: homebrew.FieldText}},
+		Fields: []homebrew.Field{{Name: "recipe", Label: "Recipe", Type: homebrew.FieldText, From: pickFromCraftRecipes}},
 		Check:  checkCraftingTeach,
 		Run: func(ctx context.Context, campaignID string, a homebrew.Act) (string, error) {
 			var args struct {

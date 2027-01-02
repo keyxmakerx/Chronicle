@@ -28,6 +28,18 @@ func init() {
 func registerTransformationParts(reg *homebrew.Registry) error {
 	kinds := []string{"transformation"}
 	if err := reg.RegisterPart(homebrew.PartKind{Name: "transformation", Label: "Transformation", ForceSee: "director",
+		Fields: []homebrew.Field{
+			{Name: "name", Label: "Name on the sheet", Type: homebrew.FieldText},
+			{Name: "note", Label: "What the player reads", Type: homebrew.FieldText, Optional: true},
+			{Name: "changes", Label: "What it changes", Type: homebrew.FieldRows, Row: "change", Fields: []homebrew.Field{
+				{Name: "field", Label: "Field", Type: homebrew.FieldChoice, From: pickFromHeroFields},
+				{Name: "op", Label: "How", Type: homebrew.FieldChoice, Options: []homebrew.Choice{
+					{Value: transformations.OpSet, Label: "Becomes"}, {Value: transformations.OpAdd, Label: "Goes up by (or down, with a minus)"},
+					{Value: transformations.OpAppend, Label: "Gains an entry"}, {Value: transformations.OpRemove, Label: "Loses an entry"}}},
+				{Name: "value", Label: "Value", Type: homebrew.FieldValue},
+				{Name: "label", Label: "Words for it on the sheet", Type: homebrew.FieldText, Optional: true},
+			}},
+		},
 		Check: func(_ context.Context, _ string, raw json.RawMessage) (json.RawMessage, error) {
 			var in transformations.AddInput
 			if err := strictJSON(raw, &in); err != nil {

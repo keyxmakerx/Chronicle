@@ -395,7 +395,7 @@ What each means is in `internal/plugins/armory/.ai.md`, "Tables":
 | designs | `design_library`: saved looks; `design_shares` (link) and `design_share_owners`; `design_gallery`: a published copy that outlives its design and account, with `status` `visible`, `pending`, `rejected` or `removed`; `design_gallery_reports`; `design_gallery_events`, for the daily limit |
 | fieldrules | `field_rules`: worked-out rules for a sheet; `local_words`: what a place or an era calls a word |
 | foundry_vtt | `foundry_vtt_campaign_tokens`: raising `token_version` ends older install links |
-| homebrew | `homebrew_recipes`; `homebrew_runs`: each time a rule fired, `held` while it waits for a Director or a player (`wait_for`), with `undo_json`. The newest 200 finished runs are kept and held ones are never pruned; `homebrew_test_tries`: a hero's tries at a test |
+| homebrew | `homebrew_recipes`; `homebrew_runs`: each time a rule fired, `held` while it waits for a Director or a player (`wait_for`), with `undo_json`. The newest 200 finished runs are kept and held ones are never pruned; `homebrew_test_tries`: a hero's tries at a test; `homebrew_occasions`: the days and fights each rule already ran for |
 | pageblocks | `page_block_content`: one JSON document per page and block |
 | pagetests, questions | `page_tests` and `page_questions`: `shown` is a column because players are listed only the shown ones |
 | quests | `quests`: one JSON sheet per page; `quest_board_pages` and `quest_board_type_looks`: looks; `quest_boards`: on a page or a category, exactly one, with `who` (`dm`, `scribe`, `all`); `quest_board_items`: pins |

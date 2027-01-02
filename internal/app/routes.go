@@ -1502,6 +1502,7 @@ type navAppDef struct {
 	caption string   // a few muted words beside the label
 	addons  []string // the app is on when any of these addons is enabled
 	needs   []string // and only while every one of these is enabled too
+	always  bool     // on in every campaign, with no addon to turn it off
 	access  campaigns.NavAccess
 	pinned  bool   // starts in Pinned for a campaign that never arranged its sidebar
 	system  bool   // the enabled game system's reference; label, icon and path come from it
@@ -1531,6 +1532,7 @@ var navAppCatalog = []navAppDef{
 	{slug: "cutscenes", label: "Cut scenes", icon: "fa-film", path: "/cutscenes", addons: []string{cutscenes.AddonSlug}, access: campaigns.NavAccessDirector, group: "table", line: "Full-screen moments you show your players"},
 	{slug: "timeline", label: "Timeline", icon: "fa-timeline", path: "/timelines", addons: []string{"timeline"}, access: campaigns.NavAccessAnyone, group: "world", line: "What happened, and when"},
 	{slug: "rulebook", label: "Rulebook", icon: "fa-book", system: true, access: campaigns.NavAccessMemberOrAdmin, group: "table", line: "The rulebook and your house rules"},
+	{slug: "homebrew", label: "Homebrew", icon: "fa-flask-vial", path: "/homebrew", always: true, access: campaigns.NavAccessDirector, group: "make", line: "Your own rules, trackers and creatures"},
 }
 
 // navAppPath returns the campaign-relative page an app links to ("" for an
@@ -8200,6 +8202,7 @@ func (a *App) RegisterRoutes() {
 		Skills:         &craftingSheetsAdapter{entities: entityService},
 		Tries:          homebrew.NewTryStore(a.DB),
 		RespiteLog:     respiteLog,
+		Party:          &homebrewPartyTeller{heroes: entityService, notify: sessionsService},
 	})
 	a.registerPlugin(PluginRegistration{
 		Slug:     homebrew.PluginSlug,
@@ -8210,6 +8213,9 @@ func (a *App) RegisterRoutes() {
 			{Name: "homebrew-asks", Scripts: []string{"js/homebrew_asks.js"}},
 		},
 	})
+	// workshopWorld hears the calendar and the fights for the Workshop's rules;
+	// nil while the Workshop is degraded.
+	var workshopWorld *homebrewWorld
 	// aiWorkshop is the Workshop's store for the AI tools; nil while the
 	// plugin is degraded.
 	var aiWorkshop homebrew.Service
@@ -8217,7 +8223,8 @@ func (a *App) RegisterRoutes() {
 		homebrewSvc := homebrew.NewService(homebrew.NewRepository(a.DB), homebrewReg, &recipePlacements{entities: entityService},
 			homebrew.NewRunStore(a.DB), homebrew.WithAskPeople(&homebrewAskPeople{svc: campaignService}),
 			homebrew.WithBell(&homebrewAskBell{notify: sessionsService}), homebrew.WithLive(&homebrewAskLive{bus: wsEventBus}),
-			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)))
+			homebrew.WithPlayers(&homebrewScopePlayers{entities: entityService}), homebrew.WithTries(homebrew.NewTryStore(a.DB)),
+			homebrew.WithPages(&homebrewPageNames{entities: entityService}))
 		go homebrew.SweepStuckRuns(a.ShutdownCtx, homebrewSvc)
 		homebrewHandler := homebrew.NewHandler(homebrewSvc)
 		homebrew.RegisterRoutes(e, homebrewHandler, campaignService, authService)
@@ -8226,6 +8233,15 @@ func (a *App) RegisterRoutes() {
 			homebrew.RegisterAppRoutes(notesApp, homebrewHandler)
 		}
 		homebrewAskAPI.attach(homebrewSvc)
+		workshopWorld = &homebrewWorld{homebrew: homebrewSvc, owner: (&dmNotesAdapter{members: campaignService}).ownerID,
+			spawn: func(f func()) { go f() }}
+		workshopWorld.story, _ = calendarService.(calendar.DayStoryTeller)
+		// A rule can follow the main calendar's moons and event rolls.
+		if l, ok := calendarService.(interface {
+			SetDayMoveListener(calendar.DayMoveListener)
+		}); ok {
+			l.SetDayMoveListener(workshopWorld)
+		}
 		aiWorkshop = homebrewSvc
 		// Recipes join the Store only while the Workshop is up; without it
 		// the kind is unknown and the Store refuses it.
@@ -8301,6 +8317,17 @@ func (a *App) RegisterRoutes() {
 			SetFightListener(encounters.FightListener)
 		}); ok && craftingFights != nil {
 			l.SetFightListener(craftingFights)
+		}
+		// A fight that is over, here or in Foundry, sets off the Workshop's
+		// rules for the creatures that died and the ones that waited for it.
+		if workshopWorld != nil {
+			for _, svc := range []any{runSvc, fightLog} {
+				if l, ok := svc.(interface {
+					SetOverListener(encounters.OverListener)
+				}); ok {
+					l.SetOverListener(workshopWorld)
+				}
+			}
 		}
 		// A fight that starts deals each hero their fate cards.
 		if l, ok := runSvc.(interface {

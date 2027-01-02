@@ -104,7 +104,7 @@ test('shapes and args read as words', () => {
   assert.equal(H.shapeText({ shape: 'count', min: 1 }), 'A number, 1 to no highest');
   const fields = [{ name: 'by', label: 'By', type: 'whole' }, { name: 'note', label: 'Note', type: 'text' }];
   assert.equal(H.argsText(fields, { by: 2 }), 'By 2');
-  assert.equal(H.argsText(fields, { by: 0, note: 'x' }), 'By 0, Note x');
+  assert.equal(H.argsText(fields, { by: 0, note: 'x' }), 'By 0, Note: x');
   assert.equal(H.argsText(fields, {}), '');
   assert.equal(H.argsText(undefined, { by: 1 }), '');
 });
@@ -396,7 +396,7 @@ test('a step with a list of effects reads as words, and the single-value fields 
   assert.equal(H.listText(list), 'stamina_current +5, stamina_current -2, conditions_json dazed');
   assert.equal(H.argsText(sheet.fields, { effects: list }), 'stamina_current +5, stamina_current -2, conditions_json dazed');
   assert.equal(H.argsText(sheet.fields, { effects: [] }), '');
-  assert.equal(H.argsText(sheet.fields, { field: 'stamina_current', by: 5 }), 'Field stamina_current, By 5');
+  assert.equal(H.argsText(sheet.fields, { field: 'stamina_current', by: 5 }), 'Field: stamina_current, By 5');
   assert.equal(H.saysText(sheet, { args: { effects: list } }, null), "Change the hero's sheet: stamina_current +5, stamina_current -2, conditions_json dazed");
   assert.equal(H.saysText(sheet, { args: { field: 'stamina_current', by: 5 } }, null), "changes the hero's stamina_current: 5");
   assert.equal(H.listField(sheet, { effects: list }).name, 'effects');
@@ -464,4 +464,65 @@ test('an event nothing starts yet is not offered, but a saved rule keeps it', ()
   assert.deepEqual(names('respite.logged'), ['respite.logged']);
   assert.deepEqual(names('moon.changed'), ['moon.changed', 'respite.logged']);
   assert.deepEqual(plain(H.offeredEvents(null)), []);
+});
+
+// A part shaped like the real ones: a choice that shows a group, rows, and a
+// pick from the campaign.
+const FORM = [
+  { name: 'category', label: 'On pages in', type: 'text', from: 'categories' },
+  { name: 'type', label: 'Kind', type: 'choice', options: [{ value: 'text', label: 'Text' }, { value: 'rule', label: 'Worked out' }] },
+  { name: 'size', label: 'Size', type: 'whole', optional: true },
+  { name: 'rule', label: 'How', type: 'group', show: { field: 'type', in: ['rule'] }, fields: [
+    { name: 'follows', label: 'Looks at', type: 'text' },
+    { name: 'rows', label: 'Answers', type: 'rows', row: 'answer', fields: [{ name: 'gives', label: 'Reads', type: 'text' }, { name: 'n', label: 'N', type: 'whole' }] }
+  ] }
+];
+
+test('a new part starts with what can be chosen without asking', () => {
+  const { H } = load();
+  assert.deepEqual(plain(H.defaultData('field', { fields: FORM })), { type: 'text' });
+  assert.deepEqual(plain(H.defaultData('clock', { fields: FORM })), { shape: 'clock', max: 6 });
+});
+
+test('a field that comes into view gets a start, and a hidden one is cleared', () => {
+  const { H } = load();
+  const data = { type: 'rule', source: 'kept' };
+  H.tidyFields(FORM, data);
+  assert.deepEqual(plain(data), { type: 'rule', source: 'kept', rule: { rows: [{ n: 1 }] } });
+  data.type = 'text';
+  H.tidyFields(FORM, data);
+  assert.deepEqual(plain(data), { type: 'text', source: 'kept' });
+});
+
+test('a card names what was picked, not its id', () => {
+  const { H } = load();
+  const fields = [{ name: 'deckId', label: 'Which deck', type: 'choice', from: 'decks' }, { name: 'on', label: 'Hidden', type: 'yes' },
+    { name: 'many', label: 'Creatures', type: 'many', from: 'creatures' }, { name: 'rows', label: 'Changes', type: 'rows', row: 'entry', fields: [] }];
+  const names = (f, v) => f.from + '/' + v;
+  assert.equal(H.argsText(fields, { deckId: 'd1', on: true, many: ['a', 'b'], rows: [{}, {}] }, names), 'Which deck: decks/d1, Hidden, creatures/a, creatures/b, 2 entries');
+  assert.equal(H.argsText(fields, { deckId: '', on: false, many: [], rows: [] }, names), '');
+  assert.equal(H.argsText(FORM, { category: 'Spells', type: 'rule', rule: { follows: 'x' } }), 'On pages in: Spells, Kind: Worked out');
+});
+
+test('a step is offered only where the rule has something for it to act on', () => {
+  const { H } = load();
+  const cat = { events: [{ name: 'draw', carries: [{ name: 'card', label: 'Card' }, { name: 'projectId', id: true }] }, { name: 'rest' }],
+    actions: [{ name: 'points', after: ['draw'] }, { name: 'only-if', gate: true }, { name: 'step' }, { name: 'test', gives: [{ name: 'outcome', label: 'Outcome' }] }] };
+  const [points, gate, step] = cat.actions;
+  const rule = (event, ...then) => ({ when: { event, args: {} }, then: then.map((action) => ({ action, args: {} })) });
+  assert.deepEqual([points, gate, step].map((a) => H.stepFits(cat, rule('draw'), a)), [true, true, true]);
+  assert.deepEqual([points, gate, step].map((a) => H.stepFits(cat, rule('rest'), a)), [false, false, true]);
+  // A test before it gives an Only if something to read, but not one after it.
+  assert.equal(H.stepFits(cat, rule('rest', 'test'), gate), true);
+  assert.equal(H.stepFits(cat, rule('rest', 'test'), gate, 0), false);
+  assert.deepEqual(plain(H.carriedBefore(cat, rule('draw', 'test'))), [{ value: 'card', label: 'Card' }, { value: 'outcome', label: 'Outcome' }]);
+});
+
+test('a new part\u2019s name is free, and a refused save points at its card', () => {
+  const { H } = load();
+  assert.equal(H.freeLabel('New tracker', ['new Tracker', 'New tracker 2']), 'New tracker 3');
+  const doc = sample();
+  for (const [msg, want] of [['rule 1, step 2: say what', 'r0.1'], ['Rule 2 names a part', 'r1'], ['part 2 needs a name', 'p:doom'], ['rule 9 is odd', ''], ['the name is empty', ''], [undefined, '']]) {
+    assert.equal(H.errorCard(doc, msg), want, String(msg));
+  }
 });

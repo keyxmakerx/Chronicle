@@ -5,11 +5,9 @@
 // The Workshop page opens straight at /campaigns/<id>/homebrew with no game
 // system or add-on needed; only its link inside the Rulebook needs an
 // installed system (none on a scratch server), so these open it by address.
-// Covers steps 2-6 by saving recipes through the Workshop's own recipe API,
-// because the Field, Item fields and Local words parts have no form in the
-// Workshop by design: the inspector names where each is set up and links
-// there, which the last subtest checks. Step 1 (the Rulebook > More
-// route) needs an installed system package.
+// Covers steps 2-6 by saving recipes through the Workshop's own recipe API;
+// the last subtest edits a Field part on its form in the page. Step 1 (the
+// Rulebook > More route) needs an installed system package.
 //
 // RUN: tools/live-checks.sh test/live/workshop_field_parts.spec.mjs
 
@@ -194,24 +192,26 @@ test('6. turning a text field into a number field is refused by name, and the sh
   assert.equal(f && f.type, 'text', 'the sheet field changed type');
 });
 
-test('the Workshop opens by address and its Field part says where it is set up, with a link that loads', async () => {
-  const { owner, cid } = await world();
+test('the Workshop opens by address and its Field part is edited on its own form', async () => {
+  const { owner, cid, types } = await world();
   const { page } = owner;
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  const saved = await save(owner, cid, 'Notes', [part('rank_note', 'field', 'Rank note', { category: 'Characters', label: 'Rank note', type: 'text' })]);
+  const saved = await save(owner, cid, 'Notes', [part('rank_note', 'field', 'Rank note', { category: 'Character', label: 'Rank note', type: 'text' })]);
   assert.equal(saved.status, 201, JSON.stringify(saved.body));
   await owner.go(`/campaigns/${cid}/homebrew`);
   await page.locator('.hbw-item').filter({ hasText: 'Notes' }).first().click();
   await page.locator('.hbw-card, .hbw-node').filter({ hasText: 'Rank note' }).first().click();
-  const where = page.locator('.hbw p').filter({ hasText: /is set on the/i });
-  await where.first().waitFor();
-  assert.match(await where.first().innerText(), /Rank note is set on the Characters sheet/);
-  assert.equal(await page.locator('.hbw input[aria-label*="Category" i], .hbw label:has-text("Category")').count(), 0, 'the Field part grew a form');
-  await picture(page, 'workshop-field-part', { check: '#1638', about: 'Workshop with a Field part selected, naming where it is set up' });
-  const href = await where.first().getByRole('link').getAttribute('href');
-  assert.ok(href && href.startsWith(`/campaigns/${cid}/`), 'the link points somewhere else: ' + href);
-  const res = await owner.go(href);
-  assert.equal(res.status(), 200, 'the link answered ' + res.status());
+  const category = page.locator('.hbw-insp').getByRole('combobox', { name: 'On pages in' });
+  await category.waitFor();
+  assert.equal(await category.evaluate((s) => s.selectedOptions[0].textContent.trim()), 'Character', 'the form opens on the saved category');
+  await picture(page, 'workshop-field-part', { check: '#1638', about: 'Workshop with a Field part selected, on its own form' });
+  const name = page.locator('.hbw-insp').getByRole('textbox', { name: 'Name of the field' });
+  await name.fill('Rank remark');
+  const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes('/homebrew/recipes/'));
+  await page.locator('.hbw').getByRole('button', { name: /^Save/ }).first().click();
+  assert.equal((await put).status(), 200);
+  const f = await fieldsOf(owner, cid, types['Mara Vell']);
+  assert.ok(f.some((x) => x.label === 'Rank remark'), 'the sheet took the new label: ' + JSON.stringify(f.map((x) => x.label)));
   assert.deepEqual(errors, [], 'page errors: ' + errors.join('; '));
 });

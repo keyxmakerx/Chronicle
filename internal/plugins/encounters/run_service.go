@@ -51,6 +51,8 @@ type runService struct {
 	enc    Service
 	pages  PageDirectory
 	listen FightListener
+	// over hears that a fight is over; nil tells no one.
+	over OverListener
 	// started hears that a fight has begun; nil tells no one.
 	started StartListener
 	// spawn runs the start listener off the request; tests run it inline.
@@ -93,6 +95,11 @@ func (s *runService) SetStartListener(l StartListener) { s.started = l }
 // SetFightListener sets who hears about fights; nil for nobody. It is set
 // once while the app is wired, before any request.
 func (s *runService) SetFightListener(l FightListener) { s.listen = l }
+
+// SetOverListener sets who hears that a fight is over; nil for nobody. Unlike
+// the fight listener it reports nothing back, so it can never hold up the end.
+// It is set once while the app is wired, before any request.
+func (s *runService) SetOverListener(l OverListener) { s.over = l }
 
 // NewRunService builds the run service over the encounter service, which
 // decides which encounters the viewer may start.
@@ -400,7 +407,16 @@ func (s *runService) End(ctx context.Context, campaignID string, v Viewer) (*End
 	}
 	out.Name = run.Name
 	s.keepPools(ctx, campaignID, run)
-	s.keepRecord(ctx, campaignID, run)
+	endedAt := s.now().UTC()
+	s.keepRecord(ctx, campaignID, run, endedAt)
+	if s.over != nil && run.Kind != KindScene {
+		f := endedFight(run)
+		f.Key = fightName(FightOriginChronicle, runFightKey(run, endedAt))
+		if s.fights != nil {
+			f.Also = s.fights.OtherReports(context.WithoutCancel(ctx), campaignID, FightOriginChronicle, fightFromRun(run, endedAt))
+		}
+		s.over.FightOver(campaignID, f)
+	}
 	if s.listen == nil || run.Kind == KindScene {
 		return out, nil
 	}
@@ -450,11 +466,11 @@ func (s *runService) keepParty(ctx context.Context, campaignID string, run *Run)
 // keepRecord saves the ended fight to the log, best effort: the fight is
 // over whatever happens here, so a failure is logged and never reaches End's
 // reply. A scene is not a fight and keeps nothing.
-func (s *runService) keepRecord(ctx context.Context, campaignID string, run *Run) {
+func (s *runService) keepRecord(ctx context.Context, campaignID string, run *Run, endedAt time.Time) {
 	if s.fights == nil || run.Kind == KindScene {
 		return
 	}
-	if err := s.fights.SaveRun(context.WithoutCancel(ctx), campaignID, run, s.now().UTC()); err != nil {
+	if err := s.fights.SaveRun(context.WithoutCancel(ctx), campaignID, run, endedAt); err != nil {
 		slog.Warn("encounters: an ended fight was not kept in the fight log", slog.String("campaign_id", campaignID), slog.Any("error", err))
 	}
 }

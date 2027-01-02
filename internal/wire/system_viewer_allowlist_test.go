@@ -22,7 +22,15 @@ import (
 // authorized at its route, and the operator's health check (see each call
 // site's comment for why it's trusted).
 var systemViewerAllowlist = map[string]bool{
-	"internal/app/export_adapters.go": true,
+	// The Homebrew Workshop's rules run as the campaign's Director when the
+	// day moves, with no member behind them: the story of the days passed
+	// goes only to the rule engine, and what a rule then says to players is
+	// the Director's own words.
+	"internal/plugins/calendar/day_moves.go": true,
+	// The Workshop's pick lists, which homebrew.Service.Choices gives to a
+	// Director only; the calendar's own moon and era names are read here.
+	"internal/app/homebrew_choices.go": true,
+	"internal/app/export_adapters.go":  true,
 	// A quest's due-date event is the DM's own record, written after the
 	// quests route has checked DM access; it must see and author dm_only
 	// events whatever the acting user's per-user rules.

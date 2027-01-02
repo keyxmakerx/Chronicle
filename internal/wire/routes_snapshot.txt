@@ -349,6 +349,7 @@ POST	/api/notes-app/campaigns/:id/homebrew/asks/:run/roll	none	plugins/homebrew.
 POST	/api/notes-app/campaigns/:id/homebrew/asks/:run/take-back	none	plugins/homebrew.(*Handler).TakeBack	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/asks/mine	none	plugins/homebrew.(*Handler).MyAsks	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/catalog	none	plugins/homebrew.(*Handler).Catalog	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/api/notes-app/campaigns/:id/homebrew/choices/:name	none	plugins/homebrew.(*Handler).Choices	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/drawer	none	plugins/homebrew.(*Handler).Drawer	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/api/notes-app/campaigns/:id/homebrew/press/:event	none	plugins/homebrew.(*Handler).Press	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/homebrew/recipes	none	plugins/homebrew.(*Handler).List	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
@@ -1438,6 +1439,7 @@ POST	/campaigns/:id/homebrew/asks/:run/roll	session	plugins/homebrew.(*Handler).
 POST	/campaigns/:id/homebrew/asks/:run/take-back	session	plugins/homebrew.(*Handler).TakeBack	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/asks/mine	session	plugins/homebrew.(*Handler).MyAsks	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/catalog	session	plugins/homebrew.(*Handler).Catalog	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/homebrew/choices/:name	session	plugins/homebrew.(*Handler).Choices	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/drawer	session	plugins/homebrew.(*Handler).Drawer	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 POST	/campaigns/:id/homebrew/press/:event	session	plugins/homebrew.(*Handler).Press	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/homebrew/recipes	session	plugins/homebrew.(*Handler).List	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
