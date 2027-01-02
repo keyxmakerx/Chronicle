@@ -89,7 +89,7 @@ for (const [look, names] of Object.entries(NAMED)) for (const n of names) if (!B
 
 // Melee weapon blows that are not a blade, by name, as the Foundry module
 // tells them apart; an unnamed melee weapon strike is a blade.
-const NOT_BLADE = /\bdaggers?\b|\bknife\b|\bknives\b|\bstab(?:s|bed|bing)?\b|\bdirks?\b|hammers?\b|\bmaces?\b|\bfists?\b|\bslam(?:s|med|ming)?\b|\bclubs?\b|\bpunch\w*|\bmauls?\b|\bcudgels?\b|\bflails?\b|\bclaws?\b|\btalons?\b|\bbites?\b|\bjaws?\b|\bfangs?\b|\bgrab(?:s|bed|bing)?\b|\bgrappl\w*/i;
+const NOT_BLADE = /\bdaggers?\b|\bknife\b|\bknives\b|\bstab(?:s|bed|bing)?\b|\bdirks?\b|hammers?\b|\bmaces?\b|\bfists?\b|\bslam(?:s|med|ming)?\b|\bclubs?\b|\bpunch\w*|\bmauls?\b|\bcudgels?\b|\bflails?\b|\bclaws?\b|\btalons?\b|\bbites?\b|\bjaws?\b|\bfangs?\b|\bgrab(?:s|bed|bing)?\b|\bgrappl\w*|\bbash\w*|\bhorns?\b|\bgor(?:e|es|ed|ing)\b|\bhoof\b|\bhooves\b|\bheadbutt\w*|\bkicks?\b|\bstomp\w*|\btrampl\w*|\btails?\b|\bstaffs?\b|\bstaves\b|\bram(?:s|med|ming)?\b|\bflurry of blows\b|\bnips?\b|\bchomps?\b|\bdevour\w*|\bbeaks?\b|\bspears?\b|\bpikes?\b|\blances?\b|\brapiers?\b|\bimpal\w*|\bskewer\w*|\bpierc\w*|\bstingers?\b|\bsting\b|\btentacles?\b|\btong(?:ue|ues)\b|\btonguelash\b|\bconstrict\w*|\bcoils?\b|\bentangl\w*|\bensnar\w*|\bwhips?\b/i;
 
 function words(v) {
   const list = Array.isArray(v) ? v : String(v == null ? '' : v).split(',');
