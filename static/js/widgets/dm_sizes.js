@@ -32,6 +32,7 @@
     dm: ['world', 'hurt', 'fight', 'decks', 'tray', 'reveal', 'notes', 'rules', 'adventures', 'worldturn', 'mysteries', 'homebrew'],
     player: ['hero', 'fight', 'world', 'hand', 'trackers', 'tonight', 'tray', 'rolls', 'party', 'rules', 'notes']
   };
+  var ON_SHEET = ['tonight', 'rolls', 'hand', 'dice', 'tray'];
   var AUTO_MAX = 6;
   // The full screen's own tabs; every other card is under More.
   var TABS = { dm: ['rules', 'decks', 'tray', 'notes'], player: ['rules', 'hand', 'tray', 'notes'] };
@@ -173,6 +174,8 @@
     function have() {
       var r = api.root(), out = [];
       if (r) r.querySelectorAll('[data-dms-open]').forEach(function (b) { out.push(b.getAttribute('data-dms-open')); });
+      // A player's phone has these on the Table's sheet, at its foot.
+      if (api.player && html.hasAttribute('data-tt-sheet')) out = out.filter(function (id) { return ON_SHEET.indexOf(id) < 0; });
       return out;
     }
     function shownIds() { return ordered(have(), z.order).filter(function (id) { return z.hide.indexOf(id) < 0; }); }

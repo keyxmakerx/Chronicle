@@ -1547,7 +1547,9 @@
     var sw = '<div class="tt-phone-sw" role="group" aria-label="Leaves">' + this.leaves.map(function (s, i) {
       return '<button type="button" class="tt-ptab" data-tt-phone="' + i + '" aria-pressed="' + (self.phoneLeaf === i) + '">' + SECTION_NAME[s] + '</button>';
     }).join('') + '</div>';
-    var body = '<div class="tt-dhead"><h2>Table</h2><button type="button" class="tt-icon" data-tt-close aria-label="Close the Table">' + X + '</button></div>' + this.waitHTML() + sw +
+    // A player's phone has the rest of their screen one press away.
+    var rest = this.sheet && this.plsHost ? '<button type="button" class="tt-quiet tt-rest" data-tt-screen>Hero, turn order, trackers</button>' : '';
+    var body = '<div class="tt-dhead"><h2>Table</h2><button type="button" class="tt-icon" data-tt-close aria-label="Close the Table">' + X + '</button></div>' + this.waitHTML() + sw + rest +
       '<div class="tt-leaves" style="--tt-n:' + this.leaves.length + '">' + this.leaves.map(function (s, i) { return self.leafHTML(i); }).join('') + '</div>';
     if (!this.sheet) return body;
     // Resting, the sheet's contents sit off screen: inert keeps them out of
@@ -1617,7 +1619,7 @@
     return '<button type="button" class="tt-grab" data-tt-grab aria-expanded="' + (this.h !== 'rest') + '" aria-controls="tt-sheetbody" aria-label="The table: rolls and dice">' +
       '<span class="tt-grip" aria-hidden="true"></span><span class="tt-last" data-tt-last>' + esc(this.lastRollText()) + '</span>' +
       '<span class="tt-gn" data-tt-gcount hidden></span></button>' +
-      // A phone has no players' screen, so its raise-hand button rests here.
+      // A phone's screen is a press away, so its raise-hand button rests here.
       (C.raisedHand ? C.raisedHand.html('tt-raise') : '');
   };
 
@@ -1741,13 +1743,14 @@
   // A player or scribe on a computer gets the players' screen (the dmscreen
   // plugin's fragment, docked by dm_screen.js) instead of the drawer: the die,
   // T and R show it, and its Tonight, Rolls and Dice cards are drawn here, so
-  // those leaves have one implementation. On a phone the sheet stays.
+  // those leaves have one implementation. On a phone the sheet keeps those, and
+  // a word on it opens the screen for the other cards.
 
   // armScreen names the screen's element a widget once there is a computer to
-  // show it on, so a phone never downloads the dock.
-  Table.prototype.armScreen = function () {
+  // show it on, or a phone asks for it, so no phone downloads the dock unasked.
+  Table.prototype.armScreen = function (asked) {
     var h = this.plsHost;
-    if (!h || this.sheet || h.getAttribute('data-widget')) return;
+    if (!h || (this.sheet && !asked) || h.getAttribute('data-widget')) return;
     h.setAttribute('data-widget', h.getAttribute('data-pls-widget') || 'dm-screen');
     if (C.mountWidget) C.mountWidget(h);
   };
@@ -1757,6 +1760,19 @@
   Table.prototype.screen = function () {
     var h = this.plsHost;
     return h && !this.sheet && h._dmsApi ? h._dmsApi : null;
+  };
+
+  // openPhoneScreen lowers the sheet and lays the players' screen over the
+  // page, once its script has come.
+  Table.prototype.openPhoneScreen = function () {
+    var self = this, h = this.plsHost, tries = 100;
+    this.setHeight('rest');
+    this.armScreen(true);
+    (function go() {
+      var api = h._dmsApi;
+      if (api) { if (!api.out()) api.toggle(false); return; }
+      if (self.sheet && tries--) setTimeout(go, 50);
+    })();
   };
 
   Table.prototype.wireScreen = function () {
@@ -2871,6 +2887,7 @@
       var d = b.dataset;
       if (self.nl && b.hasAttribute('data-nl-act') && self.nl.click(b)) return;
       if (b.hasAttribute('data-tt-close')) { self.closeTable(); return; }
+      if (b.hasAttribute('data-tt-screen')) { self.openPhoneScreen(); return; }
       if (d.ttCut) { self.watchCut(d.ttCut, b); return; }
       // A press on the line is handled by its pointer events; a click with no
       // pointer behind it is the keyboard.

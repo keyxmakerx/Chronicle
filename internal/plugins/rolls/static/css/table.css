@@ -370,6 +370,7 @@ html[data-tt-sheet]:has(#nav-toggle[aria-expanded="true"]) .tt-sheet { transform
 .tt-sheet .tt-leaf { display: none; border-radius: 12px !important; border-left: 1px solid var(--color-border) !important; max-height: none; }
 .tt-sheet .tt-leaf.tt-on-phone { display: flex; }
 .tt-sheet .tt-phone-sw { display: flex; gap: 2px; padding: 0 10px 6px; }
+.tt-sheet .tt-rest { display: block; flex: none; align-self: flex-start; margin: 0 14px; }
 .tt-sheet .tt-ptab { height: 44px; padding: 0 10px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); }
 .tt-sheet .tt-ptab[aria-pressed="true"] { color: var(--color-accent-link, var(--color-accent)); border-bottom-color: var(--color-accent); }
 .tt-sheet .tt-ltabs { display: none; }

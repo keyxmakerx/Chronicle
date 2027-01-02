@@ -6,7 +6,7 @@
 // fight from the bar, and changes the bar and the full screen. A player does
 // the same with only their own cards, follows the turn order without learning
 // of the hidden foe, sees the one tracker shown to them, raises a hand, and the
-// Director's "Go ahead" reaches them.
+// Director's "Go ahead" reaches them. Another does it on a phone.
 //
 // RUN: tools/live-checks.sh test/live/dm_screen_sizes.spec.mjs
 
@@ -182,6 +182,27 @@ test('the DM Screen and the players’ screen in three sizes', async (t) => {
   await tool(pq, 'Full screen').click();
   await pq.waitForTimeout(900);
   await picture(pq, 'sizes-player-full', {});
+
+  // On a phone the Table's sheet keeps the rolls and the dice, and opens the
+  // screen for the rest.
+  const ilse2 = people[1], ip = ilse2.page;
+  await ip.setViewportSize({ width: 390, height: 844 });
+  await ilse2.go(`/campaigns/${cid}`);
+  await ip.locator('[data-tt-grab]').click();
+  await ip.waitForTimeout(600);
+  await picture(ip, 'sizes-player-phone-sheet', {});
+  await ip.locator('[data-tt-screen]').click();
+  await ip.locator('.dmz-row[data-z="row:fight"]').waitFor({ state: 'visible' });
+  assert.equal(await size(ip), 'phone');
+  const lines = await ip.locator('.dmz-row').evaluateAll((l) => l.map((b) => b.getAttribute('data-z').slice(4)));
+  assert.ok(lines.includes('trackers') && !lines.includes('rolls'), lines.join());
+  await ip.waitForTimeout(600);
+  await picture(ip, 'sizes-player-phone', {});
+  await ip.locator('.dmz-row[data-z="row:fight"]').click();
+  await ip.locator('.dmz-pop .pls-order').waitFor({ state: 'visible' });
+  assert.doesNotMatch(await ip.content(), /ogre|bailiff|Ambush at the toll/i, 'the player was sent a secret');
+  await ip.waitForTimeout(400);
+  await picture(ip, 'sizes-player-phone-turns', {});
 
   await tool(page, 'Change this screen').click();
   await picture(page, 'sizes-edit', {});
