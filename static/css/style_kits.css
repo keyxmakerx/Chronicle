@@ -152,7 +152,19 @@
   background: var(--k-paper);
   font-family: var(--kit-bf, inherit);
 }
-[data-cz-page="annals"][data-cz-kit] .jot-tab { box-shadow: 0 8px 22px color-mix(in srgb, var(--kit-acc) 45%, transparent); }
+/* The Jot notes tab is a slip of the page's own paper: the kit's paper, ink,
+   hairline and text face, with only its icon in the accent, so it reads as part
+   of the page rather than a loud button over it. Material has no kit paper and
+   falls back to the card colour. */
+[data-cz-page="annals"] .jot-tab {
+  background: var(--k-paper, var(--color-card-bg));
+  color: var(--k-ink, var(--color-text-primary));
+  border: var(--shape-edge, 1px) solid var(--k-hair, var(--color-border));
+  font-family: var(--kit-bf, inherit);
+  box-shadow: var(--elev-hover);
+}
+[data-cz-page="annals"] .jot-tab > i { color: var(--kit-acc, var(--color-accent-link, var(--color-accent))); }
+[data-cz-page="annals"] .jot-tab-count { background: color-mix(in srgb, currentColor 12%, transparent); }
 
 /* ---------- Every kit: the page takes the kit's palette and faces ---------- */
 [data-cz-page="annals"][data-cz-kit] #main-content:has(.cb-title):not(:has([data-workshop])) {
@@ -168,6 +180,7 @@
   --color-border: var(--k-hair);
   --color-accent-link: var(--kit-acc);
   --annals-acc: var(--kit-acc);
+  /* Set here too: worked out at the root, it would keep the indigo. */
   --annals-acc-text: var(--kit-acc);
   --annals-link: var(--kit-acc);
   --annals-line: var(--k-hair);
@@ -225,11 +238,12 @@
   height: 5px; border-radius: 0; background: none;
   border-top: 2px solid var(--k-ink); border-bottom: 1px solid var(--k-ink);
 }
-/* A heavy rule over each section head; labels run into a rule. */
+/* The heavy rule is the title's; a section head has a hairline over it, and
+   labels run into a rule. */
 [data-cz-page="annals"][data-cz-kit="sharp"] .cb-head {
   font-family: var(--kit-lf, var(--kit-hf, inherit));
   text-transform: uppercase; letter-spacing: 0.16em; font-size: 0.75rem; font-weight: 600;
-  border-bottom: 0; border-top: 2px solid var(--k-ink); padding: 8px 0 4px;
+  border-bottom: 0; border-top: var(--shape-rule, 1px) solid var(--k-hair); padding: 8px 0 4px;
 }
 [data-cz-page="annals"][data-cz-kit="sharp"] :is(.cb-section-h, .cb-group) {
   display: flex; align-items: center; gap: 8px;
@@ -242,16 +256,11 @@
   border-radius: 0; background: none; border: 1px solid var(--k-hair);
   font-family: var(--kit-lf, inherit);
 }
-/* A square ink frame with no fill or shadow; its heading is knocked out. */
-[data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-card:is(.cb-facts, .en-block) {
+/* A tool (the notes block) keeps a square ink frame with no fill or shadow. */
+[data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-card.en-block {
   border: 1.5px solid var(--k-ink); border-radius: 0;
   background: transparent; box-shadow: none;
 }
-[data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-facts .cb-head {
-  flex: 0 1 auto; border-top: 0; padding: 4px 8px 3px;
-  background: var(--k-ink); color: var(--k-page) !important;
-}
-[data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-facts .cb-head > i { color: inherit; }
 [data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-card:has(> img),
 [data-cz-page="annals"][data-cz-kit="sharp"] #main-content .cb-link { border-radius: 0; }
 /* Rows are ruled; the pointer inverts them and nothing moves. */
@@ -295,27 +304,25 @@
   --k-curl-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg transform='matrix(1 0 0 -1 0 18)'%3E%3Cpath d='M1 17V7c0-4 2-6 6-6h10M4 14V8c0-2 1-4 4-4h6M8 8c2 0 3 1 3 3s-2 2-2 0' fill='none' stroke='%23000' stroke-width='1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
   --k-curl-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg transform='matrix(-1 0 0 -1 18 18)'%3E%3Cpath d='M1 17V7c0-4 2-6 6-6h10M4 14V8c0-2 1-4 4-4h6M8 8c2 0 3 1 3 3s-2 2-2 0' fill='none' stroke='%23000' stroke-width='1' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
 }
-/* Headings and group labels in italic, in the accent. */
-[data-cz-page="annals"][data-cz-kit="ornate"] .cb-head {
-  font-style: italic; font-weight: 500; font-size: 1.1rem;
-  color: var(--kit-acc) !important;
-  border-bottom: 1px solid var(--k-hair);
+/* Section names and group labels are gilt capitals. */
+/* The gilt is deepened toward the ink so small capitals still reach 4.5:1 on
+   the cream page. */
+[data-cz-page="annals"][data-cz-kit="ornate"] :is(.cb-head, .cb-section-h, .cb-group) {
+  color: color-mix(in srgb, var(--k-gilt) 62%, var(--k-ink)) !important;
 }
-[data-cz-page="annals"][data-cz-kit="ornate"] :is(.cb-section-h, .cb-group) {
-  font-family: var(--kit-hf, inherit);
-  font-style: italic; font-weight: 500; font-size: 1rem;
-  text-transform: none; letter-spacing: 0.02em;
-}
+[data-cz-page="annals"][data-cz-kit="ornate"] .cb-head { border-bottom: 1px solid var(--k-hair); }
+[data-cz-page="annals"][data-cz-kit="ornate"] .cb-group { font-family: var(--kit-hf, inherit); }
 [data-cz-page="annals"][data-cz-kit="ornate"] .cb-count { background: none; border: 1px solid var(--k-hair); font-style: normal; }
-/* A double gilt frame on warm paper, with curls in its corners. */
-[data-cz-page="annals"][data-cz-kit="ornate"] #main-content .cb-card:is(.cb-facts, .en-block) {
+/* A tool (the notes block) keeps a double gilt frame on warm paper, with
+   curls in its corners. */
+[data-cz-page="annals"][data-cz-kit="ornate"] #main-content .cb-card.en-block {
   position: relative;
   border: 1px solid var(--k-gilt); border-radius: 0;
   outline: 1px solid var(--k-gilt); outline-offset: -6px;
   background: var(--k-paper);
   box-shadow: 0 10px 24px -14px rgb(40 20 10 / 0.35);
 }
-[data-cz-page="annals"][data-cz-kit="ornate"] #main-content .cb-card:is(.cb-facts, .en-block)::before {
+[data-cz-page="annals"][data-cz-kit="ornate"] #main-content .cb-card.en-block::before {
   content: ""; position: absolute; inset: 2px; pointer-events: none;
   background: var(--k-gilt);
   -webkit-mask: var(--k-curl-tl) left top / 18px no-repeat, var(--k-curl-tr) right top / 18px no-repeat, var(--k-curl-bl) left bottom / 18px no-repeat, var(--k-curl-br) right bottom / 18px no-repeat;
@@ -362,17 +369,11 @@
   -webkit-mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
   mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
 }
-[data-cz-page="annals"][data-cz-kit="flowing"] .cb-head {
-  font-style: italic; font-weight: 500; font-size: 1.1rem;
-  color: var(--kit-acc) !important; border-bottom: 0;
-}
-[data-cz-page="annals"][data-cz-kit="flowing"] :is(.cb-section-h, .cb-group) {
-  font-family: var(--kit-hf, inherit);
-  font-style: italic; font-weight: 500; font-size: 1rem;
-  text-transform: none; letter-spacing: 0;
-}
-/* No edges: uneven rounded corners on a faint wash, with a low soft shadow. */
-[data-cz-page="annals"][data-cz-kit="flowing"] #main-content .cb-card:is(.cb-facts, .en-block) {
+[data-cz-page="annals"][data-cz-kit="flowing"] :is(.cb-head, .cb-section-h) { color: var(--kit-acc) !important; }
+[data-cz-page="annals"][data-cz-kit="flowing"] .cb-group { font-family: var(--kit-hf, inherit); }
+/* A tool (the notes block): no edge, uneven rounded corners on a faint wash,
+   with a low soft shadow. */
+[data-cz-page="annals"][data-cz-kit="flowing"] #main-content .cb-card.en-block {
   border-color: transparent;
   border-radius: 30px 18px 34px 16px / 20px 30px 18px 28px;
   background: linear-gradient(160deg, var(--k-paper), color-mix(in srgb, var(--k-wash) 60%, var(--k-paper)));
@@ -380,10 +381,10 @@
 }
 [data-cz-page="annals"][data-cz-kit="flowing"] #main-content .cb-card:has(> img) { border-radius: 26px 16px 30px 18px / 18px 28px 16px 26px; }
 [data-cz-page="annals"][data-cz-kit="flowing"] .cb-section > .cb-fact.cb-fact { border-top-color: transparent; }
-/* Rows are separate soft pebbles whose outlines slowly change shape under
-   the pointer. */
+/* Rows rest on the page; under the pointer each becomes a soft pebble whose
+   outline slowly changes shape. */
 [data-cz-page="annals"][data-cz-kit="flowing"] #main-content :is(.cb-link, :is(.cb-contents, .cb-recent) .cb-row) {
-  background: color-mix(in srgb, var(--k-wash) 55%, transparent);
+  background: transparent;
   border-radius: 18px 22px 16px 24px / 16px 14px 18px 14px;
   box-shadow: none;
 }
@@ -430,14 +431,16 @@
   font-family: var(--kit-bf, inherit);
   font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase;
 }
-/* A fine edge with a soft glow that breathes slowly. */
-[data-cz-page="annals"][data-cz-kit="lumen"] #main-content .cb-card:is(.cb-facts, .en-block) {
+[data-cz-page="annals"][data-cz-kit="lumen"] .cb-section-h { color: var(--kit-acc); }
+/* A tool (the notes block) has a fine edge with a soft glow that breathes
+   slowly. */
+[data-cz-page="annals"][data-cz-kit="lumen"] #main-content .cb-card.en-block {
   position: relative;
   border: 1px solid var(--k-hair); border-radius: 10px;
   background: var(--k-paper);
   box-shadow: 0 0 22px -6px var(--k-glow);
 }
-[data-cz-page="annals"][data-cz-kit="lumen"]:not([data-motion]):not([data-cz-reduce]) #main-content .cb-card:is(.cb-facts, .en-block)::after {
+[data-cz-page="annals"][data-cz-kit="lumen"]:not([data-motion]):not([data-cz-reduce]) #main-content .cb-card.en-block::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
   box-shadow: 0 0 22px -2px var(--k-glow); opacity: 0.3;
   animation: kit-breathe 6s ease-in-out infinite alternate;
@@ -479,21 +482,21 @@
 /* Section names are marked with a highlighter, as wide as the words. */
 [data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-head, .cb-section-h, .cb-group) {
   font-family: var(--kit-hf, inherit);
-  text-transform: none; letter-spacing: 0;
 }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-head, .cb-section-h) {
   flex: 0 1 auto; width: fit-content; padding: 0 4px; margin-left: -4px;
   background: linear-gradient(transparent 55%, color-mix(in srgb, var(--kit-acc) 22%, transparent) 55%, color-mix(in srgb, var(--kit-acc) 22%, transparent) 92%, transparent 92%);
 }
-[data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-head { font-weight: 700; font-size: 1.1rem; border-bottom: 0; }
-[data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-section-h, .cb-group) { font-weight: 700; font-size: 0.95rem; color: var(--k-ink); }
-/* A hand-inked outline on paper, drawn twice a little apart so it wobbles. */
-[data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content .cb-card:is(.cb-facts, .en-block) {
+[data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-head { border-bottom: 0; }
+[data-cz-page="annals"][data-cz-kit="sketchbook"] :is(.cb-section-h, .cb-group) { color: var(--k-ink); }
+/* A tool (the notes block) has a hand-inked outline on paper, drawn twice a
+   little apart so it wobbles. */
+[data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content .cb-card.en-block {
   position: relative;
   border: 1.6px solid var(--k-line); border-radius: 6px 10px 5px 9px;
   background: var(--k-paper); box-shadow: 3px 4px 0 color-mix(in srgb, var(--k-line) 14%, transparent);
 }
-[data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content .cb-card:is(.cb-facts, .en-block)::after {
+[data-cz-page="annals"][data-cz-kit="sketchbook"] #main-content .cb-card.en-block::after {
   content: ""; position: absolute; inset: -3px -2px -2px -3px; pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--k-line) 45%, transparent);
   border-radius: 9px 5px 10px 6px; transform: rotate(-0.4deg);
@@ -514,46 +517,17 @@
 @keyframes kit-wiggle { 25% { transform: rotate(-0.6deg); } 75% { transform: rotate(0.5deg); } }
 [data-cz-page="annals"][data-cz-kit="sketchbook"] .cb-count { background: none; border: 1.3px solid var(--k-hair); border-radius: 50% 46% 52% 44%; }
 
-/* ---------- Section names carry the kit's own title mark ---------- */
-/* The mark the page title wears begins each section-name line (Sub-pages,
-   Posts, the Entry block) and the plain hairline carries on from it. Material,
-   Sharp and Lumen keep their lines as they are. Heads that are not a
-   full-width line (a map's or a fact card's) take none. */
-[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"])
-  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header) {
-  position: relative;
+/* ---------- Section names: small spaced capitals in every kit ----------
+   A section name or group label is a small capital label over a hairline,
+   in Material and every kit; each kit keeps its signature on the page title
+   alone and colours the label from its own palette above. Flowing keeps a
+   faint hairline under the label. Workshops keep their own headings. */
+[data-cz-page="annals"] #main-content :is(.cb-head, .cb-section-h, .cb-group):not(.cb-title, :where([data-workshop] *)) {
+  font-size: 0.72rem; font-weight: 600; font-style: normal;
+  text-transform: uppercase; letter-spacing: 0.14em; line-height: 1.4;
 }
-[data-cz-page="annals"]:is([data-cz-kit="ornate"], [data-cz-kit="flowing"], [data-cz-kit="sketchbook"])
-  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
-  content: ""; position: absolute; left: 0; pointer-events: none;
-}
-/* Ornate: the gilt flourish, centred on the hairline. */
-[data-cz-page="annals"][data-cz-kit="ornate"]
-  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
-  bottom: -7px; width: min(100%, 250px); height: 14px;
-  background: var(--k-gilt);
-  -webkit-mask: var(--k-flourish) left center / auto 14px no-repeat;
-  mask: var(--k-flourish) left center / auto 14px no-repeat;
-}
-/* Flowing: the drawn wave, with a faint hairline for it to lead into. */
-[data-cz-page="annals"][data-cz-kit="flowing"] .cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head) {
+[data-cz-page="annals"][data-cz-kit="flowing"] .cb-head:not(.pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head) {
   border-bottom: 1px solid var(--k-hair); padding-bottom: 8px;
-}
-[data-cz-page="annals"][data-cz-kit="flowing"]
-  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
-  bottom: -4px; width: 92px; height: 8px;
-  background: var(--color-accent-surface-1, var(--kit-acc)); opacity: 0.7;
-  -webkit-mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
-  mask: var(--k-wave-line) 0 50% / 46px 8px repeat-x;
-}
-/* Sketchbook: the pen stroke, laid under the words of a section name and at
-   the start of the Entry line. */
-[data-cz-page="annals"][data-cz-kit="sketchbook"]
-  :is(.cb-head:not(.cb-facts .cb-head, .pm-head .cb-head, .rm-h .cb-head, .cb-info-top .cb-head), .chronicle-editor__header)::after {
-  bottom: -4px; width: min(100%, 160px); height: 7px;
-  background: var(--color-accent-surface-1, var(--kit-acc));
-  -webkit-mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
-  mask: var(--k-scrib) 0 0 / 100% 100% no-repeat;
 }
 
 /* ---------- Time lines ----------
@@ -784,7 +758,7 @@
    The rules above that move run only under full motion; a device set to
    reduce motion is Off (base.templ). Printing draws plain edges and no glow. */
 @media print {
-  [data-cz-kit] #main-content .cb-card:is(.cb-facts, .en-block) { box-shadow: none !important; outline: 0 !important; }
+  [data-cz-kit] #main-content .cb-card.en-block { box-shadow: none !important; outline: 0 !important; }
   [data-cz-kit] #main-content .cb-card::after { content: none !important; }
 }
 
