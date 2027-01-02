@@ -140,7 +140,7 @@ func TestWizardGenerateStep_GateAndContent(t *testing.T) {
 	// The keep pin and reroll dice are icon-only (the weather generator's
 	// look, signed off by the operator), so each must carry its own name
 	// for screen readers.
-	for _, want := range []string{`aria-label="Keep Name"`, `aria-label="Reroll Name"`, `aria-label="Fewer"`, `aria-label="More"`} {
+	for _, want := range []string{`aria-label="Keep Name"`, `aria-label="Reroll Name"`, `aria-label="Fewer months"`, `aria-label="More months"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected the icon button labelled %s, body:\n%s", want, body)
 		}

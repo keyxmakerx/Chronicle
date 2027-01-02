@@ -110,6 +110,14 @@ more: false,
 sky: false,
 hiddenMoon: false,
 hidden: null,
+year: { weather: 'none', events: 'none', busy: '0.5', sky: 'none', history: 'none', see: 'later' },
+sun: 'yellow',
+nights: {},
+yearSeed: '',
+yearOut: { list: [], counts: {}, eras: null },
+yearEvents: '[]',
+yearWeather: '',
+opts: null,
 suns: 1,
 skyMoons: 1,
 planets: 2,
@@ -134,18 +142,30 @@ boot(){
     if (self.recall()) return;
     self.applyRecipeDefaults();
     self.seed = window.ChronicleGen.randomSeed();
+    self.yearSeed = self.seed;
     self.build();
   });
 },
 ensureEngine(cb){
-  if (window.ChronicleGen && window.ChronicleGen.calendar && window.ChronicleGen.calendar.fromSky) { cb(); return; }
-  var self = this;
-  var s = document.createElement('script');
-  // The versioned URL from the page, so a deploy never serves a stale engine.
-  s.src = this.$root.dataset.engineSrc;
-  s.onload = cb;
-  s.onerror = function () { self.busy = false; self.err = 'The generator could not load. Check your connection and try again.'; };
-  document.head.appendChild(s);
+  var self = this, C = window.Chronicle || {};
+  var ready = function () {
+    self.opts = Chronicle.calendarFirstYear.options(window.ChronicleGen, Chronicle.calendarYearTrack.parts);
+    cb();
+  };
+  // The versioned URLs from the page, so a deploy never serves a stale
+  // engine. In order: the last one reads what the first two publish.
+  var need = [];
+  if (!(window.ChronicleGen && window.ChronicleGen.calendar && window.ChronicleGen.calendar.fromSky)) need.push(this.$root.dataset.engineSrc);
+  if (!(C.calendarYearTrack && C.calendarYearTrack.parts)) need.push(this.$root.dataset.trackSrc);
+  if (!C.calendarFirstYear) need.push(this.$root.dataset.yearSrc);
+  (function next(){
+    if (!need.length) { ready(); return; }
+    var s = document.createElement('script');
+    s.src = need.shift();
+    s.onload = next;
+    s.onerror = function () { self.busy = false; self.err = 'The generator could not load. Check your connection and try again.'; };
+    document.head.appendChild(s);
+  })();
 },
 applyRecipeDefaults(){
   var r = window.ChronicleGen.recipes.get(this.recipe);
@@ -192,11 +212,47 @@ setCulture(v){
   this.cultureSet = true;
   this.build();
 },
+// What the first year holds is made again from its own seed whenever the
+// calendar or a choice changes. The results are kept as text, so Alpine does
+// not watch a year of weather field by field.
+syncYear(){
+  if (!this.cal || !this.opts) return;
+  var G = window.ChronicleGen, moons = this.cal.moons.slice(), o = JSON.parse(JSON.stringify(this.year));
+  if (this.hiddenMoon && this.hidden) moons.push(this.hidden.moon);
+  o.seed = this.yearSeed;
+  o.moons = JSON.parse(JSON.stringify(moons));
+  o.nights = this.nights;
+  var out = Chronicle.calendarFirstYear.make(G, Chronicle.calendarYearTrack.parts, JSON.parse(JSON.stringify(this.cal)), o);
+  this.yearOut = { list: out.list, counts: out.counts, eras: out.eras };
+  this.yearEvents = JSON.stringify(out.events);
+  this.yearWeather = out.weather ? JSON.stringify(out.weather) : '';
+},
+setYear(k, v){ if (!this.ready) return; this.touched(); this.year[k] = v; this.syncYear(); },
+yearLineOut(){ return this.opts ? Chronicle.calendarFirstYear.sentence(this.yearOut.counts) : ''; },
+nightOf(name){ return this.nights[name] || { type: '', often: '3' }; },
+setNight(name, k, v){
+  this.touched();
+  var n = Object.assign({}, this.nightOf(name)), all = Object.assign({}, this.nights);
+  n[k] = v;
+  all[name] = n;
+  this.nights = all;
+  this.syncYear();
+},
+// A renamed moon keeps its full nights, and what names it is made again.
+renamed(from, to){
+  if (this.nights[from] && from !== to) { var all = Object.assign({}, this.nights); all[to] = all[from]; delete all[from]; this.nights = all; }
+  this.syncYear();
+},
+dayItems(d){
+  var m = this.view.month;
+  return this.yearOut.list.filter(function (e) { return e.m === m && (d == null || e.d === d); });
+},
 toggleHiddenMoon(){
   if (!this.ready) return;
   this.touched();
   this.hiddenMoon = !this.hiddenMoon;
   this.syncHidden();
+  this.syncYear();
 },
 // The hidden moon is made from the calendar on screen and the seed, so it
 // stays put while the sheet is edited; it lives beside cal.moons, never in
@@ -233,6 +289,7 @@ rerollAll(){
   if (!this.ready) return;
   this.touched();
   this.seed = window.ChronicleGen.randomSeed();
+  if (!this.kept.year) this.yearSeed = this.seed;
   this.build();
 },
 // touched tells the dialog shell there is now something to lose, so a
@@ -269,6 +326,7 @@ build(){
   }
   this.cal = cal;
   this.syncHidden();
+  this.syncYear();
   this.summary = out.summary;
   var v = window.ChronicleGen.cal.validatePreset(out.preset);
   this.validOk = v.ok;
@@ -283,6 +341,7 @@ rerollPart(part){
   this.kept[part] = false;
   var seed = window.ChronicleGen.randomSeed();
   if (part === 'shape') { this.seed = seed; this.build(); return; }
+  if (part === 'year') { this.yearSeed = seed; this.syncYear(); return; }
   if (part === 'name') {
     var rn = window.ChronicleGen.names.generate({ seed: seed, recipe: { generator: 'names', details: { theme: this.culture }, makes: { places: 1 } } });
     var place = rn.names.places && rn.names.places[0];
@@ -300,6 +359,7 @@ rerollPart(part){
     var rm = window.ChronicleGen.moons.generate({ seed: seed, recipe: { generator: 'moons', makes: { count: count }, details: { theme: this.culture } } });
     this.cal.moons = rm.moons.map(function (m) { return { name: m.name, cycle_days: m.cycle_days, phase_offset: m.phase_offset, color: m.color }; });
     this.syncHidden();
+    this.syncYear();
     return;
   }
   var count2 = (this.cal[part] || []).length;
@@ -312,6 +372,7 @@ rerollPart(part){
   for (var i = 0; i < target.length && i < list.length; i++) {
     if (!this.keptOne[part + '_' + i]) target[i].name = list[i].name;
   }
+  this.syncYear();
 },
 rerollOne(part, idx){
   if (!this.ready || !this.cal || !this.cal[part]) return;
@@ -328,7 +389,7 @@ yearLine(){
   if (!this.cal) return '';
   var lm = null, days = 0;
   for (var i = 0; i < this.cal.months.length; i++) { days += this.cal.months[i].days; if (this.cal.months[i].leap_year_days > 0) lm = this.cal.months[i]; }
-  return days + ' days a year · ' + this.cal.weekdays.length + '-day weeks · ' + (this.cal.leap_year_every && lm ? 'a leap day every ' + this.cal.leap_year_every + ' years, in ' + lm.name : 'no leap years');
+  return days + ' days a year · ' + this.cal.weekdays.length + '-day weeks · ' + (this.cal.leap_year_every && lm ? (lm.days ? 'a leap day every ' : 'a leap month every ') + this.cal.leap_year_every + ' years, in ' + lm.name : 'no leap years');
 },
 monthGrid(){
   if (!this.cal) return [];
@@ -356,14 +417,14 @@ copySeed(){
 },
 startEditSeed(){ this.seedDraft = this.seed; this.seedEditing = true; },
 applySeed(){
-  if (this.seedDraft && this.seedDraft !== this.seed) { this.seed = this.seedDraft; this.touched(); this.build(); }
+  if (this.seedDraft && this.seedDraft !== this.seed) { this.seed = this.seedDraft; if (!this.kept.year) this.yearSeed = this.seed; this.touched(); this.build(); }
   this.seedEditing = false;
 },
 // Back from Review reloads this step from the server, so the sheet keeps
 // itself in this tab's sessionStorage on the way to Review and takes it
 // back once; a fresh visit from Start then gets a fresh calendar.
 memKey(){ return 'chronicle.calendarWizard.generate.' + (this.$root.dataset.campaign || ''); },
-memFields: ['recipe', 'culture', 'cultureSet', 'monthsOverride', 'weekOverride', 'moonsN', 'leap', 'fest', 'seasonsN', 'rnd', 'more', 'sky', 'hiddenMoon', 'hidden', 'suns', 'skyMoons', 'planets', 'seed', 'kept', 'keptOne', 'cal', 'summary', 'validOk', 'validText', 'view'],
+memFields: ['recipe', 'culture', 'cultureSet', 'monthsOverride', 'weekOverride', 'moonsN', 'leap', 'fest', 'seasonsN', 'rnd', 'more', 'sky', 'hiddenMoon', 'hidden', 'year', 'sun', 'nights', 'yearSeed', 'yearOut', 'yearEvents', 'yearWeather', 'suns', 'skyMoons', 'planets', 'seed', 'kept', 'keptOne', 'cal', 'summary', 'validOk', 'validText', 'view'],
 remember(){
   if (!this.cal) return;
   var self = this, out = {};
@@ -385,10 +446,16 @@ recall(){
 },
 toPreset(){
   var p = window.ChronicleGen.cal.toPreset({ format: 'chronicle-calendar-v1', version: 2, calendar: this.cal });
+  p.events = JSON.parse(this.yearEvents);
+  if (this.yearOut.eras) p.calendar.eras = JSON.parse(JSON.stringify(this.yearOut.eras));
+  p.calendar.sun = { kind: this.sun };
   if (this.hiddenMoon && this.hidden) {
-    p.calendar.moons = (p.calendar.moons || []).concat([this.hidden.moon]);
-    p.events = this.hidden.events;
+    p.calendar.moons = (p.calendar.moons || []).concat([Object.assign({}, this.hidden.moon)]);
+    var sky = Chronicle.calendarFirstYear.hiddenPayload(this.nights[this.hidden.moon.name], p.calendar.moons.length);
+    p.events = p.events.concat(this.hidden.events.map(function (e) { return sky ? Object.assign({}, e, { payload: sky }) : e; }));
   }
+  // The events name moons by their place in this list.
+  (p.calendar.moons || []).forEach(function (m, i) { m.ref = i + 1; });
   return p;
 },
 reviewJSON(){ return this.cal ? JSON.stringify(this.toPreset()) : ''; },
@@ -440,13 +507,38 @@ templ wizardGenDiceBtn(keptExpr, onClick, label string) {
 	</button>
 }
 
+// wizardGenYearPick is one choice of what the first year holds, from the
+// list the engine offers under the same key.
+templ wizardGenYearPick(key, label string) {
+	<label class="calv5-pickrow">
+		<span>{ label }</span>
+		<select class="calv5-inp" x-on:change={ fmt.Sprintf("setYear('%s', $event.target.value)", key) }>
+			<template x-for={ fmt.Sprintf("o in opts.%s", key) } x-bind:key="o[0]">
+				<option x-bind:value="o[0]" x-bind:selected={ fmt.Sprintf("o[0] === year.%s", key) } x-text="o[1]"></option>
+			</template>
+		</select>
+	</label>
+}
+
+// wizardGenYearChips is wizardGenYearPick for a short either-or choice.
+templ wizardGenYearChips(key, label string) {
+	<div class="calv5-pickrow">
+		<span>{ label }</span>
+		<div class="calv5-chips" role="group" aria-label={ label }>
+			<template x-for={ fmt.Sprintf("o in opts.%s", key) } x-bind:key="o[0]">
+				<button type="button" class="btn sm" x-bind:aria-pressed={ fmt.Sprintf("String(o[0] === year.%s)", key) } x-on:click={ fmt.Sprintf("setYear('%s', o[0])", key) } x-text="o[1]"></button>
+			</template>
+		</div>
+	</div>
+}
+
 // wizardGenerateBody is the Generate step itself.
 templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 	<h2 class="calv5-wz-h">Generate a calendar</h2>
 	if formError != "" {
 		<p class="calv5-err">{ formError }</p>
 	}
-	<div x-data={ wizardGenerateXData() } x-init="boot()" data-engine-src={ layouts.AssetURL("/static/js/widgets/chronicle_gen.js") } data-campaign={ campaignID }>
+	<div x-data={ wizardGenerateXData() } x-init="boot()" data-engine-src={ layouts.AssetURL("/static/js/widgets/chronicle_gen.js") } data-track-src={ layouts.AssetURL("/static/js/widgets/calendar_year_track.js") } data-year-src={ layouts.AssetURL("/static/js/widgets/calendar_first_year.js") } data-campaign={ campaignID }>
 		<template x-if="err">
 			<p class="calv5-err" x-text="err"></p>
 		</template>
@@ -478,25 +570,25 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 							<div class="calv5-step">
 								<span>Months</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('monthsOverride', -1, 1, 24)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer months" x-on:click="stepper('monthsOverride', -1, 1, 24)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="monthsOverride"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('monthsOverride', 1, 1, 24)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More months" x-on:click="stepper('monthsOverride', 1, 1, 24)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 							<div class="calv5-step">
 								<span>Days in a week</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('weekOverride', -1, 3, 14)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer days in a week" x-on:click="stepper('weekOverride', -1, 3, 14)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="weekOverride"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('weekOverride', 1, 3, 14)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More days in a week" x-on:click="stepper('weekOverride', 1, 3, 14)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 							<div class="calv5-step">
 								<span>Moons</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('moonsN', -1, 0, 5)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer moons" x-on:click="stepper('moonsN', -1, 0, 5)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="moonsN"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('moonsN', 1, 0, 5)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More moons" x-on:click="stepper('moonsN', 1, 0, 5)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 							<label class="calv5-toggle-row" style="margin-top:12px">
@@ -510,25 +602,25 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 							<div class="calv5-step">
 								<span>Suns</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('suns', -1, 1, 3)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer suns" x-on:click="stepper('suns', -1, 1, 3)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="suns"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('suns', 1, 1, 3)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More suns" x-on:click="stepper('suns', 1, 1, 3)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 							<div class="calv5-step">
 								<span>Moons</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('skyMoons', -1, 0, 4)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer moons" x-on:click="stepper('skyMoons', -1, 0, 4)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="skyMoons"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('skyMoons', 1, 0, 4)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More moons" x-on:click="stepper('skyMoons', 1, 0, 4)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 							<div class="calv5-step">
 								<span>Wandering planets</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('planets', -1, 0, 7)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer planets" x-on:click="stepper('planets', -1, 0, 7)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="planets"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('planets', 1, 0, 7)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More planets" x-on:click="stepper('planets', 1, 0, 7)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 						</div>
@@ -549,6 +641,19 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 						<input type="checkbox" x-on:change="toggleHiddenMoon()" x-bind:checked="hiddenMoon"/>
 						<span>A hidden moon players only glimpse <small>Adds a moon only you see, shown to players on a few set days and whenever its yearly event comes round</small></span>
 					</label>
+					<div class="calv5-bsec">
+						<h4>The first year</h4>
+						@wizardGenYearPick("weather", "Weather")
+						@wizardGenYearPick("events", "What happens")
+						<template x-if="year.events !== 'none'">
+							@wizardGenYearChips("busy", "How busy")
+						</template>
+						@wizardGenYearPick("sky", "Sights in the sky")
+						@wizardGenYearPick("history", "The ages before it")
+						<template x-if="year.events !== 'none' || year.sky !== 'none'">
+							@wizardGenYearChips("see", "Players see them")
+						</template>
+					</div>
 					<button type="button" class="btn quiet sm" style="margin-top:14px" x-on:click="more = !more" x-bind:aria-expanded="String(more)">
 						<span x-text="more ? 'Less' : 'More'"></span>
 					</button>
@@ -566,9 +671,9 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 								<div class="calv5-step" style="margin-top:10px">
 									<span>Seasons</span>
 									<span class="calv5-stepctl">
-										<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('seasonsN', -1, 0, 6)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+										<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer seasons" x-on:click="stepper('seasonsN', -1, 0, 6)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 										<b x-text="seasonsN"></b>
-										<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('seasonsN', 1, 0, 6)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+										<button type="button" class="calv5-ib" title="More" aria-label="More seasons" x-on:click="stepper('seasonsN', 1, 0, 6)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 									</span>
 								</div>
 								<label class="calv5-fld" style="margin-top:10px">
@@ -581,9 +686,9 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 							<div class="calv5-step">
 								<span>Seasons</span>
 								<span class="calv5-stepctl">
-									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer" x-on:click="stepper('seasonsN', -1, 0, 6)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="Fewer" aria-label="Fewer seasons" x-on:click="stepper('seasonsN', -1, 0, 6)"><i class="fa-solid fa-minus" aria-hidden="true"></i></button>
 									<b x-text="seasonsN"></b>
-									<button type="button" class="calv5-ib" title="More" aria-label="More" x-on:click="stepper('seasonsN', 1, 0, 6)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+									<button type="button" class="calv5-ib" title="More" aria-label="More seasons" x-on:click="stepper('seasonsN', 1, 0, 6)"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
 								</span>
 							</div>
 						</template>
@@ -630,16 +735,37 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 											<template x-if="!cell.blank">
 												<span class="num" x-text="cell.day"></span>
 											</template>
+											<template x-if="!cell.blank && dayItems(cell.day).length">
+												<span class="calv5-dots" x-bind:title="dayItems(cell.day).map(function (e) { return e.name; }).join(', ')">
+													<template x-for="(e, ei) in dayItems(cell.day).slice(0, 4)" x-bind:key="ei"><span class="calv5-dot" x-bind:data-lane="e.lane"></span></template>
+												</span>
+											</template>
 										</div>
 									</template>
 								</div>
 							</div>
+							<template x-if="dayItems().length">
+								<ul class="calv5-fy" x-bind:aria-label="'On the calendar in ' + cal.months[view.month - 1].name">
+									<template x-for="(e, ei) in dayItems()" x-bind:key="ei">
+										<li><b x-text="e.d"></b><span class="calv5-dot" x-bind:data-lane="e.lane"></span><span x-text="e.name"></span></li>
+									</template>
+								</ul>
+							</template>
+							@wizardGenPartHeader("year", "The first year")
+							<p class="calv5-wz-lead" style="max-width:none" x-text="yearLineOut()"></p>
 							@wizardGenPartHeader("name", "Name")
 							<input class="calv5-inp" type="text" x-model="cal.name" x-on:input="kept.name = true" maxlength="120"/>
 							@wizardGenPartHeader("shape", "The year")
 							<p class="calv5-wz-lead" style="max-width:none" x-text="yearLine()"></p>
 							@wizardGenPartHeader("era", "Era")
-							<input class="calv5-inp" type="text" x-model="cal.eras[0].name" x-on:input="kept.era = true" maxlength="120"/>
+							<input class="calv5-inp" type="text" x-model="cal.eras[0].name" x-on:input="kept.era = true" x-on:change="syncYear()" maxlength="120"/>
+							<template x-if="yearOut.eras && yearOut.eras.length > 1">
+								<ul class="calv5-fy" aria-label="The ages before it">
+									<template x-for="(e, ei) in yearOut.eras.slice(0, -1)" x-bind:key="ei">
+										<li><span class="calv5-swatch" x-bind:style="'background:' + e.color"></span><span x-text="e.name"></span><small x-text="e.start_year + ' to ' + e.end_year"></small></li>
+									</template>
+								</ul>
+							</template>
 							@wizardGenPartHeader("months", "Months")
 							<div class="calv5-blist">
 								<template x-for="(mo, i) in cal.months" x-bind:key="i">
@@ -679,10 +805,23 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 									@wizardGenPartHeader("moons", "Moons")
 									<div class="calv5-blist">
 										<template x-for="(mo, i) in cal.moons" x-bind:key="i">
-											<div class="calv5-brow">
-												<span class="calv5-swatch" x-bind:style="'background:' + mo.color"></span>
-												<input type="text" class="nm" x-model="mo.name" x-on:input="kept.moons = true" maxlength="100"/>
-												<span class="calv5-meta" x-text="mo.cycle_days + ' d'"></span>
+											<div>
+												<div class="calv5-brow">
+													<span class="calv5-swatch" x-bind:style="'background:' + mo.color"></span>
+													<input type="text" class="nm" x-model="mo.name" x-on:focus="$el.dataset.was = mo.name" x-on:input="kept.moons = true" x-on:change="renamed($el.dataset.was, mo.name)" maxlength="100"/>
+													<span class="calv5-meta" x-text="mo.cycle_days + ' d'"></span>
+												</div>
+												<div class="calv5-night">
+													<span>Full</span>
+													<select x-bind:aria-label="'What ' + mo.name + ' does when it is full'" x-on:change="setNight(mo.name, 'type', $event.target.value)">
+														<template x-for="n in opts.nights" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(mo.name).type" x-text="n[1]"></option></template>
+													</select>
+													<template x-if="nightOf(mo.name).type">
+														<select x-bind:aria-label="'How often for ' + mo.name" x-on:change="setNight(mo.name, 'often', $event.target.value)">
+															<template x-for="n in opts.often" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(mo.name).often" x-text="n[1]"></option></template>
+														</select>
+													</template>
+												</div>
 											</div>
 										</template>
 										<template x-if="hidden">
@@ -692,19 +831,33 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 												<span class="calv5-meta" x-text="hidden.moon.cycle_days + ' d · hidden'"></span>
 											</div>
 										</template>
+										<template x-if="hidden">
+											<div class="calv5-night">
+												<span>Its night</span>
+												<select x-bind:aria-label="'What ' + hidden.moon.name + ' does on its yearly night'" x-on:change="setNight(hidden.moon.name, 'type', $event.target.value)">
+													<template x-for="n in opts.nights" x-bind:key="n[0]"><option x-bind:value="n[0]" x-bind:selected="n[0] === nightOf(hidden.moon.name).type" x-text="n[1]"></option></template>
+												</select>
+											</div>
+										</template>
 									</div>
 									<template x-if="hidden">
 										<p class="calv5-wz-lead" style="max-width:none;margin-top:8px" x-text="hidden.summary"></p>
 									</template>
 								</div>
 							</template>
+							<div class="calv5-phead"><h4>The sun</h4></div>
+							<div class="calv5-chips" role="group" aria-label="The sun">
+								<template x-for="o in opts.suns" x-bind:key="o[0]">
+									<button type="button" class="btn sm" x-bind:aria-pressed="String(o[0] === sun)" x-on:click="sun = o[0]; touched()" x-text="o[1]"></button>
+								</template>
+							</div>
 							<template x-if="cal.festivals && cal.festivals.length">
 								<div>
 									@wizardGenPartHeader("festivals", "Festivals")
 									<div class="calv5-blist">
 										<template x-for="(f, i) in cal.festivals" x-bind:key="i">
 											<div class="calv5-brow">
-												<input type="text" class="nm" x-model="f.name" x-on:input="kept.festivals = true" maxlength="100"/>
+												<input type="text" class="nm" x-model="f.name" x-on:input="kept.festivals = true" x-on:change="syncYear()" maxlength="100"/>
 											</div>
 										</template>
 									</div>
@@ -728,6 +881,7 @@ templ wizardGenerateBody(campaignID, csrfToken, formError string) {
 				<input type="hidden" name="csrf_token" value={ csrfToken }/>
 				<input type="hidden" name="generated_json" x-bind:value="reviewJSON()"/>
 				<input type="hidden" name="hidden_moon_json" x-bind:value="hiddenJSON()"/>
+				<input type="hidden" name="first_year_json" x-bind:value="yearWeather"/>
 				<div style="margin-top:18px;display:flex;gap:8px;align-items:center">
 					<button
 						type="button"

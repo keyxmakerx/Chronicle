@@ -99,8 +99,11 @@ func (h *Handler) Index(c *echo.Context) error {
 		for _, cal := range full {
 			if cal.ID == newID {
 				data.JustCreated, data.NewCalendarID = cal.Name, cal.ID
-				if c.QueryParam("note") == "reveals" {
+				switch c.QueryParam("note") {
+				case "reveals":
 					data.CreatedNote = "The hidden moon's reveal days could not be added. Add them from the moon's panel while editing the calendar."
+				case "weather":
+					data.CreatedNote = "The first year's weather could not be added. Use Fill the rest of the year while editing the calendar."
 				}
 				break
 			}

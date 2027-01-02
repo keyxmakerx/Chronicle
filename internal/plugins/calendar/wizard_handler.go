@@ -382,10 +382,13 @@ func (h *Handler) WizardCreate(c *echo.Context) error {
 	// plan in the round-tripped JSON is dropped. A kept one is checked again
 	// here because the Review form carries it back as client data.
 	if form.Source != "generate" {
-		ir.MoonReveals = nil
+		ir.MoonReveals, ir.FirstYear = nil, nil
 	} else if err := validateMoonRevealPlans(ir); err != nil {
 		return apperror.NewBadRequest(apperror.UserMessage(err, "the hidden moon's reveals are not valid"))
+	} else if err := validateFirstYear(ir); err != nil {
+		return apperror.NewBadRequest(apperror.UserMessage(err, "the first year's weather is not valid"))
 	}
+	ir.OwnEvents = form.Source == "generate"
 
 	// Reflect exactly what the owner submitted, not the source's own
 	// defaults, so CreateCalendarFromImport validates (and, on failure, the
@@ -423,6 +426,10 @@ func (h *Handler) WizardCreate(c *echo.Context) error {
 		slog.Error("calendar: wizard created a calendar but not its moon reveals",
 			slog.String("calendar_id", cal.ID), slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 		redirect += "&note=reveals"
+	} else if err := applyFirstYear(ctx, h.svc, cc.Campaign.ID, cal, ir.FirstYear); err != nil {
+		slog.Error("calendar: wizard created a calendar but not its first year's weather",
+			slog.String("calendar_id", cal.ID), slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
+		redirect += "&note=weather"
 	}
 	return middleware.HTMXRedirect(c, redirect)
 }

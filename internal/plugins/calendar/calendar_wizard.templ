@@ -403,7 +403,13 @@ templ wizardStructureSummary(ir *ImportResult) {
 		<div class="calv5-rgrp">
 			<h4>Events</h4>
 			<ul>
-				<li><b>{ fmt.Sprintf("%d", len(ir.Events)) }</b> carried over</li>
+				<li><b>{ fmt.Sprintf("%d", len(ir.Events)) }</b> { nounFor(len(ir.Events), "event", "events") }</li>
+				if n := len(ir.Festivals); n > 0 {
+					<li><b>{ fmt.Sprintf("%d", n) }</b> { nounFor(n, "yearly festival", "yearly festivals") }</li>
+				}
+				if ir.FirstYear != nil {
+					<li><b>{ fmt.Sprintf("%d", len(ir.FirstYear.Days)) }</b> days of weather</li>
+				}
 			</ul>
 		</div>
 	</div>

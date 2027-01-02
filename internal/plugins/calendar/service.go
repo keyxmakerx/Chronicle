@@ -1730,7 +1730,7 @@ func (s *calendarService) applyImportedEvents(ctx context.Context, calendarID, c
 		}
 	}
 
-	if created > 0 {
+	if created > 0 && !ir.OwnEvents {
 		ir.Warnings = append(ir.Warnings,
 			"Imported events default to Director-only visibility; share individually if players should see them.")
 	}
@@ -1797,6 +1797,10 @@ func (s *calendarService) applyImportedEvent(ctx context.Context, calendarID str
 	}
 	if ee.MovedFromYear != nil && ee.MovedFromMonth != nil && ee.MovedFromDay != nil {
 		input.MovedFrom = &DayDate{Year: *ee.MovedFromYear, Month: *ee.MovedFromMonth, Day: *ee.MovedFromDay}
+	}
+
+	if ir.OwnEvents && ee.Visibility == "everyone" {
+		input.Visibility = "everyone"
 	}
 
 	var skyNote string

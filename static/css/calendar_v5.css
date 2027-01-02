@@ -407,6 +407,19 @@ html[data-theme="dark"] .calv5 {
 .calv5-meta { font: 500 11.5px/1 var(--sans, sans-serif); color: var(--mut); white-space: nowrap; }
 .calv5-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px var(--hair2); }
 .calv5-mg-day.rest { background: var(--paper2); }
+/* The Generate step's first year: one choice a row, and what it put on the month shown. */
+.calv5-pickrow { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 8px; font: 500 12.5px/1.4 var(--sans, sans-serif); color: var(--ink2); }
+.calv5-pickrow .calv5-chips { margin: 0; }
+.calv5-night { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px 20px; font: 500 11.5px/1 var(--sans, sans-serif); color: var(--mut); }
+.calv5-night select { height: 30px; min-width: 0; padding: 0 6px; border-radius: 8px; border: 1px solid var(--edge); background: var(--paper2); font: 500 12px/1 var(--sans, sans-serif); color: var(--ink); }
+.calv5-fy { margin: 10px 0 0; padding: 0; list-style: none; max-height: 190px; overflow-y: auto; }
+.calv5-fy li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--hair2); font: 500 12.5px/1.35 var(--sans, sans-serif); color: var(--ink); }
+.calv5-fy li:first-child { border-top: 0; }
+.calv5-fy li b { flex: none; width: 1.8em; text-align: right; font-weight: 600; color: var(--mut); font-variant-numeric: tabular-nums; }
+.calv5-fy li small { margin-left: auto; color: var(--mut); font-size: 11.5px; }
+.calv5-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ink2); }
+.calv5-dot[data-lane="festival"] { background: var(--gold); }
+.calv5-dot[data-lane="sky"] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink2); }
 
 @media (max-width: 640px) {
   .calv5-wrap { padding: 12px 12px 32px; }

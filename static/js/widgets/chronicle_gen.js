@@ -223,6 +223,18 @@ function fill(tpl, vars) {
 /* ── Colour ── */
 /* Colours are stored as short oklch() strings: Chronicle's old colour columns were VARCHAR(20), and
    "oklch(0.62 0.13 245)" is exactly 20 characters, so lightness and chroma keep two decimals and hue none. */
+/* An 'oklch(L C H)' colour as #rrggbb, the only form a stored calendar keeps (an import turns any other
+   into grey). Anything else comes back as it was. */
+function hexColor(c) {
+  var m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(c || '');
+  if (!m) return c;
+  var L = +m[1], a = m[2] * Math.cos(m[3] * Math.PI / 180), b = m[2] * Math.sin(m[3] * Math.PI / 180);
+  var l = Math.pow(L + 0.3963377774 * a + 0.2158037573 * b, 3), n = Math.pow(L - 0.1055613458 * a - 0.0638541728 * b, 3), s = Math.pow(L - 0.0894841775 * a - 1.2914855480 * b, 3);
+  return '#' + [4.0767416621 * l - 3.3077115913 * n + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * n - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * n + 1.7076147010 * s].map(function (v) {
+    v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    return ('0' + Math.round(clamp(v, 0, 1) * 255).toString(16)).slice(-2);
+  }).join('');
+}
 function oklch(L, C, H) { return 'oklch(' + clamp(L, 0, 1).toFixed(2) + ' ' + clamp(C, 0, 0.37).toFixed(2) + ' ' + Math.round(mod(H, 360)) + ')'; }
 function hexToRgb(hex) {
   var h = String(hex).replace('#', '');
@@ -5615,8 +5627,8 @@ var CAL_TEMPLATES = {
 var CAL_YEAR = { pastoral: [1100, 1600], nautical: [300, 700], dwarven: [3000, 5000], elven: [200, 900], desert: [800, 1500], imperial: [600, 1300], fey: [60, 400], grim: [900, 1400] };
 var SEASON_COLOURS = { winter: 'oklch(0.65 0.05 240)', spring: 'oklch(0.65 0.10 140)', summer: 'oklch(0.72 0.12 85)', autumn: 'oklch(0.58 0.12 40)', wet: 'oklch(0.60 0.10 205)', dry: 'oklch(0.70 0.10 80)' };
 var EXPORT_KEYS = {
-  calendar: 'name description mode epoch_name current_year current_month current_day current_hour current_minute hours_per_day minutes_per_hour seconds_per_minute leap_year_every leap_year_offset tracks_real_time real_time_zone month_starts_new_week months weekdays moons seasons eras cycles festivals weather',
-  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color hidden_from_players',
+  calendar: 'name description mode epoch_name current_year current_month current_day current_hour current_minute hours_per_day minutes_per_hour seconds_per_minute leap_year_every leap_year_offset tracks_real_time real_time_zone month_starts_new_week months weekdays moons seasons eras cycles festivals weather sun',
+  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color hidden_from_players ref',
   season: 'name start_month start_day end_month end_day description color weather_effect', era: 'name start_year end_year description color sort_order',
   festival: 'name month day after_month description color icon sort_order'
 };
@@ -5790,6 +5802,7 @@ function runCalendarGen(opts) {
     });
     if (fests.length) cal.festivals = fests;
   }
+  [cal.seasons, cal.eras].forEach(function (l) { l.forEach(function (o) { o.color = hexColor(o.color); }); });
   var preset = { format: 'chronicle-calendar-v1', version: 2, calendar: cal };
   var check = validatePreset(preset);
   var reg = cal.months.filter(function (m) { return !m.is_intercalary && m.days > 0; }), feasts = cal.months.filter(function (m) { return m.is_intercalary; });
@@ -5921,6 +5934,7 @@ function runCalendarFromSky(opts) {
     });
     if (fests.length) cal.festivals = fests;
   }
+  [cal.seasons, cal.eras].forEach(function (l) { l.forEach(function (o) { o.color = hexColor(o.color); }); });
   var preset = { format: 'chronicle-calendar-v1', version: 2, calendar: cal };
   var check = validatePreset(preset);
   var reg = cal.months.filter(function (m) { return !m.is_intercalary; }), feasts = cal.months.filter(function (m) { return m.is_intercalary; });
@@ -6175,7 +6189,7 @@ var API = {
   run: run,
   randomSeed: randomSeed,
   generators: generatorList(),
-  cal: { from: makeCal, scope: function (calendar, scope) { var c = makeCal(calendar); var s = resolveScope(c, scope); return { days: s.days.map(c.fromAbs), label: s.label, kind: s.kind }; }, validatePreset: validatePreset, toPreset: toPreset },
+  cal: { from: makeCal, scope: function (calendar, scope) { var c = makeCal(calendar); var s = resolveScope(c, scope); return { days: s.days.map(c.fromAbs), label: s.label, kind: s.kind }; }, validatePreset: validatePreset, toPreset: toPreset, hexColor: hexColor },
   recipes: {
     builtIn: function (generatorId) { return ownKeys(BUILTIN_RECIPES).filter(function (k) { return !generatorId || BUILTIN_RECIPES[k].generator === generatorId; }).map(function (k) { return clone(BUILTIN_RECIPES[k]); }); },
     get: function (id) { return BUILTIN_RECIPES[id] ? clone(BUILTIN_RECIPES[id]) : null; },

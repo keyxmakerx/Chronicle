@@ -1497,7 +1497,10 @@
   window.Chronicle = window.Chronicle || {};
   Chronicle.calendarYearTrack = {
     // calendar_editor.js calls this once per editor and keeps the result.
-    attach: function (editor) { return new YearTrack(editor); }
+    attach: function (editor) { return new YearTrack(editor); },
+    // The pure makers, for calendar_first_year.js: a new calendar's first
+    // year is made and marked exactly as a fill is.
+    parts: { RECIPES: RECIPES, BUSY: BUSY, SEE: SEE, blankDraft: blankDraft, rollFillLane: rollFillLane, rollFillWeather: rollFillWeather, weatherSetup: weatherSetup, createBody: createBody }
   };
 
   // Pure helpers, exposed for test/js/calendar_year_track.test.mjs.

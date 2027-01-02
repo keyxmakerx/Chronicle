@@ -32,17 +32,12 @@ import (
 )
 
 // maxGeneratedCalendarSize caps the Generate step's client-serialised
-// preset. A real generated calendar (bounded by the engine's own recipe
-// schema: a couple dozen months/weekdays at most, a handful of moons/
-// seasons, one era) is a few KB of JSON — this is a generous multiple of
-// that, existing only to give a tampered payload a clear error before
-// parseChronicle ever runs. Unlike the wizard's other import routes, this
-// one is deliberately NOT in app.go's calendarImportPathPattern skip list:
-// a generated calendar never needs anything close to their 10MB allowance,
-// so it stays under Echo's ordinary global 2MB body limit, and this is the
-// friendlier error for a payload well under that but still absurd for
-// anything the generator itself would ever produce.
-const maxGeneratedCalendarSize = 256 * 1024
+// preset, a first year's events included: a real one is well under 200 KB.
+// It only gives a tampered payload a clear error before parseChronicle
+// runs. This route is deliberately not in app.go's
+// calendarImportPathPattern skip list: a generated calendar stays under
+// Echo's ordinary 2MB body limit, its weather (maxFirstYearSize) included.
+const maxGeneratedCalendarSize = 768 * 1024
 
 // parseGeneratedCalendarJSON re-derives an *ImportResult from the Generate
 // step's client-side engine output (ChronicleGen.cal.toPreset()'s
@@ -94,6 +89,12 @@ func (h *Handler) WizardGeneratePreview(c *echo.Context) error {
 	if err == nil {
 		ir.MoonReveals = plans
 		err = validateMoonRevealPlans(ir)
+	}
+	if err == nil {
+		ir.FirstYear, err = parseFirstYear(c.FormValue("first_year_json"))
+	}
+	if err == nil {
+		err = validateFirstYear(ir)
 	}
 	if err != nil {
 		body := wizardGenerateBody(cc.Campaign.ID, middleware.GetCSRFToken(c), apperror.UserMessage(err, "couldn't use that generated calendar"))
