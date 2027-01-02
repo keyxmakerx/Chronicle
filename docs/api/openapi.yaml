@@ -3574,9 +3574,11 @@ paths:
                 characterId: {type: string}
                 amount: {type: number}
                 reason: {type: string}
+                questId: {type: string, description: "With rewardId, the quest's record of what was paid decides whether this runs"}
+                rewardId: {type: string}
       responses:
         "200":
-          description: The payment
+          description: "The payment, or {alreadyPaid: true} for a named step the quest already records"
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
@@ -3600,9 +3602,11 @@ paths:
               properties:
                 characterId: {type: string}
                 itemId: {type: string}
+                questId: {type: string, description: "With rewardId, the quest's record of what was paid decides whether this runs"}
+                rewardId: {type: string}
       responses:
         "200":
-          description: {itemName, characterName}
+          description: "{itemName, characterName}, or {alreadyPaid: true} for a named step the quest already records"
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":

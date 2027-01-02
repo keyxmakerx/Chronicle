@@ -29,6 +29,8 @@ type QuestAPIService interface {
 	Quest(ctx context.Context, campaignID, userID, entityID string, players bool) (any, error)
 	PutQuest(ctx context.Context, campaignID, userID, entityID string, body []byte) (any, error)
 	Party(ctx context.Context, campaignID, userID string) (any, error)
+	// Pay and Give run a step of a quest's hand-out at most once when it is
+	// named (QuestStep), and otherwise whenever they are called.
 	Pay(ctx context.Context, campaignID, userID string, in QuestPay) (any, error)
 	Give(ctx context.Context, campaignID, userID string, in QuestGive) (any, error)
 }
@@ -40,8 +42,17 @@ type QuestHome struct {
 	ID   string
 }
 
+// QuestStep names the reward a payment hands out, so the quest's own record
+// of what was paid decides whether it still runs. A module that does not
+// send it pays without that record.
+type QuestStep struct {
+	QuestID  string `json:"questId"`
+	RewardID string `json:"rewardId"`
+}
+
 // QuestPay is coins for one character's sheet, in the sheet's main unit.
 type QuestPay struct {
+	QuestStep
 	CharacterID string  `json:"characterId"`
 	Amount      float64 `json:"amount"`
 	Reason      string  `json:"reason"`
@@ -49,6 +60,7 @@ type QuestPay struct {
 
 // QuestGive is one reward item for one character.
 type QuestGive struct {
+	QuestStep
 	CharacterID string `json:"characterId"`
 	ItemID      string `json:"itemId"`
 }
@@ -175,7 +187,7 @@ func (h *QuestAPIHandler) Party(c *echo.Context) error {
 }
 
 // Pay adds coins to one character's sheet.
-// POST /api/v1/campaigns/:id/quests/pay {characterId, amount, reason}
+// POST /api/v1/campaigns/:id/quests/pay {characterId, amount, reason, questId?, rewardId?}
 func (h *QuestAPIHandler) Pay(c *echo.Context) error {
 	uid, err := h.dmUser(c)
 	if err != nil {
@@ -190,7 +202,7 @@ func (h *QuestAPIHandler) Pay(c *echo.Context) error {
 }
 
 // Give hands one reward item to one character.
-// POST /api/v1/campaigns/:id/quests/give {characterId, itemId}
+// POST /api/v1/campaigns/:id/quests/give {characterId, itemId, questId?, rewardId?}
 func (h *QuestAPIHandler) Give(c *echo.Context) error {
 	uid, err := h.dmUser(c)
 	if err != nil {
