@@ -1072,7 +1072,10 @@ func (s *calendarService) hideFromPlayer(ctx context.Context, cal *Calendar, cam
 
 // dropHiddenMoonIDs takes the ids of moons hidden from players out of each
 // event payload's moons list. The id alone tells a player the moon exists, so
-// it goes even though no name travels with it. Events are copied, never
+// it goes even though no name travels with it. It stays only where a reveal
+// has already shown players that moon on one of the event's own days: they
+// have seen what the event does to it, and without the id their sky would
+// draw the revealed moon as an ordinary one. Events are copied, never
 // edited in place, and a payload with no moons is returned as it was.
 func (s *calendarService) dropHiddenMoonIDs(ctx context.Context, cal *Calendar, events []Event) ([]Event, error) {
 	named := false
@@ -1085,21 +1088,82 @@ func (s *calendarService) dropHiddenMoonIDs(ctx context.Context, cal *Calendar, 
 	if !named {
 		return events, nil
 	}
-	moons, err := s.calRepo.GetMoons(ctx, cal.ID)
-	if err != nil {
+	probe := *cal
+	if err := s.loadMoons(ctx, &probe); err != nil {
 		return nil, fmt.Errorf("load moons: %w", err)
 	}
-	visible := make(map[int]bool, len(moons))
-	for _, m := range moons {
-		if !m.HiddenFromPlayers {
-			visible[m.ID] = true
+	visible := make(map[int]bool, len(probe.Moons))
+	revealed := false
+	for i := range probe.Moons {
+		visible[probe.Moons[i].ID] = !probe.Moons[i].HiddenFromPlayers
+		revealed = revealed || (probe.Moons[i].HiddenFromPlayers && len(probe.Moons[i].Reveals) > 0)
+	}
+	var seen map[string]map[int]bool
+	if revealed && probe.hasCurrentDate() {
+		var err error
+		if seen, err = s.moonsSeenOnEvents(ctx, &probe, events, visible); err != nil {
+			return nil, err
 		}
 	}
 	out := make([]Event, len(events))
 	copy(out, events)
 	for i := range out {
-		if out[i].Payload != nil {
-			out[i].Payload = payloadKeepingMoons(out[i].Payload, visible)
+		if out[i].Payload == nil {
+			continue
+		}
+		keep := visible
+		if more := seen[out[i].ID]; len(more) > 0 {
+			keep = make(map[int]bool, len(visible))
+			for id, ok := range visible {
+				keep[id] = ok || more[id]
+			}
+		}
+		out[i].Payload = payloadKeepingMoons(out[i].Payload, keep)
+	}
+	return out, nil
+}
+
+// moonsSeenOnEvents finds, by event id, the hidden moons an event's payload
+// names that a reveal has already shown players on a day of that event, up to
+// the calendar's current date. cal carries its moons with their reveals.
+func (s *calendarService) moonsSeenOnEvents(ctx context.Context, cal *Calendar, events []Event, visible map[int]bool) (map[string]map[int]bool, error) {
+	var asked []Event
+	for _, e := range events {
+		for _, id := range payloadMoons(e.Payload) {
+			if !visible[id] {
+				asked = append(asked, e)
+				break
+			}
+		}
+	}
+	if len(asked) == 0 {
+		return nil, nil
+	}
+	var err error
+	if cal.Seasons, err = s.calRepo.GetSeasons(ctx, cal.ID); err != nil {
+		return nil, fmt.Errorf("load seasons: %w", err)
+	}
+	if err := s.resolveMoonReveals(ctx, cal); err != nil {
+		return nil, err
+	}
+	x, err := s.expanderFor(ctx, cal, asked)
+	if err != nil {
+		return nil, err
+	}
+	today, todayAbs := cal.currentDate(), cal.CurrentDayIndex()
+	out := map[string]map[int]bool{}
+	for i := range asked {
+		days, _ := eventRevealSpans(x, &asked[i], today)
+		for _, id := range payloadMoons(asked[i].Payload) {
+			for m := range cal.Moons {
+				if cal.Moons[m].ID != id || !spansMeetBy(cal.Moons[m].revealSpans, days, todayAbs) {
+					continue
+				}
+				if out[asked[i].ID] == nil {
+					out[asked[i].ID] = map[int]bool{}
+				}
+				out[asked[i].ID][id] = true
+			}
 		}
 	}
 	return out, nil
@@ -1556,6 +1620,9 @@ func (s *calendarService) CreateCalendarFromImport(ctx context.Context, campaign
 
 	if err := s.applyImportedEvents(ctx, cal.ID, campaignID, ir); err != nil {
 		return nil, cleanupOnFailure(fmt.Errorf("apply imported events: %w", err))
+	}
+	if err := s.applyImportedFestivals(ctx, cal.ID, campaignID, year, ir); err != nil {
+		return nil, cleanupOnFailure(fmt.Errorf("apply imported festivals: %w", err))
 	}
 
 	// A failure past this point is a read of data already fully and validly

@@ -381,3 +381,15 @@ test('toPreset keeps a moon\'s hidden flag so the preset the wizard posts carrie
   assert.equal(p.calendar.moons[p.calendar.moons.length - 1].hidden_from_players, true);
   assert.equal(G.cal.validatePreset(p).ok, true);
 });
+
+test('a festival the calendar keeps is that turn of the year, not a second one beside it', () => {
+  const made = G.calendar.generate({ recipe: 'calendar.gregorian-like', seed: 'feasts' }).preset.calendar;
+  assert.ok(made.festivals.length >= 3);
+  const evs = G.events.generate({ calendar: made, recipe: 'events.market-town', seed: 's1', scope: { range: { from: { year: made.current_year, month: 1, day: 1 }, to: { year: made.current_year + 1, month: 1, day: 1 } } } }).events;
+  const turns = evs.filter((e) => ['winterSolstice', 'springEquinox', 'summerSolstice', 'autumnEquinox'].includes(e.gen.anchor));
+  for (const f of made.festivals) {
+    const e = turns.find((t) => t.name === f.name);
+    assert.ok(e, f.name + ' is on the calendar');
+    assert.deepEqual([e.month, e.day, e.recurrence_type], [f.month, f.day, 'yearly']);
+  }
+});

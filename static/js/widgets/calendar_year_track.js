@@ -939,7 +939,11 @@
     var recipe = G.recipes.get(D.recipe[lane]);
     if (lane === 'events') recipe.details = assign({}, recipe.details, { density: +D.busy });
     var res = G.mass.fillRestOfYear({ generator: lane, calendar: cal, seed: D.seed, recipe: recipe, nonce: 'f' + D.n[lane], existing: pins });
-    D.ev = D.ev.filter(function (e) { return e._lane !== lane; }).concat(fromToday(res.items, D.from).map(function (e) { return assign({}, e, { _lane: lane }); }));
+    // A festival the calendar already keeps every year isn't made twice.
+    var kept = {}, day = function (e) { return String(e.name).toLowerCase() + '|' + e.month + '|' + e.day; };
+    (D.standing || []).forEach(function (e) { if (e.is_recurring) kept[day(e)] = true; });
+    var items = res.items.filter(function (e) { return !(e.is_recurring && kept[day(e)]); });
+    D.ev = D.ev.filter(function (e) { return e._lane !== lane; }).concat(fromToday(items, D.from).map(function (e) { return assign({}, e, { _lane: lane }); }));
   }
   // A fill covers today to the year's end, but the engine places a span by its
   // peak, so one can begin before today. Brings each item inside: an event
@@ -1073,6 +1077,7 @@
       var G = window.ChronicleGen, cal = self.cal(), D = blankDraft('fill', randomSeed()), setup = self.setup(settings);
       D.setup = setup;
       D.from = { year: now.year, month: now.month, day: now.day };
+      D.standing = self.savedEvents(y);
       D.remove = fillReplaces(self.savedEvents(y), now);
       D.retire = fillRetires(self.savedEvents(y), now);
       rollFillLane(G, cal, D, 'events'); rollFillLane(G, cal, D, 'sky');
