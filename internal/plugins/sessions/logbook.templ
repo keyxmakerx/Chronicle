@@ -478,7 +478,13 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 // logbookMargin is what the party wrote on the night, and where an open night's
 // reader adds theirs.
 templ logbookMargin(v logbookView, n logbookEntry) {
-	<div class="lb-margin" data-lb-margin>
+	<div
+		class="lb-margin"
+		data-lb-margin
+		if v.WhoSees != "" {
+			data-lb-sees={ v.WhoSees }
+		}
+	>
 		if n.Writing && n.Detail != nil && len(n.Detail.Kept) > 0 {
 			<p class="lb-cap cb-group">From the evening</p>
 			<p class="lb-note">Only the { layouts.GMTerm(ctx) } sees these until you use one.</p>
@@ -510,7 +516,7 @@ templ logbookMargin(v logbookView, n logbookEntry) {
 							</p>
 						} else {
 							<div class="lb-words" data-lb-words>
-								@templ.Raw(it.HTML)
+								@templ.Raw(lineWords(it))
 							</div>
 						}
 						<div class="lb-by">

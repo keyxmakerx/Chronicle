@@ -34,6 +34,7 @@ type MailSender interface {
 // Handler processes HTTP requests for the sessions plugin.
 type Handler struct {
 	svc          SessionService
+	hiddenPages  HiddenPageSource
 	memberLister campaigns.MemberLister
 	eventSource  SessionEventSource
 	worldWords   WorldDateWorder
