@@ -7,8 +7,8 @@
 // 100ms; the card stays face down and shows nothing of itself until the person
 // turns it; Draw another sets the card aside into the drawn row and lifts the
 // fan back to the stage; put back, the drawn row, refusals in the server's
-// words, offline, Calm and Off, phone targets, the section's rows, Quick draw,
-// the card menu and Choose decks, and the pop-up that comes once.
+// words, offline, Calm and Off, phone targets, the section's picks and buttons,
+// dragging a card to a face and Choose decks, and the pop-up that comes once.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ const SERVER = `(function () {
   var NAMES = ['The Tide Withdraws','The Lantern Keeps Burning','The Drowned Bell Rings','Gulls Circle the Chapel','Salt in the Well','Red Sails at Dawn','A Kind Word from a Smuggler','A Stranger Pays in Old Coin','Fog Hides the Road'];
   var BACK = '<div class="dk-card dk-back dk-s-tall dk-sz-hand" aria-hidden="true"><span class="dk-bfr"><span class="dk-bw">OMENS</span></span></div>';
   function mk(name, who, n, shape) { var pile = []; for (var i = 1; i <= n; i++) pile.push(name[0].toLowerCase() + i); return { name: name, who: who, shape: shape || 'tall', turn: 'flip', pile: pile, shown: [], drawsLeft: 3 }; }
-  var srv = window.__srv = { latency: 30, offline: false, viewer: 'director', calls: [], refuse: '', seen: {}, fresh: [], picks: null, handN: 0, held: [],
+  var srv = window.__srv = { latency: 30, offline: false, viewer: 'director', calls: [], refuse: '', seen: {}, fresh: [], picks: null, handN: 0, held: [], out: [], asked: [],
     decks: { d1: mk('Omens', 'Events', 9), d2: mk('Fates', 'The party', 7), d3: mk('Boons', 'Brannoc', 6, 'standard') } };
   function nameOf(id) { return NAMES[(parseInt(id.slice(1), 10) - 1) % NAMES.length]; }
   function plate(id, size) { return '<div class="dk-card dk-plate dk-s-tall dk-sz-' + size + '" aria-label="' + nameOf(id) + ', Omen"><b class="dk-name">' + nameOf(id) + '</b></div>'; }
@@ -60,21 +60,38 @@ const SERVER = `(function () {
     if (!d.pile.length) { refusal = 'nothing left in this deck'; can = false; }
     else if (dir() && d.shown.length >= 5) { refusal = 'five cards are already drawn. Use one or put one back first'; can = false; }
     else if (!dir() && d.drawsLeft <= 0) { refusal = 'no draws left'; can = false; }
-    return { deckId: did, name: d.name, sub: d.who + ' · ' + d.pile.length + ' left', shape: d.shape, turn: d.turn, pile: d.pile.length, fan: Math.min(7, d.pile.length), backHtml: BACK, canDraw: can, refusal: refusal,
+    return { deckId: did, name: d.name, sub: d.who + ' · ' + d.pile.length + ' left', shape: d.shape, turn: d.turn, pile: d.pile.length, fan: Math.min(7, d.pile.length), backHtml: BACK, canDraw: can, canShow: srv.canShow !== false, refusal: refusal,
       drawsLeft: dir() ? null : d.drawsLeft, heroId: dir() ? '' : 'h1', shown: dir() ? d.shown.map(function (id) { return { copyId: id, html: shownHtml(id) }; }) : [] };
   }
-  function row(did) {
-    var d = srv.decks[did], n = d.shown.length;
-    return '<div class="dkd-deck" data-dkd-deck="' + did + '" data-name="' + d.name + '"><button type="button" data-dkd-row aria-expanded="false" aria-controls="m-' + did + '"><span class="dkd-back" aria-hidden="true"><div class="dk-card dk-back dk-s-tall dk-sz-row"></div></span><span><span class="dkd-name">' + d.name + '</span><span data-dkd-sub>' + d.who + ' · ' + d.pile.length + ' left' + (n ? ' · ' + n + ' drawn' : '') + '</span></span><svg class="dkd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>'
-      + '<div id="m-' + did + '" data-dkd-acts hidden><button type="button" class="btn-primary dkd-btn" data-dkd-draw>Draw</button><button type="button" class="dkd-word" data-dkd-quick>Quick draw</button></div>'
-      + '<div data-dkd-shown>' + d.shown.map(function (id) { return '<button type="button" data-dkd-copy="' + id + '" aria-haspopup="menu" aria-expanded="false" aria-label="' + nameOf(id) + '. Press for its menu.">' + compact(id) + '</button>'; }).join('') + '</div><p data-dkd-err role="alert" hidden></p></div>';
+  // The section as screen.templ writes it: the decks, the cards the Director
+  // holds, who draws and which card, and what is out.
+  var HEROES = [['h1', 'Brannoc', true], ['h2', 'Isolde Varr', true], ['h3', 'Sorrel', false]];
+  function deckHtml(did, rest) {
+    var d = srv.decks[did];
+    return '<button type="button" class="dkd-deck" aria-pressed="false" data-dkd-deck="' + did + '" data-name="' + d.name + '" data-pile="' + d.pile.length + '" data-out="' + srv.out.length + '"' + (rest ? ' data-dkd-rest hidden' : '') + '><span class="dkd-back" aria-hidden="true"><div class="dk-card dk-back dk-s-tall dk-sz-hand"></div></span><span class="dkd-txt"><span class="dkd-name">' + d.name + '</span><span class="dkd-sub">' + d.pile.length + ' left</span></span></button>';
   }
+  function who(attr, h) { return '<button type="button" class="dkd-who" role="radio" aria-checked="false" ' + attr + '="' + h[0] + '"' + (h[0][0] === 'h' ? ' data-name="' + h[1] + '"' : '') + (h[2] ? ' data-player' : '') + '><span class="dkd-face" aria-hidden="true">' + h[1][0] + '</span><span>' + h[1] + '</span></button>'; }
+  function wordBtn(attr, t) { return '<button type="button" class="dkd-word" ' + attr + '>' + t + '</button>'; }
   function screen() {
-    var all = Object.keys(srv.decks), picked = srv.picks || all.slice(0, 2), rest = all.filter(function (k) { return picked.indexOf(k) < 0; });
-    return '<div data-dkd-screen data-campaign="c1">' + picked.map(row).join('')
-      + (rest.length ? '<button type="button" data-dkd-more aria-expanded="false">All decks · ' + all.length + '</button><div data-dkd-rest hidden>' + rest.map(row).join('') + '</div>' : '')
-      + '<button type="button" data-dkd-choose aria-expanded="false">Choose decks</button><div data-dkd-picker hidden>' + all.map(function (k) { return '<label><input type="checkbox" value="' + k + '"' + (picked.indexOf(k) >= 0 ? ' checked' : '') + '> ' + srv.decks[k].name + '</label>'; }).join('') + '<button type="button" class="btn-primary dkd-btn" data-dkd-picks-save>Save</button></div>'
-      + '<template data-dkd-heroes><button data-hero="h1">Brannoc</button><button data-hero="h2">Isolde Varr</button></template></div>';
+    var all = Object.keys(srv.decks), picked = srv.picks || all.slice(0, 2), rest = all.filter(function (k) { return picked.indexOf(k) < 0; }), mine = [];
+    all.forEach(function (k) { srv.decks[k].shown.forEach(function (id) { mine.push([k, id]); }); });
+    return '<div class="dkd" data-dkd-screen data-campaign="c1"><div class="dkd-decks">' + picked.map(function (k) { return deckHtml(k); }).join('') + rest.map(function (k) { return deckHtml(k, true); }).join('') + '</div>'
+      + '<div class="dkd-words">' + (rest.length ? wordBtn('data-dkd-more aria-expanded="false"', 'All decks · ' + all.length) : '') + wordBtn('data-dkd-gather', 'Take them all back and shuffle') + '<a class="dkd-word" data-dkd-edit href="#">Edit this deck</a>' + wordBtn('data-dkd-choose aria-expanded="false"', 'Choose decks') + '</div>'
+      + '<div class="dkd-picker" data-dkd-picker hidden>' + all.map(function (k) { return '<label><input type="checkbox" value="' + k + '"' + (picked.indexOf(k) >= 0 ? ' checked' : '') + '> ' + srv.decks[k].name + '</label>'; }).join('') + '<button type="button" class="btn-primary dkd-btn" data-dkd-picks-save>Save</button></div>'
+      + '<div class="dkd-sure" data-dkd-sure hidden><button type="button" class="btn-primary dkd-btn" data-dkd-gathergo>Take them back</button>' + wordBtn('data-dkd-gatherno', 'Leave them out') + '</div><p class="dkd-news" data-dkd-news role="status"></p>'
+      + (mine.length ? '<section class="dkd-mine" data-dkd-mine><div class="dkd-mrow">' + mine.map(function (m) { return '<button type="button" class="dkd-copy" aria-pressed="false" data-dkd-copy="' + m[1] + '" data-deck="' + m[0] + '" data-name="' + nameOf(m[1]) + '">' + compact(m[1]) + '</button>'; }).join('') + '</div>'
+        + mine.map(function (m) { return '<div class="dkd-mtxt" data-dkd-words="' + m[1] + '" hidden><b>' + nameOf(m[1]) + '</b></div>'; }).join('') + '<div class="dkd-line2"><span class="dkd-faces">' + HEROES.map(function (h) { return who('data-dkd-give', h); }).join('') + '</span></div>'
+        + '<div class="dkd-words">' + wordBtn('data-dkd-mineact="show"', 'Show everyone') + wordBtn('data-dkd-mineact="open"', 'Open it') + wordBtn('data-dkd-mineact="put-back"', 'Put it back') + '</div><p class="dkd-err" data-dkd-mineerr role="alert" hidden></p></section>' : '')
+      + '<section class="dkd-dealer" data-dkd-dealer><div class="dkd-line2"><span class="dkd-lab">Who draws</span><span class="dkd-faces" role="radiogroup">' + [['me', 'Me', false]].concat(HEROES, [['all', 'All', false]]).map(function (h) { return who('data-dkd-who', h); }).join('') + '</span></div>'
+      + '<div class="dkd-line2"><span class="dkd-hows" role="radiogroup">' + [['any', 'Any card'], ['one', 'A card I choose'], ['three', 'They pick one of three']].map(function (h) { return '<button type="button" class="dkd-how" role="radio" aria-checked="false" data-dkd-how="' + h[0] + '">' + h[1] + '</button>'; }).join('') + '</span></div>'
+      + '<div data-dkd-chooser hidden></div><div class="dkd-goes"><button type="button" class="btn-primary dkd-btn" data-dkd-go>Draw</button>' + wordBtn('data-dkd-justgive hidden', '') + wordBtn('data-dkd-fan', 'Pull from a fan') + '<span class="dkd-hint" data-dkd-hint></span></div><p class="dkd-err" data-dkd-err role="alert" hidden></p></section>'
+      + (srv.out.length || srv.asked.length ? '<section class="dkd-out">' + (srv.out.filter(function (o) { return !o.everyone; }).length > 1 ? wordBtn('data-dkd-revealall', 'Turn them all over for every player') : '')
+        + srv.asked.map(function (a) { return '<div class="dkd-held"><span class="dkd-htxt">' + a.heroId + ' is asked</span>' + wordBtn('data-dkd-takeback="u-' + a.heroId + '" data-deck="' + a.deck + '"', 'Take it back') + '</div>'; }).join('')
+        + '<ul class="dkd-hlist">' + srv.out.map(function (o) { return '<li><button type="button" class="dkd-hcard" aria-expanded="false" data-dkd-held="' + o.id + '" data-deck="' + o.deck + '" data-name="' + nameOf(o.id) + '"' + (o.everyone ? '' : ' data-hidden') + '><span class="dkd-mini">' + compact(o.id) + '</span><span class="dkd-htxt">' + nameOf(o.id) + '</span></button><span class="dkd-words" data-dkd-heldacts="' + o.id + '" hidden>' + wordBtn('data-dkd-heldact="open"', 'Open it') + (o.everyone ? '' : wordBtn('data-dkd-heldact="reveal"', 'Turn over for everyone')) + wordBtn('data-dkd-heldact="take-back"', 'Take it back') + '</span></li>'; }).join('') + '</ul><p class="dkd-err" data-dkd-outerr role="alert" hidden></p></section>' : '') + '</div>';
+  }
+  function chooserHtml(did) {
+    var d = srv.decks[did];
+    return '<div class="dkd-grid" role="radiogroup" data-dkd-grid="' + did + '">' + d.pile.map(function (id, i) { return '<button type="button" class="dkd-pickc" role="radio" aria-checked="false" data-dkd-card="k-' + id + '" data-name="' + nameOf(id) + '"' + (i === 1 ? ' disabled' : '') + '>' + compact(id) + '<span class="dkd-cname">' + nameOf(id) + '</span></button>'; }).join('') + '</div>';
   }
   function handHtml() {
     var d = srv.decks.d1;
@@ -91,6 +108,17 @@ const SERVER = `(function () {
     if (/\\/decks\\/moments\\/panel/.test(u)) return { status: 200, body: '<div class="dkm" data-dkm data-at=""><ul data-dkm-index hidden></ul></div>' };
     if (method === 'GET' && u === '/campaigns/c1/decks/screen') return { status: 200, body: screen() };
     if (method === 'GET' && u === '/campaigns/c1/dm-screen') return { status: 200, body: '<div data-dms-root><section data-dms-section="decks">' + screen() + '</section></div>' };
+    if (method === 'GET' && (m = u.match(/\\/decks\\/(d\\d)\\/chooser$/))) return { status: 200, body: chooserHtml(m[1]) };
+    if (method === 'POST' && (m = u.match(/\\/decks\\/(d\\d)\\/deal-card$/))) {
+      if (srv.refuse) return bad(srv.refuse);
+      var dc = JSON.parse(body), cd = srv.decks[m[1]], k = dc.cardId.slice(2);
+      cd.pile = cd.pile.filter(function (x) { return x !== k; });
+      if (dc.to === 'me') cd.shown.push(k); else srv.out.push({ id: k, deck: m[1] });
+      return J({ copyIds: [k] });
+    }
+    if (method === 'POST' && (m = u.match(/\\/decks\\/(d\\d)\\/ask$/))) { if (srv.refuse) return bad(srv.refuse); srv.asked.push({ deck: m[1], heroId: JSON.parse(body).heroId }); return J({}); }
+    if (method === 'DELETE' && (m = u.match(/\\/decks\\/(d\\d)\\/ask\\/u-(h\\d)$/))) { srv.asked = srv.asked.filter(function (a) { return a.heroId !== m[2]; }); return J({}); }
+    if (method === 'POST' && (m = u.match(/\\/decks\\/(d\\d)\\/gather$/))) { srv.out.forEach(function (o) { srv.decks[o.deck].pile.push(o.id); }); srv.out = []; srv.asked = []; return J({}); }
     if (method === 'PUT' && u === '/campaigns/c1/decks/screen/picks') { if (srv.picksRefuse) return bad(srv.picksRefuse, 400); srv.picks = JSON.parse(body).deckIds; return { status: 204, body: '' }; }
     if (method === 'GET' && u === '/campaigns/c1/decks/hand') return { status: 200, body: handHtml() };
     if (method === 'GET' && u === '/campaigns/c1/decks/hand/fresh') return J({ cards: dir() ? [] : srv.fresh.filter(function (c) { return !srv.seen[c.copyId]; }) });
@@ -112,11 +140,14 @@ const SERVER = `(function () {
       if (dir()) d.shown.push(id); else { d.drawsLeft--; srv.held.push(id); }
       return J({ copyIds: [id] });
     }
-    if (method === 'POST' && (m = u.match(/\\/decks\\/(d\\d)\\/copies\\/([^/]+)\\/(show|deal|put-back|play)$/))) {
+    if (method === 'POST' && (m = u.match(/\\/decks\\/(d\\d)\\/copies\\/([^/]+)\\/(show|deal|put-back|play|reveal|take-back)$/))) {
       var dd = srv.decks[m[1]], cid = m[2];
       dd.shown = dd.shown.filter(function (x) { return x !== cid; });
       srv.held = srv.held.filter(function (x) { return x !== cid; });
-      if (m[3] === 'put-back') dd.pile.push(cid);
+      if (m[3] === 'put-back' || m[3] === 'take-back') dd.pile.push(cid);
+      if (m[3] === 'take-back') srv.out = srv.out.filter(function (o) { return o.id !== cid; });
+      if (m[3] === 'reveal') srv.out.forEach(function (o) { if (o.id === cid) o.everyone = true; });
+      if (m[3] === 'deal' && dir()) srv.out.push({ id: cid, deck: m[1], everyone: JSON.parse(body).to === 'table' });
       return J({ copyId: cid });
     }
     return bad('not found', 404);
@@ -216,9 +247,8 @@ const SEVEN = 'Shuffled: every back is the same draw. Pull one. 7 of 9 shown.';
 /** openDirector: the Director's Draw on Omens, the overlay open and the fan dealt. */
 async function openDirector(opts = {}) {
   const page = await open(opts);
-  await page.waitForSelector('[data-dkd-screen] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-draw]');
+  await page.waitForSelector('[data-dkd-screen] [data-dkd-fan]');
+  await page.click('[data-dkd-fan]');
   await page.waitForSelector('[data-dkd-ov] [data-dko-back]');
   await waitFan(page, opts.backs === undefined ? (opts.phone ? 5 : 7) : opts.backs);
   return page;
@@ -241,20 +271,80 @@ const turned = (page) => page.waitForFunction(() => document.querySelector('[dat
 
 // ---------------------------------------------------------------- Director
 
-test('the section folds a row to Draw and Quick draw, one row at a time', { skip }, async () => {
+const go = (page) => text(page, '[data-dkd-go]');
+const who = (page, h) => page.click(`[data-dkd-who="${h}"]`);
+const how = (page, h) => page.click(`[data-dkd-how="${h}"]`);
+const sent = async (page, line) => assert.ok((await calls(page)).includes(line), `never sent: ${line}`);
+
+test('the button says what it will do for each who and which card, and a hero nobody plays is given to, not asked', { skip }, async () => {
   const page = await open();
-  await page.waitForSelector('[data-dkd-row]');
-  const r1 = '[data-dkd-deck="d1"] [data-dkd-row]', r2 = '[data-dkd-deck="d2"] [data-dkd-row]';
-  assert.equal(await page.getAttribute(r1, 'aria-expanded'), 'false');
-  assert.equal(await page.isVisible('[data-dkd-deck="d1"] [data-dkd-draw]'), false);
-  assert.equal((await text(page, '[data-dkd-deck="d1"] [data-dkd-sub]')), 'Events · 9 left');
-  await page.click(r1);
-  await page.waitForSelector('[data-dkd-deck="d1"] [data-dkd-draw]', { state: 'visible' });
-  assert.deepEqual(await page.$$eval('[data-dkd-deck="d1"] [data-dkd-acts] button', (b) => b.map((x) => x.textContent.trim())), ['Draw', 'Quick draw']);
-  await page.click(r2);
-  await page.waitForSelector('[data-dkd-deck="d2"] [data-dkd-quick]', { state: 'visible' });
-  await page.waitForFunction(() => document.querySelector('[data-dkd-deck="d1"] [data-dkd-acts]').hidden);
-  assert.equal(await page.getAttribute(r1, 'aria-expanded'), 'false');
+  await page.waitForFunction(() => document.querySelector('[data-dkd-who="me"]').getAttribute('aria-checked') === 'true');
+  assert.equal(await page.getAttribute('[data-dkd-deck="d1"]', 'aria-pressed'), 'true');
+  assert.equal(await go(page), 'Draw');
+  assert.equal(await page.isVisible('[data-dkd-how="three"]'), false, 'the Director is offered one of three');
+  await who(page, 'h1');
+  assert.equal(await go(page), 'Ask Brannoc to draw');
+  assert.equal(await text(page, '[data-dkd-justgive]'), 'Just give Brannoc one');
+  assert.equal(await page.isVisible('[data-dkd-fan]'), false);
+  await how(page, 'three');
+  assert.equal(await go(page), 'Ask Brannoc to pick');
+  await who(page, 'h3');
+  assert.equal(await go(page), 'Give Sorrel one');
+  assert.match(await text(page, '[data-dkd-hint]'), /^Nobody plays Sorrel yet/);
+  assert.equal(await page.isVisible('[data-dkd-how="three"]'), false);
+  await who(page, 'all');
+  assert.equal(await go(page), 'Ask everyone to draw');
+  assert.equal(await page.isVisible('[data-dkd-how="one"]'), false, 'one card cannot go to everyone');
+  await page.click('[data-dkd-go]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-dkd-takeback]').length === 2);
+  assert.equal(await text(page, '[data-dkd-news]'), 'Brannoc and Isolde Varr are asked. Nobody plays the others yet.');
+  await page.click('[data-dkd-takeback="u-h1"]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-dkd-takeback]').length === 1);
+  await page.close2();
+});
+
+test('a card I choose: the deck opens face up, a card that is out cannot be pressed, and the ask carries the card', { skip }, async () => {
+  const page = await open();
+  await page.waitForFunction(() => window.DeckDraw);
+  await who(page, 'h1');
+  await how(page, 'one');
+  await page.waitForSelector('[data-dkd-card="k-o1"]');
+  assert.equal(await page.isDisabled('[data-dkd-go]'), true);
+  assert.equal(await page.isDisabled('[data-dkd-card="k-o2"]'), true);
+  await page.click('[data-dkd-card="k-o3"]');
+  assert.equal(await page.getAttribute('[data-dkd-card="k-o3"]', 'aria-checked'), 'true');
+  assert.match(await text(page, '[data-dkd-hint]'), /not told you chose it/);
+  await page.click('[data-dkd-go]');
+  await page.waitForSelector('[data-dkd-takeback]');
+  await sent(page, 'POST /campaigns/c1/decks/d1/ask {"heroId":"h1","cardId":"k-o3"}');
+  assert.equal(await page.getAttribute('[data-dkd-how="any"]', 'aria-checked'), 'true', 'the next one starts from Any card');
+  // The same card straight into a hand, without asking.
+  await how(page, 'one');
+  await page.click('[data-dkd-card="k-o3"]');
+  await page.click('[data-dkd-justgive]');
+  await page.waitForSelector('[data-dkd-held="o3"]');
+  await sent(page, 'POST /campaigns/c1/decks/d1/deal-card {"cardId":"k-o3","to":"hand","heroId":"h1"}');
+  assert.equal(await text(page, '[data-dkd-news]'), 'Brannoc has a new card.');
+  await page.close2();
+});
+
+test('a card that is out: turn it over for everyone, all at once, take one back, then the whole deck after a yes', { skip }, async () => {
+  const page = await open({ srv: () => { window.__srv.out = [{ id: 'o1', deck: 'd1' }, { id: 'o2', deck: 'd1' }, { id: 'o3', deck: 'd1' }]; window.__srv.decks.d1.pile.splice(0, 3); } });
+  await page.waitForFunction(() => window.DeckDraw);
+  await page.click('[data-dkd-held="o1"]');
+  await page.click('[data-dkd-heldacts="o1"] [data-dkd-heldact="reveal"]');
+  await page.waitForFunction(() => document.querySelector('[data-dkd-news]').textContent === 'Everyone sees The Tide Withdraws.');
+  await page.click('[data-dkd-revealall]');
+  await page.waitForFunction(() => !document.querySelector('[data-hidden]'));
+  assert.equal((await calls(page)).filter((c) => /\/reveal /.test(c)).length, 3);
+  await page.click('[data-dkd-held="o2"]');
+  await page.click('[data-dkd-heldacts="o2"] [data-dkd-heldact="take-back"]');
+  await page.waitForFunction(() => !document.querySelector('[data-dkd-held="o2"]'));
+  await page.click('[data-dkd-gather]');
+  assert.equal((await calls(page)).some((c) => /gather/.test(c)), false, 'it gathered without asking');
+  await page.click('[data-dkd-gathergo]');
+  await page.waitForFunction(() => !document.querySelector('[data-dkd-held]'));
+  assert.equal(await text(page, '[data-dkd-news]'), 'Omens is whole again and shuffled.');
   await page.close2();
 });
 
@@ -262,8 +352,7 @@ test('the script loads only where the section is, and the overlay opens, traps f
   const page = await open();
   await page.waitForFunction(() => window.DeckDraw);
   assert.ok(page.loaded.includes('/static/plugins/decks/js/deck_draw.js') && page.loaded.includes('/static/plugins/decks/js/deck_cards.js') && page.loaded.includes('/static/css/decks_draw.css'));
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  const draw = '[data-dkd-deck="d1"] [data-dkd-draw]';
+  const draw = '[data-dkd-fan]';
   await page.focus(draw);
   await page.click(draw);
   await page.waitForSelector('[data-dkd-ov] [data-dko-back]');
@@ -285,15 +374,14 @@ test('the script loads only where the section is, and the overlay opens, traps f
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-dkd-ov]', { state: 'detached' });
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dkd-locked')), false);
-  await page.waitForFunction(() => document.activeElement.hasAttribute('data-dkd-row'));
+  await page.waitForFunction(() => document.activeElement.hasAttribute('data-dkd-fan'));
   await page.close2();
 });
 
 test('the close mark closes it and the overlay grows out of the pressed thing in about 200ms', { skip }, async () => {
   const page = await open();
   await page.waitForFunction(() => window.DeckDraw);
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-draw]');
+  await page.click('[data-dkd-fan]');
   await page.waitForSelector('[data-dkd-ov]');
   const open1 = await page.evaluate(() => { const a = document.querySelector('.dkd-panel').getAnimations().map((x) => x.effect.getComputedTiming().duration); return a; });
   assert.ok(open1.length && open1.every((d) => d >= 150 && d <= 260), `the panel's open move is ${open1}`);
@@ -373,10 +461,10 @@ test('the card turns only when pressed, with the deck\'s turn, then the leaf and
   await turned(page);
   const r = await page.evaluate(() => ({ leaf: document.querySelector('[data-dko-leaf] .dk-dn').textContent, words: document.querySelector('[data-dko-leaf] .dk-words').textContent, acts: [...document.querySelectorAll('[data-dko-acts] button')].map((b) => b.textContent.trim()),
     focus: document.activeElement.textContent.trim(), plate: document.querySelector('.dko-slot .dk-plate').getAttribute('aria-label') }));
-  assert.deepEqual(r.acts, ['Show the table', 'Deal to…', 'Put it back', 'Draw another']);
+  assert.deepEqual(r.acts, ['Show everyone', 'Deal to…', 'Put it back', 'Draw another']);
   assert.match(r.leaf, /The/);
   assert.match(r.words, /sea pulls back/);
-  assert.equal(r.focus, 'Show the table');
+  assert.equal(r.focus, 'Show everyone');
   assert.match(r.plate, /, Omen$/);
   assert.equal((await calls(page)).filter((c) => /GET .*\/face$/.test(c)).length, 1);
   await page.close2();
@@ -476,7 +564,7 @@ test('Deal to… lists the party, Escape closes the list first, then dealing sen
   await turned(page);
   await page.click('[data-dko-deal]');
   await page.waitForSelector('[role="menu"]');
-  assert.deepEqual(await page.$$eval('[role="menu"] .dkd-mi', (b) => b.map((x) => x.textContent)), ['Brannoc', 'Isolde Varr']);
+  assert.deepEqual(await page.$$eval('[role="menu"] .dkd-mi', (b) => b.map((x) => x.textContent)), ['Brannoc', 'Isolde Varr', 'Sorrel']);
   await page.keyboard.press('Escape');
   await page.waitForSelector('[role="menu"]', { state: 'detached' });
   assert.ok(await page.$('[data-dkd-ov]'), 'Escape closed the overlay before the list');
@@ -490,15 +578,15 @@ test('Deal to… lists the party, Escape closes the list first, then dealing sen
   await page.close2();
 });
 
-test('Show the table sends the show verb and says so', { skip }, async () => {
+test('Show everyone puts the card in front of every player and says so', { skip }, async () => {
   const page = await openDirector();
   await pullMiddle(page);
   await pulled(page);
   await page.click('[data-dko-cardturn]');
   await turned(page);
   await page.click('[data-dko-primary]');
-  await page.waitForFunction(() => document.querySelector('[data-dko-line]').textContent === 'On the table.');
-  assert.ok((await calls(page)).some((c) => /\/decks\/d1\/copies\/o\d\/show \{\}$/.test(c)));
+  await page.waitForFunction(() => document.querySelector('[data-dko-line]').textContent === 'Everyone sees it.');
+  assert.ok((await calls(page)).some((c) => /\/decks\/d1\/copies\/o\d\/deal \{"to":"table"\}$/.test(c)));
   assert.equal(await page.locator('.dko-slot .dk-wrap').count(), 0);
   await page.close2();
 });
@@ -507,9 +595,8 @@ test('Show the table sends the show verb and says so', { skip }, async () => {
 
 test('a deck with five shown says so in the server\'s words, capitalised, and the backs are disabled', { skip }, async () => {
   const page = await open({ srv: () => { const d = window.__srv.decks.d1; d.shown = d.pile.splice(0, 5); } });
-  await page.waitForSelector('[data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-draw]');
+  await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-deck][aria-pressed="true"]'));
+  await page.click('[data-dkd-fan]');
   await page.waitForSelector('[data-dko-back]');
   await waitFan(page, 4);
   const r = await page.evaluate(() => ({ hint: document.querySelector('[data-dko-hint]').textContent, off: [...document.querySelectorAll('[data-dko-back]')].every((b) => b.disabled), lab: document.querySelector('[data-dko-traylab]').textContent }));
@@ -521,9 +608,8 @@ test('a deck with five shown says so in the server\'s words, capitalised, and th
 
 test('an empty pile says "Nothing left in this deck." and shows no backs', { skip }, async () => {
   const page = await open({ srv: () => { const d = window.__srv.decks.d1; d.pile = []; } });
-  await page.waitForSelector('[data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-draw]');
+  await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-deck][aria-pressed="true"]'));
+  await page.click('[data-dkd-fan]');
   await page.waitForSelector('[data-dko-hint]');
   await page.waitForFunction(() => document.querySelector('[data-dko-hint]').textContent !== '');
   assert.equal(await text(page, '[data-dko-hint]'), 'Nothing left in this deck.');
@@ -575,7 +661,7 @@ test('a turn that fails offline leaves the card face down, says why and can be t
 for (const motion of ['calm', 'off']) {
   test(`${motion}: a pull, a turn and Draw another travel nothing${motion === 'off' ? ' and play no animation' : ', they only fade'}`, { skip }, async () => {
     const page = await open({ motion });
-    await page.waitForSelector('[data-dkd-row]');
+    await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-deck][aria-pressed="true"]'));
     await page.evaluate(() => {
       window.__seen = { transform: false, any: false };
       setInterval(() => {
@@ -587,8 +673,7 @@ for (const motion of ['calm', 'off']) {
         });
       }, 8);
     });
-    await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-    await page.click('[data-dkd-deck="d1"] [data-dkd-draw]');
+    await page.click('[data-dkd-fan]');
     await page.waitForSelector('[data-dko-back]');
     await waitFan(page, 7);
     await pullMiddle(page);
@@ -634,81 +719,73 @@ test('on a phone the panel is a sheet, the fan has five backs and every control 
   await page.close2();
 });
 
-test('the section on a phone: rows and buttons are 44px and nothing scrolls sideways', { skip }, async () => {
-  const page = await open({ phone: true });
-  await page.waitForSelector('[data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.waitForSelector('[data-dkd-deck="d1"] [data-dkd-draw]', { state: 'visible' });
+test('the section on a phone: what you press is 44px and nothing scrolls sideways', { skip }, async () => {
+  const page = await open({ phone: true, srv: () => { const d = window.__srv.decks.d1; d.shown = ['o1', 'o2', 'o3']; d.pile.splice(0, 3); } });
+  await page.waitForFunction(() => window.DeckDraw);
   const r = await page.evaluate(() => ({
-    row: document.querySelector('[data-dkd-row]').getBoundingClientRect().height, draw: document.querySelector('[data-dkd-draw]').getBoundingClientRect().height, quick: document.querySelector('[data-dkd-quick]').getBoundingClientRect().height,
-    choose: document.querySelector('[data-dkd-choose]').getBoundingClientRect().height, more: document.querySelector('[data-dkd-more]').getBoundingClientRect().height, x: document.documentElement.scrollWidth - innerWidth }));
-  ['row', 'draw', 'quick', 'choose', 'more'].forEach((k) => assert.ok(r[k] >= 44, `${k} is ${r[k]}px`));
-  assert.ok(r.x <= 0);
+    small: [...document.querySelectorAll('[data-dkd-screen] button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 43.5).map((b) => b.textContent + ' ' + b.getBoundingClientRect().height),
+    x: document.documentElement.scrollWidth - innerWidth }));
+  assert.deepEqual(r.small, []);
+  assert.ok(r.x <= 0, `scrolls ${r.x}px sideways`);
   await page.close2();
 });
 
 // ---------------------------------------------------------------- section: Quick draw, menu, choose
 
-test('Quick draw draws one, the card sits in the row, and its menu shows the table, deals, puts back and opens', { skip }, async () => {
+test('Draw gives the Director a card only they hold, and each of their cards can be read, given, shown and put back', { skip }, async () => {
   const page = await open();
-  await page.waitForSelector('[data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-quick]');
-  await page.waitForSelector('[data-dkd-deck="d1"] [data-dkd-copy]');
-  assert.ok((await calls(page)).includes('POST /campaigns/c1/decks/d1/draw {"count":1}'));
-  assert.equal(await text(page, '[data-dkd-deck="d1"] [data-dkd-sub]'), 'Events · 8 left · 1 drawn');
-  assert.equal(await page.getAttribute('[data-dkd-deck="d1"] [data-dkd-row]', 'aria-expanded'), 'true', 'the row folded itself on a draw');
-  await page.click('[data-dkd-copy]');
-  await page.waitForSelector('[role="menu"]');
-  assert.deepEqual(await page.$$eval('[role="menu"] .dkd-mi', (b) => b.map((x) => x.textContent)), ['Show the table', 'Deal to…', 'Put it back', 'Open']);
-  await page.click('[role="menu"] [data-act="put-back"]');
-  await page.waitForFunction(() => !document.querySelector('[data-dkd-copy]'));
-  assert.equal(await text(page, '[data-dkd-deck="d1"] [data-dkd-sub]'), 'Events · 9 left');
+  await page.waitForFunction(() => window.DeckDraw);
+  await page.click('[data-dkd-go]');
+  await page.waitForSelector('[data-dkd-copy="o1"][aria-pressed="true"]');
+  await sent(page, 'POST /campaigns/c1/decks/d1/draw {"count":1}');
+  await page.waitForFunction(() => !document.querySelector('[data-dkd-go]').disabled);
+  await page.click('[data-dkd-go]');
+  await page.waitForSelector('[data-dkd-copy="o2"][aria-pressed="true"]');
+  assert.equal(await page.isVisible('[data-dkd-words="o2"]'), true);
+  await page.click('[data-dkd-copy="o1"]');
+  assert.equal(await page.isVisible('[data-dkd-words="o1"]'), true);
+  assert.equal(await page.isVisible('[data-dkd-words="o2"]'), false);
+  await page.click('[data-dkd-give="h2"]');
+  await page.waitForFunction(() => document.querySelector('[data-dkd-news]').textContent === 'Isolde Varr has The Tide Withdraws now.');
+  await sent(page, 'POST /campaigns/c1/decks/d1/copies/o1/deal {"to":"hand","heroId":"h2"}');
+  await page.click('[data-dkd-mineact="show"]');
+  await page.waitForFunction(() => document.querySelector('[data-dkd-news]').textContent === 'Everyone sees The Lantern Keeps Burning.');
+  await sent(page, 'POST /campaigns/c1/decks/d1/copies/o2/deal {"to":"table"}');
+  assert.equal(await page.$('[data-dkd-mine]'), null);
   await page.close2();
 });
 
-test('a drawn card\'s menu: Deal to… sends the hero, Open puts that card on the overlay\'s stage, Escape closes the menu', { skip }, async () => {
-  const page = await open({ srv: () => { const d = window.__srv.decks.d1; d.shown = ['o1', 'o2']; d.pile.splice(0, 2); } });
-  await page.waitForSelector('[data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-copy="o1"]');
-  await page.waitForSelector('[role="menu"]');
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('[role="menu"]', { state: 'detached' });
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-dkd-copy')), 'o1');
-  await page.click('[data-dkd-copy="o2"]');
-  await page.click('[role="menu"] [data-act="deal"]');
-  await page.click('[role="menu"] [data-hero="h1"]');
-  await page.waitForFunction(() => !document.querySelector('[data-dkd-copy="o2"]'));
-  assert.ok((await calls(page)).includes('POST /campaigns/c1/decks/d1/copies/o2/deal {"to":"hand","heroId":"h1"}'));
-  await page.click('[data-dkd-copy="o1"]');
-  await page.click('[role="menu"] [data-act="open"]');
-  await page.waitForSelector('[data-dkd-ov] .dko-slot [data-state="up"]');
-  assert.equal(await text(page, '[data-dko-leaf] .dk-dn'), 'The Tide Withdraws');
-  assert.equal(await page.evaluate(() => document.querySelector('[data-dko]').hasAttribute('data-stage')), false);
-  assert.equal(await page.locator('[data-dko-acts] button').first().textContent(), 'Show the table');
+test('a card of yours dropped on a face goes to that hero; dropped anywhere else it stays', { skip }, async () => {
+  const page = await open({ srv: () => { const d = window.__srv.decks.d1; d.shown = ['o1']; d.pile.splice(0, 1); } });
+  await page.waitForFunction(() => window.DeckDraw);
+  const at = async (sel) => { const b = await page.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const drag = async (to) => { await page.mouse.move(...await at('[data-dkd-copy="o1"]')); await page.mouse.down(); await page.mouse.move(to[0] - 9, to[1], { steps: 4 }); await page.mouse.move(...to); await page.mouse.up(); };
+  await drag([1200, 780]);
+  await page.waitForTimeout(400);
+  assert.equal((await calls(page)).some((c) => /deal/.test(c)), false);
+  await drag(await at('[data-dkd-who="h1"]'));
+  await page.waitForSelector('[data-dkd-held="o1"]');
+  await sent(page, 'POST /campaigns/c1/decks/d1/copies/o1/deal {"to":"hand","heroId":"h1"}');
   await page.close2();
 });
 
-test('a refused Quick draw is said under the row in the server\'s words and the row stays open', { skip }, async () => {
+test('a refused draw is said under the button in the server\'s words, and the pick stays', { skip }, async () => {
   const page = await open({ srv: () => { window.__srv.refuse = 'five cards are already drawn. Use or put one back first'; } });
-  await page.waitForSelector('[data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-quick]');
-  await page.waitForSelector('[data-dkd-deck="d1"] [data-dkd-err]:not([hidden])');
-  assert.equal(await text(page, '[data-dkd-deck="d1"] [data-dkd-err]'), 'Five cards are already drawn. Use or put one back first.');
-  assert.equal(await page.getAttribute('[data-dkd-deck="d1"] [data-dkd-err]', 'role'), 'alert');
-  assert.equal(await page.getAttribute('[data-dkd-deck="d1"] [data-dkd-row]', 'aria-expanded'), 'true');
+  await page.waitForFunction(() => window.DeckDraw);
+  await who(page, 'h1');
+  await page.click('[data-dkd-go]');
+  await page.waitForSelector('[data-dkd-err]:not([hidden])');
+  assert.equal(await text(page, '[data-dkd-err]'), 'Five cards are already drawn. Use or put one back first.');
+  assert.equal(await page.getAttribute('[data-dkd-who="h1"]', 'aria-checked'), 'true');
   await page.close2();
 });
 
 test('Choose decks lists every deck with ticks, saves the picks in order, and All decks unfolds the rest', { skip }, async () => {
   const page = await open();
-  await page.waitForSelector('[data-dkd-row]');
+  await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-deck][aria-pressed="true"]'));
   assert.equal(await page.locator('[data-dkd-deck]:visible').count(), 2);
   assert.equal(await text(page, '[data-dkd-more]'), 'All decks · 3');
   await page.click('[data-dkd-more]');
-  await page.waitForSelector('[data-dkd-rest]', { state: 'visible' });
   assert.equal(await page.locator('[data-dkd-deck]:visible').count(), 3);
   await page.click('[data-dkd-choose]');
   await page.waitForSelector('[data-dkd-picker]', { state: 'visible' });
@@ -718,15 +795,15 @@ test('Choose decks lists every deck with ticks, saves the picks in order, and Al
   await page.click('[data-dkd-picks-save]');
   await page.waitForFunction(() => window.__srv.picks);
   assert.ok((await calls(page)).includes('PUT /campaigns/c1/decks/screen/picks {"deckIds":["d2","d3"]}'));
-  await page.waitForFunction(() => [...document.querySelectorAll('[data-dkd-screen] > .dkd-deck')].map((n) => n.getAttribute('data-dkd-deck')).join() === 'd2,d3');
-  assert.deepEqual(await page.$$eval('[data-dkd-screen] > .dkd-deck', (n) => n.map((x) => x.getAttribute('data-dkd-deck'))), ['d2', 'd3']);
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-dkd-screen] .dkd-deck:not([data-dkd-rest])')].map((n) => n.getAttribute('data-dkd-deck')).join() === 'd2,d3');
+  assert.deepEqual(await page.$$eval('[data-dkd-screen] .dkd-deck:not([data-dkd-rest])', (n) => n.map((x) => x.getAttribute('data-dkd-deck'))), ['d2', 'd3']);
   assert.equal(await page.getAttribute('[data-dkd-choose]', 'aria-expanded'), 'false');
   await page.close2();
 });
 
 test('a refused save of the picks says why under the list', { skip }, async () => {
   const page = await open({ srv: () => { window.__srv.picksRefuse = 'at most 12 decks can be picked'; } });
-  await page.waitForSelector('[data-dkd-row]');
+  await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-deck][aria-pressed="true"]'));
   await page.click('[data-dkd-choose]');
   await page.click('[data-dkd-picks-save]');
   await page.waitForSelector('[data-dkd-picks-err]:not([hidden])');
@@ -749,7 +826,7 @@ test('a player\'s Draw opens the overlay, pulls with the hero, turns through the
   await page.click('[data-dko-cardturn]');
   await turned(page);
   assert.ok((await calls(page)).includes('POST /campaigns/c1/decks/hand/d1/copies/o1/turn?size=open'));
-  assert.deepEqual(await page.$$eval('[data-dko-acts] button', (b) => b.map((x) => x.textContent.trim())), ['Play it', 'Show the table', 'Keep it', 'Draw another · 2 left']);
+  assert.deepEqual(await page.$$eval('[data-dko-acts] button', (b) => b.map((x) => x.textContent.trim())), ['Play it', 'Show the others with this deck', 'Keep it', 'Draw another · 2 left']);
   assert.equal(await text(page, '[data-dko-line]'), 'In your hand.');
   await page.close2();
 });
@@ -831,9 +908,9 @@ test('a live message reads the counts again and a shown card taken away elsewher
 
 test('a live message re-reads the section too', { skip }, async () => {
   const page = await open();
-  await page.waitForSelector('[data-dkd-row]');
+  await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-deck][aria-pressed="true"]'));
   await page.evaluate(() => { window.__srv.decks.d1.pile.splice(0, 4); window.dispatchEvent(new CustomEvent('chronicle:decks-changed')); });
-  await page.waitForFunction(() => document.querySelector('[data-dkd-deck="d1"] [data-dkd-sub]').textContent === 'Events · 5 left');
+  await page.waitForFunction(() => document.querySelector('[data-dkd-deck="d1"] .dkd-sub').textContent === '5 left');
   await page.close2();
 });
 
@@ -934,7 +1011,7 @@ test('a press inside the overlay does not close the Table drawer behind it', { s
   await page.waitForFunction(() => window.DeckDraw);
   await page.click('[data-tt-tab]');
   await page.waitForFunction(() => document.querySelector('.tt-host')._table.open);
-  await page.evaluate(() => window.DeckDraw.open({ campaignId: 'c1', deckId: 'd1', from: document.querySelector('[data-dkd-deck="d1"] [data-dkd-row]'), viewer: 'director' }));
+  await page.evaluate(() => window.DeckDraw.open({ campaignId: 'c1', deckId: 'd1', from: document.querySelector('[data-dkd-fan]'), viewer: 'director' }));
   await page.waitForSelector('[data-dkd-ov] [data-dko-back]');
   await page.locator('.dkd-panel .dkd-head').click();
   assert.equal(await page.evaluate(() => document.querySelector('.tt-host')._table.open), true);
@@ -978,7 +1055,7 @@ window.Chronicle = {
   });
   await page.goto('http://chronicle.test/');
   await page.click('[data-dms-toggle]');
-  await page.waitForSelector('[data-dms-stage] [data-dkd-screen] [data-dkd-row]');
+  await page.waitForSelector('[data-dms-stage] [data-dkd-screen] [data-dkd-fan]');
   await page.waitForFunction(() => window.DeckDraw && document.querySelector('[data-dkd-screen]').__dkd);
   for (const f of ['/static/plugins/decks/js/deck_cards.js', '/static/plugins/decks/js/deck_draw.js', '/static/css/decks_draw.css', '/static/css/decks_card.css']) {
     assert.equal(loaded.filter((p) => p === f).length, 1, f + ' loaded once');
@@ -986,8 +1063,7 @@ window.Chronicle = {
   // The version token rides along; the path is the loader's own.
   assert.ok(urls.includes('http://chronicle.test/static/plugins/decks/js/deck_draw.js?v=t1'));
   assert.ok(urls.includes('http://chronicle.test/static/plugins/decks/js/deck_cards.js?v=t2'));
-  await page.click('[data-dkd-deck="d1"] [data-dkd-row]');
-  await page.click('[data-dkd-deck="d1"] [data-dkd-draw]');
+  await page.click('[data-dkd-fan]');
   await page.waitForSelector('[data-dkd-ov] [data-dko-back]');
   await ctx.close();
   assert.deepEqual(errors, [], 'the page threw');

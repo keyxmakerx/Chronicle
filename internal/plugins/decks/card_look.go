@@ -65,6 +65,9 @@ type CardOpts struct {
 	FaceSrc string
 	// Foot is a quiet last line on the leaf (a card's fate, say).
 	Foot string
+	// NoLeaf draws a tall card's plate alone at the open size, for a caller
+	// that sets the leaf somewhere else on the screen.
+	NoLeaf bool
 }
 
 // Lookup tables: a stored key becomes a class only through one of these, one

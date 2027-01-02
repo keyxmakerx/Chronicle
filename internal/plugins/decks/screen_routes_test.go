@@ -219,9 +219,9 @@ func TestScreenDefaultsToTheFiveNewestMoves(t *testing.T) {
 		t.Errorf("rest %d total %d, want 3 and 8", len(v.Rest), v.Total)
 	}
 	body := r.get(decksBase+"/screen", "u-dir").Body.String()
-	for _, want := range []string{"data-dkd-screen", `data-dkd-deck="` + ids[3] + `"`, "data-dkd-row", "data-dkd-acts", "data-dkd-draw", "data-dkd-quick",
-		"data-dkd-shown", "data-dkd-err", "data-dkd-more", "data-dkd-rest", "data-dkd-choose", "data-dkd-picker", "data-dkd-picks-save", "data-dkd-heroes", "data-hero=\"h-tam\"",
-		"Events · 1 left · 1 drawn", "Events · 2 left", "All decks · 8", "dk-back"} {
+	for _, want := range []string{"data-dkd-screen", `data-dkd-deck="` + ids[3] + `"`, "data-dkd-dealer", "data-dkd-go", `data-dkd-how="three"`,
+		"data-dkd-mine", "data-dkd-err", "data-dkd-more", "data-dkd-rest", "data-dkd-choose", "data-dkd-picker", "data-dkd-picks-save", `data-dkd-who="h-tam"`,
+		"1 left", "2 left", "All decks · 8", "dk-back"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the section lacks %q", want)
 		}

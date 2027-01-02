@@ -1299,6 +1299,7 @@ Also under this ADR: the partial-update contract test only recognised structs na
 - A trashed picture opens until its purge, as it does for a page, so a card keeps showing it until then; after a purge the card keeps a dangling id and renders without a picture.
 - A new way to read a face (a new zone, a new setting) changes `playerDeck` and so changes the picture rule with it; there is no second copy of the rules to update.
 - A new place that mints cookieless media links for members must ask the card rule first.
+- Two readers were added under the same rule. A hand card a Director turns over for everyone is face up to every member, so its picture opens to every member until it is taken back. Cards offered to an asked player are face up to that player alone while the ask is open.
 
 
 ## ADR-079: A card's tests are the Director's by default, judged on facts read as a Director, and a moment never deals

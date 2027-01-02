@@ -79,6 +79,7 @@ func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.Mi
 	// The viewer's own face-up fate cards, for the Table's line under a roll.
 	add(http.MethodGet, "/decks/hand/bends", h.FateHand)
 	add(http.MethodGet, "/decks/:did/draw-view", h.DrawView)
+	add(http.MethodGet, "/decks/:did/chooser", h.ChooserFragment)
 	add(http.MethodGet, "/decks/:did/preview-face", h.PreviewFaceFragment)
 	add(http.MethodGet, "/decks/:did/copies/:copy/face", h.ShownFaceFragment)
 	add(http.MethodGet, "/decks/hand/hero/:eid", h.HeroStripFragment)

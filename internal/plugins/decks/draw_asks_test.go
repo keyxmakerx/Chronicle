@@ -231,7 +231,7 @@ func TestAskToDrawRoutes(t *testing.T) {
 		t.Fatalf("the Director's ask: %d %.300s", rec.Code, rec.Body.String())
 	}
 	fresh := r.get(base+"hand/fresh", "u-tam").Body.String()
-	if !strings.Contains(fresh, `"asks":[{"deckId":"`+deck+`","deckName":"Tam Says","heroId":"h-tam","key":"`) {
+	if !strings.Contains(fresh, `"asks":[{"deckId":"`+deck+`","deckName":"Tam Says","heroId":"h-tam","offer":0,"key":"`) {
 		t.Errorf("Tam's fresh list: %s", fresh)
 	}
 	if other := r.get(base+"hand/fresh", "u-ilse").Body.String(); !strings.Contains(other, `"asks":[]`) || strings.Contains(other, deck) {
@@ -251,13 +251,13 @@ func TestAskToDrawRoutes(t *testing.T) {
 	if !strings.Contains(table, "is asked to draw one card.") || !strings.Contains(table, `data-act="take-back-ask" data-user="u-tam"`) {
 		t.Errorf("the deck page after asking: %.600s", table)
 	}
-	if screen := r.get(base+"screen", "u-dir").Body.String(); !strings.Contains(screen, "is asked to draw one card.") || !strings.Contains(screen, `data-dkd-takeback="u-tam"`) {
+	if screen := r.get(base+"screen", "u-dir").Body.String(); !strings.Contains(screen, "asked to draw") || !strings.Contains(screen, `data-dkd-takeback="u-tam"`) {
 		t.Errorf("the DM Screen after asking lacks the ask line")
 	}
 }
 
-// The Director can choose the asked player's card as they ask: it becomes
-// "comes up next", the asked draw takes it, and the player is sent nothing
+// The Director can choose the asked player's card as they ask: it is kept
+// with the ask, the asked draw takes it, and the player is sent nothing
 // that says so. A card from another deck is refused and leaves no ask.
 func TestAskingWithTheirCard(t *testing.T) {
 	fx, deck := askWorld(t)
@@ -277,8 +277,8 @@ func TestAskingWithTheirCard(t *testing.T) {
 	}
 	v, err := fx.svc.AskToDraw(bg, camp, deck, fx.dir, AskDrawInput{CardID: three})
 	fx.must(err)
-	if dd := v.(DirectorDeck); dd.NextCardID != three || len(dd.Asks) != 1 {
-		t.Fatalf("after asking with a card: next %q, asks %+v", dd.NextCardID, dd.Asks)
+	if dd := v.(DirectorDeck); len(dd.Asks) != 1 || dd.Asks[0].CardID != three {
+		t.Fatalf("after asking with a card: %+v", dd.Asks)
 	}
 	pv, err := fx.svc.Get(bg, camp, deck, fx.tam)
 	fx.must(err)

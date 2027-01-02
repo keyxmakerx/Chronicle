@@ -331,7 +331,7 @@ test('a card name is clamped on an inner box with no padding, to a whole number 
   }
 });
 
-test('the opened card is dimmed with the site scrim token', () => {
+test('the opened card lies on a fixed dark, since light words sit straight on it', () => {
   const css = readFileSync(join(root, 'static', 'css', 'decks_hand.css'), 'utf8');
-  assert.match(css.match(/\.dkh-over \{[^}]*\}/)[0], /background: var\(--surface-overlay\)/);
+  assert.match(css.match(/\.dkh-over \{[^}]*\}/)[0], /--dkh-dark: rgb\(7 8 12 \/ \.94\)/);
 });

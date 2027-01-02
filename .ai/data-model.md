@@ -307,9 +307,9 @@ module's repository.
 | `decks` | A deck. `next_card_id` and `last_card_id` are a Director's nudges and are never sent to a player |
 | `deck_players` | Players chosen for a deck. `draws_left` NULL means no limit. A grant counts only if it is not older than the member's `joined_at` |
 | `deck_cards` | Card definitions. `director_note` and `when_json` are never sent to a player, and the media server hides `picture` while the card is face down (ADR-078) |
-| `deck_copies` | The physical cards. `zone` is `pile`, `shown`, `hand`, `play`, `used` or `gone`. The pile has no stored order. `holder_entity_id` NULL is the whole table in `play`, and the party's own hand in a party deck's `hand` |
+| `deck_copies` | The physical cards. `zone` is `pile`, `shown`, `hand`, `play`, `used` or `gone`. The pile has no stored order. `holder_entity_id` NULL is the whole table in `play`, and the party's own hand in a party deck's `hand`. `shown_all` is a hand card a Director turned over for every member |
 | `deck_moments` | A notice that a card fits. `open_deck_id` is unique, so a deck has one open at most |
-| `deck_draw_asks` | A Director asked a player to draw; the draw that answers it deletes the row |
+| `deck_draw_asks` | A Director asked a player to draw; the draw that answers it deletes the row. `card_id` is a card the Director chose and is never sent to the player; `offer_json` is the cards they pick one of |
 | `deck_screen_picks`, `deck_fresh_seen` | Decks a Director put on the DM Screen, and dealt cards a player was already shown |
 | `deck_log` | Every move, for Directors only |
 

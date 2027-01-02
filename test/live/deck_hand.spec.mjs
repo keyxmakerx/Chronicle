@@ -45,12 +45,17 @@ const watchErrors = (who) => {
 };
 
 // Every response body the person's browser received, for the "never sent" checks.
-const recordBodies = (who) => {
+// The bell still lists what these people were told in the walk before this
+// one, about a copy they had turned over, so notes already there don't count.
+const recordBodies = async (who) => {
+  const old = new Set((await who.api('/notifications')).body.map((n) => n.id));
+  const unseen = (url, text) => (new URL(url).pathname === '/notifications'
+    ? JSON.stringify(JSON.parse(text).filter((n) => !old.has(n.id))) : text);
   const bodies = [];
   who.page.on('response', async (r) => {
     try {
       const type = r.headers()['content-type'] || '';
-      if (/text|json|javascript/.test(type)) bodies.push(await r.text());
+      if (/text|json|javascript/.test(type)) bodies.push(unseen(r.url(), await r.text()));
     } catch (e) { /* a redirect or a closed page has no body */ }
   });
   return bodies;
@@ -171,8 +176,8 @@ async function walk(tag, view, { keyboard = false } = {}) {
   const w = await table(tag, view);
   const { owner, tam, ilse, cid, A } = w;
   const tamErrors = watchErrors(tam), ilseErrors = watchErrors(ilse);
-  const bodies = recordBodies(tam);
-  const ilseBodies = recordBodies(ilse);
+  const bodies = await recordBodies(tam);
+  const ilseBodies = await recordBodies(ilse);
 
   // Empty: an honest line, no sideways scroll.
   await openHand(tam, cid);
@@ -225,7 +230,7 @@ async function walk(tag, view, { keyboard = false } = {}) {
   await over.waitFor();
   assert.match(await over.innerText(), /wordsofthemoonwell/i);
   const names = await over.locator('.dkh-acts button').allInnerTexts();
-  assert.deepEqual(names.map((n) => n.trim()).slice(0, 2), ['Play it', 'Show the table']);
+  assert.deepEqual(names.map((n) => n.trim()).slice(0, 2), ['Play it', 'Show the others with this deck']);
   const heights = await over.locator('.dkh-acts button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height));
   if (view.width < 640) for (const h of heights) assert.ok(h >= 44, `a control is ${h}px tall on a phone`);
   await noSideways(tam.page, 'the opened card');
@@ -233,11 +238,11 @@ async function walk(tag, view, { keyboard = false } = {}) {
   await over.getByRole('button', { name: 'Keep it' }).click();
   await over.waitFor({ state: 'detached' });
 
-  // Show the table: another player's screen shows the face without a reload.
+  // Show the others: another player's screen shows the face without a reload.
   await open.click();
-  await over.getByRole('button', { name: 'Show the table' }).click();
-  await over.locator('[data-dkh-state]').getByText('Shown to the table').waitFor();
-  assert.equal(await over.getByRole('button', { name: 'Show the table' }).count(), 0, 'a shown card can be shown again');
+  await over.getByRole('button', { name: 'Show the others with this deck' }).click();
+  await over.locator('[data-dkh-state]').getByText('The others with this deck see it').waitFor();
+  assert.equal(await over.getByRole('button', { name: 'Show the others with this deck' }).count(), 0, 'a shown card can be shown again');
   await ilse.page.locator('#tt-drawer').getByText('Moonwellzz').first().waitFor();
   await over.getByRole('button', { name: 'Keep it' }).click();
 
@@ -274,7 +279,7 @@ async function walk(tag, view, { keyboard = false } = {}) {
   await owner.page.getByRole('button', { name: 'Let them' }).click();
   await owner.page.getByText('asks to play this').first().waitFor({ state: 'detached' });
   for (const p of [tam, ilse]) {
-    await p.page.locator('#tt-drawer').getByText('On the table').first().waitFor();
+    await p.page.locator('#tt-drawer').getByText('Everyone sees', { exact: true }).first().waitFor();
     assert.match(await p.page.locator('#tt-drawer').innerText(), /favourowed/i);
     // A play the Director let through is never called a refusal.
     assert.doesNotMatch(await p.page.locator('#tt-drawer').innerText(), /turned that down/i);

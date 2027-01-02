@@ -256,7 +256,7 @@ var newStarts = []struct{ Key, Name string }{
 func newHint(key string) string {
 	switch key {
 	case "copy":
-		return "The copy has the same look, rules and cards, all in the pile. Who may draw, what is in hands or on the table, and what has been used are not copied."
+		return "The copy has the same look, rules and cards, all in the pile. Who may draw, what is in hands or in front of everyone, and what has been used are not copied."
 	case "table":
 		return "Each line becomes a card in the Plain style: its name, its words, and its weight as copies."
 	case "ready":
@@ -383,7 +383,9 @@ type heldCard struct {
 	Where  string
 	Turned bool
 	Shown  bool
-	Asked  bool
+	// Everyone is a card a Director turned over for the whole campaign.
+	Everyone bool
+	Asked    bool
 }
 
 func (p deckPage) table() tableView {
@@ -414,9 +416,9 @@ func (p deckPage) table() tableView {
 					where = "a hero"
 				}
 			}
-			t.Held = append(t.Held, heldCard{CopyID: cp.ID, Card: card, Where: where, Turned: cp.FaceUp, Shown: cp.Open, Asked: cp.AskedAt != nil})
+			t.Held = append(t.Held, heldCard{CopyID: cp.ID, Card: card, Where: where, Turned: cp.FaceUp, Shown: cp.Open, Everyone: cp.Open && cp.Everyone, Asked: cp.AskedAt != nil})
 		case ZonePlay:
-			where := "the table"
+			where := "everyone"
 			if cp.HolderEntityID != "" {
 				where = p.heroName(cp.HolderEntityID)
 				if where == "" {
@@ -577,6 +579,26 @@ type askChoice struct {
 // askSent is an open ask on the deck, worded by the asked player's name.
 type askSent struct {
 	UserID, Who string
+	// Offer is how many cards they pick from; 0 is a blind draw.
+	Offer int
+	// CardID is the card chosen for them, "" when chance decides.
+	CardID string
+}
+
+// Words says what the asked player was asked to do.
+func (a askSent) Words() string {
+	if a.Offer > 0 {
+		return a.Who + " is asked to pick one of " + countWord(a.Offer) + "."
+	}
+	return a.Who + " is asked to draw one card."
+}
+
+// countWord says an offer's size, which is two when a deck had no third card.
+func countWord(n int) string {
+	if n == 2 {
+		return "two"
+	}
+	return "three"
 }
 
 // askChoices lists the heroes played by a current player, in the roster's
@@ -620,7 +642,7 @@ func asksWorded(asks []DirectorAsk, members []Member) []askSent {
 				who = memberName(m)
 			}
 		}
-		out = append(out, askSent{UserID: a.UserID, Who: who})
+		out = append(out, askSent{UserID: a.UserID, Who: who, Offer: a.Offer, CardID: a.CardID})
 	}
 	return out
 }

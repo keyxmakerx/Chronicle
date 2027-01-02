@@ -42,6 +42,20 @@ func (h *Handler) ScreenFragment(c *echo.Context) error {
 	return middleware.Render(c, http.StatusOK, ScreenBody(view))
 }
 
+// ChooserFragment handles GET /campaigns/:id/decks/:did/chooser: the deck face
+// up, for a Director to choose a card from.
+func (h *Handler) ChooserFragment(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	view, err := h.svc.Chooser(c.Request().Context(), cid, c.Param("did"), v)
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, DeckChooser(view))
+}
+
 // setPicksInput is the body of PUT /decks/screen/picks.
 type setPicksInput struct {
 	DeckIDs []string `json:"deckIds"`
@@ -68,6 +82,14 @@ type shownJSON struct {
 	HTML   string `json:"html"`
 }
 
+// offerJSON is one card of an offer: its place, which is what a pick names,
+// and the card as drawn. It carries no card id.
+type offerJSON struct {
+	Place int    `json:"place"`
+	Gone  bool   `json:"gone,omitempty"`
+	HTML  string `json:"html"`
+}
+
 type drawViewJSON struct {
 	DeckID    string `json:"deckId"`
 	Name      string `json:"name"`
@@ -78,13 +100,18 @@ type drawViewJSON struct {
 	Fan       int    `json:"fan"`
 	BackHTML  string `json:"backHtml"`
 	CanDraw   bool   `json:"canDraw"`
+	CanShow   bool   `json:"canShow"`
 	Refusal   string `json:"refusal"`
 	DrawsLeft *int   `json:"drawsLeft"`
 	HeroID    string `json:"heroId"`
 	// Asked, on a player's draw that answers an ask, is the overlay's
 	// heading for it.
-	Asked *askedJSON  `json:"asked,omitempty"`
-	Shown []shownJSON `json:"shown"`
+	Asked *askedJSON `json:"asked,omitempty"`
+	// Offer is the cards an asked player picks one of, and AskKey the ask a
+	// pick answers.
+	Offer  []offerJSON `json:"offer,omitempty"`
+	AskKey string      `json:"askKey,omitempty"`
+	Shown  []shownJSON `json:"shown"`
 }
 
 // DrawView handles GET /campaigns/:id/decks/:did/draw-view.
@@ -109,12 +136,23 @@ func (h *Handler) DrawView(c *echo.Context) error {
 		return err
 	}
 	out := drawViewJSON{DeckID: dv.DeckID, Name: dv.Name, Sub: dv.Sub, Shape: dv.Shape, Turn: dv.Turn, Pile: dv.Pile, Fan: dv.Fan,
-		BackHTML: back, CanDraw: dv.CanDraw, Refusal: dv.Refusal, DrawsLeft: dv.DrawsLeft, HeroID: dv.HeroID, Shown: []shownJSON{}}
+		BackHTML: back, CanDraw: dv.CanDraw, CanShow: dv.CanShow, Refusal: dv.Refusal, DrawsLeft: dv.DrawsLeft, HeroID: dv.HeroID, Shown: []shownJSON{}}
 	if dv.Asked {
 		out.Asked = &askedJSON{Title: askedTitle(layouts.GMTerm(ctx)), Sub: askedSub(dv.Name, dv.AskedFor)}
+		if len(dv.Offer) > 0 {
+			out.Asked = &askedJSON{Title: pickTitle(layouts.GMTerm(ctx)), Sub: pickSub(dv.Name, dv.AskedFor)}
+		}
 	}
 	if preview {
 		out.Asked = &askedJSON{Title: askedTitle(layouts.GMTerm(ctx)), Sub: dv.Name + " · a preview: nothing is drawn"}
+	}
+	out.AskKey = dv.AskKey
+	for _, o := range dv.Offer {
+		html, err := markup(ctx, drawnCard(dv.Look, o.Face))
+		if err != nil {
+			return err
+		}
+		out.Offer = append(out.Offer, offerJSON{Place: o.Place, Gone: o.Gone, HTML: html})
 	}
 	for _, s := range dv.Shown {
 		html, err := markup(ctx, drawnCard(dv.Look, s.Face))
@@ -223,5 +261,7 @@ type askJSON struct {
 	DeckID   string `json:"deckId"`
 	DeckName string `json:"deckName"`
 	HeroID   string `json:"heroId"`
-	Key      string `json:"key"`
+	// Offer is how many cards they pick from; 0 is a blind draw.
+	Offer int    `json:"offer"`
+	Key   string `json:"key"`
 }

@@ -20,6 +20,8 @@ type moveNote struct {
 	Target *Deck
 	// Before are the players who held cards of the deck before a gather.
 	Before []string
+	// Everyone says the gather took away a card every member could see.
+	Everyone bool
 	// Reply is a Director's written reply to an ask they turned down.
 	Reply string
 }
@@ -161,7 +163,7 @@ func (s *service) announce(ctx context.Context, cid string, n moveNote) {
 
 func (s *service) audienceFor(ctx context.Context, cid string, n moveNote) (Audience, []BellEntry, error) {
 	d, m := n.Deck, n.Move
-	f := moveFacts{Action: n.Action, DeckKind: d.Kind, Knows: d.Settings.Knows, OthersSee: d.Settings.OthersSee, From: m.From, To: m.To}
+	f := moveFacts{Action: n.Action, DeckKind: d.Kind, Knows: d.Settings.Knows, OthersSee: d.Settings.OthersSee, From: m.From, To: m.To, Everyone: n.Everyone}
 	// A Director-only move needs nothing read.
 	if n.Action == ActPutBack {
 		return audience(f), nil, nil
@@ -223,6 +225,12 @@ func (s *service) audienceFor(ctx context.Context, cid string, n moveNote) (Audi
 	} else if n.Action == ActAsk {
 		bf.HeroName = "The party"
 	}
+	if n.Action == ActSlip {
+		bf.FromHeroName, bf.HeroName = bf.HeroName, ""
+		if h, ok, err := s.heroes.InCampaign(ctx, cid, m.To.HolderEntityID); err == nil && ok {
+			bf.HeroName = h.Name
+		}
+	}
 	return aud, bellFor(bf), nil
 }
 
@@ -252,35 +260,36 @@ func readByPlayers(a, b Deck) bool {
 	return a.Name != b.Name || a.Kind != b.Kind || a.HolderEntityID != b.HolderEntityID ||
 		a.Settings.Draws != b.Settings.Draws || a.Settings.Knows != b.Settings.Knows ||
 		a.Settings.OthersSee != b.Settings.OthersSee || a.Settings.Discard != b.Settings.Discard ||
+		a.Settings.Slip != b.Settings.Slip ||
 		!reflect.DeepEqual(a.Look, b.Look)
 }
 
 // holdersOf are the players who hold cards of the deck right now, read before
 // a gather empties every hand. A failure reads as nobody: the gather then
 // tells the deck's seers only.
-func (s *service) holdersOf(ctx context.Context, cid string, d Deck) []string {
+func (s *service) holdersOf(ctx context.Context, cid string, d Deck) (holders []string, everyone bool) {
 	if s.notify == nil {
-		return nil
+		return nil, false
 	}
 	r, err := s.members(ctx, cid)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	copies, err := s.repo.ListCopies(ctx, cid, d.ID)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	seen := map[string]bool{}
-	var out []string
 	for _, c := range copies {
+		everyone = everyone || everyoneSees(c)
 		if (c.Zone != ZoneHand && c.Zone != ZonePlay) || c.HolderEntityID == "" {
 			continue
 		}
 		o, err := s.ownerOf(ctx, cid, c.HolderEntityID, r)
 		if err == nil && o != "" && !seen[o] {
 			seen[o] = true
-			out = append(out, o)
+			holders = append(holders, o)
 		}
 	}
-	return out
+	return holders, everyone
 }
