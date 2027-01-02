@@ -474,13 +474,14 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	// Ending a game night from Foundry: owner or co-DM keys only (in the
 	// handler). Game nights need the calendar too, as on the site.
 	if ev := api.evening; ev != nil {
-		nights := cg.Group("", RequireAddonAPI(addonChecker, calendar.PluginSlug), RequireAddonAPI(addonChecker, ev.addonSlug))
-		nights.GET("/evening", ev.Tonight, RequirePermission(PermRead))
-		nights.GET("/game-nights/:sessionID/evening", ev.Call(EveningRead), RequirePermission(PermRead))
-		nights.PUT("/game-nights/:sessionID/evening", ev.Call(EveningSave), RequirePermission(PermWrite))
-		nights.POST("/game-nights/:sessionID/evening/answer", ev.Call(EveningAnswer), RequirePermission(PermWrite))
-		nights.POST("/game-nights/:sessionID/evening/end", ev.Call(EveningEnd), RequirePermission(PermWrite))
-		nights.POST("/game-nights/:sessionID/evening/keep-playing", ev.Call(EveningKeepPlaying), RequirePermission(PermWrite))
+		dated := RequireAddonAPI(addonChecker, calendar.PluginSlug)
+		nights := addonRoutes{cg, RequireAddonAPI(addonChecker, ev.addonSlug)}
+		nights.GET("/evening", ev.Tonight, dated, RequirePermission(PermRead))
+		nights.GET("/game-nights/:sessionID/evening", ev.Call(EveningRead), dated, RequirePermission(PermRead))
+		nights.PUT("/game-nights/:sessionID/evening", ev.Call(EveningSave), dated, RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/answer", ev.Call(EveningAnswer), dated, RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/end", ev.Call(EveningEnd), dated, RequirePermission(PermWrite))
+		nights.POST("/game-nights/:sessionID/evening/keep-playing", ev.Call(EveningKeepPlaying), dated, RequirePermission(PermWrite))
 	}
 
 	// Stashes: move items and money as a named campaign member. The group is
