@@ -1088,9 +1088,11 @@ func (s *calendarService) dropHiddenMoonIDs(ctx context.Context, cal *Calendar, 
 	if !named {
 		return events, nil
 	}
+	// Some readers pass a bare calendar; reveals and repeats can't be counted
+	// without its months, weekdays and seasons.
 	probe := *cal
-	if err := s.loadMoons(ctx, &probe); err != nil {
-		return nil, fmt.Errorf("load moons: %w", err)
+	if err := s.loadRuleGeometry(ctx, &probe); err != nil {
+		return nil, err
 	}
 	visible := make(map[int]bool, len(probe.Moons))
 	revealed := false
@@ -1138,10 +1140,6 @@ func (s *calendarService) moonsSeenOnEvents(ctx context.Context, cal *Calendar, 
 	}
 	if len(asked) == 0 {
 		return nil, nil
-	}
-	var err error
-	if cal.Seasons, err = s.calRepo.GetSeasons(ctx, cal.ID); err != nil {
-		return nil, fmt.Errorf("load seasons: %w", err)
 	}
 	if err := s.resolveMoonReveals(ctx, cal); err != nil {
 		return nil, err

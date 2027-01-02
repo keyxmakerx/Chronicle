@@ -135,23 +135,23 @@ func TestDropHiddenMoonIDs_KeepsAMoonAlreadyShownOnTheEvent(t *testing.T) {
 	yearly := RecurrenceYearly
 	rep := ev("repeats", 1, 5)
 	rep.Year, rep.IsRecurring, rep.RecurrenceType = 2, true, &yearly
-	events := []Event{ev("shown", 1, 5), ev("other night", 1, 20), ev("still to come", 2, 15), rep}
+	// The fixture's week has five days, so this one comes round on the 6th.
+	weekly, everyWeek := ev("weekly", 1, 1), RecurrenceWeekly
+	weekly.IsRecurring, weekly.RecurrenceType = true, &everyWeek
+	events := []Event{weekly, ev("shown", 1, 5), ev("other night", 1, 20), ev("still to come", 2, 15), rep}
 	cases := []struct {
 		name    string
 		reveals []MoonReveal
 		want    map[string]bool
 	}{
 		{"no reveal", nil, nil},
-		{"past nights", []MoonReveal{{Kind: RevealDays, Start: dd(5, 1, 3), End: dd(5, 1, 6)}}, map[string]bool{"shown": true, "repeats": true}},
+		{"past nights", []MoonReveal{{Kind: RevealDays, Start: dd(5, 1, 3), End: dd(5, 1, 6)}}, map[string]bool{"shown": true, "repeats": true, "weekly": true}},
 		{"a reveal reaching past today", []MoonReveal{{Kind: RevealDays, Start: dd(5, 2, 8), End: dd(5, 2, 18)}}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _ := revealFixture(t, true, tc.reveals...)
 			cal, _ := svc.calRepo.GetByID(context.Background(), "cal")
-			months, _ := svc.calRepo.GetMonths(context.Background(), "cal")
-			week, _ := svc.calRepo.GetWeekdays(context.Background(), "cal")
-			cal.Months, cal.Weekdays = months, week
 			got, err := svc.dropHiddenMoonIDs(context.Background(), cal, events)
 			if err != nil {
 				t.Fatal(err)
