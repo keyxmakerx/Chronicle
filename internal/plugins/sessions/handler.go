@@ -51,6 +51,8 @@ type Handler struct {
 	sightings SightingService
 	// nightEntries gives each game night its Journal entries. Nil-safe.
 	nightEntries NightEntryService
+	// evenings ends a night. Nil-safe.
+	evenings *EveningService
 	// mentions hides mentions of pages a reader can't open in the recap.
 	mentions sanitize.MentionHider
 	// heroes tells the Getting started block whether a member plays a hero.
@@ -306,18 +308,7 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	// If a recurring session was completed, a new session was auto-generated.
 	// Send RSVP emails for the new session.
 	if nextSession != nil {
-		slog.Info("auto-generated next recurring session",
-			slog.String("session_id", nextSession.ID),
-			slog.String("campaign_id", cc.Campaign.ID),
-		)
-
-		if h.mailer != nil && h.mailer.IsConfigured(c.Request().Context()) && h.memberLister != nil {
-			members, mErr := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
-			if mErr == nil {
-				go h.sendRSVPEmails(context.Background(), nextSession, mailCampaignOf(cc.Campaign), members)
-			}
-		}
-
+		h.announceNextNight(c, nextSession)
 		return c.JSON(http.StatusOK, map[string]string{
 			"status":          "ok",
 			"next_session_id": nextSession.ID,
@@ -325,6 +316,22 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// announceNextNight emails everyone about the night a finished one made.
+func (h *Handler) announceNextNight(c *echo.Context, next *Session) {
+	cc := campaigns.GetCampaignContext(c)
+	slog.Info("auto-generated next recurring session",
+		slog.String("session_id", next.ID),
+		slog.String("campaign_id", cc.Campaign.ID),
+	)
+	if h.mailer == nil || !h.mailer.IsConfigured(c.Request().Context()) || h.memberLister == nil {
+		return
+	}
+	members, err := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
+	if err == nil {
+		go h.sendRSVPEmails(context.Background(), next, mailCampaignOf(cc.Campaign), members)
+	}
 }
 
 // DeleteSessionAPI soft-deletes a session (co-Director/Owner — see routes.go)

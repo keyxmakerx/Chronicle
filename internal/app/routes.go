@@ -8313,6 +8313,12 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("encounters plugin degraded — routes not registered")
 	}
 
+	// Ending a game night reads the fights, tests and rolls of its evening, so
+	// it is wired once all three exist. The handler answers 404 without it.
+	sessionsHandler.SetEveningService(sessions.NewEveningService(nightEntries, sessionsService,
+		sessions.NewNightLineRepository(a.DB), sessions.NewEveningRepository(a.DB),
+		eveningSource{fights: fightLog, tests: pageTests, rolls: aiRollLog}))
+
 	// AI Import's record kinds and lookups: the features beyond pages it may
 	// write and read. Wired here, after the rulebook and rolling tables exist.
 	// Kinds register from their own files (ai_kinds.go), so this block is not
