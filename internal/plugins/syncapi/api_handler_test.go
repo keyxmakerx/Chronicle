@@ -30,6 +30,10 @@ type stubEntityServiceForCreate struct {
 	createFn func(ctx context.Context, campaignID, userID string, input entities.CreateEntityInput) (*entities.Entity, error)
 }
 
+func (*stubEntityServiceForCreate) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubEntityServiceForCreate) Create(ctx context.Context, campaignID, userID string, input entities.CreateEntityInput) (*entities.Entity, error) {
 	if s.createFn != nil {
 		return s.createFn(ctx, campaignID, userID, input)

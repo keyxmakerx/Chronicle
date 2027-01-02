@@ -323,6 +323,7 @@ func (s *entityService) ApplyCustomizeCategories(ctx context.Context, campaignID
 			if err := s.pageLayouts.SaveTypeLayouts(ctx, campaignID, id, *item.PageLayouts); err != nil {
 				return res, err
 			}
+			s.layoutSaved(ctx, id)
 		}
 		if item.Description != nil {
 			// The description shares its write with the pinned pages, which

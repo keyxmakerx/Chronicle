@@ -142,6 +142,12 @@
     return 'Director only';
   }
 
+  // keptLine tells a Director why players don't see a tracker that is set to
+  // be seen: the block it sits in is for the Director only.
+  function keptLine(t) {
+    return t.layoutKeeps ? "Players don't see this: the page's layout keeps it" : '';
+  }
+
   // seenByLine is the muted line on a chosen player's own copy.
   function seenByLine(also) {
     also = also || [];
@@ -182,7 +188,7 @@
   var H = {
     LIM: LIM, parseSteps: parseSteps, parseBands: parseBands, bandIndex: bandIndex,
     change: change, valueLabel: valueLabel, canStep: canStep, segments: segments, kindBody: kindBody,
-    namesOf: namesOf, whoLabel: whoLabel, seenByLine: seenByLine, lineText: lineText,
+    namesOf: namesOf, whoLabel: whoLabel, seenByLine: seenByLine, keptLine: keptLine, lineText: lineText,
     withPlayer: withPlayer, withCan: withCan, whoBody: whoBody
   };
   if (typeof window !== 'undefined') window.TrackerHelpers = H;
@@ -351,6 +357,7 @@
     r.appendChild(top);
     if (S.who === key && t.id) r.appendChild(whoPanel(S, t));
     if (S.menu === key) r.appendChild(menu(S, t));
+    if (edit && keptLine(t)) r.appendChild(h('p', 'tk-seen cb-dm', keptLine(t)));
     if (!edit && t.visibility === 'players') r.appendChild(h('p', 'tk-seen', seenByLine(t.alsoSeenBy)));
 
     if (t.shape === 'steps') r.appendChild(stepsView(S, t));

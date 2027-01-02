@@ -180,20 +180,36 @@ func (s *service) page(ctx context.Context, campaignID, entityID string, v Viewe
 	return a, nil
 }
 
-// sees reports whether v may see tracker t. A "players" tracker is seen only
+// shownTo decides whether v sees tracker t, of kind k, and is the one place
+// that does: every read, change and live message asks here. A tracker has two
+// locks and the stricter wins: its own "who sees it", and its page's layout,
+// which may keep the block that shows it for the Directors. kept says the
+// layout is what keeps a tracker players would otherwise see, so a Director
+// can be told. The caller has checked that v may open the page.
+func (s *service) shownTo(ctx context.Context, campaignID string, v Viewer, t Tracker, k Kind) (shown, kept bool, err error) {
+	if !chosenFor(v, t) {
+		return false, false, nil
+	}
+	if t.Visibility == SeeDirectors {
+		return true, false, nil
+	}
+	kept, err = s.entities.LayoutKeeps(ctx, campaignID, t.EntityID, k.Owner)
+	if err != nil {
+		return false, false, apperrorInternal(err)
+	}
+	return v.Director || !kept, kept, nil
+}
+
+// chosenFor is the tracker's own half of shownTo. A "players" tracker is seen only
 // by a current member named on it: the member check keeps a former member, or
 // a visitor to a public campaign, from matching a row left behind.
-func sees(v Viewer, t Tracker) bool {
+func chosenFor(v Viewer, t Tracker) bool {
 	if v.Director || t.Visibility == SeeEveryone {
 		return true
 	}
 	_, ok := chosen(v, t)
 	return ok
 }
-
-// seesKind is sees for a tracker no row exists for yet: a kind's own default,
-// which is never "players" because that needs a list of players.
-func seesKind(v Viewer, visibility string) bool { return v.Director || visibility == SeeEveryone }
 
 // chosen finds v among a "players" tracker's players.
 func chosen(v Viewer, t Tracker) (Player, bool) {
@@ -208,8 +224,8 @@ func chosen(v Viewer, t Tracker) (Player, bool) {
 	return Player{}, false
 }
 
-// canChange says whether v may log add and set lines on t. It assumes v
-// already sees t.
+// canChange says whether v may log add and set lines on t. It assumes t is
+// shown to v.
 func canChange(v Viewer, t Tracker) bool {
 	if v.Director {
 		return true
@@ -244,13 +260,14 @@ func (s *service) loadRoster(ctx context.Context, campaignID string, v Viewer, t
 }
 
 // view builds what v sees of one tracker. entries are oldest first.
-func view(k Kind, t Tracker, entries []Entry, v Viewer, ro roster) TrackerView {
+// kept is shownTo's, and told to Directors only.
+func view(k Kind, t Tracker, entries []Entry, v Viewer, ro roster, kept bool) TrackerView {
 	value, after := fold(k, entries)
 	tv := TrackerView{
 		ID: t.ID, KindID: k.ID, Name: t.Name, Shape: k.Shape, Visibility: t.Visibility,
 		Value: value, Min: k.Min, Max: k.Max, Steps: k.Steps, Bands: k.Bands,
 		Now: nowText(k, value), LogCount: len(entries), Log: []EntryView{},
-		CanChange: canChange(v, t),
+		CanChange: canChange(v, t), LayoutKeeps: kept && v.Director,
 	}
 	if t.Visibility == SeePlayers {
 		for _, p := range t.Players {
@@ -327,13 +344,22 @@ func (s *service) pageView(ctx context.Context, campaignID, entityID, prefix str
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
-	ts := make([]Tracker, 0, len(placed))
+	ts, kept := make([]Tracker, 0, len(placed)), []bool{}
+	add := func(t Tracker, k Kind) error {
+		shown, byLayout, err := s.shownTo(ctx, campaignID, v, t, k)
+		if shown {
+			ts, kept = append(ts, t), append(kept, byLayout)
+		}
+		return err
+	}
 	hasKind, hasName := map[string]bool{}, map[string]bool{}
 	for _, t := range placed {
 		hasKind[t.KindID], hasName[t.Name] = true, true
 		k, ok := kinds[t.KindID]
-		if ok && sees(v, t) && (prefix == "" || ownedBy(k, prefix)) {
-			ts = append(ts, t)
+		if ok && (prefix == "" || ownedBy(k, prefix)) {
+			if err := add(t, k); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// Kinds that go on every page of this category, or that the block names,
@@ -343,8 +369,8 @@ func (s *service) pageView(ctx context.Context, campaignID, entityID, prefix str
 		if !virtualOn(k, a.TypeID, prefix) || hasKind[k.ID] || hasName[k.Name] {
 			continue
 		}
-		if seesKind(v, k.Visibility) {
-			ts = append(ts, Tracker{KindID: k.ID, Name: k.Name, Visibility: k.Visibility, SortOrder: 1 << 30})
+		if err := add(Tracker{EntityID: entityID, KindID: k.ID, Name: k.Name, Visibility: k.Visibility, SortOrder: 1 << 30}, k); err != nil {
+			return nil, err
 		}
 	}
 	ids := make([]string, 0, len(ts))
@@ -362,8 +388,8 @@ func (s *service) pageView(ctx context.Context, campaignID, entityID, prefix str
 		return nil, err
 	}
 	out := &PageView{Trackers: []TrackerView{}, CanEdit: v.Director}
-	for _, t := range ts {
-		out.Trackers = append(out.Trackers, view(kinds[t.KindID], t, entries[t.ID], v, ro))
+	for i, t := range ts {
+		out.Trackers = append(out.Trackers, view(kinds[t.KindID], t, entries[t.ID], v, ro, kept[i]))
 	}
 	if v.Director {
 		out.Members = pickable(ro)
@@ -428,7 +454,11 @@ func (s *service) one(ctx context.Context, campaignID string, t Tracker, v Viewe
 	if err != nil {
 		return nil, err
 	}
-	tv := view(k, t, entries[t.ID], v, ro)
+	_, kept, err := s.shownTo(ctx, campaignID, v, t, k)
+	if err != nil {
+		return nil, err
+	}
+	tv := view(k, t, entries[t.ID], v, ro, kept)
 	return &tv, nil
 }
 
@@ -476,7 +506,7 @@ func (s *service) Place(ctx context.Context, campaignID, entityID string, v View
 		}
 		return nil, apperrorInternal(err)
 	}
-	s.touched(campaignID, t)
+	s.touched(ctx, campaignID, t)
 	return s.one(ctx, campaignID, t, v)
 }
 
@@ -489,10 +519,26 @@ func (s *service) tracker(ctx context.Context, campaignID, trackerID string, v V
 	if err != nil {
 		return Tracker{}, apperrorInternal(err)
 	}
-	if !ok || !sees(v, t) {
+	if !ok {
 		return Tracker{}, errNotFound("tracker")
 	}
 	if _, err := s.page(ctx, campaignID, t.EntityID, v); err != nil {
+		return Tracker{}, errNotFound("tracker")
+	}
+	k, ok, err := s.repo.GetKind(ctx, campaignID, t.KindID)
+	if err != nil {
+		return Tracker{}, apperrorInternal(err)
+	}
+	// A tracker whose kind is gone is shown nowhere; a Director may still
+	// remove it.
+	if !ok && !v.Director {
+		return Tracker{}, errNotFound("tracker")
+	}
+	shown, _, err := s.shownTo(ctx, campaignID, v, t, k)
+	if err != nil {
+		return Tracker{}, err
+	}
+	if !shown {
 		return Tracker{}, errNotFound("tracker")
 	}
 	return t, nil
@@ -570,7 +616,7 @@ func (s *service) Patch(ctx context.Context, campaignID, trackerID string, v Vie
 			return nil, apperrorInternal(err)
 		}
 	}
-	s.touched(campaignID, before, t)
+	s.touched(ctx, campaignID, before, t)
 	return s.one(ctx, campaignID, t, v)
 }
 
@@ -636,7 +682,7 @@ func (s *service) Remove(ctx context.Context, campaignID, trackerID string, v Vi
 	if err := s.repo.DeleteTracker(ctx, campaignID, t.ID); err != nil {
 		return apperrorInternal(err)
 	}
-	s.touched(campaignID, t)
+	s.touched(ctx, campaignID, t)
 	return nil
 }
 
@@ -764,7 +810,7 @@ func (s *service) writeLine(ctx context.Context, campaignID string, t Tracker, v
 	if err := s.repo.AddEntry(ctx, campaignID, e); err != nil {
 		return nil, apperrorInternal(err)
 	}
-	s.touched(campaignID, t)
+	s.touched(ctx, campaignID, t)
 	after, err := s.one(ctx, campaignID, t, v)
 	if err != nil {
 		return nil, err
@@ -775,15 +821,40 @@ func (s *service) writeLine(ctx context.Context, campaignID string, t Tracker, v
 
 // touched tells the observer, if any, that a campaign's trackers changed. ts
 // is what changed, which decides whether players are told.
-func (s *service) touched(campaignID string, ts ...Tracker) {
+func (s *service) touched(ctx context.Context, campaignID string, ts ...Tracker) {
 	if s.observer == nil {
 		return
 	}
 	s.observer.TrackersChanged(campaignID)
 	o, ok := s.observer.(AudienceObserver)
-	if a := audienceOf(ts); ok && (a.Everyone || len(a.Players) > 0) {
+	if !ok {
+		return
+	}
+	if a := audienceOf(s.reachable(ctx, campaignID, ts)); a.Everyone || len(a.Players) > 0 {
 		o.TrackersShownChanged(campaignID, a)
 	}
+}
+
+// reachable drops the trackers no player is shown because their page's layout
+// keeps them, so a player's screen is never told of a change to one. A kind
+// changed on its own names no page and is left in. When the layout can't be
+// read the change is not announced.
+func (s *service) reachable(ctx context.Context, campaignID string, ts []Tracker) []Tracker {
+	out := make([]Tracker, 0, len(ts))
+	for _, t := range ts {
+		if t.EntityID != "" && t.Visibility != SeeDirectors {
+			k, ok, err := s.repo.GetKind(ctx, campaignID, t.KindID)
+			if err != nil || !ok {
+				continue
+			}
+			_, kept, err := s.shownTo(ctx, campaignID, Viewer{Director: true}, t, k)
+			if err != nil || kept {
+				continue
+			}
+		}
+		out = append(out, t)
+	}
+	return out
 }
 
 // changed tells the listener a tracker moved. The change is already saved,
@@ -823,7 +894,7 @@ func (s *service) Strike(ctx context.Context, campaignID string, entryID int64, 
 	if err := s.repo.StrikeEntry(ctx, campaignID, entryID, struck, v.UserID); err != nil {
 		return nil, apperrorInternal(err)
 	}
-	s.touched(campaignID, t)
+	s.touched(ctx, campaignID, t)
 	after, err := s.one(ctx, campaignID, t, v)
 	if err != nil {
 		return nil, err
@@ -1088,7 +1159,7 @@ func (s *service) UpdateKind(ctx context.Context, campaignID, kindID string, v V
 		return nil, errConflict()
 	}
 	k.Version = old.Version + 1
-	s.touched(campaignID, Tracker{Visibility: old.Visibility}, Tracker{Visibility: k.Visibility})
+	s.touched(ctx, campaignID, Tracker{Visibility: old.Visibility}, Tracker{Visibility: k.Visibility})
 	return &k, nil
 }
 
@@ -1114,7 +1185,7 @@ func (s *service) DeleteKind(ctx context.Context, campaignID, kindID string, v V
 	if inUse {
 		return errInvalid("this kind is still on pages; remove those trackers first")
 	}
-	s.touched(campaignID, Tracker{Visibility: k.Visibility})
+	s.touched(ctx, campaignID, Tracker{Visibility: k.Visibility})
 	return nil
 }
 

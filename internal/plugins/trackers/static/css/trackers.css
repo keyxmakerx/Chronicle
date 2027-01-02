@@ -115,5 +115,6 @@ textarea.tk-field { resize: vertical; }
 .tk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .tk-can { min-height: 32px; }
 .tk-seen { margin: 0; font-size: 12px; color: var(--tk-muted); }
+.tk-seen.cb-dm { color: var(--tk-dm); }
 .tk-note { display: flex; align-items: center; gap: 8px; }
 .tk-whynote { flex: 1; min-width: 0; max-width: 28em; }

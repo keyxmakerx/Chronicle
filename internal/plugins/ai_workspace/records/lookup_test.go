@@ -391,3 +391,29 @@ func TestLookups_PageWithoutKeptText(t *testing.T) {
 		}
 	}
 }
+
+// A player's AI is not told what a hero carries when the hero's layout keeps
+// it; the Director's AI is, and so is the hero's own player's.
+func TestLookups_ItemsKeptByLayout(t *testing.T) {
+	l := world()
+	pages := l.Pages.(*fakePages)
+	pages.kept = map[string]bool{"aldric": true}
+	for name, tt := range map[string]struct {
+		a    Actor
+		own  bool
+		want bool
+	}{"director": {owner, false, true}, "player": {player, false, false}, "the hero's player": {player, true, true}} {
+		for i := range pages.all {
+			if pages.all[i].ID == "aldric" {
+				pages.all[i].OwnerUserID = nil
+				if tt.own {
+					pages.all[i].OwnerUserID = &player.UserID
+				}
+			}
+		}
+		ans := l.Answer(context.Background(), camp, tt.a, []Record{lookup("inventory", map[string]any{"character": "Ser Aldric"})})[0]
+		if got := strings.Contains(ans.Text, "Rope"); got != tt.want {
+			t.Errorf("%s is told = %v, want %v: %s", name, got, tt.want, ans.Text)
+		}
+	}
+}

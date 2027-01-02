@@ -246,6 +246,14 @@ func (f *fakeRepo) StrikeEntry(_ context.Context, _ string, id int64, struck boo
 type fakeDir struct {
 	pages map[string]PageAccess
 	types []TypeRef
+	// kept lists the pages whose layout keeps their trackers, as the page id
+	// or, for the kinds of one owner, "page|owner".
+	kept    map[string]bool
+	keptErr error
+}
+
+func (d *fakeDir) LayoutKeeps(_ context.Context, _, entityID, owner string) (bool, error) {
+	return d.kept[entityID] || d.kept[entityID+"|"+owner], d.keptErr
 }
 
 func (d *fakeDir) Access(_ context.Context, _, entityID string, _ Viewer) (PageAccess, error) {

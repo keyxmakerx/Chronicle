@@ -29,6 +29,10 @@ type stubEntitySvcForDmGrant struct {
 	entity *entities.Entity
 }
 
+func (*stubEntitySvcForDmGrant) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubEntitySvcForDmGrant) GetByID(_ context.Context, _ string) (*entities.Entity, error) {
 	e := *s.entity
 	return &e, nil

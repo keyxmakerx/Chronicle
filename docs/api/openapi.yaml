@@ -267,6 +267,27 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /campaigns/{campaignId}/entities/kept-from-players:
+    get:
+      tags: [Entities]
+      summary: Pages whose layout keeps a part for the Director
+      description: >
+        Owner or co-DM key only. Parts are picture, words, notes and fields.
+        The same names are in kept_from_players on each page those readers
+        get. A layout change leaves a page's updated_at alone, so a client
+        that shows players a copy asks here when it connects, and again on
+        entity_type.updated.
+      operationId: listKeptPages
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+      responses:
+        "200":
+          description: '{"data": [{"id", "parts": [string]}], "total": N}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /campaigns/{campaignId}/entities/{entityId}:
     get:
       tags: [Entities]
@@ -2862,7 +2883,9 @@ paths:
         is 404. Each tracker's log is empty and logCount keeps its size; pages
         with no visible tracker are left out. Each tracker is {id, kindId,
         name, shape, visibility, value, min, max, steps, bands, now, log,
-        logCount, canChange, players?, alsoSeenBy?}.
+        logCount, canChange, players?, alsoSeenBy?, layoutKeeps?}. layoutKeeps
+        is sent to a Director only: the page's layout keeps its trackers from
+        players, so no player sees this one.
       operationId: getTrackersBoard
       parameters:
         - $ref: "#/components/parameters/campaignId"

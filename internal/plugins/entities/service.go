@@ -139,6 +139,10 @@ type EntityService interface {
 	// KeptFromPlayers returns the pages whose layout keeps a kind of block
 	// for the Director's team; see LayoutAudience.
 	LayoutAudience
+	// KeptPages lists a campaign's pages that keep a part from players.
+	KeptPages(ctx context.Context, campaignID string) ([]KeptPage, error)
+	// PageLayoutChosen announces that a page wears another layout.
+	PageLayoutChosen(e *Entity)
 	// HideUnviewableMentions turns each mention of a page the viewer can't
 	// open into "a hidden page" in the given texts, in place, and reports how
 	// many it replaced. On error every mention is hidden.
@@ -3334,6 +3338,7 @@ func (s *entityService) UpdateEntityTypeLayout(ctx context.Context, id int, layo
 	}
 
 	slog.Info("entity type layout updated", slog.Int("entity_type_id", id))
+	s.layoutSaved(ctx, id)
 	return nil
 }
 
