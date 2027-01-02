@@ -4242,8 +4242,8 @@ func (h *Handler) BacklinksFragment(c *echo.Context) error {
 }
 
 // backlinksFor lists the pages that mention a page as one viewer may see them,
-// kept for a few minutes. The caller has checked that the viewer may open the
-// page and that it is this campaign's.
+// kept for a few minutes for the Director's team. The caller has checked that
+// the viewer may open the page and that it is this campaign's.
 func (h *Handler) backlinksFor(ctx context.Context, campaignID, entityID string, role int, userID string, canSeeGM bool) ([]BacklinkEntry, error) {
 	// The campaign is part of the key because the result set is
 	// campaign-scoped (mention ids alone are not). canSeeGM is part of the

@@ -31,24 +31,25 @@ const maxRespiteNumber = 1_000_000_000
 
 // RespiteView is the party card's respite: what one press will change for
 // each hero, the projects that roll and the calendar step, written out
-// before anything changes.
+// before anything changes. The Foundry module reads it as JSON, so the field
+// tags are a wire contract.
 type RespiteView struct {
-	Heroes []RespiteHero
+	Heroes []RespiteHero `json:"heroes"`
 	// Projects is how many downtime projects get a roll; HasProjects is
 	// false when crafting is off.
-	Projects    int
-	HasProjects bool
+	Projects    int  `json:"projects"`
+	HasProjects bool `json:"has_projects"`
 	// Days is how far the date moves, 0 when the calendar can't be moved.
-	Days int
+	Days int `json:"days"`
 	// DateLabel is today's date on the calendar that moves.
-	DateLabel string
+	DateLabel string `json:"date_label"`
 }
 
 // RespiteHero is one hero's line in the preview.
 type RespiteHero struct {
-	ID      string
-	Name    string
-	Changes []string
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Changes []string `json:"changes"`
 }
 
 // Line is the hero's changes as one line, or what a respite leaves alone.
@@ -197,6 +198,36 @@ func (s *service) respiteView(ctx context.Context, campaignID string, v Viewer, 
 		rv.Days, rv.DateLabel = def.Days, world.DateLabel
 	}
 	return rv
+}
+
+// PreviewRespite is the party card's preview on its own, for the Foundry
+// module's respite. Not found means the system or the party has none to take.
+func (s *service) PreviewRespite(ctx context.Context, campaignID string, v Viewer) (*RespiteView, error) {
+	if !v.IsOwner() {
+		return nil, apperror.NewForbidden("only the people running this campaign can call a respite")
+	}
+	def := s.respiteDef(ctx, campaignID)
+	if def == nil || s.src.Respite == nil || s.src.Party == nil {
+		return nil, apperror.NewNotFound("this game system has no respite")
+	}
+	heroes, err := s.src.Party.Heroes(ctx, campaignID, v)
+	if err != nil {
+		return nil, err
+	}
+	warn := func(section string, err error) {
+		slog.Warn("dm screen: respite preview is missing a part", slog.String("section", section), slog.String("campaign_id", campaignID), slog.Any("error", err))
+	}
+	var world *WorldView
+	if s.src.World != nil {
+		if world, err = s.src.World.World(ctx, campaignID, v); err != nil {
+			warn("world", err)
+		}
+	}
+	rv := s.respiteView(ctx, campaignID, v, def, heroes, world, warn)
+	if rv == nil {
+		return nil, apperror.NewNotFound("there is no hero in the party to rest")
+	}
+	return rv, nil
 }
 
 // TakeRespite rests the party: each hero not left out gets the system's
