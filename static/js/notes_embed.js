@@ -23,7 +23,7 @@
  *   frame -> parent  chronicle:build-needed    {}          the token may not build
  *   frame -> parent  chronicle:built           {kind, entityId, name}  saved (builders)
  *   frame -> parent  chronicle:build-dirty     {dirty}     unsaved work (builders)
- *   frame -> parent  chronicle:hero-draft      {name, picks, knows, left}  what others may see
+ *   frame -> parent  chronicle:hero-draft      {name, picks, knows, left, picture}  what others may see
  *   frame -> parent  chronicle:build-close     {}          the person is done here (builders)
  *   frame -> parent  chronicle:piece           {phase, id, x, y, ...}  a part dragged out (monster)
  *   parent -> frame  chronicle:build-ask       {key, act, ...}  do this, the builder's own acts (monster)
@@ -96,6 +96,28 @@
     return '/campaigns/' + encodeURIComponent(cid) + '/build/' + (m[1] === 'entity-types' ? 'types' : 'pages') + (m[2] || '') + (m[3] || '');
   }
 
+  var classPictures = null, draftNo = 0;
+  // A small face for the others' strip of heroes being made: the class
+  // picture, or the one for no class yet when the class isn't everyone's to see.
+  function faceOf(picks) {
+    var cls = classPictures && picks.filter(function (p) { return p.key === classPictures.field && !p.hidden; })[0];
+    var pic = cls && classPictures.of && classPictures.of[cls.name] || classPictures && classPictures.none;
+    if (!pic || !pic.small) return Promise.resolve('');
+    return new Promise(function (done) {
+      var im = new Image();
+      im.onerror = function () { done(''); };
+      im.onload = function () {
+        try {
+          var cv = document.createElement('canvas'), side = Math.min(im.naturalWidth, im.naturalHeight);
+          cv.width = cv.height = 96;
+          cv.getContext('2d').drawImage(im, (im.naturalWidth - side) / 2, 0, side, side, 0, 0, 96, 96);
+          done(cv.toDataURL('image/webp', 0.8));
+        } catch (e) { done(''); }
+      };
+      im.src = pic.small;
+    });
+  }
+
   // Class pictures sit behind the grant too, and a picture can't show it, so
   // each is fetched once and named by a local address in the plan.
   function withPictures(res) {
@@ -113,6 +135,7 @@
         });
       }
       if (p) {
+        classPictures = p;
         fill(p.none);
         Object.keys(p.of || {}).forEach(function (n) { fill(p.of[n]); });
       }
@@ -144,8 +167,11 @@
       tell({ type: 'chronicle:build-dirty', dirty: !!(e.detail && e.detail.dirty) });
     });
     document.addEventListener('chronicle:hero-draft', function (e) {
-      var d = e.detail || {};
-      tell({ type: 'chronicle:hero-draft', name: d.name || '', picks: d.picks || [], knows: d.knows || {}, left: d.left || 0 });
+      var d = e.detail || {}, n = ++draftNo;
+      faceOf(d.picks || []).then(function (face) {
+        if (n !== draftNo) return;
+        tell({ type: 'chronicle:hero-draft', name: d.name || '', picks: d.picks || [], knows: d.knows || {}, left: d.left || 0, picture: face });
+      });
     });
     document.addEventListener('chronicle:build-close', function () { tell({ type: 'chronicle:build-close' }); });
     ['piece', 'build-answer'].forEach(function (n) {
