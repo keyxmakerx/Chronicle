@@ -163,6 +163,11 @@
 
     function save() { api.write(api.key, z); }
 
+    // A phone has one size, the list over the whole page; the size kept for a
+    // wider window waits. input.css and dm_sizes.css draw the same line.
+    var small = root.matchMedia('(max-width: 700px)');
+    function sizeNow() { return small.matches ? 'phone' : z.size; }
+
     // ---- What the cards say ------------------------------------------
 
     function have() {
@@ -273,15 +278,15 @@
 
     function tools() {
       function size(id, name) {
-        var is = z.size === id || (id === 'side' && z.size === 'win');
-        var words = id === 'side' && z.size === 'win' ? 'Put it back at the side' : name;
+        var is = sizeNow() === id || (id === 'side' && sizeNow() === 'win');
+        var words = id === 'side' && sizeNow() === 'win' ? 'Put it back at the side' : name;
         return '<button type="button" class="dmz-ic" data-z="size:' + id + '" aria-pressed="' + is + '" aria-label="' + words + '" title="' + words + '">' + GLYPH[id] + '</button>';
       }
-      var hand = C.raisedHand && !edit ? C.raisedHand.html('dmz-ic') : '';
+      var hand = C.raisedHand && !edit ? C.raisedHand.html('dmz-ic') : '', one = sizeNow() === 'phone';
       return hand +
-        (edit ? '<button type="button" class="dmz-ic" data-z="look" aria-pressed="' + (pop === 'look') + '" aria-label="Change the look" title="Change the look">' + fa('palette') + '</button>' : '') +
+        (edit && !one ? '<button type="button" class="dmz-ic" data-z="look" aria-pressed="' + (pop === 'look') + '" aria-label="Change the look" title="Change the look">' + fa('palette') + '</button>' : '') +
         '<button type="button" class="dmz-ic" data-z="edit" aria-pressed="' + edit + '" aria-label="' + (edit ? 'Done changing this screen' : 'Change this screen') + '" title="' + (edit ? 'Done' : 'Change this screen') + '">' + fa(edit ? 'check' : 'pencil') + '</button>' +
-        size('bar', 'As a bar') + size('side', 'At the side') + size('full', 'Full screen') +
+        (one ? '' : size('bar', 'As a bar') + size('side', 'At the side') + size('full', 'Full screen')) +
         '<button type="button" class="dmz-ic" data-dms-tuck aria-label="Fold the screen away" title="Fold away">' + fa('minus') + '</button>';
     }
 
@@ -476,7 +481,7 @@
       if (wide() && !edit) {
         [api.player ? 'hero' : 'party'].concat(z.pin).filter(seen).forEach(function (id) { out[id] = 'main'; });
       }
-      if (z.size === 'full') {
+      if (sizeNow() === 'full') {
         var on = list.filter(function (id) { return z.off.indexOf(id) < 0; });
         if (z.full === 'horizon') {
           var at = columns(who, on);
@@ -495,7 +500,7 @@
       if (isCard(pop) && !out[pop]) out[pop] = 'popb';
       return out;
     }
-    function wide() { return z.size === 'side' || z.size === 'win'; }
+    function wide() { var n = sizeNow(); return n === 'side' || n === 'win' || n === 'phone'; }
     function isCard(id) { return !!id && id !== 'edit' && id !== 'look' && id !== 'more'; }
 
     function place(list, at) {
@@ -503,7 +508,7 @@
         var s = api.sectionEl(id), box = at[id] ? part(at[id]) : null;
         if (!s) return;
         var off = s.querySelector('.dmz-off');
-        var key = box && ((edit && z.size === 'full' && at[id] !== 'right' && at[id] !== 'popb' && 'off') || (wide() && at[id] === 'main' && z.pin.indexOf(id) >= 0 && 'unpin'));
+        var key = box && ((edit && sizeNow() === 'full' && at[id] !== 'right' && at[id] !== 'popb' && 'off') || (wide() && at[id] === 'main' && z.pin.indexOf(id) >= 0 && 'unpin'));
         if (off && off.getAttribute('data-z') !== key + ':' + id) { off.remove(); off = null; }
         if (key && !off) {
           var say = key === 'off' ? 'Take ' + title(id) + ' off' : 'Back to the list';
@@ -573,7 +578,7 @@
 
     // moreHTML lists the cards that have no place of their own just now.
     function moreHTML(list, at) {
-      var l = z.size === 'bar' ? spare : z.size === 'full' ? at._more || [] : have().filter(function (id) { return list.indexOf(id) < 0; });
+      var l = sizeNow() === 'bar' ? spare : sizeNow() === 'full' ? at._more || [] : have().filter(function (id) { return list.indexOf(id) < 0; });
       return l.map(function (id) { return rowHTML('to', id); }).join('');
     }
 
@@ -597,26 +602,27 @@
       var r = api.root();
       if (!r) return;
       if (!frame || !r.contains(frame)) build(r);
-      if (html.getAttribute('data-dmz') !== z.size) { html.setAttribute('data-dmz', z.size); measure(); }
-      dock.setAttribute('data-dmz', z.size);
-      if (z.size === 'full') dock.setAttribute('data-dmz-full', z.full); else dock.removeAttribute('data-dmz-full');
+      var now = sizeNow();
+      if (html.getAttribute('data-dmz') !== now) { html.setAttribute('data-dmz', now); measure(); }
+      dock.setAttribute('data-dmz', now);
+      if (sizeNow() === 'full') dock.setAttribute('data-dmz-full', z.full); else dock.removeAttribute('data-dmz-full');
       dock.toggleAttribute('data-dmz-edit', edit);
       var list = shownIds();
       if (isCard(pop) && have().indexOf(pop) < 0) pop = popAt = null;
       var f = fight(), at = slots(list);
       dock.toggleAttribute('data-dmz-fight', !!f);
-      if (z.size === 'bar') drawBar(f);
+      if (sizeNow() === 'bar') drawBar(f);
       else {
-        put(part('when'), z.size === 'full' && z.full === 'dial' ? '' : when(world()) || '<div class="dmz-when"><b>' + (api.player ? 'My screen' : esc(gm()) + ' Screen') + '</b></div>');
+        put(part('when'), sizeNow() === 'full' && z.full === 'dial' ? '' : when(world()) || '<div class="dmz-when"><b>' + (api.player ? 'My screen' : esc(gm()) + ' Screen') + '</b></div>');
         put(part('headtools'), tools());
-        put(part('steps'), (z.size === 'full' && z.full === 'dial') || (edit && wide()) ? '' : steps());
-        put(part('rows'), z.size === 'full' ? '' : rows(list, at));
-        put(part('mid'), z.size === 'full' && z.full !== 'folding' ? mid(f) : z.size === 'full' && f ? '<div class="dmz-say is-line"><b>Round ' + f.round + '</b>' + goButton(f) + '</div>' : '');
-        put(part('tabs'), z.size === 'full' ? tabs(at) : '');
-        put(part('add'), z.size === 'full' && edit ? '<b>Add</b><div class="dmz-words">' + (z.off.filter(function (id) { return list.indexOf(id) >= 0; }).map(function (id) { return word('on:' + id, title(id)); }).join('') ||
+        put(part('steps'), (sizeNow() === 'full' && z.full === 'dial') || (edit && wide()) ? '' : steps());
+        put(part('rows'), sizeNow() === 'full' ? '' : rows(list, at));
+        put(part('mid'), sizeNow() === 'full' && z.full !== 'folding' ? mid(f) : sizeNow() === 'full' && f ? '<div class="dmz-say is-line"><b>Round ' + f.round + '</b>' + goButton(f) + '</div>' : '');
+        put(part('tabs'), sizeNow() === 'full' ? tabs(at) : '');
+        put(part('add'), sizeNow() === 'full' && edit ? '<b>Add</b><div class="dmz-words">' + (z.off.filter(function (id) { return list.indexOf(id) >= 0; }).map(function (id) { return word('on:' + id, title(id)); }).join('') ||
           '<span class="dmz-hint">Everything is here. Press × on what you don’t want.</span>') + '</div>' : '');
         part('tabs').setAttribute('role', 'tablist');
-        skyInto(z.size === 'full' && z.full === 'dial' ? part('disc') : part('sky'));
+        skyInto(sizeNow() === 'full' && z.full === 'dial' ? part('disc') : part('sky'));
       }
       faces();
       place(list, at);
@@ -650,7 +656,7 @@
       hang(box);
       if (was !== pop) follow();
       if (was !== pop && !api.reduce() && box.animate) {
-        box.animate([{ opacity: 0, transform: z.size === 'bar' || z.size === 'full' ? 'translateY(-8px)' : 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: api.ms(), easing: 'cubic-bezier(.2,.8,.2,1)' });
+        box.animate([{ opacity: 0, transform: sizeNow() === 'bar' || sizeNow() === 'full' ? 'translateY(-8px)' : 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: api.ms(), easing: 'cubic-bezier(.2,.8,.2,1)' });
       }
     }
     function slotOf(id) { var s = api.sectionEl(id), p = s && s.parentNode; return p && p.getAttribute ? p.getAttribute('data-part') : null; }
@@ -660,15 +666,16 @@
     function hang(box) {
       var d = dock.getBoundingClientRect(), from = null;
       box.style.left = box.style.right = box.style.top = box.style.maxHeight = box.style.width = '';
+      if (sizeNow() === 'phone') return; // it covers the list
       if (popAt) from = Array.prototype.filter.call(frame.querySelectorAll('[data-z]'), function (b) { return b.getAttribute('data-z') === popAt; })[0];
-      if (z.size === 'full') {
+      if (sizeNow() === 'full') {
         var t = pop === 'more' && from && from.getBoundingClientRect();
         if (t) { box.style.width = '300px'; box.style.top = Math.round(t.bottom + 6) + 'px'; box.style.right = Math.round(Math.max(16, root.innerWidth - t.right - 120)) + 'px'; }
         return;
       }
       if (pop === 'edit') { box.style.left = '14px'; box.style.width = 'max-content'; return; }
       var f = from ? from.getBoundingClientRect() : null, want = pop === 'fight' || pop === 'decks' || pop === 'look' ? 460 : 360;
-      if (z.size === 'bar') {
+      if (sizeNow() === 'bar') {
         var w = Math.min(want, d.width - 16), left = f ? f.left - d.left : d.width - w - 8;
         box.style.width = w + 'px';
         box.style.left = Math.round(Math.max(8, Math.min(left, d.width - w - 8))) + 'px';
@@ -676,11 +683,11 @@
         return;
       }
       // Loose, it opens on whichever side has the room.
-      var right = z.size === 'win' && d.left < root.innerWidth - d.right, room = (right ? root.innerWidth - d.right : d.left) - 16;
+      var right = sizeNow() === 'win' && d.left < root.innerWidth - d.right, room = (right ? root.innerWidth - d.right : d.left) - 16;
       box.style.width = Math.max(240, Math.min(want, room)) + 'px';
       box.style[right ? 'left' : 'right'] = '100%';
       var h = Math.min(box.scrollHeight, root.innerHeight - 24), top = f ? f.top - 8 : d.top;
-      top = Math.max(z.size === 'side' ? d.top : 8, Math.min(top, root.innerHeight - h - 12));
+      top = Math.max(sizeNow() === 'side' ? d.top : 8, Math.min(top, root.innerHeight - h - 12));
       box.style.top = Math.round(top - d.top) + 'px';
       box.style.maxHeight = Math.round(root.innerHeight - top - 12) + 'px';
     }
@@ -692,8 +699,8 @@
     }
 
     function resize(to) {
-      if (to === 'side' && z.size === 'side') return;
-      if (z.size !== 'full') z.last = z.size;
+      if (to === 'side' && sizeNow() === 'side') return;
+      if (sizeNow() !== 'full') z.last = z.size;
       z.size = to;
       if (to !== 'full') z.last = to;
       edit = false;
@@ -712,10 +719,10 @@
     function open(id, from) {
       if (have().indexOf(id) < 0) return;
       var at = slots(shownIds());
-      if (z.size === 'full' && z.full === 'horizon' && z.off.indexOf(id) < 0) { z.set = columns(who, shownIds())[id].set; pop = popAt = null; save(); }
-      else if (z.size === 'full' && (at._tabs || []).concat(at._more || []).indexOf(id) >= 0) { z.tab = id; pop = popAt = null; save(); }
+      if (sizeNow() === 'full' && z.full === 'horizon' && z.off.indexOf(id) < 0) { z.set = columns(who, shownIds())[id].set; pop = popAt = null; save(); }
+      else if (sizeNow() === 'full' && (at._tabs || []).concat(at._more || []).indexOf(id) >= 0) { z.tab = id; pop = popAt = null; save(); }
       else if (at[id] && at[id] !== 'popb') api.setFolded(id, false);
-      else { pop = id; popAt = from || (z.size === 'bar' ? 'pc:' + id : 'row:' + id); }
+      else { pop = id; popAt = from || (sizeNow() === 'bar' ? 'pc:' + id : 'row:' + id); }
       draw();
       var s = api.sectionEl(id);
       if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
@@ -731,8 +738,8 @@
       var i = key.indexOf(':'), k = i < 0 ? key : key.slice(0, i), v = i < 0 ? '' : key.slice(i + 1);
       if (k === 'size') { resize(v); return; }
       if (k === 'close') { var back = popAt; if (pop === 'look') { act('look'); return; } pop = popAt = null; draw(); focusOn(back || 'edit'); return; }
-      if (k === 'edit') { edit = !edit; pop = edit && z.size === 'bar' ? 'edit' : null; popAt = null; draw(); return; }
-      if (k === 'look') { pop = pop === 'look' ? (z.size === 'bar' ? 'edit' : null) : 'look'; popAt = null; draw(); return; }
+      if (k === 'edit') { edit = !edit; pop = edit && sizeNow() === 'bar' ? 'edit' : null; popAt = null; draw(); return; }
+      if (k === 'look') { pop = pop === 'look' ? (sizeNow() === 'bar' ? 'edit' : null) : 'look'; popAt = null; draw(); return; }
       if (k === 'pc') { setPop(b.getAttribute('data-to'), key); draw(); return; }
       if (k === 'row') { setPop(v, key); draw(); return; }
       if (k === 'to') { open(v, pop === 'more' ? popAt : key); return; }
@@ -742,7 +749,7 @@
       if (k === 'face') { z.face = v; pop = popAt = null; save(); draw(); focusOn('face:' + (v === 'act' ? 'turns' : 'act')); return; }
       if (k === 'step') { press(api.sectionEl('world'), '[data-step="' + v + '"]'); return; }
       if (k === 'next') { var f = fight(); if (f && f.next) f.next.click(); return; }
-      if (k === 'line') { if (z.size === 'bar' && pop === 'fight' && popAt === key) { pop = popAt = null; draw(); return; } open('fight', key); toLine(v); return; }
+      if (k === 'line') { if (sizeNow() === 'bar' && pop === 'fight' && popAt === key) { pop = popAt = null; draw(); return; } open('fight', key); toLine(v); return; }
       if (k === 'hero') {
         if (v === 'mine') { open('hero', key); return; }
         open('party', key);
@@ -791,7 +798,7 @@
     function measure() {
       var bar = document.getElementById('app-topbar'), b = bar ? bar.getBoundingClientRect() : { left: 0 };
       html.style.setProperty('--dmz-l', Math.round(Math.max(0, b.left)) + 'px');
-      if (z.size !== 'win') return;
+      if (sizeNow() !== 'win') return;
       var p = z.pos || { x: root.innerWidth - 328 - 72, y: 84 }, w = dock.offsetWidth || 328;
       p = { x: Math.max(8, Math.min(p.x, root.innerWidth - w - 8)), y: Math.max(8, Math.min(p.y, root.innerHeight - 160)) };
       dock.style.setProperty('--dmz-x', Math.round(p.x) + 'px');
@@ -801,7 +808,7 @@
     // The date's row drags: out of the side it comes loose, and loose it goes
     // back when let go at the window's right edge.
     function down(e) {
-      if (e.button !== 0 || (z.size !== 'side' && z.size !== 'win')) return;
+      if (e.button !== 0 || (sizeNow() !== 'side' && sizeNow() !== 'win')) return;
       var h = e.target.closest && e.target.closest('[data-part="head"]');
       if (!h || e.target.closest('button, a, input')) return;
       var r = dock.getBoundingClientRect();
@@ -812,7 +819,7 @@
       if (!drag.on && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
       if (!drag.on) {
         drag.on = true;
-        if (z.size === 'side') { z.size = 'win'; z.last = 'win'; pop = popAt = null; draw(); drag.dx = Math.min(drag.dx, 300); }
+        if (sizeNow() === 'side') { z.size = 'win'; z.last = 'win'; pop = popAt = null; draw(); drag.dx = Math.min(drag.dx, 300); }
         html.classList.add('dmz-dragging');
       }
       e.preventDefault();
@@ -884,7 +891,7 @@
     // The page is for reading: a press on it puts the fold-out away, but
     // never while something typed in it has the keyboard.
     on(document, 'pointerdown', function (e) {
-      if ((!pop && !edit) || (z.size === 'full') || !e.target.closest || dock.contains(e.target) || !onPage(e.target)) return;
+      if ((!pop && !edit) || (sizeNow() === 'full') || !e.target.closest || dock.contains(e.target) || !onPage(e.target)) return;
       var a = document.activeElement;
       if (a && part('pop').contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.value) return;
       pop = popAt = null;
@@ -922,7 +929,7 @@
       });
     }
     var watch = null, top = document.getElementById('app-topbar');
-    if (root.ResizeObserver && top) { watch = new root.ResizeObserver(function () { if (html.hasAttribute('data-dmz')) { measure(); if (z.size === 'bar' && frame) fit(); } }); watch.observe(top); }
+    if (root.ResizeObserver && top) { watch = new root.ResizeObserver(function () { if (html.hasAttribute('data-dmz')) { measure(); if (sizeNow() === 'bar' && frame) fit(); } }); watch.observe(top); }
 
     // A card may fetch what it holds after it opened, so the fold-out finds its
     // place again when its card grows.
@@ -967,21 +974,21 @@
       docked: function (out) {
         // Tucked, the page gets its whole room back.
         if (!out) { html.removeAttribute('data-dmz'); return; }
-        html.setAttribute('data-dmz', z.size);
-        dock.setAttribute('data-dmz', z.size);
+        html.setAttribute('data-dmz', sizeNow());
+        dock.setAttribute('data-dmz', sizeNow());
         measure();
         if (frame) later();
       },
       // away is where the dock goes as it folds away at this size.
       away: function () {
-        return z.size === 'bar' ? { transform: 'translateY(-100%)', opacity: 1 } : z.size === 'side' ? { transform: 'translateX(100%)', opacity: 1 } : { transform: 'none', opacity: 0 };
+        return sizeNow() === 'bar' ? { transform: 'translateY(-100%)', opacity: 1 } : sizeNow() === 'side' ? { transform: 'translateX(100%)', opacity: 1 } : { transform: 'none', opacity: 0 };
       },
       // escape closes the nearest thing first: the fold-out, then the full
       // screen. inside says whether the keyboard is on the screen.
       escape: function (inside) {
         if (pop && inside && pop !== 'edit') { act('close'); return true; }
         if (edit && inside) { act('edit'); return true; }
-        if (z.size === 'full') { resize(z.last); return true; }
+        if (sizeNow() === 'full') { resize(z.last); return true; }
         return false;
       },
       destroy: function () {

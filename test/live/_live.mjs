@@ -324,11 +324,14 @@ const STILL = `*,*::before,*::after{animation:none!important;transition:none!imp
 [data-checkup-sheet]{visibility:hidden!important}`;
 const ALWAYS_MASK = ['.admin-strip-figures'];
 
-// screenCard opens one card of the DM Screen or the players' screen on a
-// computer, from its line in the list, and answers with the card.
+// screenCard opens one card of the DM Screen or the players' screen, on a
+// computer or a phone, from its line in the list, and answers with the card.
 export async function screenCard(page, id) {
   const card = page.locator(`[data-dms-sec="${id}"]`);
   await page.locator('.dmz-rows .dmz-row').first().waitFor({ state: 'visible' });
+  // On a phone an open card covers the list.
+  const close = page.locator('.dms-dock[data-dmz="phone"] .dmz-pop [data-z="close"]');
+  if (!(await card.isVisible()) && await close.isVisible()) await close.click();
   if (!(await card.isVisible())) await page.locator(`.dmz-row[data-z="row:${id}"]`).click();
   await card.waitFor({ state: 'visible' });
   return card;

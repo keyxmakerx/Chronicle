@@ -281,9 +281,10 @@
       // The players' old screen stays until the new one holds all of theirs.
       function sizesWanted() { return !EMBED && !szFailed && !!el.getAttribute('data-sizes-src') && el.getAttribute('data-screen') !== 'player'; }
       // Whether its code is still to fetch for a screen about to be shown.
-      function sizesDue() { return sizesWanted() && !sz && !phone(); }
-      // A phone keeps its named lines, so the new sizes stand aside there.
-      function sizes() { return sz && !phone() ? sz : null; }
+      function sizesDue() { return sizesWanted() && !sz; }
+      function sizes() { return sz; }
+      // A phone's named lines, where the new screen isn't drawing.
+      function lines() { return !sz && phone(); }
 
       function loadSizes() {
         if (sz) return Promise.resolve(sz);
@@ -345,7 +346,7 @@
         var fold = t.closest('[data-dms-fold]');
         if (fold) {
           var fid = fold.closest('[data-dms-sec]').getAttribute('data-dms-sec');
-          if (phone()) lineToggle(fid); else headerPick(fid);
+          if (lines()) lineToggle(fid); else headerPick(fid);
           return;
         }
         var lmerge = t.closest('[data-dms-lmerge]');
@@ -395,7 +396,7 @@
       // A link inside one card brings another up. Unlike its rail icon it never
       // closes a card that is already open.
       function showSection(id) {
-        if (phone()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
+        if (lines()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
         else if (sizes()) { sz.open(id); return; }
         else if (leafOf(id) < 0 && (st.open.indexOf(id) < 0 || isFolded(id))) {
           var i = st.open.indexOf(id);
@@ -521,7 +522,8 @@
       // first in the column, the rest folded to their one-line summary.
       function applyOpen(focusId) {
         var r = root(); if (!r) return;
-        if (phone()) { applyLines(); return; }
+        if (sizesDue()) return; // the new screen draws it all once it is here
+        if (lines()) { applyLines(); return; }
         if (sz) {
           hideLeaves();
           try { sz.draw(); } catch (e) { sizesBroke(e); }
@@ -596,7 +598,7 @@
       }
 
       function onLeafRoom() {
-        if (st.loaded && !phone() && st.leaves.length > leafRoom()) applyOpen();
+        if (st.loaded && !lines() && st.leaves.length > leafRoom()) applyOpen();
       }
 
       // Drops sections that left the screen, keeps each section in one place
@@ -865,7 +867,7 @@
       // the pointer travels.
 
       function dragDown(e) {
-        if (e.button !== 0 || phone() || st.drag) return;
+        if (e.button !== 0 || lines() || st.drag) return;
         // A frame has no page beside it for a leaf, so only cards move there.
         var ic = !EMBED && e.target.closest('.dms-rail [data-dms-open]');
         if (ic) {
@@ -878,7 +880,7 @@
         var title = !grip && e.pointerType !== 'touch' && e.target.closest('.dms-sec-t');
         var card = (grip || title) && (grip || title).closest('[data-dms-sec]');
         // A hidden card, shown tinted while arranging, comes back by its eye.
-        if (card && !phone() && !isHidden(card.getAttribute('data-dms-sec'))) {
+        if (card && !lines() && !isHidden(card.getAttribute('data-dms-sec'))) {
           st.drag = { kind: 'card', id: card.getAttribute('data-dms-sec'), x: e.clientX, y: e.clientY, live: false };
           return;
         }
@@ -1265,6 +1267,10 @@
         if (st.dock.contains(e.target) || el.contains(e.target) || (st.tab && st.tab.contains(e.target))) return;
         // The Adventures page sheet sits over the dock and belongs to it.
         if (e.target.closest && e.target.closest('.dms-sheet')) return;
+        // The new screen redraws what was pressed, so the press can come from
+        // a button already gone; and a question or a toast a card raised lies
+        // over the page without being it.
+        if (sizes() && (!e.target.isConnected || !e.target.closest('#main-content, #sidebar, #app-topbar') || e.target.closest('dialog, [role="dialog"]'))) return;
         tuck(false);
       }
 
@@ -1689,7 +1695,7 @@
       // it sits on a leaf, where it simply unfolds; on a phone its line opens.
       function openCard(id) {
         if (!sectionEl(id)) return null;
-        if (phone()) {
+        if (lines()) {
           if (st.lines.indexOf(id) < 0) { st.lines.push(id); saveLines(); }
           applyLines();
           return sectionEl(id);
@@ -1717,7 +1723,7 @@
         }
       };
 
-      // Before build, which asks phone().
+      // Before build, which asks whether this is a phone.
       if (EMBED) document.documentElement.classList.add('dms-embedded');
       build();
       if (Chronicle.dmsArrange) {

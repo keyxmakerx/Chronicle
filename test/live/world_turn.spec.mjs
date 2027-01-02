@@ -200,8 +200,7 @@ test('a day passes, the factions move, and players hear only what the Director t
   await owner.go(C);
   await page.waitForTimeout(500);
   if (!(await page.locator('.dms-dock').isVisible())) await page.evaluate(() => document.querySelector('[data-dms-toggle]').click());
-  await page.locator('.dms-stepchip[data-step="1d"]').first().waitFor({ state: 'attached' });
-  if (!(await page.locator('.dms-stepchip[data-step="1d"]').isVisible())) await page.locator('[data-dms-sec="world"] [data-dms-fold]').click();
+  await screenCard(page, 'world');
   await page.locator('.dms-stepchip[data-step="1d"]').click();
   await page.locator('[data-dms-show="worldturn"]').click();
   await page.locator('[data-wt-turn]').waitFor({ state: 'visible' });

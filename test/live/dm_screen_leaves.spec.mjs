@@ -225,8 +225,8 @@ test('on a phone the leaves stay away and every section is a line', async () => 
   await page.locator('#tb-shelf').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);
   await page.locator('#tb-shelf .tb-tool', { hasText: 'Screen' }).tap();
-  await page.locator('[data-dms-sec="world"]').waitFor({ state: 'visible' });
+  await page.locator('.dmz-row').first().waitFor({ state: 'visible' });
   assert.equal(await page.locator('.dms-leaf').count() === 0 || !(await page.locator('.dms-leaves').isVisible()), true, 'a leaf shows on a phone');
-  assert.equal(await page.locator('[data-dms-cards] > [data-dms-sec="adventures"]').isVisible(), true, 'Adventures is not a line on a phone');
+  assert.equal(await page.locator('.dmz-row[data-z="row:adventures"]').isVisible(), true, 'Adventures is not a line on a phone');
   owner.assertClean();
 });

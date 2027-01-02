@@ -315,8 +315,32 @@ test('the panel drags loose by its date and goes back at the edge', { skip }, as
   await page.done();
 });
 
-test('a phone keeps its named lines', { skip }, async () => {
+test('on a phone it is one list over the page, and a card covers the list', { skip }, async () => {
   const page = await open({ width: 390 });
-  assert.equal(page.calls.some((p) => p.includes('dm_sizes')), false);
+  await turnOn(page);
+  assert.equal(await size(page), 'phone');
+  assert.equal(await page.isVisible('.dms-col'), false);
+  const box = (sel) => page.locator(sel).boundingBox();
+  assert.equal((await box('.dms-dock')).width, 390);
+  assert.equal(await page.locator('.dmz-tools [data-z^="size:"]').count(), 0, 'no other size to pick');
+  for (const b of await page.$$eval('.dmz-rows .dmz-row, .dmz-tools button', (l) => l.map((x) => x.getBoundingClientRect().height))) assert.ok(b >= 44, 'a target is ' + b + 'px high');
+  await page.click('.dmz-row[data-z="row:notes"]');
+  await page.fill('.dmz-pop .dms-notes', 'the bell');
+  assert.deepEqual(await box('.dmz-pop'), await box('.dms-dock'));
+  await page.click('.dmz-pop [data-z="close"]');
+  assert.equal(await page.isVisible('.dmz-pop'), false);
+  await tool(page, 'edit');
+  await page.click('.dmz-rows [data-z="hide:decks"]');
+  await tool(page, 'edit');
+  assert.equal(await page.locator('.dmz-row[data-z="row:decks"]').count(), 0);
+  // The same window made wide gets the computer's size back, and a narrow one
+  // that fails gets the named lines.
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-dmz') === 'side');
   await page.done();
+  const plain = await open({ width: 390, files: FAILS });
+  await plain.waitForSelector('.dms-sec-t', { state: 'visible' });
+  assert.equal(await plain.isVisible('.dms-rail'), false, 'a phone has lines, not the icon bar');
+  plain.threw.length = 0;
+  await plain.done();
 });
