@@ -19,7 +19,7 @@ type diceTheme struct {
 
 var diceThemes = map[string]diceTheme{
 	"vampire":     {Succ: []string{"bloodcrown", "bleeding"}, Fail: []string{"coffin", "nightcloak", "bloodeyes"}, Only: true, Note: "Bats carry the dice in"},
-	"singularity": {Succ: []string{"hawking", "whitehole"}, Fail: []string{"holeout"}, Note: "Black-hole dice"},
+	"singularity": {Succ: []string{"hawking", "whitehole"}, Fail: []string{"holeout"}, Only: true, Note: "Black-hole dice"},
 }
 
 // themeOrder is the order the pickers list the themes in.

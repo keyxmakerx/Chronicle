@@ -37,7 +37,7 @@ func TestSettledCrits(t *testing.T) {
 		{"the bleeding picked on another set is skipped", neon, DicePick{CritSucc: "bleeding"}, 0, "godlight", "pit"},
 		{"the gorgon is open to every set", neon, DicePick{CritFail: "gorgon"}, 0, "godlight", "gorgon"},
 		{"the gorgon picked on vampire dice beats the theme", neon, DicePick{Set: "vampire", CritFail: "gorgon"}, 0, "bloodcrown", "gorgon"},
-		{"singularity crits stay open to every set", neon, DicePick{CritSucc: "hawking"}, 0, "hawking", "pit"},
+		{"a singularity crit picked on another set is skipped", neon, DicePick{CritSucc: "hawking"}, 0, "godlight", "pit"},
 		{"the singularity set brings its own", neon, DicePick{Set: "singularity"}, 1, "whitehole", "holeout"},
 		{"a retired name in a stored mix plays its replacement", neon, DicePick{CritFail: "grasp"}, 0, "godlight", "pit"},
 	}
@@ -68,7 +68,8 @@ func TestCleanCrits(t *testing.T) {
 		{"an unknown key", "godlight,../x", "oak", "", true},
 		{"a vampire crit on vampire dice", "bleeding,bloodcrown", "vampire", "bloodcrown,bleeding", false},
 		{"a vampire crit on another set", "bloodcrown", "oak", "", true},
-		{"a singularity crit anywhere", "hawking", "oak", "hawking", false},
+		{"a singularity crit on singularity dice", "whitehole,hawking", "singularity", "hawking,whitehole", false},
+		{"a singularity crit on another set", "hawking", "oak", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,8 +79,14 @@ func TestCleanCrits(t *testing.T) {
 			}
 		})
 	}
-	if all, err := cleanCrits(strings.Join(CritFailKeys, ","), CritFailKeys, "vampire", "bad"); err != nil || all != strings.Join(CritFailKeys, ",") {
-		t.Fatalf("every fail crit on vampire dice = %q, %v", all, err)
+	var vamp []string
+	for _, k := range CritFailKeys {
+		if critAllowed(k, "vampire") {
+			vamp = append(vamp, k)
+		}
+	}
+	if all, err := cleanCrits(strings.Join(vamp, ","), CritFailKeys, "vampire", "bad"); err != nil || all != strings.Join(vamp, ",") {
+		t.Fatalf("every fail crit vampire dice may use = %q, %v", all, err)
 	}
 }
 
