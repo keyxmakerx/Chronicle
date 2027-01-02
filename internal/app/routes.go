@@ -6644,7 +6644,7 @@ func (a *App) RegisterRoutes() {
 	systemHandler.SetBookEdits(systems.NewBookEditService(systems.NewBookEditRepository(a.DB)))
 	systems.RegisterRoutes(e, systemHandler, addonService, authService, campaignService)
 	systems.RegisterBuildAppRoutes(notesApp, systemHandler, addonService, mayBuild)
-	syncAPIHandler.SetBuildPages(&buildPagesAdapter{pages: &encountersPageAdapter{svc: servedEntities, lists: characterListService, sys: systemHandler}})
+	syncAPIHandler.SetBuildPages(&buildPagesAdapter{pages: &encountersPageAdapter{svc: entityService, lists: characterListService, sys: systemHandler}})
 	systems.RegisterHouseRulesRoute(e, systemHandler, authService, campaignService)
 	// Fill the shelves: a Director's draft of a shop's stock, kept in one batch.
 	shopStockSvc := armory.NewShopStockService(
