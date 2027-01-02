@@ -691,6 +691,11 @@ func (s *sessionService) UpdateSession(ctx context.Context, id string, input Upd
 			NightRef{SessionID: id, Date: afterDate, Name: session.Name})
 	}
 
+	// A night played before and set back to planned has made its next one.
+	if wasPlanned && wasRecurring && session.Status == StatusCompleted && s.seriesGoesOn(ctx, session) {
+		return nil, nil
+	}
+
 	// Auto-generate next occurrence when a recurring session is completed.
 	// Read the MERGED status, not the raw input: "Mark Complete" sends only
 	// {status}, and the generator must fire on that.
@@ -1145,6 +1150,36 @@ func (s *sessionService) ApplyRSVPToken(ctx context.Context, tokenStr string) (*
 }
 
 // --- Recurring Session Auto-Generation ---
+
+// seriesGoesOn reports whether the night after a played one already has its own
+// row, as when the night was played, set back to planned and is played again.
+// A cancelled row counts, so a night called off is not brought back; one in the
+// Trash does not, or a series could end without anyone being told. Rows carry no
+// series id, so the next night is known by what generateNextOccurrence copies,
+// allowing for a new name or a new time on it, but not both.
+func (s *sessionService) seriesGoesOn(ctx context.Context, played *Session) bool {
+	nextDate := computeNextOccurrence(played)
+	if nextDate == "" {
+		return false
+	}
+	rows, err := s.repo.ListByCampaign(ctx, played.CampaignID)
+	if err != nil {
+		slog.Warn("looking for a series' next night", slog.String("session_id", played.ID), slog.Any("error", err))
+		return false
+	}
+	for i := range rows {
+		r := &rows[i]
+		if r.ID == played.ID || !r.IsRecurring || r.CreatedBy != played.CreatedBy ||
+			derefStr(r.ScheduledDate) != nextDate ||
+			derefStr(r.RecurrenceType) != derefStr(played.RecurrenceType) || r.RecurrenceInterval != played.RecurrenceInterval {
+			continue
+		}
+		if at := derefStr(played.ScheduledTime); r.Name == played.Name || (at != "" && derefStr(r.ScheduledTime) == at) {
+			return true
+		}
+	}
+	return false
+}
 
 // generateNextOccurrence creates the next session in a recurring series.
 // Returns nil if no next occurrence should be created (past end date, etc.).
