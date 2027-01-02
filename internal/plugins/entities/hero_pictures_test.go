@@ -143,3 +143,27 @@ func TestKeptParts_HeroPicture(t *testing.T) {
 		}
 	}
 }
+
+// The drawn figure is picked by a creature's keywords, so it reads them only
+// where the page shows them to this reader.
+func TestKeptParts_DrawnFigure(t *testing.T) {
+	for blocks, kept := range map[string]bool{forDM(fieldsBlock): true, forDM(fieldsBlock) + "," + forAll(fieldsBlock): false} {
+		for _, r := range keptReaders {
+			h, page := keptHarness(t, blocks)
+			h.tagFetcher = noTags{}
+			types := h.service.(*entityService).types.(*mockEntityTypeRepo)
+			et, _ := types.findByIDFn(context.Background(), 7)
+			et.Slug, et.Fields = "creature", []FieldDefinition{{Key: "keywords"}}
+			page.Name, page.ImagePath, page.FieldsData = "The pale one", nil, map[string]any{"keywords": "Undead"}
+			c, cc, _ := keptContext(r, http.MethodGet, "/", "")
+			h.fillStandIn(context.Background(), cc, page, et, auth.GetUserID(c))
+			want := "undead"
+			if kept && !r.sees {
+				want = "monstrous"
+			}
+			if page.StandIn == nil || page.StandIn.Figure != want {
+				t.Errorf("%s, fields kept %v: %+v, want %s", r.name, kept, page.StandIn, want)
+			}
+		}
+	}
+}
