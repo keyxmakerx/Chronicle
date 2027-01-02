@@ -234,7 +234,7 @@ both. Behaviour: `internal/plugins/calendar/.ai.md`.
 | `sessions` | Game nights. `scheduled_time` is in the organizer's zone (`scheduled_tz`). `recap_posted_at` is set the first time a recap is written and never moves. `calendar_event_id` is the calendar event a night was made from |
 | `session_entities` | Pages tied to a night |
 | `session_attendees`, `session_occurrence_rsvps` | Answers, for a single night and for each date of a repeating one |
-| `session_evenings` | One per ended or noted night: the Director's `notes` (JSON: moments left out of the recap, tests not played, the line for next time) and `ended_at`. Never shown to players |
+| `session_evenings` | One per ended or noted night: the Director's `notes` (JSON: moments left out of the recap, tests not played, where the party stopped, the line for next time) and `ended_at` |
 | `session_night_recaps` | The recap and picture of each date of a repeating night other than its `sessions.scheduled_date`, which uses the columns on `sessions` |
 | `session_occurrence_skips` | A date taken out of a repeating night, and the night it became when it was moved |
 | `session_reschedule_suggestions` | "Suggest another time" answers |

@@ -53,6 +53,10 @@ func (f *fakeEveningSessions) GetSession(context.Context, string) (*Session, err
 	s := f.sess
 	return &s, nil
 }
+func (f *fakeEveningSessions) ListSessions(context.Context, string) ([]Session, error) {
+	before, called := "2026-10-03", "2026-10-04"
+	return []Session{{ID: "s0", ScheduledDate: &before, Status: StatusCompleted}, {ID: "sx", ScheduledDate: &called, Status: StatusCancelled}, f.sess}, nil
+}
 func (f *fakeEveningSessions) MoveSession(_ context.Context, _ string, in UpdateSessionInput) (*Session, []string, error) {
 	f.moves++
 	if f.sess.Status != StatusPlanned {
@@ -103,6 +107,9 @@ func TestEveningRead(t *testing.T) {
 	}
 	if ev.Moments[1].Count != 2 {
 		t.Errorf("lines counted = %d, want the two shared with the party", ev.Moments[1].Count)
+	}
+	if ev.Number != 2 {
+		t.Errorf("number = %d, want the second night, a cancelled one not counted", ev.Number)
 	}
 	if ev.Open != 2 || ev.Rolls != 7 {
 		t.Errorf("open = %d, rolls = %d", ev.Open, ev.Rolls)
@@ -176,12 +183,12 @@ func TestEveningSave(t *testing.T) {
 	ctx := context.Background()
 	sess := plannedNight()
 	s, _, _, _, _ := eveningRig(sess)
-	ev, err := s.Save(ctx, &sess, "2026-10-10", eveningDirector, EveningInput{LeftOut: patch.Of([]string{"test:t1"}), ForNextTime: patch.Of("  The gate \n opens ")})
+	ev, err := s.Save(ctx, &sess, "2026-10-10", eveningDirector, EveningInput{Where: patch.Of("Hollow Ferry"), LeftOut: patch.Of([]string{"test:t1"}), ForNextTime: patch.Of("  The gate \n opens ")})
 	if err != nil || !ev.Moments[1].LeftOut || ev.ForNextTime != "The gate opens" {
 		t.Fatalf("saved = %+v, %v", ev, err)
 	}
 	ev, err = s.Save(ctx, &sess, "2026-10-10", eveningDirector, EveningInput{LeftOut: patch.Of([]string{})})
-	if err != nil || ev.Moments[1].LeftOut || ev.ForNextTime != "The gate opens" {
+	if err != nil || ev.Moments[1].LeftOut || ev.Where != "Hollow Ferry" || ev.ForNextTime != "The gate opens" {
 		t.Errorf("a partial save changed more than it named: %+v, %v", ev, err)
 	}
 }

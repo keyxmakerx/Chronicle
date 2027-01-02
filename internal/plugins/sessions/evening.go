@@ -34,8 +34,11 @@ const (
 	maxEveningMoments = 200
 	// NotPlayed is the end every test on the evening offers.
 	NotPlayed = "Not played"
-	// MaxForNextTime is the longest line for next time, in characters.
-	MaxForNextTime = 300
+	// MaxForNextTime and MaxWhere are the longest line for next time and
+	// place the party stopped, in characters. Foundry's night picture shows
+	// both and has the same limits.
+	MaxForNextTime = 240
+	MaxWhere       = 100
 )
 
 // EveningMoment is one thing that happened on the night.
@@ -70,7 +73,11 @@ type Evening struct {
 	Open int `json:"open"`
 	// Rolls is how many dice rolls the log holds for the night.
 	Rolls int `json:"rolls"`
-	// ForNextTime is the Director's line for next time.
+	// Number is which of the campaign's nights this is, counted by date.
+	Number int `json:"number"`
+	// Where is where the party stopped, and ForNextTime the Director's line
+	// for next time.
+	Where       string `json:"where"`
 	ForNextTime string `json:"forNextTime"`
 }
 
@@ -92,12 +99,14 @@ type eveningNotes struct {
 	// NotPlayed are the tests the Director says never happened. The test
 	// itself has no such result to keep.
 	NotPlayed   []string `json:"notPlayed,omitempty"`
+	Where       string   `json:"where,omitempty"`
 	ForNextTime string   `json:"forNextTime,omitempty"`
 }
 
 // EveningInput is a partial change: an absent field is kept.
 type EveningInput struct {
 	LeftOut     patch.Field[[]string] `json:"leftOut"`
+	Where       patch.Field[string]   `json:"where"`
 	ForNextTime patch.Field[string]   `json:"forNextTime"`
 }
 
@@ -183,7 +192,10 @@ func (s *EveningService) Read(ctx context.Context, sess *Session, date string, v
 		moments = moments[:maxEveningMoments]
 	}
 	ev := &Evening{SessionID: sess.ID, Date: date, Name: sess.Name, EndedAt: row.EndedAt, Moments: moments,
-		Rolls: rolls, ForNextTime: row.Notes.ForNextTime}
+		Rolls: rolls, Where: row.Notes.Where, ForNextTime: row.Notes.ForNextTime}
+	if ev.Number, err = s.numberOf(ctx, sess, date); err != nil {
+		return nil, err
+	}
 	if ev.Moments == nil {
 		ev.Moments = []EveningMoment{}
 	}
@@ -201,6 +213,27 @@ func (s *EveningService) Read(ctx context.Context, sess *Session, date string, v
 		}
 	}
 	return ev, nil
+}
+
+// numberOf counts the campaign's nights up to this one, a series' dates each
+// as their own and a cancelled night not at all.
+func (s *EveningService) numberOf(ctx context.Context, sess *Session, date string) (int, error) {
+	list, err := s.svc.ListSessions(ctx, sess.CampaignID)
+	if err != nil {
+		return 0, err
+	}
+	n := 1
+	for _, o := range list {
+		if o.Status == StatusCancelled {
+			continue
+		}
+		for _, d := range occurrenceDates(o, "0000-01-01", date) {
+			if d < date || (o.ID != sess.ID && o.Name < sess.Name) {
+				n++
+			}
+		}
+	}
+	return n, nil
 }
 
 // partyLines is the night's shared lines as one moment, at the first of them,
@@ -295,14 +328,28 @@ func (in EveningInput) change() (func(*eveningNotes), error) {
 			return nil, apperror.NewBadRequest("unknown moment")
 		}
 	}
-	next, _ := in.ForNextTime.Get()
-	next = strings.Join(strings.Fields(next), " ")
-	if utf8.RuneCountInString(next) > MaxForNextTime {
-		return nil, apperror.NewBadRequest("the line for next time is too long")
+	oneLine := func(f patch.Field[string], most int, what string) (string, error) {
+		v, _ := f.Get()
+		v = strings.Join(strings.Fields(v), " ")
+		if !utf8.ValidString(v) || utf8.RuneCountInString(v) > most {
+			return "", apperror.NewBadRequest(what + " is too long")
+		}
+		return v, nil
+	}
+	next, err := oneLine(in.ForNextTime, MaxForNextTime, "the line for next time")
+	if err != nil {
+		return nil, err
+	}
+	where, err := oneLine(in.Where, MaxWhere, "where the party is")
+	if err != nil {
+		return nil, err
 	}
 	return func(n *eveningNotes) {
 		if in.LeftOut.Present() {
 			n.LeftOut = left
+		}
+		if in.Where.Present() {
+			n.Where = where
 		}
 		if in.ForNextTime.Present() {
 			n.ForNextTime = next
