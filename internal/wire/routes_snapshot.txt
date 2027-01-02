@@ -1326,6 +1326,7 @@ POST	/campaigns/:id/extensions/:slug/settings/dismiss	session	plugins/addons.(*H
 POST	/campaigns/:id/extensions/foundry/connect-line	session	plugins/campaigns.(*Handler).NewFoundryConnectLine	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/extensions/fragment	session	plugins/campaigns.(*Handler).ExtensionsHubFragmentAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/extensions/marker-icons	session	extensions.(*Handler).ListMarkerIcons	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+POST	/campaigns/:id/extensions/table-rules	session	plugins/campaigns.(*Handler).SaveTableRules	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/extensions/themes	session	extensions.(*Handler).ListThemes	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/extensions/wasm/:extID/:slug/call	session	extensions.(*WASMHandler).CallWASMPlugin	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/extensions/wasm/plugins	session	extensions.(*WASMHandler).ListCampaignWASMPlugins	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess

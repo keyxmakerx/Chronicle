@@ -1,0 +1,52 @@
+// table_rules_card.templ draws the Game & features page's "Table rules"
+// card: house rules where the table plays differently from the book.
+
+package campaigns
+
+import "fmt"
+
+func tableRulesURL(campaignID string) string {
+	return "/campaigns/" + campaignID + "/extensions/table-rules"
+}
+
+// tableRulesLead names the game when the campaign plays a known one.
+func tableRulesLead(system string) string {
+	if system == "" || system == "a custom game system" {
+		return "Where your table plays the game its own way. Foundry follows these, and the campaign AI can read them."
+	}
+	return "Where your table plays " + system + " its own way. Foundry follows these, and the campaign AI can read them."
+}
+
+// tableRulesCard is the card. Picking an option saves it at once and redraws
+// the card in place; without scripts the Save button does the same.
+templ tableRulesCard(v TableRulesCard) {
+	<section class="card p-4 mt-4" id="table-rules" aria-labelledby="table-rules-heading" data-table-rules-card>
+		<h2 id="table-rules-heading" class="text-sm font-semibold text-fg mb-1">Table rules</h2>
+		<p class="text-xs text-fg-secondary mb-3">{ tableRulesLead(v.System) }</p>
+		<form
+			method="post"
+			action={ templ.SafeURL(tableRulesURL(v.CampaignID)) }
+			hx-post={ tableRulesURL(v.CampaignID) }
+			hx-headers={ fmt.Sprintf(`{"X-CSRF-Token":"%s"}`, v.CSRFToken) }
+			hx-trigger="change"
+			hx-target="#table-rules"
+			hx-swap="outerHTML"
+		>
+			<div class="flex flex-wrap items-center gap-3">
+				<label for="table-rules-riding" class="text-sm font-medium text-fg w-24 shrink-0">Riding</label>
+				<select id="table-rules-riding" name="riding" class="input flex-1 min-w-0" data-table-rules-riding>
+					<option value="book" selected?={ !v.RideSameSize }>A mount must be bigger than its rider (the book's rule)</option>
+					<option value="same" selected?={ v.RideSameSize }>A mount can be the same size as its rider, or bigger</option>
+				</select>
+				<noscript><button type="submit" class="btn-primary btn-sm">Save</button></noscript>
+			</div>
+			if v.RideSameSize {
+				<p class="text-xs text-fg-muted mt-2">Changed from the book. Worth a line in your house rules so players know.</p>
+			}
+			if v.Notice != "" {
+				<p class="text-xs text-fg-muted mt-2" role="status">{ v.Notice }</p>
+			}
+			<input type="hidden" name="csrf_token" value={ v.CSRFToken }/>
+		</form>
+	</section>
+}

@@ -282,6 +282,15 @@ type apiCampaignResponse struct {
 	// EffectLooks is how conditions look on tokens; absent when the campaign
 	// chose nothing. It holds only look names, nothing a player may not see.
 	EffectLooks *campaigns.EffectLooks `json:"effect_looks,omitempty"`
+	// TableRules are the table's house rules, always present so Foundry can
+	// tell "the book's rules" from an older Chronicle that sends none.
+	TableRules apiTableRules `json:"table_rules"`
+}
+
+// apiTableRules is the house rules Foundry follows; each false is the book.
+type apiTableRules struct {
+	// RideSameSize lets a mount carry a rider of its own size.
+	RideSameSize bool `json:"ride_same_size"`
 }
 
 // GetCampaign returns campaign details for the API key's campaign.
@@ -292,6 +301,7 @@ func (h *APIHandler) GetCampaign(c *echo.Context) error {
 	if err != nil {
 		return apperror.NewNotFound("campaign not found")
 	}
+	settings := campaign.ParseSettings()
 	return c.JSON(http.StatusOK, apiCampaignResponse{
 		ID:          campaign.ID,
 		Name:        campaign.Name,
@@ -300,8 +310,17 @@ func (h *APIHandler) GetCampaign(c *echo.Context) error {
 		IsPublic:    campaign.IsPublic,
 		CreatedAt:   campaign.CreatedAt,
 		UpdatedAt:   campaign.UpdatedAt,
-		EffectLooks: campaign.ParseSettings().EffectLooks,
+		EffectLooks: settings.EffectLooks,
+		TableRules:  tableRulesOf(settings.TableRules),
 	})
+}
+
+// tableRulesOf is the wire form of the stored rules; nil is the book's.
+func tableRulesOf(r *campaigns.TableRules) apiTableRules {
+	if r == nil {
+		return apiTableRules{}
+	}
+	return apiTableRules{RideSameSize: r.RideSameSize}
 }
 
 // ListMembers returns all members of the campaign.
