@@ -193,8 +193,8 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
-  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil', 'hawking', 'whitehole', 'bloodcrown', 'bleeding']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom', 'holeout', 'coffin', 'nightcloak', 'gorgon', 'bloodeyes']);
+  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil', 'hawking', 'whitehole', 'bloodcrown', 'bleeding', 'armillary', 'runeheart']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom', 'holeout', 'coffin', 'nightcloak', 'gorgon', 'bloodeyes', 'wardbreak', 'misfire']);
   for (const x of c.crits.succ.concat(c.crits.fail)) {
     assert.ok(x.name && x.what && x.echoWhat, x.key);
     // The Dice tab's shelf shows every crit as its still.

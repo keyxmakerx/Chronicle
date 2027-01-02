@@ -30,8 +30,9 @@ file loads only when a roll needs it. Nothing else counts toward the page weight
   `registerCrit` and share `kit.js`. The 3D crits share a stage: `fx3d.js` (flipbook clouds, title,
   lights) and `stage3d.js` (the room dims, a shadow-casting key light takes over, cleanup, and
   `clearTo`, which stops a pulled die short of every other die). Their key files only import
-  `twenties.js` (natural 20s), `ones.js` (natural 1s), `feybloom.js`, `vampcrits.js` or `eyes.js`,
-  which register them. `bat.js` is the bat the Vampire set's throw and its crits share.
+  `twenties.js` (natural 20s), `ones.js` (natural 1s), `feybloom.js`, `vampcrits.js`, `eyes.js` or `wardcrits.js`,
+  which register them. `bat.js` is the bat the Vampire set's throw and its crits share; `wardkit.js`
+  holds the invented signs, rings and tiles the Warded set (key `runestone`), its throw and its crits share.
   `wyrm.js`, `anvil.js`, `silk.js` and `maelstrom.js` stand alone on that stage and share the
   solid pieces of `bodies.js`. `duel.js` isn't a crit: see below.
 - `dice/tex/`: painted pictures, `grim/` for the painted crits, `fx3d/` for the 3D crits,
@@ -58,11 +59,11 @@ can't be thrown in Foundry.
   see-through table shows outside the opening. Keep pits shallow or the floor shifts off the rim.
   A die that is pulled stops short of every other die (`clearTo`). Additive layers never write the
   canvas's alpha (`ADD`). The key light casts shadows except at Basic quality.
-- **Retired crits.** Thirty-one crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
+- **Retired crits.** Thirty-five crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
   hoard, Thunderstruck, Constellation, Geode, Dawn halo, the Wyrm, the Anvil, Hawking radiation, White hole,
-  The blood crown and The bleeding for a success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void,
+  The blood crown, The bleeding, The armillary ward and The rune heart for a success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void,
   Bound in chains, Candles snuffed, Void hunger, Silk, the Maelstrom, The hole gets out, The coffin, The night cloak,
-  The gorgon's gaze and The blood eyes for a fail. The three black hole
+  The gorgon's gaze, The blood eyes, The broken ward and The misfire for a fail. The three black hole
   crits (`crits/blackhole.js`) also drive the hole sealed in a Singularity die when they play on one. An old name
   in a saved pick or roll plays its nearest one
   (`CRIT_MOVED` here, `retiredCrits` in the rolls plugin; keep the two equal).
