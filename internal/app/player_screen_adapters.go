@@ -63,7 +63,7 @@ func (a *dmPartyAdapter) PlayerHeroes(ctx context.Context, campaignID string, v 
 		}
 		if t != nil {
 			h.RestrictionsKnown = true
-			for _, f := range entities.RestrictionDefs(t.Fields, e.FieldOverrides) {
+			for _, f := range entities.KeptPartsOf(ctx, ents, &e).FieldRules(&e, t.Fields, v.UserID) {
 				switch {
 				case f.GMOnly:
 					h.GMOnly = append(h.GMOnly, f.Key)

@@ -133,3 +133,7 @@ func TestOutline_DescriptionPointsAtTheAccessLine(t *testing.T) {
 		}
 	}
 }
+
+func (outlinePages) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}

@@ -67,6 +67,11 @@ func (p PageLayouts) BlockHiddenFromPlayers(et *EntityType, key, blockID string)
 // they do not. It walks the layout as plain JSON because each container type
 // keeps its blocks under a key of its own.
 func findBlock(l EntityTypeLayout, blockID string) (shown, hidden bool) {
+	return findBlocks(l, func(b map[string]any) bool { return b["id"] == blockID })
+}
+
+// findBlocks is findBlock for every block match accepts.
+func findBlocks(l EntityTypeLayout, match func(block map[string]any) bool) (shown, hidden bool) {
 	raw, err := json.Marshal(l)
 	if err != nil {
 		// Unreadable is treated as hidden, never as shown.
@@ -87,7 +92,7 @@ func findBlock(l EntityTypeLayout, blockID string) (shown, hidden bool) {
 			if cfg, ok := n["config"].(map[string]any); ok && blockVisibility(TemplateBlock{Config: cfg}) == "dm_only" {
 				dm = true
 			}
-			if _, isBlock := n["type"].(string); isBlock && n["id"] == blockID {
+			if _, isBlock := n["type"].(string); isBlock && match(n) {
 				shown = shown || !dm
 				hidden = hidden || dm
 			}

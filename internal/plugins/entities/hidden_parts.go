@@ -20,6 +20,9 @@ import (
 // entryLockedMessage is the refusal a writer gets for text with hidden parts.
 const entryLockedMessage = "Parts of this text are hidden from players, so only the owner or a Co-DM can edit it."
 
+// pictureLockedMessage is the refusal for a picture the writer isn't shown.
+const pictureLockedMessage = "This page's picture is hidden from players, so only the owner or a Co-DM can change it."
+
 // requirePageWrite guards a Scribe route on one page. The owner and Co-DMs
 // pass; anyone else must be allowed to view and edit the page, and a page
 // they can't view answers 404, as if it were missing.
@@ -68,11 +71,43 @@ func (h *Handler) pageViewErr(c *echo.Context, entityID string) error {
 	return nil
 }
 
-// textLocked reports whether this writer may not save over the stored text:
-// they are served a copy with the hidden parts taken out, so their save
-// would delete those parts.
-func (h *Handler) textLocked(c *echo.Context, cc *campaigns.CampaignContext, stored, storedHTML *string) bool {
-	_, _, hidden := h.servedText(c, cc, stored, storedHTML)
+// keptFromReader reports whether the page's layout keeps a kind of block from
+// this viewer; see LayoutAudience.
+func (h *Handler) keptFromReader(c *echo.Context, cc *campaigns.CampaignContext, block string, page *Entity) bool {
+	return !cc.CanAuthorDmOnly() && h.service.KeptFromPlayers(c.Request().Context(), block, page)[page.ID]
+}
+
+// fieldRules is what restricts this page's fields for this viewer.
+func (h *Handler) fieldRules(c *echo.Context, cc *campaigns.CampaignContext, page *Entity, et *EntityType) []FieldDefinition {
+	if cc.CanAuthorDmOnly() {
+		return RestrictionDefs(et.Fields, page.FieldOverrides)
+	}
+	return KeptPartsOf(c.Request().Context(), h.service, page).FieldRules(page, et.Fields, auth.GetUserID(c))
+}
+
+// servedNotes is servedText for a page's player notes.
+func (h *Handler) servedNotes(c *echo.Context, cc *campaigns.CampaignContext, page *Entity) (*string, *string, bool) {
+	if h.keptFromReader(c, cc, NotesBlock, page) {
+		return nil, nil, true
+	}
+	return h.servedText(c, cc, page.PlayerNotes, page.PlayerNotesHTML)
+}
+
+// servedEntry is servedText for a page's own text, or one of its versions: a
+// reader whose layout keeps the text for the Director gets none of it, and a
+// writer may not save over text they aren't shown.
+func (h *Handler) servedEntry(c *echo.Context, cc *campaigns.CampaignContext, page *Entity, entry, entryHTML *string) (*string, *string, bool) {
+	if h.keptFromReader(c, cc, entryBlock, page) {
+		return nil, nil, true
+	}
+	return h.servedText(c, cc, entry, entryHTML)
+}
+
+// entryLocked reports whether this writer may not save over a page's own text,
+// or one of its versions: they are served a copy with the hidden parts taken
+// out, so their save would delete those parts.
+func (h *Handler) entryLocked(c *echo.Context, cc *campaigns.CampaignContext, page *Entity, stored, storedHTML *string) bool {
+	_, _, hidden := h.servedEntry(c, cc, page, stored, storedHTML)
 	return hidden
 }
 
@@ -94,13 +129,20 @@ type MentionHider interface {
 	HideUnviewableMentions(ctx context.Context, campaignID string, role int, userID string, texts ...*string) (int, error)
 }
 
+// PageServer is what serving a page to a reader asks. EntityService is one.
+type PageServer interface {
+	MentionHider
+	LayoutAudience
+}
+
 // ServePages turns stored pages into the copies one reader may read, in
 // place, for code outside this plugin that hands out whole pages: GM-only
-// text, the names of pages they can't open and restricted field values are
-// taken out below the owner and Co-DMs. types is the campaign's categories; a
+// text, the parts the page's layout keeps for the Director, the names of pages
+// they can't open and restricted field values are taken out below the owner and
+// Co-DMs. types is the campaign's categories; a
 // page whose category isn't there loses every field value, since nothing then
 // says which are hidden.
-func ServePages(ctx context.Context, svc MentionHider, campaignID string, role int, userID string, types []EntityType, pages ...*Entity) {
+func ServePages(ctx context.Context, svc PageServer, campaignID string, role int, userID string, types []EntityType, pages ...*Entity) {
 	if role >= int(campaigns.RoleOwner) {
 		return
 	}
@@ -108,11 +150,13 @@ func ServePages(ctx context.Context, svc MentionHider, campaignID string, role i
 	for i := range types {
 		byID[types[i].ID] = &types[i]
 	}
+	kept := KeptPartsOf(ctx, svc, pages...)
+	kept.Withhold(userID, pages...)
 	for _, e := range pages {
 		e.Entry, e.EntryHTML, _ = serveText(ctx, svc, campaignID, role, userID, e.Entry, e.EntryHTML)
 		e.PlayerNotes, e.PlayerNotesHTML, _ = serveText(ctx, svc, campaignID, role, userID, e.PlayerNotes, e.PlayerNotesHTML)
 		if et := byID[e.EntityTypeID]; et != nil {
-			e.FieldsData = FilterRestrictedFields(e.FieldsData, RestrictionDefs(et.Fields, e.FieldOverrides), false, e.IsOwnedBy(userID))
+			e.FieldsData = FilterRestrictedFields(e.FieldsData, kept.FieldRules(e, et.Fields, userID), false, e.IsOwnedBy(userID))
 		} else {
 			e.FieldsData = nil
 		}
@@ -158,6 +202,29 @@ func TextLockedFor(ctx context.Context, svc EntityService, campaignID string, ro
 	return hidden
 }
 
+// EntryLockedFor is TextLockedFor for a page's own text, which its layout may
+// keep from the writer altogether.
+func EntryLockedFor(ctx context.Context, svc EntityService, page *Entity, role int, userID string) bool {
+	if role < int(campaigns.RoleOwner) && svc.KeptFromPlayers(ctx, entryBlock, page)[page.ID] {
+		return true
+	}
+	return TextLockedFor(ctx, svc, page.CampaignID, role, userID, page.Entry, page.EntryHTML)
+}
+
+// NotesLockedFor is TextLockedFor for a page's player notes.
+func NotesLockedFor(ctx context.Context, svc EntityService, page *Entity, role int, userID string) bool {
+	if role < int(campaigns.RoleOwner) && svc.KeptFromPlayers(ctx, NotesBlock, page)[page.ID] {
+		return true
+	}
+	return TextLockedFor(ctx, svc, page.CampaignID, role, userID, page.PlayerNotes, page.PlayerNotesHTML)
+}
+
+// PictureLockedFor reports whether a writer may not replace a page's picture,
+// because they are not shown the one it has.
+func PictureLockedFor(ctx context.Context, svc LayoutAudience, page *Entity, role int, userID string) bool {
+	return role < int(campaigns.RoleOwner) && !page.IsOwnedBy(userID) && svc.KeptFromPlayers(ctx, imageBlock, page)[page.ID]
+}
+
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -172,7 +239,11 @@ func restrictedFieldKeys(entity *Entity, et *EntityType, canSeeGM, isOwner bool)
 	if canSeeGM || et == nil {
 		return nil
 	}
-	defs := RestrictionDefs(et.Fields, entity.FieldOverrides)
+	return restrictedIn(RestrictionDefs(et.Fields, entity.FieldOverrides), isOwner)
+}
+
+// restrictedIn lists the restricted keys among defs.
+func restrictedIn(defs []FieldDefinition, isOwner bool) map[string]struct{} {
 	var keys map[string]struct{}
 	for i := range defs {
 		if defs[i].GMOnly || (defs[i].OwnerOnly && !isOwner) {
@@ -185,11 +256,14 @@ func restrictedFieldKeys(entity *Entity, et *EntityType, canSeeGM, isOwner bool)
 	return keys
 }
 
-// RestrictedFieldKeys is restrictedFieldKeys for code outside this plugin
-// that reads a page's fields on a reader's behalf without the handler's
-// served copy, so it can leave out exactly what that copy leaves out.
-func RestrictedFieldKeys(entity *Entity, et *EntityType, canSeeGM, isOwner bool) map[string]struct{} {
-	return restrictedFieldKeys(entity, et, canSeeGM, isOwner)
+// RestrictedFieldKeys lists the fields a reader below the Director's team is
+// not served, those the page's layout keeps included, for code that reads or
+// writes them without the served copy. et is the page's category.
+func RestrictedFieldKeys(ctx context.Context, svc LayoutAudience, entity *Entity, et *EntityType, userID string) map[string]struct{} {
+	if et == nil {
+		return nil
+	}
+	return restrictedIn(KeptPartsOf(ctx, svc, entity).FieldRules(entity, et.Fields, userID), entity.IsOwnedBy(userID))
 }
 
 // KeepRestrictedFields is a whole-map save from a writer who was not served
@@ -262,10 +336,12 @@ func (h *Handler) servedCopy(c *echo.Context, cc *campaigns.CampaignContext, ent
 		return entity
 	}
 	cp := *entity
+	kept := KeptPartsOf(c.Request().Context(), h.service, entity)
+	kept.Withhold(userID, &cp)
 	cp.Entry, cp.EntryHTML, _ = h.servedText(c, cc, cp.Entry, cp.EntryHTML)
 	cp.PlayerNotes, cp.PlayerNotesHTML, _ = h.servedText(c, cc, cp.PlayerNotes, cp.PlayerNotesHTML)
 	if et != nil {
-		cp.FieldsData = FilterRestrictedFields(cp.FieldsData, RestrictionDefs(et.Fields, cp.FieldOverrides), false, cp.IsOwnedBy(userID))
+		cp.FieldsData = FilterRestrictedFields(cp.FieldsData, kept.FieldRules(&cp, et.Fields, userID), false, cp.IsOwnedBy(userID))
 	}
 	return &cp
 }
@@ -402,8 +478,8 @@ func keepRestrictedOverrides(stored, incoming *FieldOverrides) *FieldOverrides {
 }
 
 // keepHiddenOnMove leaves out of a Scribe's category change the pages whose
-// move would show a value their current category hides; only the owner or a
-// Co-DM decides that.
+// move would show a value or a block their current category hides; only the
+// owner or a Co-DM decides that.
 func (h *Handler) keepHiddenOnMove(c *echo.Context, ids []string, target *EntityType) []string {
 	ctx := c.Request().Context()
 	types := map[int]*EntityType{}
@@ -418,7 +494,12 @@ func (h *Handler) keepHiddenOnMove(c *echo.Context, ids []string, target *Entity
 			from, _ = h.service.GetEntityTypeByID(ctx, e.EntityTypeID)
 			types[e.EntityTypeID] = from
 		}
-		if !typeChangeUnhides(e, from, target) {
+		if typeChangeUnhides(e, from, target) {
+			continue
+		}
+		moved := *e
+		moved.EntityTypeID = target.ID
+		if !uncoveredBy(ctx, h.service, e, &moved) {
 			out = append(out, id)
 		}
 	}

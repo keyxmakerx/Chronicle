@@ -23,6 +23,9 @@ type EntityGate interface {
 	// the viewer (role, userID) may view it. A missing entity returns a
 	// not-found error. Mirrors the entity Show page gate.
 	ResolveViewableEntity(ctx context.Context, entityID string, role int, userID string) (campaignID string, canView bool, err error)
+	// KeptFromPlayers reports whether the page's layout shows this kind of
+	// block only to the Director's team.
+	KeptFromPlayers(ctx context.Context, entityID, block string) (bool, error)
 }
 
 // EntityEditGate answers whether the caller may edit a page. The gate set
@@ -95,6 +98,12 @@ func (h *Handler) ListPosts(c *echo.Context) error {
 		return err
 	}
 
+	if kept, err := h.postsKept(c, cc, entityID); err != nil {
+		return err
+	} else if kept {
+		return c.JSON(http.StatusOK, []Post{})
+	}
+
 	// The owner and Co-DMs see DM-only posts and their secrets; Scribes see
 	// what players see.
 	includeDMOnly := cc.CanAuthorDmOnly()
@@ -134,7 +143,11 @@ func (h *Handler) GetPostText(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if post.CampaignID != cc.Campaign.ID || post.EntityID != entityID || (post.IsPrivate && !cc.CanAuthorDmOnly()) {
+	kept, err := h.postsKept(c, cc, entityID)
+	if err != nil {
+		return err
+	}
+	if kept || post.CampaignID != cc.Campaign.ID || post.EntityID != entityID || (post.IsPrivate && !cc.CanAuthorDmOnly()) {
 		return apperror.NewNotFound("post not found")
 	}
 
@@ -311,5 +324,24 @@ func (h *Handler) requireEditableEntity(c *echo.Context, cc *campaigns.CampaignC
 	if !canEdit {
 		return apperror.NewForbidden("you can't edit this page")
 	}
+	kept, err := h.postsKept(c, cc, entityID)
+	if err != nil {
+		return err
+	}
+	if kept {
+		return apperror.NewForbidden(keptRefusal)
+	}
 	return nil
+}
+
+// keptRefusal answers a write to posts the page doesn't show the writer.
+const keptRefusal = "This page's posts are hidden from players, so only the owner or a Co-DM can change them."
+
+// postsKept reports whether the page shows its posts only to the Director's
+// team and the caller is not on it.
+func (h *Handler) postsKept(c *echo.Context, cc *campaigns.CampaignContext, entityID string) (bool, error) {
+	if cc.CanAuthorDmOnly() {
+		return false, nil
+	}
+	return h.entityGate.KeptFromPlayers(c.Request().Context(), entityID, "posts")
 }

@@ -19,6 +19,7 @@ import (
 type mapGate struct {
 	campaignOf map[string]string
 	canView    map[string]bool
+	kept       map[string]bool // its notes are the Director's
 }
 
 func (g mapGate) ResolveViewableEntity(_ context.Context, id string, _ int, _ string) (string, bool, error) {
@@ -27,6 +28,10 @@ func (g mapGate) ResolveViewableEntity(_ context.Context, id string, _ int, _ st
 		return "", false, apperror.NewNotFound("entity not found")
 	}
 	return camp, g.canView[id], nil
+}
+
+func (g mapGate) KeptFromPlayers(_ context.Context, entityID, _ string) (bool, error) {
+	return g.kept[entityID], nil
 }
 
 type recordingNotesSvc struct {

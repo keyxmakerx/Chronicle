@@ -16,6 +16,8 @@ type fakeEntities struct {
 	byID   map[string]EntityInfo
 	camp   map[string]string // entity id -> campaign id
 	hidden map[string]bool   // ids invisible below owner visibility
+	// keptPictures are the pages whose picture is the Director's.
+	keptPictures map[string]bool
 }
 
 func newFakeEntities() *fakeEntities {
@@ -46,6 +48,10 @@ func (f *fakeEntities) FilterViewable(_ context.Context, campaignID string, ids 
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeEntities) KeptPictures(context.Context, string, []string, string) (map[string]bool, error) {
+	return f.keptPictures, nil
 }
 
 func (f *fakeEntities) Search(_ context.Context, campaignID, q string, _ int, _ string, limit int) ([]EntityInfo, error) {
