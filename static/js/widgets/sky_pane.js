@@ -360,13 +360,14 @@
       look.dark = Math.max(look.dark, .35); look.stars = Math.min(look.stars, .5); look.fog = Math.max(look.fog, .3);
       look.rain = 0; look.snow = 0; look.hail = 0; look.cloud = .4; look.sky = null; look.fogTint = null; look.rainTint = null;
     }
-    // Cloud draws back from a solar eclipse as the bite grows, and closes again after it, so an overcast day still
-    // shows the day's event. A sun only bitten never brings the night a full one does, but the day goes thin.
-    var bite = SW.smooth01(0, .2, when.ecl || 0);
+    // A solar eclipse never changes the weather. Broken cloud parts before the sun as the bite grows; under an overcast
+    // the bitten disc shows through it (eclVeil), and only a storm or heavy rain hides it. A sun only bitten never
+    // brings the night a full one does, but the day goes thin.
+    var bite = SW.smooth01(0, .12, when.ecl || 0);
     if (bite > 0 && look) {
-      var open = LOOKS.blend(look, LOOKS.blank(), .9 * bite), part = when.eclMoon && when.eclMoon.type === 'total' ? 0 : SW.smooth01(.2, .9, when.ecl);
-      open.cloud = look.cloud + (Math.min(look.cloud, .09) - look.cloud) * bite;
-      open.light *= 1 - .5 * part; open.grey = Math.max(open.grey, .3 * part); look = open;
+      var deck = SW.smooth01(.5, .7, look.cloud), part = when.eclMoon && when.eclMoon.type === 'total' ? 0 : SW.smooth01(.1, .8, when.ecl);
+      when.eclVeil = bite * deck * (1 - SW.smooth01(.28, .55, look.dark)) * (1 - SW.smooth01(.3, .8, look.rain)) * (1 - .8 * SW.smooth01(.4, .9, look.fog));
+      look = Object.assign({}, look, { cloud: look.cloud + (Math.min(look.cloud, .09) - look.cloud) * bite * (1 - deck), light: look.light * (1 - .5 * part), grey: Math.max(look.grey, .3 * part) });
     }
     // A change of weather rolls in: the look's layers and its unpaced dials fade across over FADE_S, and each paced
     // dial heads for the new weather itself at its own pace. A first frame, a jump in time or reduced motion shows the
@@ -422,7 +423,7 @@
     var st = {
       P: P, L: L, W: model.width, H: model.height, restH: model.restH || 0, wx: wx, run: run, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
       sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
-      cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
+      cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon, eclVeil: when.eclVeil || 0,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
       landSeed: model.landSeed, land: cal.sky_land, season: seasonOf(cal), overlay: overlay, fxItems: [], eve: eve,
       weatherLabel: place && !place.weather ? place.label + ' · ' + (weatherSpec.label || 'Clear skies') : weatherSpec.label || 'Clear skies',

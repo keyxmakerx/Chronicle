@@ -253,7 +253,7 @@
   }
   // Hours on each side of an eclipse's peak: a solar one takes the moon a
   // little over an hour to cross; a partial one as long as it says.
-  function span(e) { return e.sky.subtype === 'partial' ? (e.sky.minutes || 60) / 120 : 1.2; }
+  function span(e) { return e.sky.subtype === 'partial' ? (e.sky.minutes || 144) / 120 : 1.2; }
   // The stretch of time an event can be seen in, [from, to], in days.
   function windowOf(e, w) {
     var t = e.type, H = 1 / 24;

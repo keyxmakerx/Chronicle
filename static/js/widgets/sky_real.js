@@ -587,6 +587,10 @@
     var rk = smooth01(.25, .7, wx.rain) * smooth01(.55, .85, cov) * (1 - stormK);
     if (rk > 0) cloud('sky_rain', rk * .75, { key: [0, 0], mode: 1, sd: .4, blow: [.0002, .0006] });
 
+    /* An overcast thins before a sun being eclipsed, so its bitten disc shows through; a storm or heavy rain hides it. */
+    var eclK = E && sunAlt > 0 ? st.eclVeil || 0 : 0;
+    if (eclK > .01) out.push({ p: 'sun', q: [st.sp.x - H * 1.6, 0, st.sp.x + H * 1.6, H], u: { uSunK: [1, ecl, ecl > .985 ? smooth01(.985, 1, ecl) : 0, 0], uSunS: [0, 0, 0, eclK], uStar: st.sunHue ? st.sunHue.mul : [1, 1, 1], uEcl: [E.x, E.y, E.r, 1] } });
+
     /* ── Weather in the air: banks, veils and smoke that hang behind the land (d 0), between its ranges (1) or before
        it (2). ── */
     var hazes = [], ray = null, behind = [], between = [], front = [];
