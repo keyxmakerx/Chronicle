@@ -93,3 +93,21 @@ func TestLogbook_Picture(t *testing.T) {
 		}
 	}
 }
+
+// The night's own page, which a Scribe reads, doesn't draw a picture players
+// may not see, nor name it.
+func TestNightPictureBox_Hidden(t *testing.T) {
+	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}}
+	for _, hidden := range []bool{true, false} {
+		var b strings.Builder
+		if err := nightPictureBox(cc, "s1", nightPictureView{ID: "pic-1", Hidden: hidden}, "").Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(b.String(), "pic-1"); got == hidden {
+			t.Errorf("hidden %v: the page names the picture = %v", hidden, got)
+		}
+		if !strings.Contains(b.String(), "Take it off") {
+			t.Errorf("hidden %v: the picture can't be taken off", hidden)
+		}
+	}
+}

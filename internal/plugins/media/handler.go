@@ -143,6 +143,7 @@ type Handler struct {
 	memberChecker    MemberChecker
 	securityLogger   SecurityEventLogger
 	entityVisibility EntityVisibilityFilter
+	pagePictures     PagePictures
 	// mapImages is consulted after every other access check. Nil means no maps
 	// plugin is wired (tests); production wiring is pinned by a test in app.
 	mapImages MapImageGuard
