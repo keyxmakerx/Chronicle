@@ -59,6 +59,9 @@ test('a place shows its boards and lines up its sub-pages', async () => {
   assert.ok(top >= 0 && top < 200, `the block is scrolled into view (top ${top})`);
   await picture(owner.page, 'place-boards-linked');
 
+  // With no posts yet, Posts waits in the page's quiet line until asked for.
+  await owner.page.locator('[data-part-name="a post"]').click();
+
   // Sub-pages: every card starts with its name, at the same x under the heading.
   await owner.page.evaluate(() => window.scrollTo(0, 0));
   const lines = await owner.page.evaluate(() => {

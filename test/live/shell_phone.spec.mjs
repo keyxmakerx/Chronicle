@@ -185,7 +185,7 @@ test('phone: All pages fits at 360 wide without sliding sideways', async () => {
   owner.assertClean();
 });
 
-test('phone: the menu scrolls as one list, an open category included', async () => {
+test('phone: an open category scrolls beside its strip of icons, and the categories scroll as one list', async () => {
   const PHONE_SHORT = { viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true };
   const { owner } = await accounts();
   await owner.page.setViewportSize(PHONE_SHORT.viewport);
@@ -217,15 +217,15 @@ test('phone: the menu scrolls as one list, an open category included', async () 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForTimeout(400);
   };
-  const scrolled = () => page.evaluate(() => document.getElementById('sidebar').scrollTop);
+  const scrolled = () => page.evaluate(() => document.getElementById('sidebar-cat-content').scrollTop);
   for (let i = 0; i < 6; i++) await swipe(400);
-  assert.ok(await scrolled() > 300, 'a swipe on the open category did not move the menu');
+  assert.ok(await scrolled() > 300, 'a swipe on the open category did not move its pages');
   assert.ok(await settingsHit(), 'Campaign settings scrolled away with the menu');
 
-  // Only the menu scrolls in the drawer, and its last page row comes clear
-  // of the foot.
+  // Only the open category's pages scroll, and the last row comes clear of
+  // the foot.
   const inner = await page.evaluate(() => [...document.querySelectorAll('#sidebar *')].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2).map((e) => e.id || e.className));
-  assert.deepEqual(inner, [], 'parts of the menu scroll on their own: ' + inner.join(', '));
+  assert.deepEqual(inner, ['sidebar-cat-content'], 'parts of the menu scroll on their own: ' + inner.join(', '));
   const last = await page.evaluate(() => {
     const rows = [...document.querySelectorAll('#sidebar-drill a')].filter((a) => a.getClientRects().length);
     const a = rows[rows.length - 1], r = a.getBoundingClientRect();
