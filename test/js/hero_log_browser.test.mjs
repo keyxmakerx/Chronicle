@@ -28,7 +28,7 @@ async function open(t, { night = true } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const p = await browser.newPage();
-  const lines = [], state = { status: 204, panels: 0, hold: null };
+  const lines = [], state = { status: 204, night, hold: null };
   await p.route('**/*', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/log') {
@@ -36,7 +36,7 @@ async function open(t, { night = true } = {}) {
       if (state.hold) await state.hold;
       return route.fulfill({ status: state.status, headers: state.status < 300 ? { 'HX-Trigger': 'armory-moved' } : {}, body: '' });
     }
-    if (path === '/panel') { state.panels++; return route.fulfill({ contentType: 'text/html', body: panel(night) }); }
+    if (path === '/panel') return route.fulfill({ contentType: 'text/html', body: panel(state.night) });
     return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>' + panel(night) + '</body></html>' });
   });
   await p.goto('http://chronicle.test/');
@@ -81,6 +81,38 @@ test('with no night on, the GM only tick stays too', { skip }, async (t) => {
   await p.keyboard.press('Enter');
   await redrawn(2);
   assert.deepEqual(lines.map((l) => l.director_only), ['1', '1']);
+});
+
+test('a night starting or ending keeps who may read, in the other control', { skip }, async (t) => {
+  const { p, lines, state, redrawn } = await open(t);
+  const TICK = '[name="director_only"]';
+  let n = 0;
+  const change = async (night) => {
+    state.night = night;
+    await p.evaluate(() => window.htmx.trigger(document.body, 'armory-moved'));
+    await redrawn(++n);
+  };
+  for (const who of ['gm', 'me']) {
+    await p.selectOption(WHO, who);
+    await change(false);
+    assert.equal(await p.isChecked(TICK), true, who + ' is ticked');
+    await p.fill(BODY, who);
+    await p.press(BODY, 'Enter');
+    await redrawn(++n);
+    assert.equal(lines.at(-1).director_only, '1');
+    await change(true);
+    assert.equal(await p.inputValue(WHO), who, 'and comes back');
+  }
+  await p.selectOption(WHO, 'party');
+  await change(false);
+  assert.equal(await p.isChecked(TICK), false);
+  await p.check(TICK);
+  await change(true);
+  assert.equal(await p.inputValue(WHO), 'gm', 'ticked is GM only');
+  await change(false);
+  await p.uncheck(TICK);
+  await change(true);
+  assert.equal(await p.inputValue(WHO), 'party');
 });
 
 // The choice must be back before the new box can take a key: no moment in

@@ -28,15 +28,25 @@
     return [].slice.call(document.querySelectorAll('[data-hero-log]'));
   }
 
+  // readers is who may read a line from this box, in the list's words. A game
+  // night starting or ending swaps the list for the GM-only tick or back, so
+  // the choice is kept by its meaning: ticked is "gm", and "me" is ticked.
+  function readers(p, before) {
+    if (p.audience) return p.audience.value;
+    if (!p.only) return before;
+    if (!p.only.checked) return 'party';
+    return before === 'me' ? 'me' : 'gm';
+  }
+
   // A change of page carries only who may read: words and cursor belong to
   // the visit they were typed in.
   function keep(el, leaving) {
     var p = parts(el);
     if (!p.body) return;
-    kept[el.getAttribute('data-hero-id')] = {
+    var hero = el.getAttribute('data-hero-id');
+    kept[hero] = {
       body: leaving ? '' : p.body.value,
-      audience: p.audience && p.audience.value,
-      only: p.only && p.only.checked,
+      audience: readers(p, kept[hero] && kept[hero].audience),
       item: !leaving && p.item && p.item.value,
       focus: !leaving && document.activeElement === p.body ? [p.body.selectionStart, p.body.selectionEnd] : null
     };
@@ -52,7 +62,7 @@
     el.setAttribute('data-hl-kept', '');
     choose(p.audience, was.audience);
     choose(p.item, was.item);
-    if (p.only) p.only.checked = !!was.only;
+    if (p.only) p.only.checked = was.audience === 'gm' || was.audience === 'me';
     if (was.body) p.body.value = was.body;
     if (!was.focus) return;
     p.body.focus({ preventScroll: true });
