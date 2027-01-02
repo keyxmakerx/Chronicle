@@ -18,6 +18,8 @@ const (
 	MaxBands         = 12
 	MinSegments      = 2
 	MaxSegments      = 24
+	MinPulls         = 1
+	MaxPulls         = 12
 	MaxKindsPerCamp  = 200
 	MaxTrackersPage  = 40
 	MaxPlayersChosen = 200
@@ -129,6 +131,27 @@ func validateKind(in KindInput) (Kind, error) {
 		}
 		seg := *in.Max
 		k.Max = &seg
+	case ShapePull:
+		if in.Max == nil || *in.Max < MinPulls || *in.Max > MaxPulls {
+			return k, errInvalid(fmt.Sprintf("a tug of war is won by %d to %d pulls", MinPulls, MaxPulls))
+		}
+		if len(in.Steps) != 2 {
+			return k, errInvalid("a tug of war has two sides")
+		}
+		for i, which := range []string{"left", "right"} {
+			n, err := cleanName("the "+which+" side's name", in.Steps[i].Name)
+			if err != nil {
+				return k, err
+			}
+			t, err := cleanText("what the "+which+" side wins", in.Steps[i].Text, MaxTextChars)
+			if err != nil {
+				return k, err
+			}
+			k.Steps = append(k.Steps, Step{Name: n, Text: t})
+		}
+		lo, hi := -*in.Max, *in.Max
+		k.Min, k.Max = &lo, &hi
+		return k, nil
 	case ShapeCount:
 		if in.Min != nil {
 			if !inRange(*in.Min) {
@@ -148,7 +171,7 @@ func validateKind(in KindInput) (Kind, error) {
 			return k, errInvalid("the highest value must be above the lowest")
 		}
 	default:
-		return k, errInvalid("shape must be count, steps or clock")
+		return k, errInvalid("shape must be count, steps, clock or pull")
 	}
 
 	if len(in.Bands) > MaxBands {
