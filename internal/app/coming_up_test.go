@@ -102,7 +102,7 @@ func testCal() *calendar.Calendar {
 func night(sid, date, clock string, mine, other string) sessions.GameNight {
 	return sessions.GameNight{
 		SessionID: sid, Name: "Session " + sid, Date: date, Time: clock,
-		Roster: []sessions.NightAnswer{{UserID: "me", Answer: mine}, {UserID: "bo", Answer: other}},
+		Roster: []sessions.NightAnswer{{UserID: "me", Name: "Me", Answer: mine}, {UserID: "bo", Name: "Bo", Answer: other}},
 		Tally: sessions.NightTally{
 			Going:    count(mine, other, sessions.NightYes),
 			Maybe:    count(mine, other, sessions.NightMaybe),
@@ -193,7 +193,7 @@ func TestBuildComingUp(t *testing.T) {
 			wantWait:   []string{"Session A"},
 			wantAnswer: 4,
 			check: func(t *testing.T, v comingUpView) {
-				if !strings.Contains(v.Waiting[0].Sub, "you haven't answered") {
+				if v.Waiting[0].Sub != "Bo is coming." {
 					t.Errorf("waiting sub = %q", v.Waiting[0].Sub)
 				}
 				if !v.Waiting[0].Primary || !strings.Contains(v.Waiting[0].Href, "session=A") {

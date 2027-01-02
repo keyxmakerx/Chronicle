@@ -16,3 +16,11 @@ import (
 templ Date(t time.Time, form timeutil.DateForm) {
 	<time datetime={ t.UTC().Format(time.RFC3339) } data-date={ string(form) }>{ timeutil.FixedDate(t, form) }</time>
 }
+
+// Day renders a date that has no time of day, such as a game night's, given as
+// YYYY-MM-DD. It is the same day for every reader, whatever their time zone.
+templ Day(date string, form timeutil.DateForm) {
+	if d, err := time.Parse(time.DateOnly, date); err == nil {
+		<time datetime={ date } data-date={ string(form) }>{ timeutil.FixedDate(d, form) }</time>
+	}
+}

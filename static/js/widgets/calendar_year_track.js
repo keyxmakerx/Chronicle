@@ -374,7 +374,7 @@
   var COPY_FIELDS = ['name', 'description', 'description_html', 'entity_id', 'year', 'month', 'day', 'start_hour', 'start_minute',
     'end_year', 'end_month', 'end_day', 'end_hour', 'end_minute', 'is_recurring', 'recurrence_type', 'recurrence_interval',
     'recurrence_end_year', 'recurrence_end_month', 'recurrence_end_day', 'recurrence_max_occurrences', 'recurrence_rule',
-    'visibility_rules', 'kind_id', 'tier', 'color', 'icon', 'all_day'];
+    'visibility_rules', 'kind_id', 'tier', 'color', 'icon', 'all_day', 'ask_after'];
   // The body POSTed to the events route. opts.lane saves a generated event: dm_only
   // and marked, or, with opts.onDay (never a history, which is already past), shown
   // to everyone but held until its day. Without a lane the event is a copy, so it keeps its own visibility and

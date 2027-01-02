@@ -17,6 +17,9 @@ type NoteService interface {
 	// Create persists a new note owned by creator.
 	Create(ctx context.Context, campaignID string, creator permissions.Viewer, req CreateNoteRequest) (*Note, error)
 	GetByID(ctx context.Context, id string) (*Note, error)
+	// GetByIDs loads the notes among ids that exist, unfiltered and in no
+	// particular order. The caller applies CanView.
+	GetByIDs(ctx context.Context, ids []string) ([]Note, error)
 
 	// Update applies a partial update made by editor. The caller has already
 	// checked editor may view the note and stripped the owner-only fields
@@ -263,6 +266,11 @@ func (s *noteService) Create(ctx context.Context, campaignID string, creator per
 // GetByID retrieves a note by ID.
 func (s *noteService) GetByID(ctx context.Context, id string) (*Note, error) {
 	return s.repo.FindByID(ctx, id)
+}
+
+// GetByIDs is GetByID for many notes in one read.
+func (s *noteService) GetByIDs(ctx context.Context, ids []string) ([]Note, error) {
+	return s.repo.FindByIDs(ctx, ids)
 }
 
 // Update applies partial updates to a note and records a version snapshot.

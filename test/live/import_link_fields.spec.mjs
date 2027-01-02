@@ -185,7 +185,8 @@ test('2. a link field opens the creature page; a player who cannot see it gets n
   const { owner, player, cid, ids } = await world();
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${ids['Wolf Pelt']}`);
-  await page.locator('[data-widget="attributes"] .chronicle-editor__edit-btn', { hasText: 'Edit' }).click();
+  // Wolf Pelt has no values yet, so the block is one quiet line whose Add word opens the form.
+  await page.locator('[data-widget="attributes"] .attr-empty-add').click();
   const box = page.locator('#attr-source_creature');
   await box.fill('Ember Wolf');
   await page.waitForFunction(() => { const h = document.querySelector('input[type=hidden][data-field-key=source_creature]'); return h && h.value; });

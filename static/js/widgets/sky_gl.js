@@ -23,7 +23,7 @@
 
   var GS = window.SharedGL, REAL = window.SkyReal, clamp = window.SkyWorld.clamp;
   var BASE = ['bake', 'sky', 'plate', 'land', 'sun', 'post'];
-  var VERT = { bake: 'bake_vert', star: 'star_vert', sprite: 'sprite_vert' };
+  var VERT = { bake: 'bake_vert', star: 'star_vert', sprite: 'sprite_vert', figure: 'sprite_vert' };
   function now() { return performance.now(); }
 
   /* ── The engine: programs, pictures and the two targets, on the sky's own context. ── */

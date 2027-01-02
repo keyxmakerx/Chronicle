@@ -56,7 +56,8 @@
     ['Shadowfall', 'cloud'], ['Sky Rift', 'storm'], ['Golden Rain', 'rain'], ['Ink Rain', 'rain'], ['Glass Rain', 'storm'],
     ['Cinder Rain', 'storm'], ['Star Rain', 'clear'], ['Glimmersnow', 'snow'], ['Witchfire', 'storm'], ['Brimstone', 'fog'],
     ['Featherfall', 'cloud'], ['Fey Lights', 'clear'],
-    ['Mammatus Sky', 'cloud'], ['Lens Clouds', 'clear'], ['St Elmo’s Fire', 'storm'], ['Ball Lightning', 'storm'], ['Eruption', 'storm'], ['Sky Leviathans', 'clear']];
+    ['Mammatus Sky', 'cloud'], ['Lens Clouds', 'clear'], ['St Elmo’s Fire', 'storm'], ['Ball Lightning', 'storm'], ['Eruption', 'storm'], ['Sky Leviathans', 'clear'],
+    ['Storm Giant', 'storm'], ['Held Rain', 'rain'], ['Rain of Blades', 'storm'], ['Cloudfall', 'cloud'], ['Drowned Sky', 'cloud'], ['Page Storm', 'cloud']];
   var WEATHER = WEATHER_TABLE.map(function (w) { return w[0]; });
   var GLYPHS = ['clear', 'cloud', 'rain', 'snow', 'storm', 'fog'];
   /* Conditions that are not about the day: the preview can't know them, so

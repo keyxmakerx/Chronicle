@@ -63,9 +63,7 @@ templ PracticeHeroContent(cc *campaigns.CampaignContext, view PracticePageView) 
 				}
 			</article>
 			if view.Notice != "" {
-				<div class="ag-toast ag-toast-timed" role="status">
-					<span>{ view.Notice }</span>
-				</div>
+				<div hidden data-notice={ view.Notice } data-notice-type="info"></div>
 			}
 		}
 	</div>

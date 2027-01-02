@@ -27,10 +27,12 @@ func (h *APIHandler) fillStandIns(ctx context.Context, pages ...*entities.Entity
 		return
 	}
 	var ids []string
+	var bare []*entities.Entity
 	campaignID := ""
 	for _, p := range pages {
 		if p != nil && !p.HasPicture() {
 			ids = append(ids, p.ID)
+			bare = append(bare, p)
 			campaignID = p.CampaignID
 		}
 	}
@@ -42,6 +44,7 @@ func (h *APIHandler) fillStandIns(ctx context.Context, pages ...*entities.Entity
 		slog.Warn("api: reading tags for stand-in pictures", slog.Any("error", err))
 		return
 	}
+	var kept entities.KeptParts
 	// Types decide which pages get a drawn figure; without them pages still
 	// get their tag pictures.
 	typesByID := map[int]*entities.EntityType{}
@@ -50,13 +53,14 @@ func (h *APIHandler) fillStandIns(ctx context.Context, pages ...*entities.Entity
 			for i := range types {
 				typesByID[types[i].ID] = &types[i]
 			}
+			kept = entities.KeptPartsOf(ctx, h.entitySvc, bare...)
 		} else {
 			slog.Warn("api: reading types for stand-in figures", slog.Any("error", terr))
 		}
 	}
 	for _, p := range pages {
 		if p != nil && !p.HasPicture() {
-			p.StandIn = entities.StandInFor(p, typesByID[p.EntityTypeID], byPage[p.ID], false)
+			p.StandIn = entities.StandInFor(p, typesByID[p.EntityTypeID], byPage[p.ID], kept, false)
 		}
 	}
 }

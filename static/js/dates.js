@@ -17,6 +17,7 @@
   var FORMS = {
     'short': { day: 'numeric', month: 'short', year: 'numeric' },
     'day': { day: 'numeric', month: 'short' },
+    'day-long': { day: 'numeric', month: 'long' },
     'long': { day: 'numeric', month: 'long', year: 'numeric' },
     'weekday': { weekday: 'long', day: 'numeric', month: 'long' },
     'with-time': { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }
@@ -57,6 +58,8 @@
   function format(iso, form, opts) {
     var d = new Date(iso);
     opts = opts || {};
+    // A date with no time is that day everywhere, whatever the reader's zone.
+    if (/^\d{4}-\d\d-\d\d$/.test(iso)) opts = Object.assign({}, opts, { timeZone: 'UTC' });
     var o = form === 'recent' && !isNaN(d.getTime()) ? recentSpec(d, opts) : FORMS[form];
     if (!o || isNaN(d.getTime())) return null;
     var spec = Object.assign({}, o);
@@ -98,6 +101,10 @@
     module.exports = { format: format, FORMS: FORMS };
   }
   if (typeof document === 'undefined') return;
+
+  // For a date a script draws itself.
+  window.Chronicle = window.Chronicle || {};
+  window.Chronicle.realDate = function (iso, form) { return format(iso, form, { timeZone: viewZone() }); };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { apply(document); });

@@ -13,6 +13,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/email"
 	"github.com/keyxmakerx/chronicle/internal/middleware"
+	"github.com/keyxmakerx/chronicle/internal/nightlink"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -261,7 +262,7 @@ func (h *Handler) ConfirmProposalAPI(c *echo.Context) error {
 		}
 	}()
 
-	link := fmt.Sprintf("/campaigns/%s/sessions/%s", cc.Campaign.ID, session.ID)
+	link := nightlink.Href(cc.Campaign.ID, session.ID, "", false)
 	// The HTMX confirm button just needs to land on the new session; a client-side
 	// redirect keeps the handler thin (no fragment to render).
 	if middleware.IsHTMX(c) {

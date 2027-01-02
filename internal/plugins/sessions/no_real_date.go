@@ -68,7 +68,7 @@ func (h *Handler) noRealDateWhenFn(ctx context.Context, campaignID string) func(
 	}
 }
 
-// NightDateNote is what a night's page says about its date when the date is
+// NightDateNote is what a night's chapter says about its date when the date is
 // not a plain real one: that there is none yet (with the in-world day), and
 // the calendar event the night was made from.
 type NightDateNote struct {
@@ -81,7 +81,7 @@ type NightDateNote struct {
 	EventHref string
 }
 
-// nightDateNote builds the note for one night's page. The event is read again
+// nightDateNote builds the note for one night's chapter. The event is read again
 // through the viewer's own role, so an event they cannot see is not named.
 func (h *Handler) nightDateNote(ctx context.Context, cc *campaigns.CampaignContext, s *Session) NightDateNote {
 	var n NightDateNote

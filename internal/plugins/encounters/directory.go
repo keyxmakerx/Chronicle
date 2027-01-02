@@ -41,6 +41,29 @@ type PickerTypes struct {
 	// Fight is the game system's rules for running a fight; nil for the
 	// typed-initiative list.
 	Fight *FightRules
+	// Practice is what the game system lets a practice fight use; nil for
+	// nothing beyond the fight itself.
+	Practice *PracticeRules
+	// Conditions are the game system's condition names, offered as a
+	// practice drawer's suggestions (the Fight tab gets them from its mount).
+	Conditions []string
+}
+
+// PracticeRules is the game system's fight_practice block, copied from its
+// package.
+type PracticeRules struct {
+	// PrivateRolls are the stat block widgets that roll only for the viewer
+	// when mounted in a practice. No other stat block is mounted there.
+	PrivateRolls []string
+	// HeroView is the widget that draws a hero in a practice line; empty for
+	// none. HeroTypes are the hero page types it draws.
+	HeroView  string
+	HeroTypes []int
+	// HeroStamina and HeroStaminaNow are the hero fields a practice line's
+	// Stamina is filled from.
+	HeroStamina, HeroStaminaNow string
+	// SystemID is the game system the widgets belong to.
+	SystemID string
 }
 
 // FightRules is how the game system runs a fight on the Fight tab, copied
@@ -99,6 +122,9 @@ type StatBlock struct {
 	Widget   string `json:"widget"`
 	SystemID string `json:"systemId"`
 	TypeIDs  []int  `json:"typeIds"`
+	// Practice is set on a practice's stat blocks: the fold mounts the widget
+	// marked as a practice, and only widgets that roll privately are sent.
+	Practice bool `json:"practice,omitempty"`
 }
 
 // PageAccess is one viewer's standing on one page.
@@ -138,4 +164,6 @@ type SceneDirectory interface {
 	// Reveal un-hides an NPC or creature page of the campaign and returns
 	// its name; any other page is not found.
 	Reveal(ctx context.Context, campaignID, entityID string) (string, error)
+	// PlayersHere counts the players with one of the campaign's pages open.
+	PlayersHere(ctx context.Context, campaignID string) (int, error)
 }

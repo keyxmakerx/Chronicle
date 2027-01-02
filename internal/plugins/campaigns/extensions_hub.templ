@@ -37,6 +37,7 @@ templ ExtensionsHubPage(cc *CampaignContext, addons []PluginHubAddon, csrfToken,
 			<div class="manage-split">
 				<div class="mb-6">
 					@gameSystemCard(cc, systemOptionsJSON, currentSystemID(cc.Campaign.ParseSettings().SystemID, addons))
+					@tableRulesCard(tableRulesCardFor(cc, csrfToken, addons))
 					// The game's own lists, which the Overview carries no tile for,
 					// each with the line that says what it is for, so neither has to
 					// be guessed from a name.

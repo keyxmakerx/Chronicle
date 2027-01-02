@@ -1,21 +1,16 @@
 // Package calendar - event_outcome.go is what became of an event: its
 // status (planned, happened, moved, called off), the Director's line on
-// what happened, the day a moved event was planned for, and the list of
-// events whose day the Director has just moved today past, which the
-// calendar asks about. The calendar asks when the day passes and stores
-// these four words, so the page, the campaign AI and Foundry say the same
-// thing.
+// what happened and the day a moved event was planned for. The calendar
+// stores these four words, so the page, the campaign AI and Foundry say the
+// same thing. look_back.go lists the events it asks about.
 package calendar
 
 import (
-	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
-	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // The four things an event can have become. Planned is every event's
@@ -162,141 +157,4 @@ func buildEventStatus(evt *Event, in CreateEventInput) error {
 	}
 	evt.Status = in.Status
 	return nil
-}
-
-// PassedEvent is one event the calendar asks about after today moves past
-// its day: a one-off event still planned whose last day is now behind, or
-// one date of a repeating event. Year/Month/Day is the event's start (for a
-// repeating event, the date in question).
-type PassedEvent struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Visibility string `json:"visibility"`
-	Year       int    `json:"year"`
-	Month      int    `json:"month"`
-	Day        int    `json:"day"`
-	EndYear    *int   `json:"end_year,omitempty"`
-	EndMonth   *int   `json:"end_month,omitempty"`
-	EndDay     *int   `json:"end_day,omitempty"`
-	// Repeating marks one date of a repeating event, answered with a skip
-	// or move override rather than the event's own status.
-	Repeating bool    `json:"repeating"`
-	Outcome   *string `json:"outcome,omitempty"`
-}
-
-// PassedEvents is the sheet's list; Truncated says more passed than it
-// holds, which the sheet tells the Director in words.
-type PassedEvents struct {
-	Events    []PassedEvent `json:"events"`
-	Truncated bool          `json:"truncated"`
-}
-
-// The sheet's bounds: a jump of years asks about its first stretch only,
-// and says so, rather than reading every month in between.
-const (
-	maxPassedMonths = 24
-	maxPassedEvents = 60
-)
-
-// ListPassedEvents lists what the calendar asks about when today moves from
-// from to to: the events whose day is in [from, to), as v can see them. A
-// one-off event is asked about once its last day has passed and only while
-// it is still planned; a repeating event's dates are asked about one by
-// one, skipped dates left out.
-func (s *calendarService) ListPassedEvents(ctx context.Context, calendarID, campaignID string, from, to DayDate, v permissions.Viewer) (*PassedEvents, error) {
-	cal, err := s.calendarInCampaignForViewer(ctx, calendarID, campaignID, v)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.loadCalendarGeometry(ctx, cal); err != nil {
-		return nil, err
-	}
-	for _, d := range []DayDate{from, to} {
-		if !validCalendarDay(cal, d) {
-			return nil, apperror.NewValidation("from and to must be days of this calendar")
-		}
-	}
-	out := &PassedEvents{Events: []PassedEvent{}}
-	if !from.before(to) {
-		return out, nil
-	}
-	seen := map[string]bool{}
-	y, m := from.Year, from.Month
-	for n := 0; y < to.Year || (y == to.Year && m <= to.Month); n++ {
-		if n == maxPassedMonths {
-			out.Truncated = true
-			break
-		}
-		evs, err := s.ListEventsForMonth(ctx, calendarID, campaignID, y, m, v)
-		if err != nil {
-			return nil, err
-		}
-		for i := range evs {
-			out.Events = appendPassed(out.Events, &evs[i], from, to, seen)
-		}
-		if m++; m > len(cal.Months) {
-			y, m = y+1, 1
-		}
-	}
-	sort.SliceStable(out.Events, func(i, j int) bool {
-		a, b := out.Events[i], out.Events[j]
-		if a.Year != b.Year || a.Month != b.Month || a.Day != b.Day {
-			return dateLess(a.Year, a.Month, a.Day, b.Year, b.Month, b.Day)
-		}
-		return a.Name < b.Name
-	})
-	if len(out.Events) > maxPassedEvents {
-		out.Events, out.Truncated = out.Events[:maxPassedEvents], true
-	}
-	return out, nil
-}
-
-// appendPassed adds e's passed dates in [from, to) to list, once each.
-func appendPassed(list []PassedEvent, e *Event, from, to DayDate, seen map[string]bool) []PassedEvent {
-	in := func(d DayDate) bool { return !d.before(from) && d.before(to) }
-	if e.isRepeating() || len(e.Occurrences) > 0 {
-		for _, o := range e.Occurrences {
-			d := DayDate{Year: o.Year, Month: o.Month, Day: o.Day}
-			key := fmt.Sprintf("%s|%d-%d-%d", e.ID, d.Year, d.Month, d.Day)
-			if o.Skipped || !in(d) || seen[key] {
-				continue
-			}
-			seen[key] = true
-			list = append(list, PassedEvent{ID: e.ID, Name: e.Name, Visibility: e.Visibility,
-				Year: d.Year, Month: d.Month, Day: d.Day, Repeating: true})
-		}
-		return list
-	}
-	if storedStatus(e.Status) != EventStatusPlanned || seen[e.ID] {
-		return list
-	}
-	last := DayDate{Year: e.Year, Month: e.Month, Day: e.Day}
-	if e.EndYear != nil && e.EndMonth != nil && e.EndDay != nil {
-		last = DayDate{Year: *e.EndYear, Month: *e.EndMonth, Day: *e.EndDay}
-	}
-	if !in(last) {
-		return list
-	}
-	seen[e.ID] = true
-	return append(list, PassedEvent{ID: e.ID, Name: e.Name, Visibility: e.Visibility,
-		Year: e.Year, Month: e.Month, Day: e.Day, EndYear: e.EndYear, EndMonth: e.EndMonth, EndDay: e.EndDay,
-		Outcome: e.Outcome})
-}
-
-// validCalendarDay reports whether d is a day cal has. cal must carry its
-// months.
-func validCalendarDay(cal *Calendar, d DayDate) bool {
-	if d.Month < 1 || d.Month > len(cal.Months) {
-		return false
-	}
-	return d.Day >= 1 && d.Day <= cal.MonthDays(d.Month-1, d.Year)
-}
-
-// SetAskWhenDayPasses turns the calendar's question on or off. Owner only
-// at the route, like the rest of Calendar settings.
-func (s *calendarService) SetAskWhenDayPasses(ctx context.Context, calendarID, campaignID string, ask bool) error {
-	if _, err := s.calendarInCampaign(ctx, calendarID, campaignID); err != nil {
-		return err
-	}
-	return s.publishAfter(s.calRepo.SetAskWhenDayPasses(ctx, calendarID, ask), PubStructureUpdated, campaignID, calendarID)
 }

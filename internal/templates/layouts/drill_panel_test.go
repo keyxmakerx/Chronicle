@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// The category row's click only peeks, so the drill panel must lead with a
-// link to the category's own page, marked current on that page.
+// The category row's click only peeks, so the drill panel's own heading is the
+// link to the category's page, marked current on that page.
 func TestSidebarDrillPanel_LeadsWithTheCategoryPage(t *testing.T) {
 	et := SidebarEntityType{ID: 1, Slug: "locations", Name: "Location", NamePlural: "Locations", Color: "#f87171"}
 	render := func(path string) string {
@@ -22,7 +22,7 @@ func TestSidebarDrillPanel_LeadsWithTheCategoryPage(t *testing.T) {
 
 	other := render("/campaigns/c1/maps")
 	home := strings.Index(other, `class="nav-drill-home"`)
-	search := strings.Index(other, `class="nav-drill-search"`)
+	search := strings.Index(other, `data-drill-search`)
 	if home < 0 || search < 0 || home > search {
 		t.Fatalf("the category page link must come before search: %s", other)
 	}
@@ -32,13 +32,16 @@ func TestSidebarDrillPanel_LeadsWithTheCategoryPage(t *testing.T) {
 	if strings.Contains(other, `aria-current`) {
 		t.Errorf("off the category's page nothing is current: %s", other)
 	}
-	head := other[strings.Index(other, `class="nav-drill-head"`):]
-	if head = head[:strings.Index(head, "</div>")]; strings.Contains(head, `"/campaigns/c1/locations"`) {
-		t.Errorf("the header is no longer a second, hidden link to the page: %s", head)
+	link := other[home:]
+	if link = link[:strings.Index(link, "</a>")]; !strings.Contains(link, "Locations</span>") {
+		t.Errorf("the link is the category's own name: %s", link)
+	}
+	if !strings.Contains(other, `id="nav-drill-search" hidden`) {
+		t.Errorf("the search box waits behind its icon: %s", other)
 	}
 
 	on := render("/campaigns/c1/locations")
-	if !strings.Contains(on, `class="nav-drill-home" aria-current="page"`) {
+	if !strings.Contains(on, `aria-current="page"><span class="nav-drill-name">`) {
 		t.Errorf("on the category's page its link is current: %s", on)
 	}
 }

@@ -627,8 +627,8 @@ func (s *systemEntryService) PickList(ctx context.Context, campaignID, systemID,
 	for j, e := range entries {
 		c := entryChoice(e, actor)
 		c.ToldRecently = told[e.ID]
-		if _, ok := plan.standsFor[j]; ok {
-			c.Origin, c.StandsFor = OriginRewritten, e.StandsFor
+		if i, ok := plan.standsFor[j]; ok {
+			c.Origin, c.StandsFor, c.StandsForName = OriginRewritten, e.StandsFor, pkg[i].Name
 		}
 		out = append(out, c)
 	}

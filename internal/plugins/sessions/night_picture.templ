@@ -1,0 +1,45 @@
+package sessions
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// nightPictureBox lets whoever writes the recap put a picture on the night. It
+// uploads through the shared image-upload widget or takes one the campaign
+// already has; static/js/night_picture.js saves a chosen one and takes one off.
+// A picture players may no longer see isn't drawn here either: a Scribe reads
+// this row too.
+templ nightPictureBox(cc *campaigns.CampaignContext, sessionID string, pic nightPictureView, csrfToken string) {
+	{{ endpoint := fmt.Sprintf("/campaigns/%s/sessions/%s/picture", cc.Campaign.ID, sessionID) + pic.Query }}
+	<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-widget="night-picture" data-url={ endpoint }>
+		if pic.ID != "" && !pic.Hidden {
+			<img src={ layouts.MediaThumbURL(ctx, pic.ID, "300") } alt="This night's picture" class="w-28 h-16 object-cover" style="border-radius: var(--shape-r-ctl, 8px)"/>
+		}
+		<div class="relative" data-widget="image-upload" data-endpoint={ endpoint } data-upload-url="/media/upload" data-csrf-token={ csrfToken }>
+			<button type="button" class="quiet-word" data-pick>
+				// The fold's own button already says add or change.
+				if pic.ID != "" {
+					Upload another
+				} else {
+					Upload a picture
+				}
+			</button>
+		</div>
+		<button type="button" class="quiet-word" data-widget="media-picker" data-campaign-id={ cc.Campaign.ID } data-mime-prefix="image/" data-event-target="media-picker:select" data-np-choose>Choose from campaign</button>
+		if pic.ID != "" {
+			<button type="button" class="quiet-word" data-np-remove>Take it off</button>
+		}
+		<p class="basis-full text-xs text-fg-secondary">
+			if pic.Hidden {
+				Players can't see this night's picture any more, so the logbook leaves it out. Choose another one.
+			} else if pic.ID != "" {
+				It opens this night in the logbook.
+			} else {
+				A picture opens this night in the logbook, once the recap is written.
+			}
+		</p>
+	</div>
+}

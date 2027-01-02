@@ -9,6 +9,7 @@ type DateForm string
 const (
 	DateShort    DateForm = "short"     // 18 Nov 2026
 	DateDay      DateForm = "day"       // 18 Nov
+	DateDayLong  DateForm = "day-long"  // 18 November
 	DateLong     DateForm = "long"      // 18 November 2026
 	DateWeekday  DateForm = "weekday"   // Wednesday 18 November
 	DateWithTime DateForm = "with-time" // 18 Nov 2026, 15:04
@@ -45,6 +46,8 @@ func fixedDate(t time.Time, form DateForm, now time.Time) string {
 		}
 	case DateDay:
 		return t.Format("2 Jan")
+	case DateDayLong:
+		return t.Format("2 January")
 	case DateLong:
 		return t.Format("2 January 2006")
 	case DateWeekday:

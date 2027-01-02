@@ -33,6 +33,17 @@ templ blockBacklinksMount(cc *campaigns.CampaignContext, entity *Entity) {
 	></div>
 }
 
+// emptyPartsLine names the parts with nothing in them yet; a word opens that
+// part (static/js/widgets/empty_parts.js). Only writers are sent it, and an
+// owner looking as a player doesn't see it, hence data-empty-box.
+templ emptyPartsLine() {
+	<div class="ep-line" data-widget="empty-parts" data-empty-box role="group" aria-label="Not on this page yet" hidden>
+		<span>Not on this page yet:</span>
+		<span class="ep-names" data-parts-names></span>
+		<span class="ep-who">Only people who can edit see this line</span>
+	</div>
+}
+
 // pageFilesMount loads the Files section the media plugin serves for this page.
 // The section arrives with a short settle on the page's own load; the media
 // plugin refreshes it in place afterwards.

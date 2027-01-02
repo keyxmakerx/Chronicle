@@ -75,7 +75,7 @@ func TestEntityRowAndTile_DrawNoCategoryIcon(t *testing.T) {
 	cc := &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "c1"}, MemberRole: campaigns.RolePlayer}
 	e := &Entity{ID: "e1", Name: "Harbor Town", TypeName: "Location", TypeIcon: "fa-map-pin", TypeColor: "#ef4444"}
 
-	parts := map[string]templ.Component{"row": EntityRow(e, cc), "tile": EntityCard(e, cc)}
+	parts := map[string]templ.Component{"row": EntityRow(e, cc, nil), "tile": EntityCard(e, cc)}
 	for name, part := range parts {
 		t.Run(name, func(t *testing.T) {
 			var buf bytes.Buffer

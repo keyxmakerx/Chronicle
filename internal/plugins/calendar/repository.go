@@ -74,9 +74,14 @@ type CalendarRepository interface {
 	SaveEraLook(ctx context.Context, calendarID string, look EraLook, eras []EraLookWrite) error
 	// SaveSunLook writes the calendar's sun.
 	SaveSunLook(ctx context.Context, calendarID string, look SunLook) error
-	// SetAskWhenDayPasses writes the calendar's switch for the sheet that
-	// asks what became of passed events.
-	SetAskWhenDayPasses(ctx context.Context, calendarID string, ask bool) error
+	// SetLookBackSettings writes whether rung events ask what became of
+	// them, and whether they wait for a game night to end.
+	SetLookBackSettings(ctx context.Context, calendarID string, ask, atNightEnd bool) error
+	// SetLookedBack writes the day the Director has looked back up to.
+	SetLookedBack(ctx context.Context, calendarID string, day DayDate) error
+	// MarkNightEnd lets the campaign's calendars that ask once a night is
+	// over ask about everything up to their today.
+	MarkNightEnd(ctx context.Context, campaignID string) error
 
 	// Cycles (with their entries).
 	SetCycles(ctx context.Context, calendarID string, cycles []CycleInput) error
@@ -135,7 +140,9 @@ const calendarCols = `id, campaign_id, mode, name, description, epoch_name, curr
         tracks_real_time, real_time_zone,
         anchor_year, anchor_month, anchor_day, anchor_real_date,
         era_colors_on, era_feel, era_intensity, era_speed,
-        sun_kind, sun_color, sun_style, ask_when_day_passes`
+        sun_kind, sun_color, sun_style, ask_when_day_passes,
+        ask_at_night_end, looked_back_year, looked_back_month, looked_back_day,
+        look_back_to_year, look_back_to_month, look_back_to_day`
 
 // scanCalendar reads a row into a Calendar struct. Returns (nil, nil) when
 // the row doesn't exist, so callers that treat "no default calendar yet" as
@@ -157,7 +164,9 @@ func scanCalendar(scanner interface{ Scan(...any) error }) (*Calendar, error) {
 		&cal.TracksRealTime, &cal.RealTimeZone,
 		&cal.AnchorYear, &cal.AnchorMonth, &cal.AnchorDay, &cal.AnchorRealDate,
 		&cal.EraLook.ColorsOn, &cal.EraLook.Feel, &cal.EraLook.Intensity, &cal.EraLook.Speed,
-		&cal.Sun.Kind, &cal.Sun.Color, &cal.Sun.Style, &cal.AskWhenDayPasses)
+		&cal.Sun.Kind, &cal.Sun.Color, &cal.Sun.Style, &cal.AskWhenDayPasses,
+		&cal.AskAtNightEnd, &cal.LookedBackYear, &cal.LookedBackMonth, &cal.LookedBackDay,
+		&cal.LookBackToYear, &cal.LookBackToMonth, &cal.LookBackToDay)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -286,7 +295,9 @@ func (r *calendarRepo) Update(ctx context.Context, cal *Calendar) error {
 		        hemisphere = ?, forecasts_enabled = ?, month_starts_new_week = ?,
 		        visibility = ?, visibility_rules = ?,
 		        tracks_real_time = ?, real_time_zone = ?,
-		        anchor_year = ?, anchor_month = ?, anchor_day = ?, anchor_real_date = ?
+		        anchor_year = ?, anchor_month = ?, anchor_day = ?, anchor_real_date = ?,
+		        looked_back_year = ?, looked_back_month = ?, looked_back_day = ?,
+		        look_back_to_year = ?, look_back_to_month = ?, look_back_to_day = ?
 		 WHERE id = ?`,
 		cal.Name, cal.Description, cal.EpochName, cal.Mode,
 		cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay,
@@ -297,6 +308,8 @@ func (r *calendarRepo) Update(ctx context.Context, cal *Calendar) error {
 		cal.Visibility, cal.VisibilityRules,
 		cal.TracksRealTime, cal.RealTimeZone,
 		cal.AnchorYear, cal.AnchorMonth, cal.AnchorDay, cal.AnchorRealDate,
+		cal.LookedBackYear, cal.LookedBackMonth, cal.LookedBackDay,
+		cal.LookBackToYear, cal.LookBackToMonth, cal.LookBackToDay,
 		cal.ID,
 	)
 	return err
@@ -1113,9 +1126,28 @@ func (r *calendarRepo) SaveSunLook(ctx context.Context, calendarID string, look 
 	return err
 }
 
-// SetAskWhenDayPasses writes the calendar's ask-when-a-day-passes switch.
-func (r *calendarRepo) SetAskWhenDayPasses(ctx context.Context, calendarID string, ask bool) error {
-	_, err := r.db.ExecContext(ctx, `UPDATE calendars SET ask_when_day_passes = ? WHERE id = ?`, ask, calendarID)
+// SetLookBackSettings writes the two switches together. Turning the
+// game-night one on leaves the last night's reach alone, so nothing is asked
+// before the next night ends.
+func (r *calendarRepo) SetLookBackSettings(ctx context.Context, calendarID string, ask, atNightEnd bool) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE calendars SET ask_when_day_passes = ?, ask_at_night_end = ? WHERE id = ?`,
+		ask, atNightEnd, calendarID)
+	return err
+}
+
+// SetLookedBack writes the day the Director has looked back up to.
+func (r *calendarRepo) SetLookedBack(ctx context.Context, calendarID string, day DayDate) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE calendars SET looked_back_year = ?, looked_back_month = ?, looked_back_day = ? WHERE id = ?`,
+		day.Year, day.Month, day.Day, calendarID)
+	return err
+}
+
+// MarkNightEnd records today as how far the night's list reaches, on each of
+// the campaign's calendars that asks once a night is over.
+func (r *calendarRepo) MarkNightEnd(ctx context.Context, campaignID string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE calendars SET look_back_to_year = current_year, look_back_to_month = current_month, look_back_to_day = current_day
+		 WHERE campaign_id = ? AND ask_when_day_passes = 1 AND ask_at_night_end = 1`, campaignID)
 	return err
 }
 
@@ -1355,7 +1387,9 @@ func (r *calendarRepo) ApplyImport(ctx context.Context, cal *Calendar, result *I
 		        current_hour = ?, current_minute = ?,
 		        leap_year_every = ?, leap_year_offset = ?,
 		        hemisphere = ?, forecasts_enabled = ?, month_starts_new_week = ?,
-		        tracks_real_time = ?, real_time_zone = ?
+		        tracks_real_time = ?, real_time_zone = ?,
+		        looked_back_year = NULL, looked_back_month = NULL, looked_back_day = NULL,
+		        look_back_to_year = NULL, look_back_to_month = NULL, look_back_to_day = NULL
 		 WHERE id = ?`,
 		cal.Name, cal.Description, cal.EpochName, cal.Mode,
 		cal.CurrentYear, cal.CurrentMonth, cal.CurrentDay,

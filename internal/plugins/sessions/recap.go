@@ -3,7 +3,6 @@ package sessions
 import (
 	"encoding/json"
 	"log/slog"
-	"strings"
 
 	"github.com/labstack/echo/v5"
 
@@ -32,8 +31,29 @@ func (h *Handler) serveRecap(c *echo.Context, cc *campaigns.CampaignContext, s *
 	if cc.CanAuthorDmOnly() {
 		return false
 	}
+	texts, hidden := stripRecap(s)
+	n := h.hideMentions(c, cc, texts)
+	return hidden || n > 0
+}
+
+// serveRecaps is serveRecap for many nights, asking once about every page they
+// mention.
+func (h *Handler) serveRecaps(c *echo.Context, cc *campaigns.CampaignContext, list []*Session) {
+	if cc.CanAuthorDmOnly() {
+		return
+	}
+	var all []*string
+	for _, s := range list {
+		texts, _ := stripRecap(s)
+		all = append(all, texts...)
+	}
+	h.hideMentions(c, cc, all)
+}
+
+// stripRecap removes GM-only parts in place and returns the texts left to check
+// for mentions; hidden reports whether anything was removed.
+func stripRecap(s *Session) (texts []*string, hidden bool) {
 	doc := s.Recap != nil && isEditorDoc(*s.Recap)
-	var texts []*string
 	if doc {
 		if sanitize.HasSecrets(*s.Recap, "") {
 			hidden = true
@@ -50,12 +70,17 @@ func (h *Handler) serveRecap(c *echo.Context, cc *campaigns.CampaignContext, s *
 		s.RecapHTML = &clean
 		texts = append(texts, s.RecapHTML)
 	}
+	return texts, hidden
+}
+
+// hideMentions unwraps the mentions this viewer can't open, returning how many.
+func (h *Handler) hideMentions(c *echo.Context, cc *campaigns.CampaignContext, texts []*string) int {
 	n, err := sanitize.HideMentionsFor(c.Request().Context(), h.mentions, cc.Campaign.ID, int(cc.VisibilityRole()), auth.GetUserID(c), texts...)
 	if err != nil {
 		slog.Warn("sessions: checking which mentioned pages a reader can open failed; all are hidden",
 			slog.String("campaign_id", cc.Campaign.ID), slog.Any("error", err))
 	}
-	return hidden || n > 0
+	return n
 }
 
 // isEditorDoc reports whether a stored recap is the page editor's
@@ -70,7 +95,7 @@ func isEditorDoc(recap string) bool {
 
 // hasRecap reports whether anyone has written the night up.
 func hasRecap(s *Session) bool {
-	return s.RecapHTML != nil && strings.TrimSpace(*s.RecapHTML) != ""
+	return recapWritten(s.Recap, s.RecapHTML)
 }
 
 // recapEditorBody is the recap in the page editor's load contract: the
@@ -83,7 +108,7 @@ func recapEditorBody(s *Session) map[string]any {
 	return out
 }
 
-// recapOpen reports whether a night's page shows its recap. A recap needs
+// recapOpen reports whether a night offers its recap. A recap needs
 // no Mark Complete: it opens on the night's own day, so the table can write
 // it up that evening, and stays once written. A cancelled night has none.
 func recapOpen(s *Session, today string) bool {
