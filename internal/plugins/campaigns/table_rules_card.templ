@@ -44,7 +44,7 @@ templ tableRulesCard(v TableRulesCard) {
 				<p class="text-xs text-fg-muted mt-2">Changed from the book. Worth a line in your house rules so players know.</p>
 			}
 			if v.Notice != "" {
-				<p class="text-xs text-fg-muted mt-2" role="status">{ v.Notice }</p>
+				<p class="text-xs text-fg-muted mt-2" role="status">{ v.Notice } Foundry picks it up the next time it connects, so reload Foundry if a game is running.</p>
 			}
 			<input type="hidden" name="csrf_token" value={ v.CSRFToken }/>
 		</form>
