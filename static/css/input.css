@@ -2656,6 +2656,7 @@
   .note-share-members {
     @apply mt-2 pt-2 border-t border-edge flex flex-col gap-1 max-h-[120px] overflow-y-auto;
   }
+  .note-share-members.note-share-hidden { display: none; }
   .note-share-member {
     @apply flex items-center gap-1.5 text-xs text-fg-secondary cursor-pointer
            hover:text-fg transition-colors;

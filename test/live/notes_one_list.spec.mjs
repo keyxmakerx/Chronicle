@@ -162,6 +162,7 @@ test('the writing line saves for who it says, then is private again', async () =
   const line = bo.page.locator('.jot-compose');
   await line.locator('.jot-compose-input').fill('Smells of lamp oil');
   await line.locator('.note-share-btn').click();
+  assert.equal(await line.locator('.note-share-members').isVisible(), false, 'no people to pick until Specific people is chosen');
   await line.locator('input[value="gm"]').check();
   await line.locator('.jot-compose-input').press('Enter');
   await bo.page.locator('.note-card', { hasText: 'Smells of lamp oil' }).waitFor();
