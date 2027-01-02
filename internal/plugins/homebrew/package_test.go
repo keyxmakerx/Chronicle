@@ -373,6 +373,21 @@ func TestAddedRecipeStaysOffUntilSaved(t *testing.T) {
 	if rs, _ := svcRecipesFor(svc, ctx, "camp-2", ""); len(rs) != 1 {
 		t.Errorf("a switched-on recipe is not running: %d", len(rs))
 	}
+	// Switching it off again stops its rules and changes nothing else.
+	on := repo.recipes[added.ID]
+	if _, err := svc.SwitchOff(ctx, "camp-2", added.ID, dm, on.Version-1); err == nil {
+		t.Error("switched off from an old copy")
+	}
+	if _, err := svc.SwitchOff(ctx, "camp-2", added.ID, Viewer{UserID: "p"}, on.Version); err == nil {
+		t.Error("a player switched a recipe off")
+	}
+	got, err := svc.SwitchOff(ctx, "camp-2", added.ID, dm, on.Version)
+	if err != nil || !got.Doc.Off || len(got.Doc.Rules) != len(on.Doc.Rules) || len(got.Doc.Parts) != len(on.Doc.Parts) {
+		t.Errorf("switch off: %+v, %v", got, err)
+	}
+	if rs, _ := svcRecipesFor(svc, ctx, "camp-2", ""); len(rs) != 0 {
+		t.Errorf("a switched-off recipe is running: %d", len(rs))
+	}
 }
 
 func svcRecipesFor(s Service, ctx context.Context, campaignID, id string) ([]Recipe, error) {

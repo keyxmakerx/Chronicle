@@ -52,7 +52,8 @@ type Doc struct {
 	// of its Thens (both counted from 0). Only the Workshop reads it.
 	Layout map[string]Pos `json:"layout,omitempty"`
 	// Off keeps a recipe from running until a Director has looked at it: one
-	// from the Store, or rules an owner set aside (SetAside). Any save through
+	// from the Store, rules an owner set aside (SetAside), or one a Director
+	// switched off (SwitchOff). Any save through
 	// the Workshop clears it, and is refused while a part is still unlinked,
 	// so a Director's own recipes are never off.
 	Off bool `json:"off,omitempty"`

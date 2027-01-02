@@ -45,6 +45,7 @@ func homebrewRoutes(add func(method, path string, fn echo.HandlerFunc), h *Handl
 	add(http.MethodGet, "/recipes/:rid", h.Get)
 	add(http.MethodPut, "/recipes/:rid", h.Update)
 	add(http.MethodDelete, "/recipes/:rid", h.Delete)
+	add(http.MethodPost, "/recipes/:rid/off", h.SwitchOff)
 	add(http.MethodGet, "/recipes/:rid/placements", h.Placements)
 	add(http.MethodGet, "/drawer", h.Drawer)
 	add(http.MethodPost, "/press/:event", h.Press)
