@@ -136,13 +136,29 @@ func markNames(body string, pages []HiddenPage) string {
 	}
 }
 
+// nameAt is where a page's name stands in text, or -1. A leading article may
+// be written small, as it is mid-sentence: "and the Pale Admiral".
+func nameAt(text, name string) int {
+	at := wordAt(text, name)
+	for _, article := range []string{"The ", "A ", "An "} {
+		rest, ok := strings.CutPrefix(name, article)
+		if !ok {
+			continue
+		}
+		if small := wordAt(text, strings.ToLower(article)+rest); small >= 0 && (at < 0 || small < at) {
+			at = small
+		}
+	}
+	return at
+}
+
 // markText writes one run of text, splitting it at the first page named. Pages
 // come longest name first, so "Ilse Varn" is not taken for "Ilse".
 func markText(b *strings.Builder, text, raw string, pages []HiddenPage, done map[string]bool) {
 	for i, p := range pages {
 		at := -1
 		if !done[p.ID] {
-			at = wordAt(text, p.Name)
+			at = nameAt(text, p.Name)
 		}
 		if at < 0 {
 			continue
@@ -150,7 +166,7 @@ func markText(b *strings.Builder, text, raw string, pages []HiddenPage, done map
 		done[p.ID] = true
 		before, after := text[:at], text[at+len(p.Name):]
 		markText(b, before, html.EscapeString(before), pages[i+1:], done)
-		name := html.EscapeString(p.Name)
+		name := html.EscapeString(text[at : at+len(p.Name)])
 		b.WriteString(`<span class="lb-known" role="button" tabindex="0" aria-haspopup="dialog" title="Players can’t open this page yet" data-lb-known="` + html.EscapeString(p.ID) + `">` + name + `</span>`)
 		markText(b, after, html.EscapeString(after), pages[i+1:], done)
 		return

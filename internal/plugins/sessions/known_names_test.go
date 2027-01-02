@@ -78,7 +78,7 @@ func TestPlayersOf(t *testing.T) {
 }
 
 func TestMarkNames(t *testing.T) {
-	pages := []HiddenPage{{"long", "Ilse Varn"}, {"amp", "Salt & Co"}, {"short", "Ilse"}}
+	pages := []HiddenPage{{"long", "Ilse Varn"}, {"amp", "Salt & Co"}, {"short", "Ilse"}, {"the", "The Pale Admiral"}}
 	mark := func(id, name string) string {
 		return `<span class="lb-known" role="button" tabindex="0" aria-haspopup="dialog" title="Players can’t open this page yet" data-lb-known="` + id + `">` + name + `</span>`
 	}
@@ -87,6 +87,8 @@ func TestMarkNames(t *testing.T) {
 		{"a whole name, not its start", "<p>Ilse Varn lied.</p>", "<p>" + mark("long", "Ilse Varn") + " lied.</p>"},
 		{"two names, in the order written", "<p>Ilse knows Ilse Varn.</p>", "<p>" + mark("short", "Ilse") + " knows " + mark("long", "Ilse Varn") + ".</p>"},
 		{"the first mention only", "<p>Ilse. Ilse!</p>", "<p>" + mark("short", "Ilse") + ". Ilse!</p>"},
+		{"a small article, in the player's spelling", "<p>Then the Pale Admiral came.</p>", "<p>Then " + mark("the", "the Pale Admiral") + " came.</p>"},
+		{"the rest of the name keeps its case", "<p>The pale admiral</p>", ""},
 		{"inside a longer word", "<p>Ilsen</p>", ""},
 		{"escaped words stay escaped", "<p>&lt;b&gt; Salt &amp; Co &lt;i&gt;</p>", "<p>&lt;b&gt; " + mark("amp", "Salt &amp; Co") + " &lt;i&gt;</p>"},
 		{"a link is left alone", `<p><a href="/x">Ilse Varn</a></p>`, ""},
