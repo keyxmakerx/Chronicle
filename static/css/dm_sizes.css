@@ -109,6 +109,9 @@
 .dmz-mini.is-folding i:nth-child(3) { right: 6%; transform: skewY(-5deg); }
 .dmz-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--surface-border); }
 
+/* On the page the words take a style's own colour, where it has one. */
+.dms-dock[data-dmz]:not([data-dmz="full"]) :is(.dmz-word, [data-dms-sec="party"] .dms-lu-go, [data-dms-sec="party"] .dms-rest-entry button) { color: var(--kit-acc, var(--color-accent-link, var(--dms-acc))); }
+
 /* ---- The bar ---- */
 html[data-dmz="bar"] { --dmz-h: 49px; }
 html[data-dmz="bar"]:has(.dms-dock[data-dmz-face="turns"]) { --dmz-h: 97px; }
@@ -157,9 +160,9 @@ html[data-dmz="bar"]:has(.dms-dock[data-dmz-face="turns"][data-dmz-tight]:not([d
 .dmz-order { scroll-padding-inline: 24px; }
 /* A long fight on a narrow bar: smaller first, then a row of its own, then
    faces alone. */
-.dms-dock[data-dmz-tight="3"] .dmz-who { width: 40px !important; }
+.dms-dock[data-dmz-tight="3"] .dmz-who { flex: none; width: 40px; min-width: 0; }
 .dms-dock[data-dmz-tight="3"] .dmz-who .dmz-nm { display: none; }
-.dms-dock[data-dmz-tight] .dmz-who { width: 54px; }
+.dms-dock[data-dmz-tight] .dmz-who { flex: 0 1 auto; width: auto; min-width: 54px; max-width: 92px; }
 .dms-dock[data-dmz-tight] .dmz-who .dmz-face { width: 36px; height: 36px; font-size: .68rem; }
 .dms-dock[data-dmz-tight] .dmz-who .dmz-meter { width: 36px; }
 .dms-dock[data-dmz-tight] .dmz-dot { top: 30px; right: 7px; }
