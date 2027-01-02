@@ -127,8 +127,11 @@ test('a quiet mark saves at once, without a check', { skip }, async (t) => {
   const { pg, seen } = await open(t);
   await pg.waitForSelector('.oe-ent');
   await row(pg, 'Fury').locator('.oe-dots').click();
+  // Tactician has a mark from the start, so only the save itself says this one
+  // went out.
+  const saved = pg.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/choice-rules'));
   await pg.getByRole('menuitemradio', { name: 'Ask first' }).click();
-  await pg.waitForFunction(() => document.querySelector('.oe-ent .oe-mark'));
+  await saved;
   assert.equal(seen.check.length, 0);
   assert.deepEqual(seen.put[0].marks, [{ source: 'package', key: 'fury', target: '', state: 'ask_first' }]);
 });
