@@ -2,14 +2,16 @@
 // today moves past them.
 //
 // Runs calendar_view.js in a real Chromium as the campaign owner against a
-// fake server. Moving today forward over events fetches the sheet and asks
-// about each passed event: Happened is picked to start with, Didn't and
-// Moved (with the new day) are a press away, and a one-off event takes a
-// line. Done sends the one-off answers as one batch and a repeating date as
-// its override, and Undo sends them back. Not now and Escape send nothing.
-// The switch in Calendar settings, a step back in time and a player never
-// ask. The month shows a called-off event struck through and a moved one's
-// dashed mark on its old day; the event's card changes what became of it.
+// fake server. Events are silent until their bell is rung in the day card.
+// Rung events that passed wait as a count under today's date, and nothing
+// opens by itself unless the calendar asks at a game night's end, which opens
+// the list once. In the list every row counts as Happened and folds open to
+// Didn't and Moved. Done sends the one-off answers as one batch, a repeating
+// date as its override, and the day looked back up to; Undo sends them back.
+// Not now and Escape send nothing. The switch in Calendar settings and a
+// player see no count and no bell. The month shows a called-off event struck
+// through and a moved one's dashed mark on its old day; the event's card
+// changes what became of it.
 //
 // Needs playwright-core and a Chromium (see _browser_env.mjs); skips locally,
 // and fails under CI, when either is missing.
@@ -34,7 +36,7 @@ const calendar = (over = {}) => ({
   ...over,
 });
 
-// What GET .../events/passed answers: three one-off events (the first over
+// What GET .../look-back answers once today has moved: three one-off events (the first over
 // two days) and one date of a repeating event.
 const PASSED = [
   { id: 'e1', name: 'Journey through the dry country', visibility: 'dm_only', year: 100, month: 1, day: 9, end_year: 100, end_month: 1, end_day: 10, repeating: false },
@@ -68,12 +70,13 @@ const html = (role, cal, month) => `<!doctype html><html><head><meta charset="ut
 </body></html>`;
 
 // failBatch: the batch route refuses with a message.
-async function page(t, { role = 3, cal = calendar(), month = [], failBatch = false, viewport = { width: 1200, height: 900 }, mobile = false } = {}) {
+async function page(t, { role = 3, cal = calendar(), month = [], failBatch = false, waiting = false, url = '/', viewport = { width: 1200, height: 900 }, mobile = false } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const ctx = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
   const p = await ctx.newPage();
   const errors = [], writes = [], loaded = [], asked = [];
+  const from = { year: 100, month: 1, day: 9 }, to = { year: 100, month: 1, day: 12 };
   p.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   await p.route('**/*', (route) => {
@@ -86,11 +89,13 @@ async function page(t, { role = 3, cal = calendar(), month = [], failBatch = fal
       return route.fulfill({ contentType: u.pathname.endsWith('.css') ? 'text/css' : 'application/javascript', body: readFileSync(file) });
     }
     const tail = u.pathname.replace(API, '');
-    if (tail === '/events/passed') {
-      asked.push(u.search);
-      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ events: PASSED, truncated: false }) });
+    if (tail === '/look-back' && req.method() === 'GET') {
+      asked.push(tail);
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(waiting ? { events: PASSED, from, to, truncated: false } : { events: [], truncated: false }) });
     }
+    if (tail === '/today') waiting = true;
     if (req.method() !== 'GET') {
+      if (tail === '/look-back') waiting = JSON.parse(req.postData()).day === from.day;
       writes.push({ method: req.method(), tail, body: req.postData() ? JSON.parse(req.postData()) : null });
       if (failBatch && tail === '/events/batch') return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The server said no.' }) });
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
@@ -98,7 +103,7 @@ async function page(t, { role = 3, cal = calendar(), month = [], failBatch = fal
     if (tail === '/events' && u.searchParams.get('month') === '1') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(month) });
     return route.fulfill({ contentType: 'application/json', body: '[]' });
   });
-  await p.goto('http://chronicle.test/');
+  await p.goto('http://chronicle.test' + url);
   await p.waitForSelector('#cal5-stage .day');
   return { p, writes, loaded, asked };
 }
@@ -115,16 +120,32 @@ async function setToday(p, day) {
   await p.click('[data-today-form] button[type="submit"]');
 }
 
+// Moves today past the events and opens the list from the count, with every
+// row folded open.
+async function openList(p) {
+  await setToday(p, 12);
+  await p.click('#cal5-lookback:not([hidden])');
+  await p.waitForSelector('.dpsheet');
+  for (const f of await p.$$('.dpsheet [data-dp-fold][aria-expanded="false"]')) await f.click();
+}
+
 const row = (i) => `.dpsheet [data-dp-row="${i}"]`;
 
-test('moving today past events asks once what became of each, Happened picked to start with', { skip }, async (t) => {
-  const { p, asked } = await page(t);
+test('moving today past rung events only shows a count, which opens the list', { skip }, async (t) => {
+  const { p, loaded } = await page(t);
+  await p.waitForSelector('#cal5-lookback', { state: 'hidden' });
   await setToday(p, 12);
+  await p.waitForSelector('#cal5-lookback:not([hidden])');
+  assert.equal((await p.textContent('#cal5-lookback')).trim(), '4 to look back on');
+  await p.waitForTimeout(150);
+  assert.equal(await p.$('.dpsheet'), null, 'nothing opens by itself');
+  assert.equal(loaded.includes('/static/js/widgets/calendar_outcome.js'), false, 'the list is fetched only when wanted');
+  await p.click('#cal5-lookback');
   await p.waitForSelector('.dpsheet[role="dialog"][aria-modal="true"]');
-  assert.deepEqual(asked, ['?from=100-1-9&to=100-1-12']);
-  assert.equal(await p.textContent('.dpsheet h2'), 'Firstfrost 9 to 11 have passed');
+  assert.equal(await p.textContent('.dpsheet h2'), 'Looking back');
+  assert.equal(await p.isVisible(`${row(0)} [data-dp-ch="moved"]`), false, 'rows start folded');
   const rows = await p.$$eval('.dpsheet .dprow', (rs) => rs.map((r) => ({
-    name: r.querySelector('.dphd b').textContent,
+    name: r.querySelector('.dpname b').textContent,
     when: r.querySelector('.dpwhen').textContent,
     only: !!r.querySelector('.dponly'),
     picked: r.querySelector('[aria-pressed="true"]').textContent,
@@ -136,15 +157,13 @@ test('moving today past events asks once what became of each, Happened picked to
     { name: 'Arrival at Lastwell', when: 'Firstfrost 11', only: false, picked: 'Happened', line: true },
     { name: 'Sanguin’mor bites the sun', when: 'Firstfrost 11 · one date of a repeating event', only: false, picked: 'Happened', line: false },
   ]);
+  await p.click(`${row(2)} [data-dp-fold]`);
   assert.equal(await p.isVisible(`${row(2)} [data-dp-line]`), true, 'a line already written shows at once');
-  await settle(p);
-  assert.equal(await p.evaluate(() => document.activeElement.tagName), 'H2', 'the sheet takes the focus at its heading');
 });
 
 test('Done sends one batch and the repeating date’s override, and Undo sends them back', { skip }, async (t) => {
   const { p, writes } = await page(t);
-  await setToday(p, 12);
-  await p.waitForSelector('.dpsheet');
+  await openList(p);
   writes.length = 0; // the today save
   await p.click(`${row(0)} [data-dp-why]`);
   await p.fill(`${row(0)} [data-dp-line]`, 'Took a day longer');
@@ -152,8 +171,9 @@ test('Done sends one batch and the repeating date’s override, and Undo sends t
   await p.click(`${row(2)} [data-dp-ch="moved"]`);
   assert.equal(await p.$eval(`${row(2)} [data-dp-to]`, (s) => s.selectedOptions[0].textContent), 'Wayday, Firstfrost 12', 'Moved starts on the new today');
   await p.click(`${row(3)} [data-dp-ch="didnt"]`);
+  assert.equal(await p.textContent(`${row(1)} [data-dp-st]`), 'Didn’t', 'the folded line says the answer');
   await p.click('.dpsheet [data-dp-done]');
-  await waitFor(p, writes, 2);
+  await waitFor(p, writes, 3);
   assert.deepEqual(writes, [
     { method: 'POST', tail: '/events/batch', body: { update: [
       { id: 'e1', changes: { status: 'happened', outcome: 'Took a day longer' } },
@@ -161,26 +181,29 @@ test('Done sends one batch and the repeating date’s override, and Undo sends t
       { id: 'e3', changes: { status: 'moved', year: 100, month: 1, day: 12 } },
     ] } },
     { method: 'PUT', tail: '/events/e4/occurrences/100/1/11', body: { action: 'skip' } },
+    { method: 'PUT', tail: '/look-back', body: { year: 100, month: 1, day: 12 } },
   ]);
   await p.waitForSelector('.dpsheet', { state: 'detached' });
   await p.waitForSelector('.toast.on button:has-text("Undo")');
+  await p.waitForSelector('#cal5-lookback', { state: 'hidden' });
   writes.length = 0;
   await p.click('.toast.on button');
-  await waitFor(p, writes, 2);
-  assert.deepEqual(writes, [
+  await waitFor(p, writes, 3);
+  assert.deepEqual(writes.sort((a, b) => (a.tail < b.tail ? -1 : 1)), [
     { method: 'POST', tail: '/events/batch', body: { update: [
       { id: 'e1', changes: { status: 'planned', outcome: null } },
       { id: 'e2', changes: { status: 'planned', outcome: null } },
       { id: 'e3', changes: { status: 'planned', outcome: 'Expected at dusk', year: 100, month: 1, day: 11 } },
     ] } },
     { method: 'DELETE', tail: '/events/e4/occurrences/100/1/11', body: null },
+    { method: 'PUT', tail: '/look-back', body: { year: 100, month: 1, day: 9 } },
   ]);
+  await p.waitForSelector('#cal5-lookback:not([hidden])');
 });
 
 test('a span moved to another day keeps its length, and another day can be typed', { skip }, async (t) => {
   const { p, writes } = await page(t);
-  await setToday(p, 12);
-  await p.waitForSelector('.dpsheet');
+  await openList(p);
   writes.length = 0;
   await p.click(`${row(0)} [data-dp-ch="moved"]`);
   await p.selectOption(`${row(0)} [data-dp-to]`, 'other');
@@ -200,35 +223,58 @@ test('a span moved to another day keeps its length, and another day can be typed
 
 test('a refused batch keeps the sheet open and says why', { skip }, async (t) => {
   const { p } = await page(t, { failBatch: true });
-  await setToday(p, 12);
-  await p.waitForSelector('.dpsheet');
+  await openList(p);
   await p.click('.dpsheet [data-dp-done]');
   await p.waitForSelector('.dpsheet .dperr:not([hidden])');
   assert.equal(await p.textContent('.dpsheet .dperr'), 'The server said no.');
   assert.equal(await p.$eval('.dpsheet [data-dp-done]', (b) => b.disabled), false);
 });
 
-test('Not now and Escape send nothing and give the focus back to the today pill', { skip }, async (t) => {
+test('Not now and Escape send nothing and leave the count, which takes the focus back', { skip }, async (t) => {
   const { p, writes } = await page(t);
-  await setToday(p, 12);
-  await p.waitForSelector('.dpsheet');
+  await openList(p);
   writes.length = 0;
   await p.click('.dpsheet .dpacts [data-dp-later]');
   await p.waitForSelector('.dpsheet', { state: 'detached' });
-  await setToday(p, 14);
+  await p.click('#cal5-lookback:not([hidden])');
   await p.waitForSelector('.dpsheet');
-  writes.length = 0;
-  await p.focus(`${row(0)} [data-dp-ch="didnt"]`);
+  await p.focus(`${row(0)} [data-dp-fold]`);
   await p.keyboard.press('Escape');
   await p.waitForSelector('.dpsheet', { state: 'detached' });
   assert.deepEqual(writes, []);
-  assert.equal(await p.evaluate(() => !!document.activeElement.closest('#cal5-todaypill')), true);
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'cal5-lookback');
+});
+
+test('asking at a night’s end opens the list by itself once, and a night’s link opens it again', { skip }, async (t) => {
+  const { p } = await page(t, { cal: calendar({ ask_at_night_end: true }), waiting: true });
+  await p.waitForSelector('.dpsheet');
+  assert.equal(await p.textContent('.dpsheet h2'), 'Before the night closes');
+  await p.keyboard.press('Escape');
+  await p.reload();
+  await p.waitForSelector('#cal5-lookback:not([hidden])');
+  await p.waitForTimeout(150);
+  assert.equal(await p.$('.dpsheet'), null, 'put away, it leaves only the count');
+  await p.goto('http://chronicle.test/?look=back');
+  await p.waitForSelector('.dpsheet');
+});
+
+test('the bell in the day card rings and silences an event without opening it', { skip }, async (t) => {
+  const { p, writes } = await page(t, { month: MONTH });
+  await p.click('#cal5-stage .day[data-key="100_1_20"]');
+  const bell = '.evd[data-ev="m3"] [data-bell]';
+  assert.equal(await p.getAttribute(bell, 'aria-pressed'), 'false', 'an event is silent to start with');
+  await p.click(bell);
+  await p.waitForSelector(bell + '[aria-pressed="true"]:has-text("Asks you")');
+  await p.focus(bell);
+  await p.keyboard.press('Enter');
+  await p.waitForSelector(bell + '[aria-pressed="false"]');
+  assert.deepEqual(writes, [true, false].map((ask_after) => ({ method: 'PUT', tail: '/events/m3', body: { ask_after } })));
+  assert.equal(await p.$('.evp.open'), null);
 });
 
 test('Tab stays inside the sheet', { skip }, async (t) => {
   const { p } = await page(t);
-  await setToday(p, 12);
-  await p.waitForSelector('.dpsheet');
+  await openList(p);
   await settle(p);
   await p.focus('.dpsheet [data-dp-done]');
   await p.keyboard.press('Tab');
@@ -237,32 +283,21 @@ test('Tab stays inside the sheet', { skip }, async (t) => {
   assert.equal(await p.evaluate(() => document.activeElement.matches('[data-dp-done]')), true);
 });
 
-test('the switch in Calendar settings, a step back and a player never ask', { skip }, async (t) => {
-  {
-    const { p, asked, loaded } = await page(t, { cal: calendar({ ask_when_day_passes: false }) });
-    await setToday(p, 12);
-    await p.waitForSelector('#cal5-todaypill .td:has-text("12")');
+test('the switch in Calendar settings and a player see no count and no bell', { skip }, async (t) => {
+  for (const o of [{ cal: calendar({ ask_when_day_passes: false }) }, { role: 1 }]) {
+    const { p, asked } = await page(t, { ...o, month: MONTH, waiting: true });
+    await p.click('#cal5-stage .day[data-key="100_1_10"]');
+    await p.waitForSelector('.evd[data-ev="m1"]');
     await p.waitForTimeout(150);
+    assert.equal(await p.$('[data-bell]'), null);
+    assert.equal(await p.$('#cal5-lookback:not([hidden])'), null);
     assert.deepEqual(asked, []);
-    assert.equal(loaded.includes('/static/js/widgets/calendar_outcome.js'), false, 'switched off, the sheet is never fetched');
-  }
-  {
-    const { p, asked } = await page(t, { cal: calendar({ current_day: 20 }) });
-    await setToday(p, 12);
-    await p.waitForSelector('#cal5-todaypill .td:has-text("12")');
-    await p.waitForTimeout(150);
-    assert.deepEqual(asked, [], 'a step back in time asks nothing');
-  }
-  {
-    const { p, loaded } = await page(t, { role: 1 });
-    assert.equal(await p.$('#cal5-todaypill [data-today-set]'), null, 'a player cannot move today');
-    assert.equal(loaded.includes('/static/js/widgets/calendar_outcome.js'), false);
   }
 });
 
 test('on a phone the sheet is a drawer at the bottom edge with touch-sized choices', { skip }, async (t) => {
   const { p } = await page(t, { viewport: { width: 390, height: 844 }, mobile: true });
-  await setToday(p, 12);
+  await openList(p);
   await p.waitForSelector('.dpsheet.phone');
   await settle(p);
   const box = await p.evaluate(() => {

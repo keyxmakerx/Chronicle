@@ -745,6 +745,9 @@ func renderCalendarEvent(b *strings.Builder, e *calendar.Event, opts Options) er
 	// export reads as the owner, so a linked page here may be one players
 	// can't open, and categories are calendar structure.
 	if opts.Privacy != PrivacyModeSafe {
+		if e.AskAfter {
+			meta = append(meta, "Asks afterwards")
+		}
 		if e.Tier != nil && *e.Tier != "" {
 			meta = append(meta, "Importance: "+*e.Tier)
 		}

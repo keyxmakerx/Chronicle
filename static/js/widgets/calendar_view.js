@@ -1740,6 +1740,7 @@
       this.renderLegend();
       this._openFromLink();
       this.loadWaiting();
+      this._loadLookBack();
       this._zoneCheck();
 
       // Hand the instance to calendar_editor.js (loaded only for an
@@ -1811,6 +1812,7 @@
                 '<button type="button" class="tbtn" id="cal5-moonbtn" aria-haspopup="dialog" aria-expanded="false"' + (this.showNights ? ' hidden' : '') + '><i class="fa-solid fa-moon"></i><span>Moons</span></button>' +
               '</div>' +
             '</div>' +
+            (this.role >= ROLE_OWNER ? '<div class="h-look"><button type="button" class="lookback" id="cal5-lookback" aria-haspopup="dialog" hidden><b></b><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></div>' : '') +
             '<div class="h-row h-mid">' +
               '<h2 class="mtitle" id="cal5-mtitle"></h2>' +
               '<nav class="mnav" aria-label="Change month">' +
@@ -5725,12 +5727,11 @@
     _saveToday: function (d) {
       var self = this;
       var body = { year: d.y, month: d.m, day: d.d, hour: d.h, minute: d.mi };
-      var was = { y: this.cal.current_year, m: this.cal.current_month, d: this.cal.current_day };
       return Chronicle.apiFetch(this.apiBase + '/today', { method: 'PUT', body: body })
         .then(function (resp) {
           if (!resp.ok) return resp.json().then(function (j) { return (j && j.message) || 'Could not set today.'; }, function () { return 'Could not set today.'; });
           Object.assign(self.cal, { current_year: d.y, current_month: d.m, current_day: d.d, current_hour: d.h, current_minute: d.mi });
-          self._askWhatBecame(was, { y: d.y, m: d.m, d: d.d });
+          self._loadLookBack();
           self._anchor = realAnchor(self.cal);
           self.nightsByMonth = {};
           self.renderToday(true);
@@ -5742,18 +5743,74 @@
     },
 
     // --------------------------------------------------------------
-    // When today moves forward past events, the calendar asks once what
-    // became of them (calendar_outcome.js, fetched the first time it is
-    // needed). Only the owner moves today, the calendar's settings can turn
-    // the question off, and a step back in time asks nothing.
+    // Looking back. An event is silent unless its bell is rung in the day
+    // card. Rung events whose day has passed wait as a quiet count under
+    // today's date, which opens the list (calendar_outcome.js). A calendar
+    // that asks at a game night's end opens the list by itself, once per
+    // night. Only the owner is asked; the server decides what waits.
     // --------------------------------------------------------------
-    _askWhatBecame: function (from, to) {
-      var self = this, cal = this.cal;
-      if (cal.ask_when_day_passes === false || this._players || !this._canSetToday()) return;
-      if (CalDate.dayIndex(cal, to.y, to.m, to.d) <= CalDate.dayIndex(cal, from.y, from.m, from.d)) return;
+    _loadLookBack: function () {
+      var self = this, gen = this._lbGen = (this._lbGen || 0) + 1;
+      if (!this._canSetToday() || this.cal.ask_when_day_passes === false) { this._lookBack = null; this._paintLookBack(); return Promise.resolve(); }
+      return Chronicle.apiFetch(this.apiBase + '/look-back').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (got) {
+        if (gen !== self._lbGen || !self.el.isConnected || self._players) return;
+        self._lookBack = got && Array.isArray(got.events) && got.events.length ? got : null;
+        self._paintLookBack();
+        // A night's page links here with ?look=back, which opens the list even
+        // if it was put away once; later reads on this page do not.
+        var asked = !self._lbLinked && /[?&]look=back(&|$)/.test(window.location.search);
+        self._lbLinked = true;
+        if (self._lookBack && ((self.cal.ask_at_night_end && !self._lbShown(got.to)) || asked)) self.openLookBack();
+      });
+    },
+
+    _paintLookBack: function () {
+      var b = $('#cal5-lookback', this.el), n = this._lookBack ? this._lookBack.events.length : 0;
+      if (!b) return;
+      b.hidden = !n;
+      b.querySelector('b').textContent = n + ' to look back on';
+    },
+
+    openLookBack: function () {
+      var self = this, got = this._lookBack;
+      if (!got) return;
       this._withOutcome(function (O) {
         if (self._passes) self._passes.destroy();
-        self._passes = O.open(self, from, to, self._passesKit());
+        self._passes = O.open(self, got, self._passesKit());
+      });
+    },
+
+    // Whether the list for the night that ended on day d has already opened
+    // by itself in this browser; asking marks it.
+    _lbShown: function (d) {
+      var key = 'cal5-night-list:' + this.cal.id, v = d.year + '-' + d.month + '-' + d.day;
+      try {
+        if (localStorage.getItem(key) === v) return true;
+        localStorage.setItem(key, v);
+      } catch (e) { /* no storage: it opens again next visit */ }
+      return false;
+    },
+
+    // The bell in a day card's event row.
+    _bellHTML: function (e) {
+      if (!this._canSetToday() || this.cal.ask_when_day_passes === false) return '';
+      var on = !!e.ask_after;
+      return '<button type="button" class="evbell" data-bell aria-pressed="' + on + '" aria-label="Ask me what became of ' + esc(e.name) + '" title="' + (on ? 'Asks you once its day has passed. Press to silence it.' : 'Silent. Press to be asked what became of it.') + '">' +
+        (on ? '<span>Asks you</span>' : '') + '<i class="' + (on ? 'fa-solid' : 'fa-regular') + ' fa-bell" aria-hidden="true"></i></button>';
+    },
+
+    _ringBell: function (btn) {
+      var self = this, id = btn.closest('[data-ev]').dataset.ev, on = btn.getAttribute('aria-pressed') !== 'true', bad = 'Could not change the bell. Try again.';
+      btn.disabled = true;
+      Chronicle.apiFetch(this.apiBase + '/events/' + encodeURIComponent(id), { method: 'PUT', body: { ask_after: on } }).then(function (r) { return r.ok; }, function () { return false; }).then(function (ok) {
+        if (!ok) { btn.disabled = false; self.say(bad); return; }
+        Object.keys(self.eventsByMonth).forEach(function (k) {
+          (self.eventsByMonth[k] || []).forEach(function (e) { if (e.id === id) e.ask_after = on; });
+        });
+        self.refreshWing();
+        var again = self.wingEl.querySelector('.evd[data-ev="' + id + '"] [data-bell]');
+        if (again) again.focus({ preventScroll: true });
+        self._loadLookBack();
       });
     },
 
@@ -6663,6 +6720,11 @@
       $('#cal5-prev', this.el).addEventListener('click', function () { self.goMonth(-1); });
       $('#cal5-next', this.el).addEventListener('click', function () { self.goMonth(1); });
       $('#cal5-todaybtn', this.el).addEventListener('click', function () { self.goToday(); });
+      var lookback = $('#cal5-lookback', this.el);
+      if (lookback) lookback.addEventListener('click', function () {
+        // Read again first: an event may have been answered or deleted since.
+        self._loadLookBack().then(function () { if (!self._passes || !self._passes.isOpen()) self.openLookBack(); });
+      });
       $('#cal5-hub', this.el).addEventListener('click', function () { self.toggleHub(); });
       this._bindEras();
       // The owner's Moons button opens the sky's menu, which leads on to the phases.
@@ -6832,6 +6894,8 @@
         if (mv) { self.showPartyMove(mv); return; }
         var mr = e.target.closest('.mrow');
         if (mr) { self.mvMoonId = mr.dataset.moon; self.mvDay = self.wingFor; self.openMoonView(); return; }
+        var bell = e.target.closest('[data-bell]');
+        if (bell) { self._ringBell(bell); return; }
         var evd = e.target.closest('.evd');
         if (evd) self.openEventDetail(evd.dataset.ev);
       });
@@ -7335,6 +7399,7 @@
           self.calEl.classList.toggle('pv', on);
           self.renderMonth();
           self.renderToday();
+          self._loadLookBack();
           self.renderLegend();
           self.fetchMonth(self.cal.current_year, self.cal.current_month).then(function () { self._skyDay(); });
           self.say(on ? 'Showing the calendar as players see it.' : 'Showing everything again.');
@@ -7473,7 +7538,7 @@
           from ? 'planned for ' + self._dateLabel(from.y, from.m, from.d) : '');
         var pill = occ.skipped ? '' : statusPillHTML(e);
         return '<div class="evd go' + hl + (occ.skipped ? ' skip' : '') + (off ? ' off' : '') + '" data-ev="' + esc(e.id) + '">' +
-          '<div class="evh"><span class="ric" style="' + eventColorStyle(e) + '">' + iconHTML(eventGlyph(e)) + '</span><span class="qt0">' + esc(e.name) + '</span></div>' +
+          '<div class="evh"><span class="ric" style="' + eventColorStyle(e) + '">' + iconHTML(eventGlyph(e)) + '</span><span class="qt0">' + esc(e.name) + '</span>' + (occ.skipped ? '' : self._bellHTML(e)) + '</div>' +
           (time || note || pill ? '<div class="evm">' + pill + (time ? '<span>' + esc(time) + '</span>' : '') + (note ? '<span>' + esc(note) + '</span>' : '') + '</div>' : '') +
           (e.outcome && !occ.skipped ? '<div class="evm evwhy">' + esc(e.outcome) + '</div>' : '') +
           (occ.skipped ? '' : self._rollLineHTML(self.rollOn(e.id, d.y, d.m, d.d))) +

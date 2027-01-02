@@ -57,6 +57,8 @@ type Handler struct {
 	// placement tells the home blocks whether the owner placed them on a page
 	// a guest may open. Nil means only the Guests home counts.
 	placement campaigns.BlockPlacementChecker
+	// lookBack finds the calendar events waiting after a night. Nil-safe.
+	lookBack LookBackFinder
 }
 
 // SetPlacementChecker wires the check a guest-facing block asks for a page placement.
@@ -131,6 +133,7 @@ func (h *Handler) ShowSession(c *echo.Context) error {
 		StartWriting: isScribe && c.QueryParam("write") == "1",
 		Played:       isPlayed(*session, today),
 	}
+	h.fillLookBack(ctx, cc, session, userID, &recap)
 
 	return middleware.Render(c, http.StatusOK,
 		SessionDetailPage(cc, session, csrfToken, isOwner, isScribe, userID, recap, h.storedTZ(c.Request().Context(), userID), h.nightDateNote(ctx, cc, session)))

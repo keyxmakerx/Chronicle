@@ -554,7 +554,7 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 		Intensity: cal.EraLook.Intensity, Speed: cal.EraLook.Speed,
 	}
 	data.Sun = &campaigns.ExportCalendarSun{Kind: cal.Sun.Kind, Color: cal.Sun.Color, Style: cal.Sun.Style}
-	data.AskWhenDayPasses = cal.AskWhenDayPasses
+	data.AskWhenDayPasses, data.AskAtNightEnd = cal.AskWhenDayPasses, cal.AskAtNightEnd
 	for _, e := range cal.Eras {
 		var loreSlug *string
 		if e.LoreEntityID != nil {
@@ -693,6 +693,7 @@ func (a *calendarExportAdapter) exportOne(ctx context.Context, cal *calendar.Cal
 			Ref: evt.ID, RecurrenceRule: rule, Overrides: eventOverrides,
 			Status: backupStatus(evt.Status), Outcome: evt.Outcome,
 			MovedFromYear: evt.MovedFromYear, MovedFromMonth: evt.MovedFromMonth, MovedFromDay: evt.MovedFromDay,
+			AskAfter: evt.AskAfter,
 		})
 		if r, ok := rolls[evt.ID]; ok {
 			roll, err := exportEventRoll(r)
@@ -2281,8 +2282,8 @@ func (a *calendarImportAdapter) importOne(ctx context.Context, campaignID string
 	if data.WeatherSettings != nil {
 		a.importWeatherSettings(ctx, cal.ID, campaignID, data, report)
 	}
-	if data.AskWhenDayPasses {
-		if err := a.svc.SetAskWhenDayPasses(ctx, cal.ID, campaignID, true); err != nil {
+	if data.AskWhenDayPasses || data.AskAtNightEnd {
+		if err := a.svc.SetLookBackSettings(ctx, cal.ID, campaignID, data.AskWhenDayPasses, data.AskAtNightEnd); err != nil {
 			slog.Warn("import: set ask when a day passes failed", slog.Any("error", err))
 			report.Fail(campaigns.SectionCalendar, campaigns.KindCalendar, data.Name, apperror.SafeMessage(err))
 		}
@@ -2989,6 +2990,7 @@ func (a *calendarImportAdapter) importEvent(ctx context.Context, calendarID, cam
 		Status:                   evt.Status,
 		Outcome:                  evt.Outcome,
 		MovedFrom:                backupMovedFrom(evt),
+		AskAfter:                 evt.AskAfter,
 		CanAuthorDmOnly:          true,
 		Author:                   permissions.SystemViewer(3),
 	})

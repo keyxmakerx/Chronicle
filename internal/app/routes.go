@@ -4827,6 +4827,7 @@ func (a *App) RegisterRoutes() {
 		sessionsHandler.SetCalendarFinder(&realWorldCalendarFinderAdapter{svc: calendarService})
 		sessionsHandler.SetSessionEventSource(&sessionEventSourceAdapter{svc: calendarService})
 		sessionsHandler.SetWorldDateWorder(&worldDateWorderAdapter{svc: calendarService})
+		sessionsHandler.SetLookBackFinder(&nightLookBack{svc: calendarService})
 	}
 
 	if a.PluginHealth.IsHealthy("sessions") {
@@ -7732,17 +7733,23 @@ func (a *App) RegisterRoutes() {
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			worldturn.RegisterAppRoutes(notesApp, turnHandler, addonService)
 		}
-		if n, ok := sessionsService.(interface {
-			SetNightPlayedListener(sessions.NightPlayedListener)
-		}); ok {
-			n.SetNightPlayedListener(turnSrc)
-		} else {
-			slog.Error("world turn: the sessions service cannot be heard, so a played night offers no turn")
-		}
 		exportSvc.SetWorldTurnExporter(&worldTurnExport{svc: turnSvc})
 		exportSvc.SetWorldTurnImporter(&worldTurnImport{svc: turnSvc})
 	} else {
 		slog.Warn("worldturn plugin degraded — the World turn card and its news block are not available")
+	}
+	// A played night offers the world turn (which does nothing until its own
+	// service is wired) and lets a calendar ask what became of its events.
+	nightHeard := nightPlayedListeners{turnSrc}
+	if a.PluginHealth.IsHealthy(calendar.PluginSlug) {
+		nightHeard = append(nightHeard, calendarService)
+	}
+	if n, ok := sessionsService.(interface {
+		SetNightPlayedListener(sessions.NightPlayedListener)
+	}); ok {
+		n.SetNightPlayedListener(nightHeard)
+	} else {
+		slog.Error("the sessions service cannot be heard, so a played night offers no world turn and no looking back")
 	}
 	// Mysteries: what the party must work out and the pages that give it away,
 	// as a DM Screen card and a Director-only page block, with the answers

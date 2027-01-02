@@ -461,4 +461,8 @@ type RecapView struct {
 	StartWriting bool
 	// Played marks a planned night already behind the viewer (isPlayed).
 	Played bool
+	// LookBackCount and LookBackURL are the calendar events waiting for the
+	// owner now the night is over (LookBackFinder); 0 shows nothing.
+	LookBackCount int
+	LookBackURL   string
 }

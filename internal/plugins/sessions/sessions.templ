@@ -146,6 +146,16 @@ templ SessionDetailPage(cc *campaigns.CampaignContext, session *Session, csrfTok
 					>Level up</button>
 				</p>
 			}
+			if recap.LookBackCount > 0 {
+				<p class="text-sm text-fg-secondary mb-6" data-testid="look-back-notice">
+					if recap.LookBackCount == 1 {
+						One event with a bell went by.
+					} else {
+						{ fmt.Sprintf("%d events with a bell went by.", recap.LookBackCount) }
+					}
+					<a class="text-accent hover:underline ml-1" href={ templ.SafeURL(recap.LookBackURL) }>Look back on what passed</a>
+				</p>
+			}
 			if isScribe && dateNote.NoRealDate {
 				<div
 					class="card p-4 mb-6 flex flex-wrap items-end gap-3"
