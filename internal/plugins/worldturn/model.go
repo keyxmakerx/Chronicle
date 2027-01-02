@@ -166,6 +166,17 @@ type StepInput struct {
 	News *string `json:"news"`
 	// Move turns a step whose roll said no into a move.
 	Move bool `json:"move"`
+	// Was is the step as the card sending this last knew it. Keep refuses when
+	// another card has changed it since, so nobody is told words this Director
+	// never saw.
+	Was *StepWas `json:"was"`
+}
+
+// StepWas is what a card last knew to be saved for a step.
+type StepWas struct {
+	Keep bool   `json:"keep"`
+	Body string `json:"body"`
+	News string `json:"news"`
 }
 
 // FactionInput changes a faction; nil leaves a part alone.
