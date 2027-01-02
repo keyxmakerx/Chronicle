@@ -63,6 +63,7 @@ async function open(t, { width = 1200, refuse = [], seed = [] } = {}) {
         return Promise.resolve({});
       },
     };
+    window.app = app;
     window.CraftingRecipes.mount(document.getElementById('mount'), app);
   }, { library, refuse, seed });
   return { page, errors };
@@ -180,3 +181,34 @@ for (const width of [1280, 360]) {
     });
   }
 }
+
+test('the open rules editor follows the materials, and so does a rule save still waiting', { skip, timeout: 120000 }, async (t) => {
+  const seed = [{ ...recipe('Rime rite', 1), materials: ['bit', 'salt', 'root'].map((itemId) => ({ itemId, qty: 1 })), extras: { enchant: { line: 1, name: 'Rime', slots: 3 }, substitutes: [] } }];
+  const { page, errors } = await open(t, { seed });
+  const got = await page.evaluate(async () => {
+    const puts = [], told = [];
+    window.Chronicle = { ...window.Chronicle, destroyWidget() {}, mountWidget(el) {
+      el._crr = { x: el._craftApp.recipe.extras, materials(ings, follow) { told.push(ings.length); this.x = follow(this.x); } };
+      window.rules = el;
+    } };
+    const app = window.app, api = app.api;
+    app.api = (method, url, body) => {
+      if (method !== 'PUT') return api(method, url, body);
+      puts.push([url.endsWith('/rules') ? 'rules' : 'form', JSON.parse(JSON.stringify(body))]);
+      return Promise.resolve({ version: body.version + 1, rules: [], looks: {}, extras: body.extras || {} });
+    };
+    const press = (act, i) => document.querySelector((i == null ? '' : `.cra-mat[data-i="${i}"] `) + `[data-act="${act}"]`).click();
+    const save = () => window.rules._craftApp.save({ rules: [], looks: {}, extras: window.rules._crr.x });
+    const quiet = () => new Promise((r) => setTimeout(r, 900));
+    press('rules');
+    save();                 // names the second material, and waits
+    press('rm-mat', 0);     // which is now the first
+    await quiet();
+    save();
+    await quiet();
+    return { told, puts: puts.map(([k, b]) => [k, k === 'rules' ? b.extras.enchant.line : b.materials.length]) };
+  });
+  assert.deepEqual(got.puts, [['form', 2], ['rules', 0], ['rules', 0]]);
+  assert.deepEqual(got.told, [2]);
+  assert.deepEqual(errors, []);
+});
