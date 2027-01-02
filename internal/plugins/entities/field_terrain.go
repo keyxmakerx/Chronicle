@@ -160,6 +160,10 @@ func (s *entityService) ownLook(ctx context.Context, e *Entity, fieldType string
 	if _, ok := lookChoice(fieldType, id); !ok {
 		return ""
 	}
+	// A layout can keep the fields too, and the sky must not tell what it hides.
+	if !director && s.KeptFromPlayers(ctx, fieldsBlock, e)[e.ID] {
+		return ""
+	}
 	return id
 }
 

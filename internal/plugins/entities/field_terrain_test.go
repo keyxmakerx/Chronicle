@@ -94,6 +94,28 @@ func TestOwnTerrain(t *testing.T) {
 	}
 }
 
+// A layout that keeps the fields for the Director keeps the land and the sky
+// they set out of the players' sky too.
+func TestPlaceLooksFollowTheLayout(t *testing.T) {
+	for blocks, kept := range map[string]bool{forDM(fieldsBlock): true, forDM(fieldsBlock) + "," + forAll(fieldsBlock): false} {
+		h, page := keptHarness(t, blocks)
+		s := h.service.(*entityService)
+		et, _ := s.types.FindByID(context.Background(), page.EntityTypeID)
+		et.Fields = append(et.Fields, FieldDefinition{Key: "land", Type: FieldTypeTerrain}, FieldDefinition{Key: "sky", Type: FieldTypeSky})
+		page.FieldsData["land"], page.FieldsData["sky"] = "city", "endless-night"
+		s.types.(*mockEntityTypeRepo).findByIDFn = func(context.Context, int) (*EntityType, error) { return et, nil }
+		for _, director := range []bool{true, false} {
+			want := director || !kept
+			if got := s.OwnTerrain(context.Background(), page, director); (got == "city") != want {
+				t.Errorf("%s director=%v: terrain %q", blocks, director, got)
+			}
+			if got := s.ownLook(context.Background(), page, FieldTypeSky, director); (got == "endless-night") != want {
+				t.Errorf("%s director=%v: sky %q", blocks, director, got)
+			}
+		}
+	}
+}
+
 func TestTerrainShown(t *testing.T) {
 	defs := []FieldDefinition{{Key: "land", Type: FieldTypeTerrain}}
 	tests := []struct {
