@@ -70,7 +70,11 @@ func (h *Handler) fillStandIn(ctx context.Context, cc *campaigns.CampaignContext
 		return
 	}
 	set := h.heroPictures.HeroPictures(ctx, cc.Campaign.ID)
-	if p := heroPictureOf(set, entity, entityType, cc.CanAuthorDmOnly(), entity.IsOwnedBy(userID)); p != nil {
+	var kept KeptParts
+	if !cc.CanAuthorDmOnly() {
+		kept = KeptPartsOf(ctx, h.service, entity)
+	}
+	if p := heroPictureOf(set, entity, entityType, kept, cc.CanAuthorDmOnly(), userID); p != nil {
 		entity.StandIn = &StandIn{Hero: p}
 	}
 }

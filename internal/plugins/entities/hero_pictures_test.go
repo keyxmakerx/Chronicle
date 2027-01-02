@@ -2,9 +2,11 @@ package entities
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
@@ -53,7 +55,7 @@ func TestHeroPictureOf(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ""
-			if p := heroPictureOf(fakeHeroPictures{}, &tt.e, tt.t, tt.gm, false); p != nil {
+			if p := heroPictureOf(fakeHeroPictures{}, &tt.e, tt.t, KeptParts{}, tt.gm, ""); p != nil {
 				got = p.URL
 			}
 			if got != tt.want {
@@ -61,7 +63,7 @@ func TestHeroPictureOf(t *testing.T) {
 			}
 		})
 	}
-	if heroPictureOf(nil, &Entity{}, hero, true, true) != nil {
+	if heroPictureOf(nil, &Entity{}, hero, KeptParts{}, true, "") != nil {
 		t.Error("no source should mean no picture")
 	}
 }
@@ -81,5 +83,63 @@ func TestHeroPictureReachesTheSheetEscaped(t *testing.T) {
 	}
 	if h := b.String(); !strings.Contains(h, `data-widget="hero-portrait"`) || !strings.Contains(h, `src="/fury"`) {
 		t.Errorf("page picture = %s", h)
+	}
+}
+
+type noTags struct{ EntityTagFetcher }
+
+func (noTags) GetEntityTags(context.Context, string, bool) ([]EntityTagInfo, error) { return nil, nil }
+
+// The system's picture tells a hero's class, so it goes where the page's
+// fields and picture go, at every place that shows it. The player who claimed
+// the hero keeps it.
+func TestKeptParts_HeroPicture(t *testing.T) {
+	for _, l := range []struct {
+		name, blocks string
+		kept         bool
+	}{
+		{"fields for the Director", forDM(fieldsBlock), true},
+		{"picture for the Director", forDM(imageBlock), true},
+		{"fields also shown to everyone", forDM(fieldsBlock) + "," + forAll(fieldsBlock), false},
+		{"shown by a character sheet", forDM(fieldsBlock) + "," + forDM(imageBlock) + "," + forAll(characterSheetBlock), false},
+		{"not placed", forAll("title"), false},
+	} {
+		for _, r := range keptReaders {
+			for _, claimedBy := range []string{"someone", "u1"} {
+				t.Run(l.name+"/"+r.name+"/claimed by "+claimedBy, func(t *testing.T) {
+					h, page := keptHarness(t, l.blocks)
+					h.heroPictures, h.tagFetcher = fakeHeroPictures{}, noTags{}
+					types := h.service.(*entityService).types.(*mockEntityTypeRepo)
+					et, _ := types.findByIDFn(context.Background(), 7)
+					pc := PresetCategoryPlayerCharacter
+					et.PresetCategory = &pc
+					et.Fields = append(et.Fields, FieldDefinition{Key: "class"})
+					types.listByCampaignFn = func(context.Context, string) ([]EntityType, error) { return []EntityType{*et}, nil }
+					page.ImagePath, page.OwnerUserID, page.FieldsData["class"] = nil, &claimedBy, "Fury"
+
+					c, cc, rec := keptContext(r, http.MethodGet, "/", "")
+					reader := auth.GetUserID(c)
+					want := r.sees || !l.kept || claimedBy == reader
+					// The hover preview keeps a picture from its own player too.
+					onHover := want && (r.sees || !strings.Contains(l.name, "picture"))
+					if err := h.PreviewAPI(c); err != nil {
+						t.Fatal(err)
+					}
+					if got := strings.Contains(rec.Body.String(), "/fury"); got != onHover {
+						t.Errorf("hover preview has it = %v, want %v", got, onHover)
+					}
+					onPage := *page
+					h.fillStandIn(context.Background(), cc, &onPage, et, reader)
+					if got := onPage.StandIn != nil && onPage.StandIn.Hero != nil; got != want {
+						t.Errorf("its page has it = %v, want %v", got, want)
+					}
+					cast := []CastMember{{Entity: *page}}
+					h.fillCastPictures(context.Background(), cc, reader, cast)
+					if got := cast[0].Picture != nil; got != want {
+						t.Errorf("the Characters page has it = %v, want %v", got, want)
+					}
+				})
+			}
+		}
 	}
 }

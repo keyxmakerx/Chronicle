@@ -53,14 +53,15 @@ func isHeroPage(e *Entity, t *EntityType) bool {
 }
 
 // heroPictureOf picks a page's picture from set, reading only what this reader
-// may see, so a hidden class never shows through the picture.
-func heroPictureOf(set HeroPictureSet, e *Entity, t *EntityType, canSeeGM, isOwner bool) *HeroPicture {
-	if set == nil || e.HasPicture() || !isHeroPage(e, t) {
+// may see, so a hidden class never shows through the picture. kept is what the
+// page's layout keeps from a reader below the Director's team.
+func heroPictureOf(set HeroPictureSet, e *Entity, t *EntityType, kept KeptParts, canSeeGM bool, userID string) *HeroPicture {
+	if set == nil || e.HasPicture() || !isHeroPage(e, t) || kept.Picture(e, userID) {
 		return nil
 	}
 	key := set.Field()
 	raw := e.FieldsData[key]
-	fields := FilterRestrictedFields(e.FieldsData, RestrictionDefs(t.Fields, e.FieldOverrides), canSeeGM, isOwner)
+	fields := FilterRestrictedFields(e.FieldsData, kept.FieldRules(e, t.Fields, userID), canSeeGM, e.IsOwnedBy(userID))
 	v, shown := fields[key]
 	if raw != nil && !shown {
 		return nil
@@ -100,10 +101,20 @@ func (h *Handler) fillCastPictures(ctx context.Context, cc *campaigns.CampaignCo
 	for i := range types {
 		byID[types[i].ID] = &types[i]
 	}
+	var kept KeptParts
+	if !cc.CanAuthorDmOnly() {
+		var pages []*Entity
+		for _, list := range lists {
+			for i := range list {
+				pages = append(pages, &list[i].Entity)
+			}
+		}
+		kept = KeptPartsOf(ctx, h.service, pages...)
+	}
 	for _, list := range lists {
 		for i := range list {
 			e := &list[i].Entity
-			list[i].Picture = heroPictureOf(set, e, byID[e.EntityTypeID], cc.CanAuthorDmOnly(), e.IsOwnedBy(userID))
+			list[i].Picture = heroPictureOf(set, e, byID[e.EntityTypeID], kept, cc.CanAuthorDmOnly(), userID)
 		}
 	}
 }
