@@ -1955,10 +1955,9 @@
         row.appendChild(h('p', 'hbw-muted', [k ? k.label : p.kind, partText(S, p)].filter(Boolean).join('. ')));
       } else {
         var v = st.v[p.key], b = bounds(p.data), now = nowText(p.data, v);
-        append(head, [h('span', 'hbw-pill', valueText(p.data, v)),
-          iconBtn('fa-minus', 'Step ' + p.label + ' down', function () { acted(S, simNudge(doc, cat, st, p.key, -1)); }),
-          iconBtn('fa-plus', 'Step ' + p.label + ' up', function () { acted(S, simNudge(doc, cat, st, p.key, 1)); })]);
-        var minus = head.children[head.children.length - 2], plus = head.children[head.children.length - 1];
+        var minus = iconBtn('fa-minus', 'Step ' + p.label + ' down', function () { acted(S, simNudge(doc, cat, st, p.key, -1)); });
+        var plus = iconBtn('fa-plus', 'Step ' + p.label + ' up', function () { acted(S, simNudge(doc, cat, st, p.key, 1)); });
+        head.appendChild(append(h('span', 'hbw-pv-step'), [h('span', 'hbw-pill', valueText(p.data, v)), minus, plus]));
         minus.disabled = b.floor && v <= b.lo; plus.disabled = b.hi != null && v >= b.hi;
         append(row, [bar(p.data, v), now ? h('div', 'hbw-band', now) : null]);
       }

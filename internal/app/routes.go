@@ -1528,7 +1528,7 @@ var navAppCatalog = []navAppDef{
 	{slug: "cutscenes", label: "Cut scenes", icon: "fa-film", path: "/cutscenes", addons: []string{cutscenes.AddonSlug}, access: campaigns.NavAccessDirector, group: "table", line: "Full-screen moments you show your players"},
 	{slug: "timeline", label: "Timeline", icon: "fa-timeline", path: "/timelines", addons: []string{"timeline"}, access: campaigns.NavAccessAnyone, group: "world", line: "What happened, and when"},
 	{slug: "rulebook", label: "Rulebook", icon: "fa-book", system: true, access: campaigns.NavAccessMemberOrAdmin, group: "table", line: "The rulebook and your house rules"},
-	{slug: "homebrew", label: "Homebrew", icon: "fa-flask-vial", path: "/homebrew", always: true, access: campaigns.NavAccessDirector, group: "make", line: "Your own rules, trackers and creatures"},
+	{slug: "homebrew", label: "Homebrew", icon: "fa-flask-vial", path: "/homebrew", always: true, access: campaigns.NavAccessDirector, group: "make", line: "Your own rules and trackers"},
 }
 
 // navAppPath returns the campaign-relative page an app links to ("" for an
