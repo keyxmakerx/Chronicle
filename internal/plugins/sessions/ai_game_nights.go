@@ -72,6 +72,9 @@ type aiNightStore interface {
 // aiNight is a stored game night as the AI sees it.
 type aiNight struct {
 	ID, Name, Date, Time, Status, Summary string
+	// Twin is set when another night has the same name and date, so only the
+	// ID tells them apart.
+	Twin bool
 	// Repeats says how a series repeats, "" for a single night.
 	Repeats string
 }
@@ -87,7 +90,7 @@ func (*AIGameNights) Brief() string {
 	return "game nights (play sessions): the real-world date and time, a one-line summary, played or cancelled, and the recap every member reads"
 }
 func (*AIGameNights) Doc() string {
-	return "A game night (a play session), matched by `name`; when two share a name, `date` picks one. Keys: `date` (the real-world day, YYYY-MM-DD), `time` (24-hour HH:MM), `summary` (one line), `status` (planned, played or cancelled), `rename_to`. The body is the night's recap, which every member of the campaign can read; on update a body replaces the recap and no body keeps it, so read the night with the game-nights lookup first and send its recap back with your changes. A repeating game night has a recap for each of its dates: add `date` with the night's own day to read or write that one, giving no other key; without `date` the body is the recap of the series' first date as listed. A new night invites every member, as the Game nights page does. Moving or removing a night tells everyone who had answered in Chronicle and asks them to check their answer again. No change you ask for sends an email. Removing a night moves it to the trash, where the owner can restore it.\n\n```\n---\nkind: game-night\nname: Session 13\ndate: 2026-10-24\ntime: \"19:30\"\nsummary: The siege of Harrowmere\n---\n```\n\n```\n---\nkind: game-night\naction: update\nname: Session 12\nstatus: played\n---\nThe party broke the siege at dawn and Corvin lost his shield.\n```"
+	return "A game night (a play session), matched by `name`; when two share a name, `date` picks one, and when they share the date too, `id` from the game-nights lookup does. Keys: `date` (the real-world day, YYYY-MM-DD), `time` (24-hour HH:MM), `summary` (one line), `status` (planned, played or cancelled), `rename_to`. The body is the night's recap, which every member of the campaign can read; on update a body replaces the recap and no body keeps it, so read the night with the game-nights lookup first and send its recap back with your changes. A repeating game night has a recap for each of its dates: add `date` with the night's own day to read or write that one, giving no other key; without `date` the body is the recap of the series' first date as listed. A new night invites every member, as the Game nights page does. Moving or removing a night tells everyone who had answered in Chronicle and asks them to check their answer again. No change you ask for sends an email. Removing a night moves it to the trash, where the owner can restore it.\n\n```\n---\nkind: game-night\nname: Session 13\ndate: 2026-10-24\ntime: \"19:30\"\nsummary: The siege of Harrowmere\n---\n```\n\n```\n---\nkind: game-night\naction: update\nname: Session 12\nstatus: played\n---\nThe party broke the siege at dawn and Corvin lost his shield.\n```"
 }
 
 // nightStatus maps the words an AI may write onto the stored statuses.
@@ -144,7 +147,7 @@ func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Rec
 	}
 	var hits []aiNight
 	for _, n := range list {
-		if aiplug.SameName(n.Name, r.Name) {
+		if aiplug.SameName(n.Name, r.Name) && (!r.Has("id") || n.ID == r.Str("id")) {
 			hits = append(hits, n)
 		}
 	}
@@ -183,7 +186,7 @@ func (k *AIGameNights) find(ctx context.Context, campaignID string, r aiplug.Rec
 		return &hits[0], "", nil
 	}
 	if r.Has("date") {
-		return nil, "", aiplug.BadRequestf("more than one game night is called %s on %s", aiplug.Quote(r.Name), r.Date("date"))
+		return nil, "", aiplug.BadRequestf("more than one game night is called %s on %s; add the `id:` the game-nights lookup gives each", aiplug.Quote(r.Name), r.Date("date"))
 	}
 	return nil, "", aiplug.BadRequestf("more than one game night is called %s; add `date:` to pick one", aiplug.Quote(r.Name))
 }
@@ -352,6 +355,9 @@ func (k *AIGameNights) Export(ctx context.Context, campaignID string, a aiplug.A
 	var b strings.Builder
 	for _, n := range list {
 		b.WriteString("---\nkind: game-night\nname: " + aiplug.Quote(n.Name) + "\n")
+		if n.Twin {
+			b.WriteString("id: " + n.ID + "\n")
+		}
 		if n.Date != "" {
 			b.WriteString("date: " + n.Date + "\n")
 		}
@@ -372,13 +378,14 @@ func (k *AIGameNights) Export(ctx context.Context, campaignID string, a aiplug.A
 // LookupInfo describes `what: game-nights` and its tool.
 func (*AIGameNights) LookupInfo() aiplug.LookupInfo {
 	return aiplug.LookupInfo{
-		What: "game-nights", Aliases: []string{"game-night"}, Keys: "`night` (a game night's name, optional, to read its recap), `date` (with `night`, when two share a name)",
+		What: "game-nights", Aliases: []string{"game-night"}, Keys: "`night` (a game night's name, optional, to read its recap), `date` (with `night`, when two share a name), `id` (when they share the date too)",
 		Brief: "the campaign's game nights: name, date, time, status, summary and how a series repeats, and with `night` that night's recap (owner and co-DM only)",
 		Tool: aiplug.Tool{
 			Name: "game_nights", Title: "Game nights", Did: "Listed the game nights",
 			Desc: "The campaign's game nights: name, date, time, status, summary and how a series repeats. With `night` (a game night's name), that night with its recap in full, as a game-night block's body holds it.",
 			Args: []aiplug.Arg{{Key: "night", Desc: "A game night's name, to read its recap; leave out for every night"},
-				{Key: "date", Desc: "With `night`, the day it is on (YYYY-MM-DD), when two nights share a name"}},
+				{Key: "date", Desc: "With `night`, the day it is on (YYYY-MM-DD), when two nights share a name"},
+				{Key: "id", Desc: "With `night`, the id the list gives, when two nights share a name and a date"}},
 		},
 	}
 }
@@ -395,6 +402,9 @@ func (n aiNight) line() string {
 	}
 	if n.Repeats != "" {
 		parts = append(parts, n.Repeats)
+	}
+	if n.Twin {
+		parts = append(parts, "id "+n.ID)
 	}
 	if len(parts) > 0 {
 		line += ": " + strings.Join(parts, ", ")
@@ -527,7 +537,19 @@ func (g serviceNights) List(ctx context.Context, campaignID string) ([]aiNight, 
 		}
 		out = append(out, n)
 	}
+	markTwins(out)
 	return out, nil
+}
+
+// markTwins marks the nights that share both name and date with another.
+func markTwins(list []aiNight) {
+	for i := range list {
+		for j := range list[:i] {
+			if aiplug.SameName(list[i].Name, list[j].Name) && list[i].Date == list[j].Date {
+				list[i].Twin, list[j].Twin = true, true
+			}
+		}
+	}
 }
 
 func (g serviceNights) Recap(ctx context.Context, id, date string) (*string, error) {

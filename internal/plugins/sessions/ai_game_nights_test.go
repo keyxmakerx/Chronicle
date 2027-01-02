@@ -99,6 +99,12 @@ func TestAIGameNights_Plan(t *testing.T) {
 			`on 2026-11-01, summary "Pirates"`, ""},
 		{"same name, no date", night(aiplug.ActionUpdate, "One-shot", map[string]any{"summary": "Pirates"}, ""), aiOwner,
 			"", "add `date:` to pick one"},
+		{"same name and date", night(aiplug.ActionUpdate, "Twins", map[string]any{"date": "2026-12-05", "summary": "x"}, ""), aiOwner,
+			"", "add the `id:`"},
+		{"same name and date, picked by id", night(aiplug.ActionUpdate, "Twins", map[string]any{"id": "t2", "summary": "Pirates"}, ""), aiOwner,
+			`summary "Pirates"`, ""},
+		{"an id of another night", night(aiplug.ActionUpdate, "Twins", map[string]any{"id": "x1", "summary": "Pirates"}, ""), aiOwner,
+			"", "no game night called"},
 		{"a second night of a name on another day", night(aiplug.ActionCreate, "Session 12", map[string]any{"date": "2026-10-31"}, ""), aiOwner,
 			"on 2026-10-31", ""},
 		{"already there", night(aiplug.ActionCreate, "Session 12", nil, ""), aiOwner, "", "already exists"},
@@ -112,7 +118,10 @@ func TestAIGameNights_Plan(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := (&AIGameNights{store: aiNights()}).Plan(context.Background(), "c", tt.a, tt.r)
+			store := aiNights()
+			store.list = append(store.list, aiNight{ID: "t1", Name: "Twins", Date: "2026-12-05", Status: "planned", Twin: true},
+				aiNight{ID: "t2", Name: "Twins", Date: "2026-12-05", Status: "completed", Twin: true})
+			p := (&AIGameNights{store: store}).Plan(context.Background(), "c", tt.a, tt.r)
 			if tt.err != "" {
 				if !strings.Contains(p.Error, tt.err) {
 					t.Fatalf("error = %q, want %q", p.Error, tt.err)
@@ -363,5 +372,19 @@ func TestAIGameNights_SeriesDates(t *testing.T) {
 		if err != nil || !strings.Contains(out, tt.want) || !strings.Contains(out, "2026-10-09") {
 			t.Errorf("read %q = %q, %v", tt.date, out, err)
 		}
+	}
+}
+
+func TestMarkTwins(t *testing.T) {
+	list := []aiNight{{ID: "a", Name: "Salt", Date: "2027-01-02"}, {ID: "b", Name: "salt", Date: "2027-01-02"}, {ID: "c", Name: "Salt", Date: "2027-01-09"}}
+	markTwins(list)
+	if !list[0].Twin || !list[1].Twin || list[2].Twin {
+		t.Errorf("got %+v", list)
+	}
+	if l := list[0].line(); !strings.Contains(l, "id a") {
+		t.Errorf("the list gives no id: %s", l)
+	}
+	if l := list[2].line(); strings.Contains(l, "id c") {
+		t.Errorf("an id nobody needs: %s", l)
 	}
 }
