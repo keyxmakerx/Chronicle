@@ -33,7 +33,7 @@ GET /api/notes-app/campaigns/:id/calendars/:calid/events/:eid
 GET /api/notes-app/campaigns/:id/calendars/:calid/events/:eid/pages
 GET /api/notes-app/campaigns/:id/calendars/:calid/events/:eid/roll
 GET /api/notes-app/campaigns/:id/calendars/:calid/events/index
-GET /api/notes-app/campaigns/:id/calendars/:calid/events/passed
+GET /api/notes-app/campaigns/:id/calendars/:calid/look-back
 GET /api/notes-app/campaigns/:id/calendars/:calid/rolls
 GET /api/notes-app/campaigns/:id/calendars/:calid/weather/days
 GET /api/notes-app/campaigns/:id/calendars/:calid/weather/forecast
@@ -116,6 +116,7 @@ GET /api/notes-app/campaigns/:id/screen-prefs/player
 GET /api/notes-app/campaigns/:id/screen-prefs/player/kits.css
 GET /api/notes-app/campaigns/:id/screen/embed
 GET /api/notes-app/campaigns/:id/sessions/tonight/lines
+GET /api/notes-app/campaigns/:id/table/show
 GET /api/notes-app/campaigns/:id/table/shown
 GET /api/notes-app/campaigns/:id/tracker-kinds
 GET /api/notes-app/campaigns/:id/trackers/page/:eid
@@ -215,6 +216,7 @@ POST /api/notes-app/campaigns/:id/notes/pictures
 POST /api/notes-app/campaigns/:id/player-groups
 POST /api/notes-app/campaigns/:id/rolls
 POST /api/notes-app/campaigns/:id/sessions/:sid/lines
+POST /api/notes-app/campaigns/:id/table/show
 POST /api/notes-app/campaigns/:id/tracker-kinds
 POST /api/notes-app/campaigns/:id/trackers/entries/:entry/strike
 POST /api/notes-app/campaigns/:id/trackers/page/:eid
@@ -231,6 +233,7 @@ PUT /api/notes-app/campaigns/:id/calendars/:calid/events/:eid
 PUT /api/notes-app/campaigns/:id/calendars/:calid/events/:eid/occurrences/:y/:m/:d
 PUT /api/notes-app/campaigns/:id/calendars/:calid/events/:eid/roll
 PUT /api/notes-app/campaigns/:id/calendars/:calid/events/:eid/visibility
+PUT /api/notes-app/campaigns/:id/calendars/:calid/look-back
 PUT /api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/hidden
 PUT /api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/look
 PUT /api/notes-app/campaigns/:id/calendars/:calid/moons/:moonID/marks
