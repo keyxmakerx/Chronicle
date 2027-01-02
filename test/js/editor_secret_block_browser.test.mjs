@@ -55,6 +55,12 @@ const settled = (p, offset) => p.waitForFunction((offset) => {
   return (offset === undefined || sel.$head.parentOffset === offset) && v.hasFocus() && s.anchorNode && v.posAtDOM(s.anchorNode, s.anchorOffset) === sel.anchor && v.posAtDOM(s.focusNode, s.focusOffset) === sel.head;
 }, offset);
 
+/** Clicks into the block and lets the editor settle: 20ms after taking focus it puts the caret back where it last knew it, undoing a key pressed just before. */
+async function clickIn(p) {
+  await p.click('.chronicle-secret-block p');
+  await p.evaluate(() => new Promise((done) => setTimeout(done, 20)));
+}
+
 /** Everything but the block, and the block, as the server tells them apart. */
 async function split(p) {
   const nodes = await doc(p);
@@ -98,7 +104,7 @@ test('the NPC profile opens with its notes in the block, and it reads back from 
 
 test('Backspace takes away an empty block, and leaves one with words', { skip }, async (t) => {
   const p = await mount(t, [LINE]);
-  await p.click('.chronicle-secret-block p');
+  await clickIn(p);
   const press = async (key, offset) => { await p.keyboard.press(key); await settled(p, offset); };
   await p.keyboard.type('a');
   await settled(p, 1);
@@ -169,7 +175,7 @@ test('a selection that takes the whole block, or none of its words with it, stil
 
 test('the arrow keys lead out below a block that ends the page', { skip }, async (t) => {
   const p = await mount(t, [LINE]);
-  await p.click('.chronicle-secret-block p');
+  await clickIn(p);
   await p.keyboard.type('spy');
   await settled(p, 3);
   await p.keyboard.press('ArrowDown');
