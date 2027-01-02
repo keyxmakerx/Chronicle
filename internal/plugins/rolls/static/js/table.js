@@ -2029,12 +2029,14 @@
     // quick 2D. Every roll wears the dice the server settled for its roller (rollDice.forRoll).
     if (rune) {
       // The server decides which dice crit under the campaign's game system. With animations off
-      // every die says 'none', which dice.js treats as a die's own word, so nothing plays.
-      var crits = this.crits, rest = [];
+      // every die says 'none', which dice.js treats as a die's own word, so nothing plays, and the
+      // table says crits: false, which also stops a d10's small show on a 10 or a 1.
+      var crits = this.crits, rest = [], table = Object.assign({}, this.diceFor(r));
+      if (!crits) table.crits = false;
       return C.dice.roll([{ label: r.label || r.formula, dice: dice.map(function (d) {
         return { sides: d.sides, value: d.value, crit: crits && (d.crit === 'succ' || d.crit === 'fail') ? d.crit : 'none' };
       }) }], {
-        table: this.diceFor(r),
+        table: table,
         describe: function () { return ''; },
         onSettle: function (points) { rest = points || []; }
       }).then(function () { return rest; }, function () { return rest; });

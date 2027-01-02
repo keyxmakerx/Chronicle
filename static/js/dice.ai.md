@@ -96,8 +96,9 @@ colour from the table is used only with the table's set. An empty or unknown nam
 
 `table.js` sets `Chronicle.diceTable` to this person's own dice, so shop, crafting and hero-builder
 rolls that name no look pick them up. `crits: false` there means the person turned crit animations
-off, and no die on the page plays one. A roll from the Table carries the dice the server settled for
-its roller and is thrown with `opts.table` set to those (`Chronicle.rollDice.forRoll`). The rolls
+off, and no die on the page plays one, nor a d10's small show (below). A roll from the Table carries
+the dice the server settled for its roller and is thrown with `opts.table` set to those
+(`Chronicle.rollDice.forRoll`), plus `crits: false` when this person turned them off. The rolls
 plugin's `.ai.md` has the rest: who picks, what is stored and the routes.
 
 ## Crits in one throw
@@ -105,6 +106,28 @@ plugin's `.ai.md` has the rest: who picks, what is stored and the routes.
 The grand plays on one crit die: a die that counts before one that doesn't, a success before a
 failure, then the one nearest the middle. Other crits of the same kind echo just after the grand's
 big moment. Crits of the other kind play their table's echo after the grand's peak.
+
+## A d10's 10 and 1
+
+Where two d10 are the main dice a real crit is rare, so the engine gives any d10 (not the
+percentile tens die) that lands on its 10 a small flourish and on its 1 a small fumble, in every
+game system. It is only for show: values, crit verdicts, the roll log and what Foundry sync sends
+don't change, and no new field goes over the wire. `flourishes()` in `engine.js` decides it from
+each die's sides, value and crit.
+
+- **Flourish (10)**, about 0.9 s: the number burns a little brighter over its set's show, one soft
+  ring of the set's burn colour spreads across the table, and a few motes rise.
+- **Fumble (1)**, about 0.9 s: in place of the set's show the number dims from a dull ember to ash
+  grey and stays so, the die gives a small heavy shudder that ends exactly at rest, and a low puff
+  of dust settles round it.
+- A die playing a crit or an echo plays that instead. At most four flourishes and four fumbles a
+  throw, in the order the dice came to rest, 0.12 s apart; the rest show only their number.
+- With a grand crit in the throw, a die within three die widths of the grand die shows only its
+  number, and the others wait until the grand is past its height (an ash number starts at once,
+  its shudder and dust wait).
+- Off with "Crit animations: Off" (`E.roll`'s `flourish: false`, which `dice.js` passes from
+  `critsOff`), under Calm (`still`) and with motion off. Basic quality plays it with fewer motes
+  and less dust. A skip ends it at once with the dice at rest, and nothing is left on the table.
 
 ## Motion and skipping
 
@@ -154,8 +177,10 @@ The Dice tray (rolls plugin) builds its own scene from parts the engine exports:
 
 `make dice-vendor` rebuilds three.js and cannon-es at the versions pinned in `package.json`.
 
-- `test/js/dice.test.mjs`: values, crit rules, looks, numbering, symmetry and landing.
-- `test/js/dice_browser.test.mjs` (Chromium): loading, throw, skip, catalogue, every set, portraits.
+- `test/js/dice.test.mjs`: values, crit rules, looks, numbering, symmetry, landing and which d10s
+  play the small show of a 10 or a 1.
+- `test/js/dice_browser.test.mjs` (Chromium): loading, throw, skip, catalogue, every set, portraits,
+  and the d10 show (which dice, the off switch, a crit, skip and stop leave nothing behind).
 - `test/js/dice_crits_succ_browser.test.mjs` and `dice_crits_fail_browser.test.mjs`: every crit, in
   real time, so CI gives each its own runner.
 - `test/e2e/table_dice.spec.mjs` and `dice_customize.spec.mjs`: My dice, the test throw and the Dice

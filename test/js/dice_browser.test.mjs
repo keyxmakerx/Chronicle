@@ -373,6 +373,60 @@ test('the Vampire bats leave with their throw: a second throw, a skip, a stop an
   assert.deepEqual(out.calm, { bats: 0, slots: 0 }, 'dice set down call no bats');
 });
 
+test('a d10 on its 10 or its 1 gets a small show of its own, and leaves nothing behind', { skip, timeout: 600000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:320px';
+    document.body.appendChild(host);
+    const d10 = (values, extra) => values.map((value, i) => Object.assign({ sides: 10, kind: 'jewelled', value }, extra && extra[i]));
+    const go = (dice, extra) => E.roll(Object.assign({ host, quality: { mode: 'basic' }, hold: 0, dice }, extra));
+    const kinds = (res) => res.flourish.map((x) => x.i + ':' + x.kind).sort().join(' ');
+    // A resting table holds as many things as one whose dice showed nothing special.
+    const rest = (st, values) => ({
+      shown: st.dice.map((d) => d.faces[E.landedFace(d, d.group.quaternion).face].value).join() === values.join(),
+      upright: st.dice.every((d) => d.group.scale.x === 1 && d.group.scale.y === 1), things: st.scene.children.length });
+    const plain = async (values) => { await go(d10(values), { keep: true }); const n = host._chronicleDice.st.scene.children.length; E.stop(host); return n; };
+    const bare4 = await plain([3, 4, 3, 4]), bare3 = await plain([3, 4, 5]);
+
+    // Only a d10's 10 and 1: not the percentile tens die's "10", not a d20's 1, not a crit die.
+    const mixed = await go(d10([10, 3, 1, 7, 10, 1, 5]).concat([{ sides: 100, kind: 'jewelled', value: 10 }, { sides: 20, kind: 'jewelled', value: 1 }]));
+    const many = await go(d10([10, 10, 10, 10, 10, 10, 1, 1, 1, 1, 1]));
+    const off = await go(d10([10, 1]), { flourish: false });
+    const calm = await go(d10([10, 1]), { still: true });
+    const crit = await go(d10([10, 10], [{ crit: 'succ', counts: true }, { crit: 'succ' }]).concat(d10([1])), { succFx: 'godlight', failFx: 'rift' });
+
+    // Played through with keep: the dice end at rest on their values with nothing else on the table.
+    const kept = await go(d10([10, 1, 10, 1]), { keep: true });
+    const played = rest(host._chronicleDice.st, [10, 1, 10, 1]);
+    E.stop(host);
+    // Skipped at once: the same.
+    const sk = go(d10([10, 1, 1]), { keep: true, skippable: true });
+    await new Promise((r) => setTimeout(r, 50));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const skipped = { values: (await sk).values, rest: rest(host._chronicleDice.st, [10, 1, 1]) };
+    E.stop(host);
+    // Stopped mid-show: the table goes.
+    const st = go(d10([10, 1]));
+    for (let n = 0; n < 4000 && !(host._chronicleDice && host._chronicleDice.st.fx.length); n++) await new Promise(requestAnimationFrame);
+    E.stop(host);
+    await st;
+    return { mixed: kinds(mixed), many: kinds(many), off: off.flourish.length, calm: calm.flourish.length, crit: { list: kinds(crit), grand: crit.grand },
+      kept: kinds(kept), played, skipped, bare4, bare3, stopped: host.querySelectorAll('canvas').length };
+  });
+  assert.equal(out.mixed, '0:ten 2:one 4:ten 5:one');
+  assert.equal(out.many.split(' ').filter((x) => x.endsWith('ten')).length, 4, 'at most four flourishes a throw');
+  assert.equal(out.many.split(' ').filter((x) => x.endsWith('one')).length, 4, 'and four fumbles');
+  assert.equal(out.off, 0, 'crit animations off plays none');
+  assert.equal(out.calm, 0, 'Calm plays none');
+  assert.ok(out.crit.list === '' || out.crit.list === '2:one', `the crit dice play only their crit (${out.crit.list})`);
+  assert.equal(out.crit.grand >= 0 && out.crit.grand <= 1, true);
+  assert.equal(out.kept, '0:ten 1:one 2:ten 3:one');
+  assert.deepEqual(out.played, { shown: true, upright: true, things: out.bare4 });
+  assert.deepEqual(out.skipped, { values: [10, 1, 1], rest: { shown: true, upright: true, things: out.bare3 } });
+  assert.equal(out.stopped, 0);
+});
+
 for (const motion of ['calm', 'off']) {
   test(`${motion} motion resolves at once with the same values`, { skip }, async (t) => {
     const p = await page(t, motion);
