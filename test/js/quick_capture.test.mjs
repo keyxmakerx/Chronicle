@@ -81,7 +81,7 @@ function page({ path = '/campaigns/c1/entities/e1', jots = true } = {}) {
     },
     close() { find(body, 'qc-content').listeners.keydown({ key: 'Escape', preventDefault() {} }); },
     async save() { find(body, 'qc-submit').listeners.click(); await settle(); await settle(); },
-    button() { return find(body, 'qc-submit').innerHTML.replace(/<[^>]*>/g, '').trim(); },
+    button() { return find(body, 'qc-submit').innerHTML.split('>').pop().trim(); },
     where() {
       const el = find(body, 'qc-where');
       return el.style.display === 'none' ? '' : el.textContent;
