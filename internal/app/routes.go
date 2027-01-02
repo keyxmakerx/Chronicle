@@ -8524,13 +8524,14 @@ func (a *App) RegisterRoutes() {
 }
 
 // calendarViewScripts is the calendar page's code in load order. The first
-// five publish what calendar_view.js and calendar_editor.js call; the editor
+// six publish what calendar_view.js and calendar_editor.js call; the editor
 // comes last because it reads calendar_view.js's globals as it runs, and it
 // attaches itself to a calendar already mounted.
 var calendarViewScripts = []string{
 	"/static/js/widgets/calendar_era_blend.js",
 	"/static/js/widgets/calendar_game_night.js",
 	"/static/js/widgets/calendar_rule.js",
+	"/static/js/widgets/calendar_event_sky.js",
 	"/static/js/widgets/calendar_event_drawer.js",
 	"/static/js/widgets/calendar_weather_sheet.js",
 	"/static/js/widgets/calendar_view.js",
