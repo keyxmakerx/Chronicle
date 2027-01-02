@@ -377,12 +377,14 @@ func (r *logbookRead) entryFor(s *Session, night NightRecap) logbookEntry {
 	view := night.On(s)
 	written := recapReadable(strPtrVal(view.RecapHTML), SinceViewer{DMTeam: true})
 	h.serveRecap(r.c, r.cc, view)
+	// Calling a game off later does not call off a night it already wrote up.
+	played := written && (s.IsRecurring || night.Slot != "")
 	e := logbookEntry{
 		ID: s.ID, Slot: night.Slot, Name: s.Name, Date: night.Date, Form: nightForm(night.Date, r.now),
 		Anchor:    logbookAnchor(s.ID, night.Slot),
 		Href:      nightlink.Href(cid, s.ID, "", false),
 		ByDate:    headedByDate(s.Name, night.Date, r.now),
-		Cancelled: s.Status == StatusCancelled,
+		Cancelled: s.Status == StatusCancelled && !played,
 		stored:    written,
 	}
 	if (s.IsRecurring || night.Slot != "") && night.Date != "" {
@@ -544,6 +546,9 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 	t.RecapURL, t.PictureURL = base+"/recap"+t.Query, base+"/picture"+t.Query
 	if own, err := time.Parse("2006-01-02", strPtrVal(s.ScheduledDate)); err == nil && night.Date != strPtrVal(s.ScheduledDate) {
 		t.Completes = own.Format("Jan 2")
+	}
+	if s.IsRecurring || len(s.NightRecaps) > 0 {
+		t.TrashAsk = trashGameQuestion(s)
 	}
 	t.CanWrite = scribe && r.cc.IsMember && recapOpen(view, r.today) && (night.Slot != "" || !movedAway(s))
 	if t.CanWrite {

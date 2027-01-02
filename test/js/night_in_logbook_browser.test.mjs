@@ -62,6 +62,7 @@ async function open(t, { query = '', coming = false } = {}) {
     const widgets = {};
     const mounted = new WeakSet();
     window.sent = [];
+    window.unsaved = new Set();
     window.notices = [];
     window.save = 200;
     const answer = (status, body) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body || {}), text: () => Promise.resolve(body) });
@@ -79,7 +80,7 @@ async function open(t, { query = '', coming = false } = {}) {
     }
     window.Chronicle = {
       register: (name, def) => { widgets[name] = def; },
-      drawn() {}, markDirty() {}, markClean() {}, gmTerm: () => 'GM', firstPaint: () => null,
+      drawn() {}, markDirty: (id) => window.unsaved.add(id), markClean: (id) => window.unsaved.delete(id), gmTerm: () => 'GM', firstPaint: () => null,
       notify: (msg) => window.notices.push(msg),
       mountWidgets: (el) => el.querySelectorAll('[data-widget]').forEach(mount),
       destroyWidget: (el) => {
@@ -93,7 +94,7 @@ async function open(t, { query = '', coming = false } = {}) {
         const u = new URL(url, location.href);
         if (u.pathname.endsWith('/logbook/night')) return answer(200, fragments[`${u.searchParams.get('session')}-${u.searchParams.get('write') ? 'write' : 'read'}`]);
         if (u.pathname.endsWith('/recap')) {
-          if (method === 'GET') return answer(200, { entry_html: '<p>The well was dry.</p>', rev: 1 });
+          if (method === 'GET') return answer(200, window.stored || { entry_html: '<p>The well was dry.</p>', rev: 1 });
           if (window.save === 409) return answer(409, { error: 'edit_conflict', rev: 2, by_name: 'Priya', entry_html: '<p>Other words.</p>' });
           return answer(window.save, { rev: 2 });
         }
@@ -222,6 +223,26 @@ test('starting to write carries over an unsent line, its audience and an open li
   assert.equal(await p.inputValue(`${mine} .lb-edit-in`), 'We owe the ferryman twice.');
 });
 
+test('a half-typed line or line edit counts as unsaved until it is sent, closed or emptied', { skip }, async (t) => {
+  const p = await open(t);
+  const unsaved = () => p.evaluate(() => window.unsaved.has('logbook-line'));
+  const add = `${bell} .lb-add-in`;
+  await p.fill(add, 'Half a thought');
+  assert.equal(await unsaved(), true);
+  await p.fill(add, '');
+  assert.equal(await unsaved(), false);
+  await p.fill(add, 'Whole');
+  await p.press(add, 'Enter');
+  await p.waitForFunction((s) => document.querySelector(s).value === '', add);
+  assert.equal(await unsaved(), false);
+  await p.click(`${mine} [data-lb-edit]`);
+  assert.equal(await unsaved(), false, 'an edit with nothing changed');
+  await p.type(`${mine} .lb-edit-in`, ' more');
+  assert.equal(await unsaved(), true);
+  await p.click(`${mine} [data-lb-cancel]`);
+  assert.equal(await unsaved(), false);
+});
+
 test('after a line is saved, removed or added, focus is on its control or the adding box', { skip }, async (t) => {
   const p = await open(t);
   const focused = () => p.evaluate(() => {
@@ -266,6 +287,34 @@ test('words caught in a save clash are offered back after the editor is taken aw
   await p.click(`${bell} .chronicle-editor__draft button:has-text("Put it back")`);
   await p.waitForFunction((s) => document.querySelector(s).textContent.includes('Mine.'), recap);
   assert.equal(await p.$(`${bell} .chronicle-editor__draft`), null);
+});
+
+// A reader who is sent no revision (a player on a page) still has the texts to
+// say whether someone else saved in between; if they did, both are kept.
+test('words put back never replace what someone else saved since', { skip }, async (t) => {
+  for (const since of [false, true]) {
+    const p = await open(t);
+    await p.evaluate(() => { window.stored = { entry_html: '<p>The well was dry.</p>' }; });
+    await write(p);
+    await p.evaluate(() => { window.save = 500; });
+    await p.click(recap);
+    await p.keyboard.type(' Mine.');
+    await p.click(`${bell} [data-lb-done]`);
+    await p.waitForFunction(() => sessionStorage.length > 0);
+    await p.evaluate(({ s, since }) => {
+      const host = document.querySelector(s + ' [data-widget="editor"]');
+      const fresh = host.cloneNode(false);
+      if (since) window.stored = { entry: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Newer words.' }] }] }) };
+      window.Chronicle.destroyWidget(host);
+      host.replaceWith(fresh);
+      window.Chronicle.mountWidgets(fresh.parentNode);
+    }, { s: bell, since });
+    await p.click(`${bell} .chronicle-editor__draft button:has-text("Put it back")`);
+    await p.waitForFunction((s) => document.querySelector(s).textContent.includes('Mine.'), recap);
+    const text = await p.innerText(recap);
+    assert.equal(/Newer words\./.test(text), since, text);
+    assert.equal(await p.$$eval(`${recap} hr`, (r) => r.length), since ? 1 : 0);
+  }
 });
 
 test('a refused save puts the words by, a good one drops them, and signing out clears them', { skip }, async (t) => {

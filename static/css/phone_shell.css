@@ -88,16 +88,6 @@
   .cta-bar[data-cta="rsvp"] .cta-go::after { content: ""; position: absolute; inset: -8px 0; }
 }
 
-/* Going, Maybe and Can't are 44 tall on a touch screen. With a mouse they
-   keep their smaller size. */
-@media (pointer: coarse) {
-  .rsvp-answer {
-    min-block-size: 44px;
-    padding-inline: 18px;
-    font-size: 15px;
-  }
-}
-
 /* A touch screen narrower than a tablet on its side keeps the phone's drawer:
    the sidebar waits off the page until the menu button brings it over, and
    leaves again when something is picked. A mouse-driven window of the same

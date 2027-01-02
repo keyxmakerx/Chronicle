@@ -1232,6 +1232,7 @@
       enterEditMode(state);
       forgetWriteNow();
     }
+    state.base = textBody(state).entry;
     offerDraft(state);
   }
 
@@ -1356,6 +1357,7 @@
       .then(function (data) {
         if (data === null) return; // a clash; the bar is showing
         if (data && typeof data.rev === 'number' && state.rev !== null) state.rev = data.rev;
+        state.base = body.entry;
         state.saving = false;
         // Words typed while this save was on its way are not in it yet.
         if (state.editSeq !== savedSeq) {
@@ -1490,7 +1492,7 @@
     if (!state.endpoint || Chronicle.signingOut) return;
     try {
       sessionStorage.setItem(draftKey(state), JSON.stringify({
-        entry: body.entry, rev: body.base_rev !== undefined ? body.base_rev : state.rev
+        entry: body.entry, rev: body.base_rev !== undefined ? body.base_rev : state.rev, base: state.base
       }));
       state.stashed = true;
     } catch (e) { /* storage refused: the warning already said it is unsaved */ }
@@ -1500,6 +1502,14 @@
     state.stashed = false;
     state.offered = false;
     try { sessionStorage.removeItem(draftKey(state)); } catch (e) { /* nothing to drop */ }
+  }
+
+  // changedSince: is the text here another than the one the kept words were
+  // written over? Not every reader is sent a revision, and some endpoints have
+  // none, so without one the texts themselves are compared.
+  function changedSince(draft, state) {
+    if (typeof draft.rev === 'number' && typeof state.rev === 'number') return draft.rev !== state.rev;
+    return draft.base !== state.base;
   }
 
   function offerDraft(state) {
@@ -1524,7 +1534,7 @@
       var doc = mine;
       // Someone saved since these words were written: keep theirs below, as
       // "Keep both" does, rather than write over it.
-      if (draft.rev !== state.rev && !isBlank(state.editor.state.doc)) {
+      if (changedSince(draft, state) && !isBlank(state.editor.state.doc)) {
         doc = { type: 'doc', content: (mine.content || []).concat({ type: 'horizontalRule' }, state.editor.getJSON().content || []) };
       }
       bar.remove();
