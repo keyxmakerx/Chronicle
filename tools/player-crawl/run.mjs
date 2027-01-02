@@ -53,9 +53,12 @@ try {
   const walks = {};
   for (const [who, client] of Object.entries(viewers)) {
     const previewing = who === 'owner previewing as a guest';
-    if (previewing) client.jar.set(GUEST_COOKIE, s.ids.cid);
+    // A preview lives in the browser's cookie. The owner's outside app holds its
+    // own grant and never previews, so this walk goes without the grant.
+    const grant = client.grant;
+    if (previewing) { client.jar.set(GUEST_COOKIE, s.ids.cid); client.grant = null; }
     const r = await crawl(client, s.ids.cid, s.ids.all, { ...s.markers, ...s.playerOnly }, { term: 'ZQ' + RUN, controls: s.controls, extraUrls: s.extraUrls });
-    if (previewing) client.jar.delete(GUEST_COOKIE);
+    if (previewing) { client.jar.delete(GUEST_COOKIE); client.grant = grant; }
     walks[who] = r;
     if (r.lostAt.length) console.log(`  (${who}'s session ended during the walk at: ${r.lostAt.join(', ')}; signed back in)`);
     const byMarker = new Map();
