@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
+	"github.com/keyxmakerx/chronicle/internal/permissions"
 )
 
 // PinViewer is who the Pinned Pages widget is drawn for. Role is the
@@ -118,7 +119,33 @@ func (s *pagePinService) ForViewer(ctx context.Context, v PinViewer) (PinnedPage
 		}
 		out.Own = append(out.Own, p)
 	}
+	s.withoutKeptPictures(ctx, v, out.Shared, out.Own)
 	return out, nil
+}
+
+// withoutKeptPictures takes off each card the picture its page keeps for the
+// Director's team, for a viewer below it.
+func (s *pagePinService) withoutKeptPictures(ctx context.Context, v PinViewer, lists ...[]PinnedPage) {
+	audience, ok := s.pages.(LayoutAudience)
+	if !ok || v.Role >= permissions.RoleOwner {
+		return
+	}
+	var pages []*Entity
+	for _, list := range lists {
+		for _, p := range list {
+			if p.ImagePath != nil {
+				pages = append(pages, &Entity{ID: p.ID, CampaignID: v.CampaignID, EntityTypeID: p.typeID, Playable: p.playable, OwnerUserID: p.owner})
+			}
+		}
+	}
+	kept := keptPictures(ctx, audience, pages, v.UserID)
+	for _, list := range lists {
+		for i := range list {
+			if kept[list[i].ID] {
+				list[i].ImagePath = nil
+			}
+		}
+	}
 }
 
 func (s *pagePinService) SharedAvailable() bool { return s.sharedAvailable }

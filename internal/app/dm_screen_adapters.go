@@ -410,6 +410,11 @@ func (a *dmPartyAdapter) Heroes(ctx context.Context, campaignID string, v dmscre
 			names[m.UserID] = m.DisplayName
 		}
 	}
+	pages := make([]*entities.Entity, len(claimed))
+	for i := range claimed {
+		pages[i] = &claimed[i]
+	}
+	kept := entities.KeptPartsOf(ctx, a.entities, pages...)
 	out := make([]dmscreen.Hero, 0, len(claimed))
 	for _, e := range claimed {
 		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData}
@@ -418,6 +423,11 @@ func (a *dmPartyAdapter) Heroes(ctx context.Context, campaignID string, v dmscre
 				if f.GMOnly || f.OwnerOnly {
 					h.PageRestricted = append(h.PageRestricted, f.Key)
 				}
+			}
+		}
+		if kept.Fields(&e) {
+			for key := range e.FieldsData {
+				h.PageRestricted = append(h.PageRestricted, key)
 			}
 		}
 		if e.OwnerUserID != nil {
@@ -794,4 +804,20 @@ func (a *dmScreenSyncAPIAdapter) Reveal(ctx context.Context, entityID, campaignI
 
 func (a *dmScreenSyncAPIAdapter) SetDowntime(ctx context.Context, campaignID, userID string, role int, open bool) (any, error) {
 	return a.svc.SetDowntime(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, open)
+}
+
+func (a *dmScreenSyncAPIAdapter) Respite(ctx context.Context, campaignID, userID string, role int) (any, error) {
+	return a.svc.PreviewRespite(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role})
+}
+
+func (a *dmScreenSyncAPIAdapter) TakeRespite(ctx context.Context, campaignID, userID string, role int, in syncapi.DMScreenRespite) (any, error) {
+	return a.svc.TakeRespite(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, dmscreen.RespiteInput(in))
+}
+
+func (a *dmScreenSyncAPIAdapter) UndoRespite(ctx context.Context, campaignID, userID string, role int, undo []syncapi.DMScreenRespiteUndo) (any, error) {
+	list := make([]dmscreen.RespiteUndo, 0, len(undo))
+	for _, u := range undo {
+		list = append(list, dmscreen.RespiteUndo(u))
+	}
+	return a.svc.UndoRespite(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, list)
 }

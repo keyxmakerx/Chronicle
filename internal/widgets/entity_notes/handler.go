@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/labstack/echo/v5"
 
@@ -22,6 +23,9 @@ type EntityGate interface {
 	// the viewer (role, userID) may view it. A missing entity returns a
 	// not-found error.
 	ResolveViewableEntity(ctx context.Context, entityID string, role int, userID string) (campaignID string, canView bool, err error)
+	// KeptFromPlayers reports whether the page's layout shows this kind of
+	// block only to the Director's team.
+	KeptFromPlayers(ctx context.Context, entityID, block string) (bool, error)
 }
 
 // Handler is the HTTP boundary for entity_notes. Handlers stay thin:
@@ -58,6 +62,15 @@ func (h *Handler) requireViewableEntity(c *echo.Context, cc *campaigns.CampaignC
 	return nil
 }
 
+// othersKept reports whether the page shows its notes only to the Director's
+// team and the caller is not on it. They still get the notes they wrote.
+func (h *Handler) othersKept(c *echo.Context, cc *campaigns.CampaignContext, entityID string) (bool, error) {
+	if cc.CanAuthorDmOnly() {
+		return false, nil
+	}
+	return h.entityGate.KeptFromPlayers(c.Request().Context(), entityID, "entity_notes")
+}
+
 // viewerFrom collapses the framework-supplied CampaignContext into the
 // audience-relevant facts the service needs. The IsScribe assertion
 // excludes Owner because Owner > Scribe in the role enum and the ACL
@@ -91,6 +104,13 @@ func (h *Handler) List(c *echo.Context) error {
 	notes, err := h.svc.List(c.Request().Context(), entityID, viewer)
 	if err != nil {
 		return err
+	}
+	kept, err := h.othersKept(c, cc, entityID)
+	if err != nil {
+		return err
+	}
+	if kept {
+		notes = slices.DeleteFunc(notes, func(n Note) bool { return n.AuthorUserID != viewer.UserID })
 	}
 	if notes == nil {
 		notes = []Note{}
@@ -148,6 +168,15 @@ func (h *Handler) Get(c *echo.Context) error {
 	// The note must hang off the gated entity, not just share the campaign.
 	if note.CampaignID != cc.Campaign.ID || note.EntityID != entityID {
 		return apperror.NewNotFound("note not found")
+	}
+	if note.AuthorUserID != viewer.UserID {
+		kept, err := h.othersKept(c, cc, entityID)
+		if err != nil {
+			return err
+		}
+		if kept {
+			return apperror.NewNotFound("note not found")
+		}
 	}
 	return c.JSON(http.StatusOK, note)
 }

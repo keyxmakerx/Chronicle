@@ -48,3 +48,20 @@ func TestPictureOf_PortraitHiddenOnItsOwn(t *testing.T) {
 		})
 	}
 }
+
+// A picture the page's layout keeps for the Director is not a player's to ask
+// for, whichever of the page's pictures it is.
+func TestPictureOf_KeptPicture(t *testing.T) {
+	picture := "main-picture"
+	knight := entities.Entity{ID: "e1", CampaignID: camp, Name: "Ser Aldric", EntityTypeID: 4, ImagePath: &picture,
+		FieldsData: map[string]any{entities.TokenFieldKey: "tok-1"}}
+	for _, kept := range []bool{true, false} {
+		l := &Lookups{Pages: &fakePages{kept: map[string]bool{"e1": kept}, all: []entities.Entity{knight}, types: []entities.EntityType{{ID: 4, Fields: []entities.FieldDefinition{{Key: entities.TokenFieldKey}}}}}}
+		for _, a := range []Actor{owner, player} {
+			ref, _ := l.PictureOf(context.Background(), camp, a, "Ser Aldric", "")
+			if got, want := ref.MediaID != "", a == owner || !kept; got != want {
+				t.Errorf("kept %v, %s: picture %q, want one = %v", kept, a.UserID, ref.MediaID, want)
+			}
+		}
+	}
+}

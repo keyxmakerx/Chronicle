@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
@@ -76,6 +80,34 @@ func TestFirstPaintWorkedOutOnceAndLazily(t *testing.T) {
 	}
 	if calls[fpFields] != 0 {
 		t.Errorf("fields worked out %d times though no block asked, want 0", calls[fpFields])
+	}
+}
+
+// Any campaign whose calendar has eras puts an era view on every page. The
+// page still sends its parts, unless that view changes what is on it.
+func TestNewFirstPaintWithEras(t *testing.T) {
+	set := &PageEraSet{Eras: []PageEra{{ID: 3, Name: "The Hollow"}}, CurrentID: 3}
+	tests := []struct {
+		name string
+		view *eraView
+		want bool
+	}{
+		{"no eras", nil, true},
+		{"eras, and the page as it always is", &eraView{Set: set}, true},
+		{"the same for the DM", &eraView{Set: set, DM: true, HasVersion: map[int]bool{}}, true},
+		{"an era's version on the page", &eraView{Set: set, Version: &PageEraVersion{}, ShownID: 3}, false},
+		{"the DM picked an era with no version", &eraView{Set: set, DM: true, Selected: 3}, false},
+		{"the DM picked the usual page", &eraView{Set: set, DM: true, Selected: eraUsual}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req = req.WithContext(withEraView(req.Context(), tt.view))
+			c := echo.New().NewContext(req, httptest.NewRecorder())
+			if got := (&Handler{}).newFirstPaint(c, &campaigns.CampaignContext{}, &Entity{}, "u1", false) != nil; got != tt.want {
+				t.Errorf("page sends its parts = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

@@ -57,6 +57,13 @@ func (m *mockEntityTypeRepo) FindByID(ctx context.Context, id int) (*EntityType,
 	return nil, apperror.NewNotFound("entity type not found")
 }
 
+// plainTypes finds every category, each with a layout that hides nothing.
+func plainTypes() *mockEntityTypeRepo {
+	return &mockEntityTypeRepo{findByIDFn: func(_ context.Context, id int) (*EntityType, error) {
+		return &EntityType{ID: id}, nil
+	}}
+}
+
 func (m *mockEntityTypeRepo) FindBySlug(ctx context.Context, campaignID, slug string) (*EntityType, error) {
 	if m.findBySlugFn != nil {
 		return m.findBySlugFn(ctx, campaignID, slug)
@@ -1536,7 +1543,7 @@ func TestGetBacklinks_DelegatesToRepo(t *testing.T) {
 		},
 	}
 
-	svc := newTestService(entityRepo, &mockEntityTypeRepo{})
+	svc := newTestService(entityRepo, plainTypes())
 	backlinks, err := svc.GetBacklinks(context.Background(), "camp-1", "target-entity", 2, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1663,6 +1670,18 @@ func TestBuildSearchText_ExcludesSecrets(t *testing.T) {
 	}
 }
 
+// A line ends where its block ends, and a dropped link leaves a mark: neither
+// may run two words together in the index or in a quoted line.
+func TestBuildSearchText_KeepsWordsApart(t *testing.T) {
+	html := `<h2>What people say</h2><p>Since the lamps went out, ships from ` +
+		`<a data-mention-id="p1" href="/x">Saltreach</a> have come in.<br>Empty.</p><ul><li><p>One</p></li><li><p>Two</p></li></ul>`
+	got := strings.Join(strings.Fields(buildSearchText(html, nil)), " ")
+	want := "What people say Since the lamps went out, ships from … have come in. Empty. One Two"
+	if got != want {
+		t.Errorf("buildSearchText = %q, want %q", got, want)
+	}
+}
+
 func TestGetBacklinksWithSnippets(t *testing.T) {
 	html := `<p>See <a data-mention-id="target-1" href="/e/target-1">@Target</a> for details.</p>`
 	entityRepo := &mockEntityRepo{
@@ -1721,7 +1740,7 @@ func TestGetBacklinksWithSnippets_SecretRedaction(t *testing.T) {
 					}}, nil
 				},
 			}
-			svc := newTestService(entityRepo, &mockEntityTypeRepo{})
+			svc := newTestService(entityRepo, plainTypes())
 			entries, err := svc.GetBacklinksWithSnippets(
 				context.Background(), "camp-1", "target-1", tt.role, "user-1", tt.canSeeGM)
 			if err != nil {

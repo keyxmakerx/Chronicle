@@ -2769,6 +2769,16 @@ func (a *entityAccessAdapter) ResolveViewableEntity(ctx context.Context, entityI
 	return ent.CampaignID, access.CanView, nil
 }
 
+// KeptFromPlayers reports whether the page's layout shows this kind of block
+// only to the Director's team.
+func (a *entityAccessAdapter) KeptFromPlayers(ctx context.Context, entityID, block string) (bool, error) {
+	ent, err := a.svc.GetByID(ctx, entityID)
+	if err != nil {
+		return false, err
+	}
+	return a.svc.KeptFromPlayers(ctx, block, ent)[ent.ID], nil
+}
+
 // ResolveEditableEntity is ResolveViewableEntity plus whether the caller may
 // edit the page, for the widgets' write routes.
 func (a *entityAccessAdapter) ResolveEditableEntity(ctx context.Context, entityID string, role int, userID string) (string, bool, bool, error) {
@@ -3576,6 +3586,11 @@ func (a *App) RegisterRoutes() {
 	campaignService.SetCharacterListSeeder(characterListService)
 	characterListService.SetPanelPlacer(entityService)
 	entityHandler.SetCharacterLists(characterListService)
+	if s, ok := entityService.(interface {
+		SetNPCTypes(entities.NPCTypeLister)
+	}); ok {
+		s.SetNPCTypes(characterListService.NPCTypeIDs)
+	}
 
 	// Media plugin: file upload, storage, thumbnailing, serving.
 	// Graceful degradation: if the media directory can't be created, log a warning

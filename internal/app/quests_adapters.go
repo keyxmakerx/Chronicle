@@ -59,6 +59,15 @@ func (a *questEntityAdapter) FilterViewable(ctx context.Context, campaignID stri
 	return a.svc.FilterViewableEntityIDs(ctx, campaignID, ids, role, userID)
 }
 
+// KeptPictures asks the layout each page wears.
+func (a *questEntityAdapter) KeptPictures(ctx context.Context, campaignID string, ids []string, userID string) (map[string]bool, error) {
+	cards, err := a.cards.InCampaign(ctx, campaignID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return entities.KeptPictures(ctx, a.svc, campaignID, cards, userID), nil
+}
+
 // Search reuses the entity name search (all types).
 func (a *questEntityAdapter) Search(ctx context.Context, campaignID, query string, role int, userID string, limit int) ([]quests.EntityInfo, error) {
 	opts := entities.DefaultListOptions()

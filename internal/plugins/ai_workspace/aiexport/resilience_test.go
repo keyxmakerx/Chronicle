@@ -197,3 +197,11 @@ func TestBodyOrSkip(t *testing.T) {
 		t.Errorf("error should yield the skip marker, got %q", got)
 	}
 }
+
+func (errEntityLister) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
+func (*pagingEntityLister) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}

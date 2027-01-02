@@ -116,7 +116,7 @@ func (h *PageSafetyHandler) History(c *echo.Context) error {
 		return c.Redirect(http.StatusSeeOther, "/campaigns/"+cc.Campaign.ID+"/entities/"+entity.ID+"?history="+url.QueryEscape(v))
 	}
 	ctx := c.Request().Context()
-	versions, selected, err := h.svc.History(ctx, entity.ID, c.QueryParam("v"), h.redactFor(c, cc))
+	versions, selected, err := h.svc.History(ctx, entity.ID, c.QueryParam("v"), h.redactFor(c, cc, entity))
 	if err != nil {
 		return err
 	}
@@ -138,12 +138,18 @@ func (h *PageSafetyHandler) History(c *echo.Context) error {
 
 // redactFor strips each past version the way the page is served to this
 // reader: Director-only passages go, and a mention of a page they can't
-// open reads "a hidden page". The Owner and Co-DMs read versions whole.
-func (h *PageSafetyHandler) redactFor(c *echo.Context, cc *campaigns.CampaignContext) func(*EntityVersion) {
+// open reads "a hidden page". Text the page's layout keeps for the Director
+// goes whole. The Owner and Co-DMs read versions whole.
+func (h *PageSafetyHandler) redactFor(c *echo.Context, cc *campaigns.CampaignContext, page *Entity) func(*EntityVersion) {
 	if cc.CanAuthorDmOnly() {
 		return nil
 	}
+	kept := h.entities.KeptFromPlayers(c.Request().Context(), entryBlock, page)[page.ID]
 	return func(v *EntityVersion) {
+		if kept {
+			v.Entry, v.EntryHTML = nil, nil
+			return
+		}
 		entry, entryHTML := v.Entry, v.EntryHTML
 		if entry != nil {
 			t := sanitize.StripSecretsJSON(*entry)
@@ -194,6 +200,9 @@ func (h *PageSafetyHandler) RestoreVersion(c *echo.Context) error {
 	// not put back text over hidden parts (erasing them), nor text that has
 	// hidden parts of its own (an older version may hold what is hidden now).
 	if !cc.CanAuthorDmOnly() {
+		if h.entities.KeptFromPlayers(c.Request().Context(), entryBlock, entity)[entity.ID] {
+			return apperror.NewForbidden(entryLockedMessage)
+		}
 		v, err := h.svc.Version(c.Request().Context(), entity.ID, c.Param("vid"))
 		if err != nil {
 			return err

@@ -158,3 +158,7 @@ The module keeps unchanged copies of every script here and of the pictures in
   one. The module's `tools/test-fx-engine.mjs` compares them when
   `CHRONICLE_DIR` is set. A new picture also goes in the module's two `CUT_TEX`
   lists (that test and `tools/refresh-vendor.mjs`).
+
+The `paint_*` pictures are grey paintings the cut scene shader colours and
+lights: `PAINTS` in `cutscene_fx.js` names them. All are 1024 px square with a
+512 px `_s` copy for small screens, because they are slices of one texture.

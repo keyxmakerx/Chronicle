@@ -40,6 +40,8 @@ type Service interface {
 
 	// TakeRespite rests the party as the game system's respite says, and
 	// UndoRespite puts back the numbers it wrote.
+	// PreviewRespite says first what it will change.
+	PreviewRespite(ctx context.Context, campaignID string, v Viewer) (*RespiteView, error)
 	TakeRespite(ctx context.Context, campaignID string, v Viewer, in RespiteInput) (*RespiteResult, error)
 	UndoRespite(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo) (*UndoRespiteResult, error)
 	// AwardVictory adds a win to each named party hero, and UndoAward takes

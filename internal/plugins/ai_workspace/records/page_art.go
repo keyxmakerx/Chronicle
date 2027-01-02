@@ -21,8 +21,10 @@ type pageArt struct {
 
 // artOf reads a page's art through the same field restriction every other
 // reader uses, so a GM-only token reads as absent to a player's AI.
-func artOf(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bool) pageArt {
-	art := pageArt{Picture: filled(e.ImagePath), Cover: filled(e.CoverImagePath)}
+func artOf(e *entities.Entity, types []entities.EntityType, kept entities.KeptParts, canSeeGM bool, userID string, isOwner bool) pageArt {
+	shown := *e
+	kept.Withhold(userID, &shown)
+	art := pageArt{Picture: filled(shown.ImagePath), Cover: filled(shown.CoverImagePath)}
 	var typeDefs []entities.FieldDefinition
 	for _, t := range types {
 		if t.ID == e.EntityTypeID {
@@ -39,7 +41,7 @@ func artOf(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bo
 	if !art.TakesToken {
 		return art
 	}
-	rules := entities.RestrictionDefs(typeDefs, e.FieldOverrides)
+	rules := kept.FieldRules(e, typeDefs, userID)
 	// Probe with a stand-in value so a token hidden from this reader reads the
 	// same whether or not one is stored: say nothing about it either way.
 	probe := entities.FilterRestrictedFields(map[string]any{entities.TokenFieldKey: "x"}, rules, canSeeGM, isOwner)
@@ -56,7 +58,7 @@ func artOf(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bo
 
 // visibleFieldsOf is a page's field values without the ones hidden from this
 // reader.
-func visibleFieldsOf(e *entities.Entity, types []entities.EntityType, canSeeGM, isOwner bool) map[string]any {
+func visibleFieldsOf(e *entities.Entity, types []entities.EntityType, kept entities.KeptParts, canSeeGM bool, userID string, isOwner bool) map[string]any {
 	var typeDefs []entities.FieldDefinition
 	for _, t := range types {
 		if t.ID == e.EntityTypeID {
@@ -64,7 +66,7 @@ func visibleFieldsOf(e *entities.Entity, types []entities.EntityType, canSeeGM, 
 			break
 		}
 	}
-	return entities.FilterRestrictedFields(e.FieldsData, entities.RestrictionDefs(typeDefs, e.FieldOverrides), canSeeGM, isOwner)
+	return entities.FilterRestrictedFields(e.FieldsData, kept.FieldRules(e, typeDefs, userID), canSeeGM, isOwner)
 }
 
 func filled(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
@@ -191,15 +193,18 @@ func (l *Lookups) PictureOf(ctx context.Context, campaignID string, a Actor, pag
 		return PictureRef{}, err
 	}
 	isOwner := e.OwnerUserID != nil && *e.OwnerUserID == a.UserID
-	art := artOf(e, types, run.director(), isOwner)
+	kept := run.kept(e)
+	art := artOf(e, types, kept, run.director(), a.UserID, isOwner)
+	shown := *e
+	kept.Withhold(a.UserID, &shown)
 	ids := map[string]string{
-		PictureMain:  mediaIDOf(e.ImagePath),
-		PictureCover: mediaIDOf(e.CoverImagePath),
+		PictureMain:  mediaIDOf(shown.ImagePath),
+		PictureCover: mediaIDOf(shown.CoverImagePath),
 	}
 	if art.TakesToken {
 		// Read each id from the fields this reader may see: a framed portrait
 		// can be hidden on its own even when the token is not.
-		vals := visibleFieldsOf(e, types, run.director(), isOwner)
+		vals := visibleFieldsOf(e, types, kept, run.director(), a.UserID, isOwner)
 		ids[PictureToken], _ = vals[entities.TokenFieldKey].(string)
 		ids[PicturePortrait], _ = vals[entities.FramedImageFieldKey].(string)
 	}
