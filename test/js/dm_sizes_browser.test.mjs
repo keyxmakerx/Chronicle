@@ -37,6 +37,14 @@ test('the bar fills itself, from a template or by hand, with only what there is'
   assert.deepEqual(Z.barPieces(Z.cleanChoice({}), 'dm', all), Z.AUTO.dm.slice(0, Z.barPieces(Z.cleanChoice({}), 'dm', all).length));
   assert.deepEqual(Z.barPieces(Z.cleanChoice({ fill: 'tpl', tpl: 1 }), 'dm', all), Z.TEMPLATES.dm[1][1]);
   assert.deepEqual(Z.barPieces(Z.cleanChoice({ fill: 'hand', bar: ['notes', 'rules'] }), 'dm', (id) => id !== 'rules'), ['notes']);
+  // Filling itself, what was added always shows and what was taken off never does.
+  const own = Z.barPieces(Z.cleanChoice({ keep: ['notes'], never: [Z.AUTO.dm[0]] }), 'dm', all);
+  assert.ok(own.includes('notes') && !own.includes(Z.AUTO.dm[0]) && own.length === 6, own.join());
+});
+
+test('the Horizon has a column for every card, known or not', () => {
+  const at = Z.columns('dm', ['rules', 'decks', 'brand-new']);
+  assert.deepEqual([at.rules, at.decks, at['brand-new']], [{ set: 'now', col: 3 }, { set: 'play', col: 1 }, { set: 'world', col: 4 }]);
 });
 
 test('whoever has the least left, and what a line has left', () => {
@@ -144,7 +152,7 @@ test('off, none of it is fetched; on and off again leaves the old screen as it w
   assert.ok(await page.isVisible('[data-part="main"] [data-dms-hero="h2"]'), 'the party has its own place');
   for (const to of ['size:bar', 'size:full', 'size:side']) await tool(page, to);
   await tool(page, 'edit');
-  await page.click('.dmz-pop [data-z="old"]');
+  await page.click('.dmz-rows [data-z="old"]');
   await page.waitForSelector('.dms-col', { state: 'visible' });
   assert.deepEqual(await left(page), before);
   assert.equal(await page.evaluate(() => window.__on), heard, 'a listener stayed on');
@@ -191,7 +199,7 @@ test('the bar: who is hurt, a fold-out under its piece, a template, and by hand'
   // A press on the page puts it away.
   await page.mouse.click(300, 700);
   assert.equal(await page.isVisible('.dmz-pop'), false);
-  // Edit: a cross takes a piece off, and the list is the person's own now.
+  // Edit: a cross takes a piece off for good, and the bar still fills itself.
   await tool(page, 'edit');
   await page.click('.dmz-strip [data-z="rm:hurt"]');
   assert.equal((await page.$$eval('.dmz-strip [data-z^="rm:"]', (l) => l.map((b) => b.getAttribute('data-z')))).includes('rm:hurt'), false);
@@ -210,11 +218,20 @@ test('hiding and ordering panels, and what Escape closes', { skip }, async () =>
   await turnOn(page);
   const rows = () => page.$$eval('.dmz-row', (l) => l.map((b) => b.getAttribute('data-z').slice(4)));
   await tool(page, 'edit');
-  await page.click('.dmz-pop [data-z="up:notes"]');
-  await page.click('.dmz-pop [data-z="show:decks"]');
+  await page.click('.dmz-rows [data-z="hide:decks"]');
+  await page.focus('[data-z="grip:notes"]');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-z')), 'grip:notes');
+  // The same grip drags: the rules go to the top.
+  const grip = await page.locator('[data-z="grip:rules"]').boundingBox(), first = await page.locator('.dmz-row.is-ed').first().boundingBox();
+  await page.mouse.move(grip.x + 8, grip.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 20, first.y + 4, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await page.locator('.dmz-row.is-ed').first().getAttribute('data-ed'), 'rules');
   await tool(page, 'edit');
   const now = await rows();
-  assert.ok(now.indexOf('notes') < now.indexOf('rules') && !now.includes('decks'), now.join());
+  assert.ok(now.indexOf('rules') < now.indexOf('notes') && !now.includes('decks'), now.join());
   // Words typed in a fold-out are never lost to a press on the page.
   await page.click('.dmz-row[data-z="row:notes"]');
   await page.fill('.dmz-pop .dms-notes', 'the bell');
@@ -226,6 +243,15 @@ test('hiding and ordering panels, and what Escape closes', { skip }, async () =>
   await tool(page, 'size:full');
   assert.equal(await size(page), 'full');
   assert.equal(await page.locator('.dmz-ring .dmz-p').count(), 2);
+  // Four tabs of its own, and the rest under More, which adds one as a tab.
+  const tabs = () => page.$$eval('.dmz-tabs [role="tab"]', (l) => l.map((b) => b.getAttribute('data-z').slice(4)));
+  const four = await tabs();
+  assert.ok(four.length <= 4 && four.includes('rules') && four.includes('notes'), four.join());
+  await page.click('.dmz-tabs [data-z="tabs"]');
+  const more = page.locator('.dmz-pop .dmz-row').first(), id = (await more.getAttribute('data-z')).slice(3);
+  await more.click();
+  assert.ok((await tabs()).includes(id));
+  assert.ok(await page.isVisible(`.dmz-right [data-dms-sec="${id}"]`));
   await page.keyboard.press('Escape');
   assert.equal(await size(page), 'side');
   await page.done();
