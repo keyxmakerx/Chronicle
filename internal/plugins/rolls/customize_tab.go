@@ -25,7 +25,7 @@ var diceSetNames = map[string]string{
 	"heartlight": "Heartlight", "gothic": "Gothic", "obsidian": "Ember obsidian", "moonstone": "Moonstone",
 	"oak": "Druid's oak", "nebula": "Nebula resin", "bone": "Dragonbone", "scale": "Dragonscale",
 	"damascus": "Damascus steel", "cloisonne": "Cloisonné", "kintsugi": "Kintsugi", "leather": "Tooled leather",
-	"runestone": "Runestone", "arcana": "Arcana", "relic": "Relic coin", "agate": "Banded agate",
+	"runestone": "Warded", "arcana": "Arcana", "relic": "Relic coin", "agate": "Banded agate",
 	"neon": "Neon", "amber": "Amber", "botanical": "Pressed flowers", "clockwork": "Clockwork",
 	"dichroic": "Dichroic glass", "machined": "Machined metal", "opal": "Opal", "liquidcore": "Liquid core",
 	"rutile": "Rutilated quartz", "gem": "Cut gems", "stones": "Polished stones", "spellglass": "Spellglass",

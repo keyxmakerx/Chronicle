@@ -20,10 +20,11 @@ type diceTheme struct {
 var diceThemes = map[string]diceTheme{
 	"vampire":     {Succ: []string{"bloodcrown", "bleeding"}, Fail: []string{"coffin", "nightcloak", "bloodeyes"}, Only: true, Note: "Bats carry the dice in"},
 	"singularity": {Succ: []string{"hawking", "whitehole"}, Fail: []string{"holeout"}, Only: true, Note: "Black-hole dice"},
+	"runestone":   {Succ: []string{"armillary", "runeheart"}, Fail: []string{"wardbreak", "misfire"}, Only: true, Note: "Conjured from a ring of signs"},
 }
 
 // themeOrder is the order the pickers list the themes in.
-var themeOrder = []string{"vampire", "singularity"}
+var themeOrder = []string{"vampire", "singularity", "runestone"}
 
 // ThemeView is one theme as the pickers read it from the settings answer.
 type ThemeView struct {

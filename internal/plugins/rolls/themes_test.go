@@ -39,6 +39,8 @@ func TestSettledCrits(t *testing.T) {
 		{"the gorgon picked on vampire dice beats the theme", neon, DicePick{Set: "vampire", CritFail: "gorgon"}, 0, "bloodcrown", "gorgon"},
 		{"a singularity crit picked on another set is skipped", neon, DicePick{CritSucc: "hawking"}, 0, "godlight", "pit"},
 		{"the singularity set brings its own", neon, DicePick{Set: "singularity"}, 1, "whitehole", "holeout"},
+		{"the Warded set brings its own", neon, DicePick{Set: "runestone"}, 1, "runeheart", "misfire"},
+		{"a Warded crit picked on another set is skipped", neon, DicePick{CritFail: "wardbreak"}, 0, "godlight", "pit"},
 		{"a retired name in a stored mix plays its replacement", neon, DicePick{CritFail: "grasp"}, 0, "godlight", "pit"},
 	}
 	for _, tt := range tests {
@@ -70,6 +72,8 @@ func TestCleanCrits(t *testing.T) {
 		{"a vampire crit on another set", "bloodcrown", "oak", "", true},
 		{"a singularity crit on singularity dice", "whitehole,hawking", "singularity", "hawking,whitehole", false},
 		{"a singularity crit on another set", "hawking", "oak", "", true},
+		{"a Warded crit on Warded dice", "runeheart,armillary", "runestone", "armillary,runeheart", false},
+		{"a Warded crit on another set", "armillary", "oak", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
