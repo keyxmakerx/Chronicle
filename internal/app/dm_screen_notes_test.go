@@ -198,6 +198,43 @@ func TestNightNoteKey(t *testing.T) {
 	}
 }
 
+// seriesRows is a sessions service that knows one series' played rows.
+type seriesRows struct {
+	sessions.SessionService
+	before []string
+}
+
+func (s seriesRows) SeriesBefore(context.Context, string, string) ([]string, error) {
+	return s.before, nil
+}
+
+// Marking a repeating night played gives the next one a new session row; a note
+// already written for it must still be the one the screen opens and saves.
+func TestNightNoteKeyAfterTheLastNightIsPlayed(t *testing.T) {
+	next := sessions.GameNight{SessionID: "s3", Date: "2026-10-16", Recurring: true}
+	tests := []struct {
+		name  string
+		night sessions.GameNight
+		kept  string
+		want  string
+	}{
+		{"nothing written yet", next, "", "s3:2026-10-16"},
+		{"written since", next, "s3:2026-10-16", "s3:2026-10-16"},
+		{"written before the last night was marked played", next, "s2:2026-10-16", "s2:2026-10-16"},
+		{"written two nights back", next, "s1:2026-10-16", "s1:2026-10-16"},
+		{"the played night's own note is not the next one's", next, "s2:2026-10-09", "s3:2026-10-16"},
+		{"a one-off never looks back", sessions.GameNight{SessionID: "s3", Date: "2026-10-16"}, "s2:2026-10-16", "s3"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &dmNightAdapter{svc: seriesRows{before: []string{"s2", "s1"}}, kept: func(_ context.Context, _, key string) bool { return key == tc.kept }}
+			if got := a.noteKey(context.Background(), "c1", tc.night); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLegacyNoteText(t *testing.T) {
 	got := legacyNoteText([]notes.Block{{Type: "text", Value: "one"}, {Type: "checklist", Items: []notes.ChecklistItem{{Text: "two"}, {Text: "three"}}}})
 	if got != "one\ntwo\nthree" {

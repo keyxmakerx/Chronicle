@@ -7312,13 +7312,14 @@ func (a *App) RegisterRoutes() {
 	levelUpLive := &levelUpLivePublisher{}
 	// The respite reaches Crafting and Homebrew, wired further down.
 	dmRespite := &dmRespiteAdapter{entities: entityService}
+	dmNotes := &dmNotesAdapter{notes: noteSvc, members: campaignService}
 	dmSources := dmscreen.Sources{
 		Respite:  dmRespite,
 		Downtime: &dmDowntimeAdapter{stash: stashSvc, addons: addonService},
-		Notes:    &dmNotesAdapter{notes: noteSvc, members: campaignService},
+		Notes:    dmNotes,
 		Requests: &dmRequestsAdapter{stash: stashSvc, addons: addonService},
 		World:    &dmWorldAdapter{svc: calendarService},
-		Nights:   &dmNightAdapter{svc: sessionsService, members: campaignService},
+		Nights:   &dmNightAdapter{svc: sessionsService, members: campaignService, kept: dmNotes.kept},
 		Foundry:  wsHub,
 		Presence: &dmPresenceAdapter{members: campaignService, hub: wsHub, foundry: foundryPlayerRepo},
 		Party:    &dmPartyAdapter{entities: entityService, campaigns: campaignService},
