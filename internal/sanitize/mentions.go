@@ -43,14 +43,15 @@ func HideMentions(text string, keep func(id string) bool) (string, int) {
 }
 
 // DropMentionText removes every page mention's link and stored name from
-// HTML, leaving nothing in its place. Text indexed once for every reader
+// HTML, leaving "…" in its place so a line quoted from the text doesn't close
+// over the gap ("ships from have come in"). Text indexed once for every reader
 // uses it: whether a mentioned page is hidden depends on who reads, and can
 // change after the index is written.
 func DropMentionText(htmlIn string) string {
 	if !strings.Contains(htmlIn, "data-mention-id") {
 		return htmlIn
 	}
-	out, _ := hideMentionsHTML(htmlIn, func(string) bool { return false }, "")
+	out, _ := hideMentionsHTML(htmlIn, func(string) bool { return false }, "…")
 	return out
 }
 

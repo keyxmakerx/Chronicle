@@ -79,7 +79,10 @@ func firstPaintOf(ctx context.Context, i int) string {
 // changes what a widget fetches (an era version laid over the page) sends
 // nothing, because those widgets read a different address.
 func (h *Handler) newFirstPaint(c *echo.Context, cc *campaigns.CampaignContext, entity *Entity, userID string, showAttributes bool) *firstPaint {
-	if eraViewOf(c.Request().Context()) != nil {
+	// Every page of a campaign whose calendar has eras carries an era view, so
+	// its presence alone says nothing: only a version on the page, or an era
+	// picked in the panel, changes what the widgets read.
+	if v := eraViewOf(c.Request().Context()); v.Shown() || v.Open() {
 		return nil
 	}
 	marshal := func(what string, v any, err error) json.RawMessage {

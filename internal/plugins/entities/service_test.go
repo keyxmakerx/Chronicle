@@ -1670,6 +1670,18 @@ func TestBuildSearchText_ExcludesSecrets(t *testing.T) {
 	}
 }
 
+// A line ends where its block ends, and a dropped link leaves a mark: neither
+// may run two words together in the index or in a quoted line.
+func TestBuildSearchText_KeepsWordsApart(t *testing.T) {
+	html := `<h2>What people say</h2><p>Since the lamps went out, ships from ` +
+		`<a data-mention-id="p1" href="/x">Saltreach</a> have come in.<br>Empty.</p><ul><li><p>One</p></li><li><p>Two</p></li></ul>`
+	got := strings.Join(strings.Fields(buildSearchText(html, nil)), " ")
+	want := "What people say Since the lamps went out, ships from … have come in. Empty. One Two"
+	if got != want {
+		t.Errorf("buildSearchText = %q, want %q", got, want)
+	}
+}
+
 func TestGetBacklinksWithSnippets(t *testing.T) {
 	html := `<p>See <a data-mention-id="target-1" href="/e/target-1">@Target</a> for details.</p>`
 	entityRepo := &mockEntityRepo{
