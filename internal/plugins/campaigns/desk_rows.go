@@ -539,7 +539,7 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 			parts = append(parts, plural(a.Moves, "stash request", "stash requests"))
 		}
 		out = append(out, NeedsYouItem{
-			ID: "armory", Lead: "Armory", Rest: strings.Join(parts, " · "),
+			ID: "buying", Lead: "Armory", Rest: strings.Join(parts, " · "),
 			URL: deskHref(c.ID, "/armory/stashes"), Count: a.Buys + a.Moves,
 		})
 	}

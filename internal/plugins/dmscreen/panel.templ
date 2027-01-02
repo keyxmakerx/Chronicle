@@ -165,7 +165,7 @@ templ sectionBody(v *View, id string, csrf string) {
 				// with their own Allow and Refuse.
 				<div class="dms-blk dms-wfy" data-dms-wfy>
 					<span class="dms-lbl">Waiting for you</span>
-					<div data-widget="waiting-list" data-url={ "/campaigns/" + v.CampaignID + "/waiting/list?without=armory,asks" }></div>
+					<div data-widget="waiting-list" data-url={ "/campaigns/" + v.CampaignID + "/waiting/list?without=buying,asks" }></div>
 				</div>
 			}
 			if v.Requests != nil || len(v.LevelUpPicks) > 0 {

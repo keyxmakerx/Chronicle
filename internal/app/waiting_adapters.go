@@ -383,7 +383,7 @@ func (a waitingRequests) Requests(ctx context.Context, campaignID, ownerID strin
 			w.Title, w.Why = pick("Your AI asks for a change", "Your AI asks for changes"), r.Rest+". Nothing changes until you say yes."
 		case "entries":
 			w.Title = pick("A player’s own entry waits for you", "Players’ own entries wait for you")
-		case "armory":
+		case "buying":
 			w.Title = pick("A player wants to buy or move something", "Players want to buy or move things")
 		case "sheets":
 			w.Title = pick("A sheet changed in Foundry", "Sheets changed in Foundry")
