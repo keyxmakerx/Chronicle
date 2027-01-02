@@ -92,6 +92,38 @@ type EveningSource interface {
 	Answer(ctx context.Context, campaignID string, v permissions.Viewer, key, answer string) error
 }
 
+// recapLines are sentences for the recap from what the Director kept: each
+// fight and test with the end it was given, then where the party stopped.
+// Players' lines stand in the margin themselves. The line for next time is the
+// Director's own, and a test that was not played never happened.
+func (e *Evening) recapLines() []string {
+	var out []string
+	for _, m := range e.Moments {
+		if m.LeftOut || m.Kind == MomentLines || m.Answer == NotPlayed || strings.TrimSpace(m.Name) == "" {
+			continue
+		}
+		line := sentence(m.Name)
+		if m.Answer != "" {
+			line += " " + sentence(m.Answer)
+		}
+		out = append(out, line)
+	}
+	if e.Where != "" {
+		// Written as a label, since it may be a place's name or a phrase.
+		out = append(out, sentence("Where the party stopped: "+e.Where))
+	}
+	return out
+}
+
+// sentence ends words with a full stop unless they end themselves.
+func sentence(words string) string {
+	words = strings.TrimSpace(words)
+	if strings.HasSuffix(words, ".") || strings.HasSuffix(words, "!") || strings.HasSuffix(words, "?") || strings.HasSuffix(words, "…") {
+		return words
+	}
+	return words + "."
+}
+
 // eveningNotes is what the night's own row keeps.
 type eveningNotes struct {
 	// LeftOut are the keys of the moments kept out of the recap.

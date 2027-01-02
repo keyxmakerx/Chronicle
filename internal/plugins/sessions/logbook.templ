@@ -17,6 +17,7 @@ import (
 templ logbookPage(v logbookView) {
 	@layouts.App("The logbook - " + v.CampaignName) {
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/logbook.css") }/>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/css/evening.css") }/>
 		@layouts.AppFrame() {
 			@components.Breadcrumbs([]components.BreadcrumbItem{
 				{Label: v.CampaignName, Href: "/campaigns/" + v.CampaignID},
@@ -139,6 +140,9 @@ templ logbookNight(v logbookView, n logbookEntry) {
 			if n.Detail != nil {
 				@logbookFacts(v, n, n.Detail)
 			}
+			if n.Detail != nil && n.Detail.Tools.evening() == eveningOpen && !n.Writing {
+				@logbookEvening(n, n.Detail.Tools, false)
+			}
 			if n.Writing {
 				@logbookEditor(v, n, n.Detail.Tools)
 			} else if n.HTML != "" {
@@ -170,9 +174,9 @@ templ logbookNight(v logbookView, n logbookEntry) {
 				@logbookToolsRow(v, n)
 			}
 		</div>
-		if len(n.Margin) > 0 || len(n.Pages) > 0 || (n.Detail != nil && n.Detail.LineDate != "") {
+		if len(n.Margin) > 0 || len(n.Pages) > 0 || n.hasMarginTools() {
 			<div class="lb-side">
-				if len(n.Margin) > 0 || (n.Detail != nil && n.Detail.LineDate != "") {
+				if len(n.Margin) > 0 || n.hasMarginTools() {
 					@logbookMargin(v, n)
 				}
 				if len(n.Pages) > 0 {
@@ -284,6 +288,18 @@ templ logbookFacts(v logbookView, n logbookEntry, d *logbookDetail) {
 	}
 }
 
+// logbookEvening is where the Director ends the night, filled by
+// static/js/evening.js.
+templ logbookEvening(n logbookEntry, t *logbookTools, folded bool) {
+	<section
+		class={ templ.KV("lb-evening", !folded) }
+		aria-label="The evening"
+		data-widget="evening"
+		data-url={ t.EveningURL }
+		data-date={ n.Date }
+	></section>
+}
+
 // logbookAnswer is Going, Maybe and Can't, answered where the night stands.
 templ logbookAnswer(v logbookView, n logbookEntry) {
 	<div class="lb-ask" data-widget="coming-up">
@@ -390,7 +406,10 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 				if t != nil && t.CanEdit {
 					<button type="button" class="quiet-word" data-dialog={ id + "-edit" } onclick="(function(b){var d=document.getElementById(b.getAttribute('data-dialog'));if(d)d.showModal();})(this)">Edit night</button>
 				}
-				if t != nil && t.CanComplete {
+				if t.evening() == eveningKept {
+					<button type="button" class="quiet-word" aria-expanded="false" aria-controls={ id + "-evening" } data-lb-fold>The evening</button>
+				}
+				if t != nil && t.CanComplete && t.evening() != eveningOpen {
 					// Sends only {status}: every other field keeps its value.
 					<button
 						type="button"
@@ -432,6 +451,11 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 			@nightPictureBox(v.CC, n.ID, t.Picture, v.CSRFToken)
 		</div>
 	}
+	if t.evening() == eveningKept && !n.Writing {
+		<div class="lb-fold" id={ id + "-evening" } hidden>
+			@logbookEvening(n, t, true)
+		</div>
+	}
 	if t != nil && !n.Writing && t.CanSetPresence {
 		<div class="lb-fold" id={ id + "-came" } data-lb-came-list data-url={ t.PresenceURL } data-date={ n.Date } role="group" aria-label="Who came" hidden>
 			for _, m := range n.There {
@@ -455,6 +479,20 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 // reader adds theirs.
 templ logbookMargin(v logbookView, n logbookEntry) {
 	<div class="lb-margin" data-lb-margin>
+		if n.Writing && n.Detail != nil && len(n.Detail.Kept) > 0 {
+			<p class="lb-cap cb-group">From the evening</p>
+			<p class="lb-note">Only the { layouts.GMTerm(ctx) } sees these until you use one.</p>
+			<ul class="lb-kept">
+				for _, words := range n.Detail.Kept {
+					<li class="lb-say" data-lb-say data-kind="evening">
+						<div class="lb-words" data-lb-words><p>{ words }</p></div>
+						<div class="lb-by">
+							<button type="button" class="quiet-word lb-use" data-lb-use>Use</button>
+						</div>
+					</li>
+				}
+			</ul>
+		}
 		if len(n.Margin) > 0 {
 			<p class="lb-cap cb-group">The party’s margin</p>
 			<ul>

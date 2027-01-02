@@ -4852,6 +4852,7 @@ func (a *App) RegisterRoutes() {
 			{Name: "session-edit", Scripts: []string{"js/session_edit.js"}},
 			{Name: "night-date", Scripts: []string{"js/night_date.js"}},
 			{Name: "night-picture", Scripts: []string{"js/night_picture.js"}},
+			{Name: "evening", Scripts: []string{"js/evening.js"}},
 		},
 	})
 	// Game-night links open the real-world calendar; with the calendar plugin
