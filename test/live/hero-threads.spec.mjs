@@ -177,7 +177,7 @@ test('a hero thread nudges the Director, and its player reads only their own wor
     body.append('name', 'Night of ' + d);
     body.append('scheduled_date', d);
     const x = await Chronicle.apiFetch(base + '/sessions', { method: 'POST', body, headers: { 'HX-Request': 'true' } });
-    return (x.headers.get('HX-Redirect') || '').split('/').pop();
+    return ((x.headers.get('HX-Redirect') || '').match(/night=([0-9a-f-]{36})/) || [])[1];
   }, [K, date]);
   const played = [];
   for (const n of [-22, -15, -8, -1]) {
