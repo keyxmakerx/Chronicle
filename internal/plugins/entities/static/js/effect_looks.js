@@ -57,6 +57,10 @@
   var KINDS = ['weapon', 'magic', 'psionic', 'other'];
   var KIND_NAMES = { weapon: 'Weapons', magic: 'Spells', psionic: 'Mind powers', other: 'Everything else' };
   var VERBS = { bleeding: 'cause bleeding', dazed: 'daze', frightened: 'frighten', restrained: 'restrain', slowed: 'slow', weakened: 'weaken' };
+  // What an ability can do on the board in Foundry, as the module keys it
+  // (its _move-fx.mjs). Left out, the module goes by the ability's words.
+  var MOVES = [['leap', 'Leap'], ['charge', 'Charge'], ['burrow', 'Under the floor'], ['wave', 'Wave through the floor'], ['guard', 'Stepping in'],
+    ['roar', 'Roar'], ['rise', 'Called up from the floor'], ['mob', 'The whole squad strikes'], ['shadow', 'Its shadow comes first'], ['window', 'Window of light'], ['none', 'No move']];
   function kindOf(keywords) {
     var ks = (Array.isArray(keywords) ? keywords : String(keywords || '').split(',')).map(function (x) { return String(x).trim().toLowerCase(); });
     for (var i = 0; i < 3; i++) if (ks.indexOf(['psionic', 'magic', 'weapon'][i]) >= 0) return ['psionic', 'magic', 'weapon'][i];
@@ -140,6 +144,10 @@
       return '<select class="efl-sel" data-efl-ablook="' + esc(ab) + '" data-efl-k="' + k + '" aria-label="' + esc(condName(k) + ' look for ' + ab) + '">' +
         P.looksFor(k).map(function (x) { return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(lookName(x)) + '</option>'; }).join('') + '</select>';
     }
+    function moveSelect(ab, v) {
+      return '<label class="efl-addk"><span class="efl-cap">On the board in Foundry</span><select class="efl-sel" data-efl-move="' + esc(ab) + '"><option value="">By its own words</option>' +
+        MOVES.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === v ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</select></label>';
+    }
     function abilitiesHtml() {
       var abs = cur.abilities || {}, names = Object.keys(abs).sort();
       var rows = names.map(function (ab) {
@@ -151,7 +159,7 @@
             return '<li class="efl-pair"><span class="efl-pair-k">' + esc(condName(k)) + '</span>' + lookSelect(ab, k, m[k]) +
               '<canvas class="efl-mini" aria-hidden="true" data-efl-mini="' + k + '" data-efl-look="' + esc(m[k]) + '"></canvas>' +
               '<button type="button" class="efl-x" data-efl-unpair="' + esc(ab) + '" data-efl-k="' + k + '" aria-label="' + esc('Remove ' + condName(k) + ' from ' + ab) + '"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></li>';
-          }).join('') + '</ul>' +
+          }).join('') + '</ul>' + moveSelect(ab, m.move) +
           (free.length ? '<label class="efl-addk"><span class="efl-cap">Add a condition</span><select class="efl-sel" data-efl-addk="' + esc(ab) + '"><option value="">Choose…</option>' +
             free.map(function (k) { return '<option value="' + k + '">' + condName(k) + '</option>'; }).join('') + '</select></label>' : '') +
           '</li>';
@@ -457,6 +465,7 @@
       var t = e.target;
       if (t.hasAttribute('data-efl-guess')) change(function () { if (t.checked) delete cur.no_guess; else cur.no_guess = true; });
       else if (t.hasAttribute('data-efl-ablook')) { var ab = t.getAttribute('data-efl-ablook'), k = t.getAttribute('data-efl-k'); change(function () { cur.abilities[ab][k] = t.value; }); }
+      else if (t.hasAttribute('data-efl-move')) { var ab3 = t.getAttribute('data-efl-move'); change(function () { if (t.value) cur.abilities[ab3].move = t.value; else delete cur.abilities[ab3].move; }); }
       else if (t.hasAttribute('data-efl-addk') && t.value) { var a2 = t.getAttribute('data-efl-addk'), k2 = t.value; change(function () { cur.abilities[a2][k2] = P.looksFor(k2)[0]; }); }
       else if (t.hasAttribute('data-efl-rename')) rename(t.getAttribute('data-efl-rename'), t.value);
     });

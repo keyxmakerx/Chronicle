@@ -1,7 +1,7 @@
 // Copied unchanged from the Chronicle Sync Foundry module (scripts/_restrained-looks.mjs), only the
 // import paths ending in .js; change it there and copy it again (tools/copy-foundry-looks.sh).
 /**
- * The five looks for restrained, signed on the restrained card as variants:
+ * The five looks for restrained:
  * iron manacles, stone shackles, a soft rope net, plain drawn lines, and
  * ghostly cuffs bound by the caster.
  * Which one shows follows whatever restrained the token (restrainedVariant

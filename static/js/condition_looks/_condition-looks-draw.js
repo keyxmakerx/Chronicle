@@ -5,9 +5,8 @@
  * it runs on every client and needs no Foundry: a real cut and blood for
  * bleeding, drawn stars for dazed, a clock for slowed, one of four looks for
  * restrained (_restrained-looks.mjs), and for frightened a shadow stretched away from the source of
- * the fear with a shiver. Signed as "Your mix" on the condition looks card.
- * Weakened drains the token's colour (tokenDrain) with grey motes falling
- * off it, the option Key Maker picked on the restrained and weakened card.
+ * the fear with a shiver. Weakened drains the token's colour (tokenDrain)
+ * with grey motes falling off it.
  *
  * Everything is drawn in a token of radius R (34) round (x, y); the caller
  * scales the context to the real token. Time comes only from the frame
