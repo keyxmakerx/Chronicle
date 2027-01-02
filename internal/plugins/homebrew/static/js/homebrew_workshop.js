@@ -2,8 +2,8 @@
  * homebrew_workshop.js: the Homebrew Workshop. A Director builds a recipe here: parts
  * (trackers, clocks and the kinds other plugins register) wired by When/Then
  * rules. Left is the library and the palette, the middle is a canvas of
- * cards the Director can pan, zoom and arrange, the right is the inspector
- * for the selected card.
+ * cards the Director can pan, zoom and arrange, or the same rules written out
+ * as sentences (drawList); the right is the inspector for what is selected.
  *
  * The catalog decides what can be added: nothing here knows a game system,
  * and the server checks every save against the same catalog. A card's settings
@@ -522,6 +522,22 @@
   // TEST_RETRY names each retry rule as the inspector offers it.
   var TEST_RETRY = [['manual', 'When you allow it'], ['respite', 'After a respite'], ['any', 'Any time']];
 
+  // midSentence writes a catalog label after a "When" or a "then": its first
+  // letter goes small, unless the word is capitals, such as AI.
+  function midSentence(label) {
+    var t = String(label || '');
+    return /^[A-Z](?![A-Z])/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  }
+
+  // findIn keeps the entries whose label holds every word typed.
+  function findIn(defs, typed) {
+    var words = String(typed || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return defs.filter(function (d) {
+      var l = d.label.toLowerCase();
+      return words.every(function (w) { return l.indexOf(w) >= 0; });
+    });
+  }
+
   // readsAsTrue says whether a tell sits under a failing result, where the
   // words are the wrong answer the hero takes for true.
   function readsAsTrue(action, result) { return action === 'tell' && !!result && result.success === false; }
@@ -544,7 +560,7 @@
     bounds: bounds, clampV: clampV, nowText: nowText, simStart: simStart, simSync: simSync, simFire: simFire,
     simRunWaiting: simRunWaiting, simNudge: simNudge, simSetTo: simSetTo, firable: firable, offeredEvents: offeredEvents, whenText: whenText, saysText: saysText,
     fieldShown: fieldShown, tidyFields: tidyFields, stepFits: stepFits, carriedBefore: carriedBefore, freeLabel: freeLabel, errorCard: errorCard,
-    crossesMark: crossesMark, linkable: linkable, linkData: linkData, isLinked: isLinked
+    crossesMark: crossesMark, linkable: linkable, linkData: linkData, isLinked: isLinked, midSentence: midSentence, findIn: findIn
   };
   if (typeof window !== 'undefined') window.HomebrewWorkshop = H;
   if (typeof Chronicle === 'undefined' || !Chronicle.register) return;
@@ -644,6 +660,7 @@
     },
     destroy: function (el) {
       if (window.Chronicle && Chronicle.markClean) Chronicle.markClean('homebrew-workshop');
+      if (el._hbw) closePicker(el._hbw);
       el._hbw = null;
     }
   });
@@ -797,6 +814,8 @@
     S.titleEl = h('h2', 'hbw-h');
     S.wrapEl = h('div', 'hbw-wrap', '', { tabindex: '0', 'aria-label': 'Recipe canvas. Drag to move around; plus and minus zoom.' });
     S.cvEl = h('div', 'hbw-cv');
+    S.listEl = h('div', 'hbw-rules hbw-scroll');
+    S.tabsEl = h('div', 'hbw-tabs', '', { role: 'group', 'aria-label': 'Show the recipe as' });
     S.edgesEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     S.edgesEl.setAttribute('class', 'hbw-edges');
     S.edgesEl.setAttribute('aria-hidden', 'true');
@@ -824,10 +843,12 @@
           S.libEl
         ]),
         S.cvPane = append(h('section', 'hbw-pane hbw-cvpane', '', { 'aria-label': 'Recipe' }), [
-          append(h('div', 'hbw-pane-h'), [S.titleEl]), S.wrapEl
+          append(h('div', 'hbw-pane-h'), [S.titleEl, S.tabsEl]), S.wrapEl, S.listEl
         ]),
-        append(h('section', 'hbw-pane', '', { 'aria-label': 'Inspector' }), [
-          append(h('div', 'hbw-pane-h'), [S.inspTitle]),
+        S.inspPane = append(h('section', 'hbw-pane hbw-inspane', '', { 'aria-label': 'Inspector', tabindex: '-1' }, {
+          keydown: function (e) { if (e.key === 'Escape' && asList(S) && S.sel) { e.stopPropagation(); letGo(S); } }
+        }), [
+          append(h('div', 'hbw-pane-h'), [S.inspTitle, h('button', 'hbw-q hbw-done', 'Done', { type: 'button' }, { click: function () { letGo(S); } })]),
           append(h('div', 'hbw-scroll'), [
             S.inspEl,
             append(h('section', 'hbw-sec', '', { 'aria-label': 'Live preview' }), [h('h3', 'hbw-lab', 'Live preview'), S.prevEl]),
@@ -837,6 +858,7 @@
       ])
     ]);
     panZoom(S);
+    showAs(S, savedView());
   }
 
   function redraw(S, refit) {
@@ -889,8 +911,8 @@
 
   function group(lib, title, help, chips) {
     if (!chips.length) return;
-    append(lib, [append(h('div', 'hbw-g'), [h('h3', 'hbw-lab', title), h('p', 'hbw-muted', help)]),
-      append(h('div', 'hbw-pal'), chips)]);
+    lib.appendChild(append(h('div', 'hbw-palette'), [append(h('div', 'hbw-g'), [h('h3', 'hbw-lab', title), h('p', 'hbw-muted', help)]),
+      append(h('div', 'hbw-pal'), chips)]));
   }
 
   function chip(label, icon, onclick) {
@@ -909,6 +931,8 @@
     var cards = cardsOf(S.cur.doc), sel = cards.filter(function (c) { return c.id === S.sel; })[0];
     if (sel) return { x: Math.round(sel.pos.x + dx), y: Math.round(sel.pos.y + 20) };
     var w = S.wrapEl;
+    // Written out, there is no view to be the middle of: under the last card, in its own column.
+    if (!w.clientWidth) return { x: dx > 0 ? COL.part : COL.when, y: cards.reduce(function (y, c) { return Math.max(y, c.pos.y + ROW); }, 40) };
     return { x: Math.round((w.clientWidth / 2 - S.view.x) / S.view.s - 100), y: Math.round((w.clientHeight / 2 - S.view.y) / S.view.s - 40) };
   }
 
@@ -939,7 +963,7 @@
     doc.layout['r' + i] = spot;
     S.sel = 'r' + i;
     touch(S); redraw(S); reveal(S, S.sel);
-    setStatus(S, 'Now add what it does from Then.');
+    setStatus(S, asList(S) ? 'Now add what it does.' : 'Now add what it does from Then.');
   }
 
   function addStep(S, act) {
@@ -1031,10 +1055,12 @@
     });
     applyView(S);
     drawEdges(S);
+    drawList(S);
   }
 
   function pick(S, id) {
     S.sel = id;
+    markRows(S);
     [].forEach.call(S.cvEl.querySelectorAll('.hbw-card[data-card]'), function (e) {
       var on = e.getAttribute('data-card') === id;
       e.classList.toggle('sel', on);
@@ -1169,6 +1195,11 @@
 
   // reveal pans just enough to bring a card into view, keeping the zoom.
   function reveal(S, id) {
+    if (asList(S)) {
+      var row = rowOf(S, id);
+      if (row) row.scrollIntoView({ block: sheetOpen(S) ? 'start' : 'nearest' });
+      return;
+    }
     var e = S.cvEl.querySelector('[data-card="' + id + '"]'), w = S.wrapEl;
     if (!e || !w.clientWidth) return;
     var pad = 24, s = S.view.s;
@@ -1199,10 +1230,207 @@
     return out;
   }
 
+  // ---------- The recipe written out ----------
+
+  function narrow() { return window.matchMedia('(max-width: 1000px)').matches; }
+  function asList(S) { return S.el.getAttribute('data-view') === 'list'; }
+
+  // savedView is how this browser last showed recipes. Until it has chosen, a
+  // narrow screen reads them as a list, since the map's words are too small there.
+  function savedView() {
+    var v = '';
+    try { v = window.localStorage.getItem('hbw-view') || ''; } catch (e) { /* storage is off */ }
+    return v === 'list' || v === 'map' ? v : narrow() ? 'list' : 'map';
+  }
+
+  function showAs(S, view) {
+    S.el.setAttribute('data-view', view);
+    S.tabsEl.textContent = '';
+    [['list', 'Rules'], ['map', 'Map']].forEach(function (t) {
+      S.tabsEl.appendChild(h('button', 'hbw-tab', t[1], { type: 'button', 'aria-pressed': String(t[0] === view) }, { click: function () {
+        if (S.el.getAttribute('data-view') === t[0]) return;
+        try { window.localStorage.setItem('hbw-view', t[0]); } catch (e) { /* storage is off */ }
+        showAs(S, t[0]);
+        // A part's own widget lies over both views; asking for the other one puts it away.
+        if (S.focusEl) pick(S, null);
+        // Hidden cards have no size, so the wires and the view are worked out once they show.
+        drawEdges(S); fit(S); drawInspector(S);
+        S.tabsEl.querySelector('[aria-pressed="true"]').focus();
+      } }));
+    });
+  }
+
+  function rowOf(S, id) { return S.listEl.querySelector('[data-row="' + id + '"]'); }
+
+  function markRows(S) {
+    [].forEach.call(S.listEl.querySelectorAll('[data-row]'), function (e) {
+      e.setAttribute('aria-pressed', String(e.getAttribute('data-row') === S.sel));
+    });
+  }
+
+  // On a narrow screen the inspector of a pressed line is a sheet at the foot
+  // of the window, so the form comes to the line and not the other way round.
+  // A part with a widget of its own needs the room, so it gets no sheet.
+  function sheetOpen(S) { return asList(S) && !!S.sel && narrow() && !S.focusEl; }
+
+  // letGo puts the line down and brings the recipe's own form back.
+  function letGo(S) {
+    var id = S.sel, at;
+    pick(S, null);
+    at = rowOf(S, id);
+    if (at) at.focus({ preventScroll: true });
+  }
+
+  function pressRow(S, id) {
+    pick(S, id);
+    if (sheetOpen(S)) { S.inspPane.focus({ preventScroll: true }); reveal(S, id); }
+    else if (S.focusEl && narrow()) S.cvPane.scrollIntoView({ block: 'start' });
+  }
+
+  // line is one pressable sentence: a lead word, what it is, and its settings.
+  function line(S, id, cls, lead, title, detail, extra) {
+    var b = h('button', 'hbw-line ' + cls, '', { type: 'button', 'data-row': id, 'aria-pressed': String(id === S.sel) }, { click: function () { pressRow(S, id); } });
+    append(b, [lead && typeof lead === 'string' ? h('span', 'hbw-lead', lead) : lead,
+      append(h('span', 'hbw-say', '', { title: detail ? title + ' \u00b7 ' + detail : null }), [h('span', 'hbw-what', title), detail ? h('span', 'hbw-det', ' \u00b7 ' + detail) : null]), extra]);
+    return b;
+  }
+
+  function oneLine(text) { return String(text || '').split('\n').filter(Boolean).join(' \u00b7 '); }
+
+  // resultLines writes out what each result of a test step does, which a card on the map only counts.
+  function resultLines(S, d) {
+    var ul = h('ul', 'hbw-outs');
+    testResults(S.kits && S.kits[d.action], (d.args || {}).difficulty).forEach(function (r) {
+      var steps = ((d.args || {}).results || {})[r.key] || [];
+      if (!steps.length) return;
+      ul.appendChild(append(h('li'), [h('b', '', (r.range || r.words) + ' '), document.createTextNode(steps.map(function (st) {
+        var a = def(S, 'actions', st.action), p = partOf(S.cur.doc, st.part);
+        return [a ? midSentence(a.label) : st.action, p ? p.label : '', argsText(a && a.fields, st.args, nameOf(S))].filter(Boolean).join(' \u00b7 ');
+      }).join('; '))]));
+    });
+    return ul.children.length ? ul : null;
+  }
+
+  function drawList(S) {
+    var box = S.listEl, doc = S.cur.doc, top = box.scrollTop;
+    // A late answer from the server must not take an open picker away.
+    if (S.picker) { S.listLate = true; return; }
+    box.textContent = '';
+    var parts = h('section', 'hbw-rsec', '', { 'aria-label': 'Parts' });
+    parts.appendChild(h('h3', 'hbw-lab', 'Parts'));
+    if (!doc.parts.length) parts.appendChild(h('p', 'hbw-muted', 'A part is what the rules change, such as a tracker or a clock.'));
+    doc.parts.forEach(function (p) {
+      var f = cardFace(S, { type: 'part', key: p.key });
+      parts.appendChild(line(S, 'p:' + p.key, 'hbw-lpart', fa(f.icon), f.title, oneLine([f.kind.replace(/^Part \u00b7 /, ''), f.body].filter(Boolean).join('\n')),
+        f.see ? append(h('span', 'hbw-see' + (f.see === 'director' ? ' dm' : ''), '', { title: SEE.filter(function (x) { return x[0] === f.see; })[0][1] }), [fa(SEE_ICON[f.see])]) : null));
+    });
+    parts.appendChild(adder(S, 'Add a part', function () { return S.catalog.parts || []; }, function (k) { addPart(S, k); }));
+    var rules = h('section', 'hbw-rsec', '', { 'aria-label': 'Rules' });
+    rules.appendChild(h('h3', 'hbw-lab', 'Rules'));
+    if (!doc.rules.length) rules.appendChild(h('p', 'hbw-muted', 'A rule says what starts it and what it does.'));
+    doc.rules.forEach(function (rule, i) {
+      var f = cardFace(S, { type: 'when', rule: i }), one = h('div', 'hbw-rule' + (f.warn ? ' warn' : ''));
+      one.appendChild(line(S, 'r' + i, 'hbw-lwhen', 'When', midSentence(f.title), oneLine(f.body)));
+      rule.then.forEach(function (d, j) {
+        var t = cardFace(S, { type: 'then', rule: i, step: j }), act = def(S, 'actions', d.action);
+        one.appendChild(line(S, 'r' + i + '.' + j, 'hbw-lthen', t.kind === 'Only if' ? 'only if' : 'then', midSentence(t.title), oneLine(t.body)));
+        if (act && act.inner) append(one, [resultLines(S, d)]);
+      });
+      one.appendChild(adder(S, 'Add a step', function () {
+        return (S.catalog.actions || []).filter(function (a) { return stepFits(S.catalog, rule, a); });
+      }, function (a) {
+        var was = S.sel, n = rule.then.length;
+        S.sel = 'r' + i;
+        addStep(S, a);
+        if (rule.then.length === n) S.sel = was;
+      }));
+      rules.appendChild(one);
+    });
+    rules.appendChild(adder(S, 'Add a rule', function () { return offeredEvents(S.catalog); }, function (e) { addRule(S, e); }, 'When\u2026'));
+    append(box, [parts, rules]);
+    box.scrollTop = top;
+  }
+
+  // adder is a quiet word that opens a picker under itself: a box to type in
+  // and the names that fit, in place of every name on the page at once.
+  function adder(S, label, defs, onpick, lead) {
+    var wrap = h('div', 'hbw-adder', '', null, {
+      keydown: function (e) {
+        if (e.key === 'Escape' && S.picker && S.picker.wrap === wrap) { e.preventDefault(); e.stopPropagation(); closePicker(S, true); }
+      }
+    }), b = quiet(label, function () {
+      var was = S.picker && S.picker.wrap === wrap;
+      closePicker(S);
+      if (!was) openPicker(S, wrap, b, label, defs(), function (d) { added(S, wrap, function () { onpick(d); }); }, lead);
+    });
+    b.insertBefore(fa('fa-plus'), b.firstChild);
+    b.setAttribute('aria-expanded', 'false');
+    wrap.appendChild(b);
+    return wrap;
+  }
+
+  // added runs an addition and hands the focus on, since the picker is gone. A
+  // refusal is said here too: the status line may be far up the page.
+  function added(S, wrap, add) {
+    var old = wrap.querySelector('.hbw-warn');
+    if (old) old.remove();
+    if (S.statusEl.classList.contains('err')) setStatus(S, '');
+    add();
+    if (S.statusEl.classList.contains('err')) {
+      wrap.appendChild(h('p', 'hbw-warn', S.statusEl.textContent));
+      wrap.querySelector('button').focus({ preventScroll: true });
+      return;
+    }
+    if (S.inspPane.contains(document.activeElement)) return;
+    var to = sheetOpen(S) ? S.inspPane : rowOf(S, S.sel);
+    if (to) to.focus({ preventScroll: true });
+  }
+
+  function closePicker(S, refocus) {
+    var k = S.picker;
+    if (!k) return;
+    S.picker = null;
+    document.removeEventListener('pointerdown', k.away, true);
+    k.box.remove();
+    k.btn.setAttribute('aria-expanded', 'false');
+    if (refocus) k.btn.focus();
+    if (S.listLate) { S.listLate = false; drawList(S); }
+  }
+
+  function openPicker(S, wrap, b, label, defs, onpick, lead) {
+    var find = h('input', 'hbw-in', '', { type: 'search', placeholder: 'Find\u2026', 'aria-label': label + ': find by name', autocomplete: 'off' });
+    var ul = h('ul', 'hbw-names'), box = h('div', 'hbw-picker', '', { role: 'group', 'aria-label': label });
+    var draw = function () {
+      var hits = findIn(defs, find.value);
+      ul.textContent = '';
+      hits.forEach(function (d) {
+        ul.appendChild(append(h('li'), [h('button', 'hbw-name', d.label, { type: 'button' }, { click: function () { closePicker(S); onpick(d); } })]));
+      });
+      if (!hits.length) ul.appendChild(h('li', 'hbw-muted', 'Nothing by that name.'));
+    };
+    find.addEventListener('input', draw);
+    find.addEventListener('keydown', function (e) {
+      var first = ul.querySelector('button');
+      if (e.key === 'Enter' && first && find.value.trim()) { e.preventDefault(); first.click(); }
+    });
+    draw();
+    append(box, [lead ? h('span', 'hbw-muted', lead) : null, defs.length > 8 ? find : null, ul]);
+    wrap.appendChild(box);
+    b.setAttribute('aria-expanded', 'true');
+    S.picker = { wrap: wrap, btn: b, box: box, away: function (e) { if (!wrap.contains(e.target)) closePicker(S); } };
+    document.addEventListener('pointerdown', S.picker.away, true);
+    if (window.matchMedia('(pointer: fine)').matches) (defs.length > 8 ? find : ul.querySelector('button') || b).focus();
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
   // ---------- Inspector ----------
 
   function drawInspector(S) {
     var box = S.inspEl, doc = S.cur.doc, sel = S.sel;
+    S.el.toggleAttribute('data-sel', !!sel);
+    // The sheet starts where the page does, beside a sidebar that is docked.
+    var page = document.getElementById('main-content');
+    if (sel && page) S.el.style.setProperty('--hb-left', Math.max(0, page.getBoundingClientRect().left) + 'px');
     unmountIn(box);
     box.textContent = '';
     ownerPanel(S);
@@ -1275,13 +1503,14 @@
   function ownerPanel(S) {
     var p = (S.sel || '').indexOf('p:') === 0 ? partOf(S.cur.doc, S.sel.slice(2)) : null, k = p && def(S, 'parts', p.kind);
     var want = k && k.widget ? p.key : '';
+    S.el.toggleAttribute('data-own', !!want);
     if (S.focusEl && S.focusKey === want) return;
     if (S.focusEl) { unmountIn(S.focusEl); S.focusEl.remove(); S.focusEl = null; S.focusKey = ''; }
     S.ownerRun = null; S.ownerBtn.hidden = true; S.saveBtn.classList.add('hbw-primary');
     if (!want) return;
     S.focusKey = want;
     S.focusEl = append(h('div', 'hbw-focus', '', { role: 'region', 'aria-label': p.label }), [
-      append(h('div', 'hbw-row'), [quiet('Back to the canvas', function () { S.sel = null; drawCanvas(S); drawInspector(S); })]),
+      append(h('div', 'hbw-row'), [quiet('Back to the recipe', function () { S.sel = null; drawCanvas(S); drawInspector(S); })]),
       ownerMount(S, p, k, 'canvas')
     ]);
     S.cvPane.appendChild(S.focusEl);
@@ -1296,7 +1525,9 @@
     var c = S.cur;
     append(box, [
       labelled('Recipe name', input('text', c.name, function (v) { c.name = v.trim() || 'Untitled recipe'; changed(S); drawLibrary(S); }, { maxlength: '80' })),
-      h('p', 'hbw-muted', 'A recipe is parts, such as a tracker or a clock, and rules that change them. Add a part from the left, then a When to start a rule and a Then for what it does. Click any card to edit it.'),
+      h('p', 'hbw-muted', 'A recipe is parts, such as a tracker or a clock, and rules that change them. ' + (asList(S)
+        ? 'Add a part, then a rule: what starts it and what it does. Press any line to change it.'
+        : 'Add a part from the left, then a When to start a rule and a Then for what it does. Click any card to edit it.')),
       h('p', 'hbw-muted', 'Its rules work at the table from the moment you save. What needs your yes waits in the Homebrew drawer on the DM Screen.'),
       append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function (e) { remove(S, e.currentTarget); }, 'hbw-danger')])
     ]);
@@ -1742,7 +1973,7 @@
       h('p', 'hbw-muted', rule.timing === 'held' ? 'It waits in the Homebrew drawer until you run it.'
         : rule.timing === 'encounter_end' ? 'It waits until the fight is over, here or in Foundry, and then runs by itself. Steps that are your call stay in the Homebrew drawer.'
           : waitsForYou(S.catalog, rule) ? 'It waits in the Homebrew drawer until you run it, because one of its steps is your call.' : 'It happens as soon as the When does.'),
-      rule.then.length ? null : h('p', 'hbw-warn', 'This rule does nothing yet. Add a Then from the left.'),
+      rule.then.length ? null : h('p', 'hbw-warn', asList(S) ? 'This rule does nothing yet. Add a step under it.' : 'This rule does nothing yet. Add a Then from the left.'),
       append(h('div', 'hbw-row'), [i ? quiet('Move up', function () { move(S, S.cur.doc.rules, i, 'r' + (i - 1)); }) : null, quiet('Remove this rule', function () {
         keepPlaces(S.cur.doc, function () { S.cur.doc.rules.splice(i, 1); });
         S.sel = null; touch(S); redraw(S);
@@ -1794,7 +2025,7 @@
       }));
     }
     box.appendChild(h('span', 'hbw-lab', 'Then, by result'));
-    box.appendChild(h('p', 'hbw-muted', 'Each result runs its own steps. Add any step from the left, or pick one here.'));
+    box.appendChild(h('p', 'hbw-muted', 'Each result runs its own steps. Pick them here.'));
     testResults(kit, a.difficulty).forEach(function (r) { resultBox(S, box, act, a, r); });
     box.appendChild(seg('Trying again', TEST_RETRY, a.retry, function (v) { a.retry = v; changed(S); drawInspector(S); }));
     box.appendChild(h('p', 'hbw-muted', a.retry === 'manual' ? 'The hero can\u2019t try this again until you press Allow another try in the Homebrew drawer.'
@@ -1914,6 +2145,8 @@
   function peek(S, id, on) {
     var c = S.cvEl.querySelector('[data-card="' + id + '"]');
     if (c) c.classList.toggle('peek', on);
+    var row = rowOf(S, id);
+    if (row) row.classList.toggle('peek', on);
   }
 
   // flash lights the cards a run went through, one after another, so the
@@ -1923,9 +2156,11 @@
     ids.forEach(function (id, i) {
       window.setTimeout(function () {
         var c = S.cvEl.querySelector('[data-card="' + id + '"]');
-        if (!c) return;
-        c.classList.add('flash');
-        window.setTimeout(function () { c.classList.remove('flash'); }, reduce ? 1200 : 700);
+        [c, rowOf(S, id)].forEach(function (e) {
+          if (!e) return;
+          e.classList.add('flash');
+          window.setTimeout(function () { e.classList.remove('flash'); }, reduce ? 1200 : 700);
+        });
       }, reduce ? 0 : i * 160);
     });
   }
@@ -2002,7 +2237,7 @@
   // watches a number, that number landing on its value.
   function tryIt(S) {
     var doc = S.cur.doc, cat = S.catalog, st = S.sim;
-    if (!doc.rules.length) { setStatus(S, 'Add a When from the left to have something to try.'); return; }
+    if (!doc.rules.length) { setStatus(S, 'Add a rule to have something to try.'); return; }
     var r = doc.rules[0], ev = def(S, 'events', r.when.event), lit;
     if (ev && ev.preview && st.v[r.when.part] != null) {
       var p = partOf(doc, r.when.part), at = Number(r.when.args[ev.preview.arg]);

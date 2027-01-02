@@ -526,3 +526,14 @@ test('a new part\u2019s name is free, and a refused save points at its card', ()
     assert.equal(H.errorCard(doc, msg), want, String(msg));
   }
 });
+
+test('a rule reads as a sentence, and a picker finds a step by any of its words', () => {
+  const { H } = load();
+  assert.equal(H.midSentence('A tracker reaches'), 'a tracker reaches');
+  assert.equal(H.midSentence('AI writes'), 'AI writes');
+  assert.equal(H.midSentence(undefined), '');
+  const defs = [{ label: 'Step a tracker' }, { label: 'Tell the hero' }, { label: 'Draw cards for the hero' }];
+  assert.deepEqual(plain(H.findIn(defs, 'hero draw')).map((d) => d.label), ['Draw cards for the hero']);
+  assert.equal(H.findIn(defs, ' ').length, 3);
+  assert.equal(H.findIn(defs, 'moon').length, 0);
+});
