@@ -185,37 +185,6 @@ func TestMarkCompleteCarriesSkippedNights(t *testing.T) {
 	}
 }
 
-// A night set back to planned and marked played again must not run the series
-// twice.
-func TestMarkCompleteAgainMakesNoSecondSeries(t *testing.T) {
-	done := weeklySeries("2026-12-10")
-	done.Status = StatusCompleted
-	other := weeklySeries("2026-12-17")
-	other.ID, other.Name = "s9", "Another series"
-	mine := weeklySeries("2026-12-17")
-	mine.ID = "s2"
-	tests := []struct {
-		name string
-		rows []Session
-		want int
-	}{
-		{"the first time", []Session{done, other}, 1},
-		{"again", []Session{done, other, mine}, 0},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			made := 0
-			svc := newTestSessionService(&mockSessionRepo{
-				createFn:         func(context.Context, string, *Session) error { made++; return nil },
-				listByCampaignFn: func(context.Context, string) ([]Session, error) { return tc.rows, nil },
-			}).(*sessionService)
-			if _, err := svc.generateNextOccurrence(context.Background(), &done); err != nil || made != tc.want {
-				t.Errorf("made %d nights (%v), want %d", made, err, tc.want)
-			}
-		})
-	}
-}
-
 func TestScheduleMoved(t *testing.T) {
 	d1, d2, t1, t2, z := "2026-12-10", "2026-12-12", "19:00", "20:00", "America/Chicago"
 	tests := []struct {

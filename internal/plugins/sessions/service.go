@@ -1200,19 +1200,6 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 		}
 	}
 
-	// A night set back to planned and marked played again already made its
-	// next one; a second would run the series twice. An unreadable list must
-	// not stop the series.
-	list, err := s.repo.ListByCampaign(ctx, completed.CampaignID)
-	if err != nil {
-		slog.Warn("looking for the series' next night", slog.String("session_id", completed.ID), slog.Any("error", err))
-	}
-	for _, n := range list {
-		if n.ID != completed.ID && n.IsRecurring && n.Name == completed.Name && strPtrVal(n.ScheduledDate) == nextDate {
-			return nil, nil
-		}
-	}
-
 	next := &Session{
 		ID:            generateUUID(),
 		CampaignID:    completed.CampaignID,
@@ -1272,7 +1259,7 @@ func (s *sessionService) generateNextOccurrence(ctx context.Context, completed *
 	// Recaps written ahead for later nights belong to the continuing row. A
 	// failure leaves them readable on the played row, on their own dates, and
 	// must not stop what follows marking a night played.
-	err = s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
+	err := s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
 	if err != nil {
 		// Most failures here are a lock conflict that clears at once.
 		err = s.repo.HandOnNightRecaps(ctx, completed.ID, next.ID, nextDate)
