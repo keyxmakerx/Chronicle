@@ -7481,14 +7481,15 @@ func (a *App) RegisterRoutes() {
 
 	// Game-system widget panels under NPC page titles (manifest entity_panels).
 	// Crafting adds the Drops panel on the same NPC and creature pages.
-	entityHandler.SetSystemPanelResolver(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
+	// Encounters puts "Try it in a fight" first on the same pages.
+	entityHandler.SetSystemPanelResolver(withTryPanel(withDropsPanel(newSystemPanelResolver(systemHandler, characterListService), characterListService,
 		func(ctx context.Context, campaignID string) bool {
 			if !a.PluginHealth.IsHealthy(crafting.PluginSlug) {
 				return false
 			}
 			on, err := addonService.IsEnabledForCampaign(ctx, campaignID, crafting.AddonSlug)
 			return err == nil && on
-		}))
+		}), characterListService, func() bool { return a.PluginHealth.IsHealthy(encounters.PluginSlug) }))
 
 	// Per-page game-system state. system_state.updated is not a change-feed
 	// type, so the recording wrapper passes it straight to the hub. Kept for
@@ -8089,6 +8090,7 @@ func (a *App) RegisterRoutes() {
 		if rollsPower != nil {
 			rollsPower.layers, rollsPower.addons = layersSvc, addonService
 		}
+		encounterPages.layers, encounterPages.addons = layersSvc, addonService
 		transformations.RegisterRoutes(e, transformations.NewHandler(layersSvc), campaignService, authService, addonService)
 		syncAPIHandler.SetLayersReader(&transformationsLayersSyncAdapter{svc: layersSvc, pages: entityService})
 		if ts, ok := entityService.(interface{ SetTokenStates(entities.TokenStates) }); ok {
@@ -8236,6 +8238,7 @@ func (a *App) RegisterRoutes() {
 		Widgets: []PluginWidget{
 			{Name: "encounters", Scripts: []string{"js/creature_fold.js", "js/encounters.js"}},
 			{Name: "encounter-run", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js"}},
+			{Name: "encounter-try", Scripts: []string{"js/creature_fold.js", "js/encounter_run.js", "js/encounter_try.js"}},
 		},
 	})
 	// The log of played fights; nil while the plugin is degraded.
@@ -8289,6 +8292,12 @@ func (a *App) RegisterRoutes() {
 		}
 		runHandler := encounters.NewRunHandler(runSvc)
 		encounters.RegisterRunRoutes(e, runHandler, campaignService, authService)
+		// Practice fights: their own table and service, wired to no listener,
+		// change hook or publisher, so a practice reaches no one else. The
+		// run repository is passed only to read the pools a fight starts from.
+		practiceSvc := encounters.NewPracticeService(encounters.NewPracticeRepository(a.DB),
+			encounters.NewRunRepository(a.DB), encounterSvc, encounterPages)
+		encounters.RegisterPracticeRoutes(e, encounters.NewPracticeHandler(practiceSvc), campaignService, authService)
 		// The Fight tab of the Foundry frame's DM Screen.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			encounters.RegisterRunAppRoutes(notesApp, runHandler)

@@ -136,6 +136,12 @@ type SystemManifest struct {
 	// replacing it, and it is not tied to an entity type of this manifest.
 	EntityPanels []EntityPanelDef `json:"entity_panels,omitempty"`
 
+	// FightPractice says which of this manifest's widgets can run inside a
+	// practice fight, where nothing may reach the table. Nil means none can,
+	// so a practice shows a creature's numbers without its stat block and a
+	// hero without abilities. An older Chronicle ignores the key.
+	FightPractice *FightPracticeDef `json:"fight_practice,omitempty"`
+
 	// Terms are the words the system uses for Chronicle's own roles, so a
 	// campaign reads in its game's language.
 	Terms *ManifestTerms `json:"terms,omitempty"`
@@ -227,6 +233,23 @@ const (
 
 // EntityPanelDef mounts one of this manifest's widgets on matching pages of
 // campaigns that have the system enabled.
+// FightPracticeDef is the manifest's fight_practice block. A widget listed
+// here promises that, mounted inside an element carrying data-practice, it
+// rolls only for the person looking and writes nothing: no roll log, chat,
+// sheet or used ability. Chronicle trusts that promise only for widgets the
+// manifest lists; every other stat block stays out of a practice.
+type FightPracticeDef struct {
+	// PrivateRolls are entity_panels widgets that keep to the promise.
+	PrivateRolls []string `json:"private_rolls,omitempty"`
+	// HeroView is a widget that draws one hero's numbers and abilities in a
+	// practice fight's line. It keeps the same promise.
+	HeroView string `json:"hero_view,omitempty"`
+	// HeroStamina and HeroStaminaNow are the hero page fields that fill a
+	// practice hero line's Stamina: its most, and what it stands at.
+	HeroStamina    string `json:"hero_stamina,omitempty"`
+	HeroStaminaNow string `json:"hero_stamina_now,omitempty"`
+}
+
 type EntityPanelDef struct {
 	// Widget is the slug of a widget declared in this manifest's widgets list.
 	Widget string `json:"widget"`
@@ -1586,6 +1609,10 @@ func ValidateManifest(m *SystemManifest) error {
 		return fmt.Errorf("entity_panels: %w", err)
 	}
 
+	if err := validateFightPractice(m); err != nil {
+		return fmt.Errorf("fight_practice: %w", err)
+	}
+
 	if err := validateTerms(m.Terms); err != nil {
 		return fmt.Errorf("terms: %w", err)
 	}
@@ -1641,6 +1668,36 @@ func validateEntityPanels(m *SystemManifest) error {
 		}
 		if p.AppliesTo != EntityPanelAppliesNPC && p.AppliesTo != EntityPanelAppliesCreature {
 			return fmt.Errorf("panel %d: applies_to %q is not supported (only %q or %q)", i, p.AppliesTo, EntityPanelAppliesNPC, EntityPanelAppliesCreature)
+		}
+	}
+	return nil
+}
+
+// validateFightPractice checks that fight_practice names only widgets this
+// manifest ships and field keys shaped like keys.
+func validateFightPractice(m *SystemManifest) error {
+	fp := m.FightPractice
+	if fp == nil {
+		return nil
+	}
+	shipped := map[string]bool{}
+	for _, w := range m.Widgets {
+		shipped[w.Slug] = true
+	}
+	if len(fp.PrivateRolls) > maxEntityPanels {
+		return fmt.Errorf("private_rolls: at most %d widgets", maxEntityPanels)
+	}
+	for i, w := range fp.PrivateRolls {
+		if !shipped[w] {
+			return fmt.Errorf("private_rolls %d: widget %q must match a widgets[].slug declared in this manifest", i, w)
+		}
+	}
+	if fp.HeroView != "" && !shipped[fp.HeroView] {
+		return fmt.Errorf("hero_view: widget %q must match a widgets[].slug declared in this manifest", fp.HeroView)
+	}
+	for name, k := range map[string]string{"hero_stamina": fp.HeroStamina, "hero_stamina_now": fp.HeroStaminaNow} {
+		if k != "" && !slugPattern.MatchString(k) {
+			return fmt.Errorf("%s: %q must contain only lowercase letters, numbers, hyphens, and underscores", name, k)
 		}
 	}
 	return nil

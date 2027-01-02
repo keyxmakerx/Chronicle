@@ -6,6 +6,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
+	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
 	"github.com/keyxmakerx/chronicle/internal/systems"
 	ws "github.com/keyxmakerx/chronicle/internal/websocket"
 )
@@ -30,6 +33,14 @@ type encountersPageAdapter struct {
 	// sys is the campaign's game system, for its stat block widgets; nil
 	// leaves the fold-out to a page's own fields.
 	sys enabledSystemResolver
+	// layers and addons are set once the transformations plugin is up; while
+	// either is nil a practice reads the page's own numbers.
+	layers interface {
+		ListForPage(ctx context.Context, campaignID, entityID string, v transformations.Viewer) (*transformations.PageLayers, error)
+	}
+	addons interface {
+		IsEnabledForCampaign(ctx context.Context, campaignID, addonSlug string) (bool, error)
+	}
 }
 
 // Access applies the rules the page itself uses: a page of another campaign
@@ -104,7 +115,50 @@ func (a *encountersPageAdapter) PickerTypes(ctx context.Context, campaignID stri
 		Creatures:  unionIDs(creatures, npcs),
 		StatBlocks: a.statBlocks(ctx, campaignID, creatures, npcs),
 		Fight:      a.fightRules(ctx, campaignID),
+		Practice:   a.practiceRules(ctx, campaignID, heroes),
+		Conditions: a.conditionNames(ctx, campaignID),
 	}, nil
+}
+
+// conditionNames is the enabled system's conditions as the DM Screen lists
+// them; nil without a system, a list or its data.
+func (a *encountersPageAdapter) conditionNames(ctx context.Context, campaignID string) []string {
+	if a.sys == nil {
+		return nil
+	}
+	active := a.sys.EnabledSystem(ctx, campaignID)
+	if active == nil || active.Info() == nil || active.Info().DMScreen == nil || active.Info().DMScreen.Conditions == nil {
+		return nil
+	}
+	dp := active.DataProvider()
+	if dp == nil {
+		return nil
+	}
+	items, err := dp.List(active.Info().DMScreen.Conditions.Category)
+	if err != nil {
+		slog.Warn("encounters: conditions unavailable", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return nil
+	}
+	return dmscreen.ConditionNames(items, active.Info().DMScreen.Conditions)
+}
+
+// practiceRules copies the enabled game system's fight_practice block; nil
+// without a system or without the block.
+func (a *encountersPageAdapter) practiceRules(ctx context.Context, campaignID string, heroes []int) *encounters.PracticeRules {
+	if a.sys == nil {
+		return nil
+	}
+	active := a.sys.EnabledSystem(ctx, campaignID)
+	if active == nil || active.Info() == nil || active.Info().FightPractice == nil {
+		return nil
+	}
+	fp := active.Info().FightPractice
+	return &encounters.PracticeRules{
+		PrivateRolls: append([]string{}, fp.PrivateRolls...),
+		HeroView:     fp.HeroView, HeroTypes: heroes,
+		HeroStamina: fp.HeroStamina, HeroStaminaNow: fp.HeroStaminaNow,
+		SystemID: active.Info().ID,
+	}
 }
 
 // fightRules copies the enabled game system's Fight tab rules into the
@@ -189,6 +243,89 @@ func (a *encountersPageAdapter) Fields(ctx context.Context, campaignID string, i
 		}
 	}
 	return out, nil
+}
+
+// LayeredFields is Fields with each page's transformation layers applied
+// to the numbers, the way the hero sheet shows them. With the add-on off, or
+// a page's layers unreadable, that page's own numbers stand.
+func (a *encountersPageAdapter) LayeredFields(ctx context.Context, campaignID string, ids, keys []string, v encounters.Viewer) (map[string]map[string]string, error) {
+	out, err := a.Fields(ctx, campaignID, ids, keys, v)
+	if err != nil || a.layers == nil || a.addons == nil || len(keys) == 0 {
+		return out, err
+	}
+	if on, err := a.addons.IsEnabledForCampaign(ctx, campaignID, transformations.AddonSlug); err != nil || !on {
+		return out, nil
+	}
+	if len(ids) > encounters.MaxRunLines {
+		ids = ids[:encounters.MaxRunLines]
+	}
+	tv := transformations.Viewer{UserID: v.UserID, VisibilityRole: v.VisibilityRole}
+	for _, id := range ids {
+		pl, err := a.layers.ListForPage(ctx, campaignID, id, tv)
+		if err != nil || pl == nil || len(pl.Layers) == 0 {
+			if err != nil && apperror.SafeCode(err) != 404 && apperror.SafeCode(err) != 403 {
+				slog.Warn("encounters: a hero's layers unavailable; using the page's numbers", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			}
+			continue
+		}
+		// A layer may set a key from another field ("@might"), so those are
+		// read too; only the keys asked for go back.
+		own := out[id]
+		if more := layerRefs(pl.Layers, keys); len(more) > 0 {
+			extra, err := a.Fields(ctx, campaignID, []string{id}, append(append([]string{}, keys...), more...), v)
+			if err != nil {
+				slog.Warn("encounters: a hero's fields unavailable; using the page's numbers", slog.String("campaign_id", campaignID), slog.Any("error", err))
+				continue
+			}
+			own = extra[id]
+		}
+		if got := layeredFieldText(own, keys, pl.Layers); len(got) > 0 {
+			out[id] = got
+		} else {
+			delete(out, id)
+		}
+	}
+	return out, nil
+}
+
+// layerRefs is the fields the layers' "@key" values name that keys leaves
+// out.
+func layerRefs(layers []transformations.Layer, keys []string) []string {
+	have := map[string]bool{}
+	for _, k := range keys {
+		have[k] = true
+	}
+	var out []string
+	for _, l := range layers {
+		for _, c := range l.Changes {
+			var ref string
+			if c.Op != transformations.OpSet || json.Unmarshal(c.Value, &ref) != nil || !strings.HasPrefix(ref, "@") {
+				continue
+			}
+			if k := ref[1:]; k != "" && !have[k] {
+				have[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// layeredFieldText is one page's field text with the layers applied to the
+// keys' numbers, only those keys; a key with no number is left out.
+func layeredFieldText(own map[string]string, keys []string, layers []transformations.Layer) map[string]string {
+	raw := map[string]any{}
+	for k, s := range own {
+		raw[k] = s
+	}
+	num := layeredNumbers(raw, layers)
+	want := map[string]string{}
+	for _, k := range keys {
+		if n, ok := num(k); ok {
+			want[k] = strconv.Itoa(n)
+		}
+	}
+	return want
 }
 
 // Heroes walks every page of typeIDs the viewer may see, a page of results

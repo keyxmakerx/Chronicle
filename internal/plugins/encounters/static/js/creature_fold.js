@@ -10,9 +10,14 @@
  * may not see never arrives.
  *
  * Chronicle.CreatureFold.build(opts) makes a fold, opts = {campaignId,
- * entityId, name, statBlocks}; the caller places it and keeps it across
+ * entityId, name, statBlocks, practice}; the caller places it and keeps it across
  * redraws, and dispose(box) takes it away. nameButton draws the row's name
  * as the fold's switch.
+ *
+ * In a practice fight (opts.practice) the fold and the stat block's mount
+ * carry data-practice, which a game system's widget checks as it rolls so
+ * the roll stays with the viewer. The practice only passes stat blocks the
+ * game system vouches for; without one the fold shows the page's numbers.
  */
 (function () {
   'use strict';
@@ -100,6 +105,7 @@
     mount.setAttribute('data-entity-id', opts.entityId);
     mount.setAttribute('data-system-id', block.systemId || '');
     mount.setAttribute('data-is-gm', 'true');
+    if (opts.practice || block.practice) mount.setAttribute('data-practice', '1');
     box.appendChild(mount);
     box.appendChild(pageLink(opts));
     if (C.mountWidget) C.mountWidget(mount);
@@ -112,6 +118,9 @@
         .then(function (e) { return statBlockFor(blocks, e && e.entity_type_id); })
       : Promise.resolve(null);
     return first.then(function (block) {
+      // A practice never mounts a stat block its game system hasn't vouched
+      // for: that widget might roll for the table.
+      if (block && opts.practice && !block.practice) block = null;
       if (block) { drawStatBlock(box, opts, block); return null; }
       return drawFields(box, opts);
     }).catch(function () {
@@ -128,6 +137,7 @@
     box.id = 'cf-' + (++seq);
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', (opts.name || 'Creature') + ': numbers');
+    if (opts.practice) box.setAttribute('data-practice', '1');
     box.appendChild(h('p', 'cf-note', 'Loading\u2026'));
     fill(box, opts);
     return box;
