@@ -7822,6 +7822,8 @@ func (a *App) RegisterRoutes() {
 			Requests:  waitingRequests{needs: campaignHandler.NeedsYouFor},
 			Nights:    waitingNights{nights: sessions.NewNightRecords(a.DB)},
 			People:    waitingFolk,
+			Ringer: &waitingRinger{bell: sessionsService, mail: smtpService, campaigns: campaignService,
+				prefs: authService, baseURL: a.Config.BaseURL},
 		}
 		waitingFightsSrc.needs, waitingFightsSrc.pages = needs, entityService
 		var putter waiting.PutBacker
@@ -7831,6 +7833,8 @@ func (a *App) RegisterRoutes() {
 		}
 		waitingSvc := waiting.NewService(waiting.NewRepository(a.DB), src)
 		waiting.RegisterRoutes(e, waiting.NewHandler(waitingSvc, waitingFolk, putter), campaignService, authService)
+		sessionsHandler.SetHeroStrip(waitingStrip(waitingSvc, waitingFolk))
+		go waitingSvc.Run(a.ShutdownCtx)
 	} else {
 		slog.Warn("waiting plugin degraded: the bell lists only notifications")
 	}
