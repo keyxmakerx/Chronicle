@@ -17,12 +17,13 @@ type RespiteSource interface {
 	// WriteHero merges patch into a hero's sheet as a change made by v. It
 	// refuses a page outside campaignID.
 	WriteHero(ctx context.Context, campaignID, heroID string, v Viewer, patch map[string]any) error
-	// Projects counts the projects a respite gives a roll; ok is false when
-	// the campaign has crafting off.
-	Projects(ctx context.Context, campaignID string, v Viewer) (n int, ok bool, err error)
-	// LogRespite gives those projects their roll and runs the Homebrew rules
-	// a respite sets off. warnings name a part that did not happen.
-	LogRespite(ctx context.Context, campaignID string, v Viewer) (warnings []string, err error)
+	// Projects counts the projects a respite gives a roll, by hero id; ok is
+	// false when the campaign has crafting off.
+	Projects(ctx context.Context, campaignID string, v Viewer) (byHero map[string]int, ok bool, err error)
+	// LogRespite gives those projects their roll, except those of the heroes
+	// in leave, and runs the Homebrew rules a respite sets off. warnings name
+	// a part that did not happen.
+	LogRespite(ctx context.Context, campaignID string, v Viewer, leave []string) (warnings []string, err error)
 }
 
 // maxRespiteNumber bounds a value a respite writes, as the sheet's own
@@ -50,6 +51,9 @@ type RespiteHero struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	Changes []string `json:"changes"`
+	// Projects is how many of this hero's projects get a roll; leaving the
+	// hero out leaves them out too.
+	Projects int `json:"projects"`
 }
 
 // Line is the hero's changes as one line, or what a respite leaves alone.
@@ -184,20 +188,32 @@ func (s *service) respiteView(ctx context.Context, campaignID string, v Viewer, 
 		return nil
 	}
 	rv := &RespiteView{}
-	for _, h := range heroes {
-		_, _, _, words := heroRespite(def, h.Fields)
-		rv.Heroes = append(rv.Heroes, RespiteHero{ID: h.ID, Name: h.Name, Changes: words})
-	}
-	n, ok, err := s.src.Respite.Projects(ctx, campaignID, v)
+	byHero, ok, err := s.src.Respite.Projects(ctx, campaignID, v)
 	if err != nil {
 		warn("respite projects", err)
 	} else {
-		rv.Projects, rv.HasProjects = n, ok
+		rv.Projects, rv.HasProjects = projectsRolling(byHero, nil), ok
+	}
+	for _, h := range heroes {
+		_, _, _, words := heroRespite(def, h.Fields)
+		rv.Heroes = append(rv.Heroes, RespiteHero{ID: h.ID, Name: h.Name, Changes: words, Projects: byHero[h.ID]})
 	}
 	if def.Days > 0 && world != nil && world.CanStep {
 		rv.Days, rv.DateLabel = def.Days, world.DateLabel
 	}
 	return rv
+}
+
+// projectsRolling adds up the projects that get a roll when the heroes in
+// leave don't rest.
+func projectsRolling(byHero map[string]int, leave map[string]bool) int {
+	n := 0
+	for id, k := range byHero {
+		if !leave[id] {
+			n += k
+		}
+	}
+	return n
 }
 
 // PreviewRespite is the party card's preview on its own, for the Foundry
@@ -278,12 +294,12 @@ func (s *service) TakeRespite(ctx context.Context, campaignID string, v Viewer, 
 		}
 		out.Rested = append(out.Rested, h.Name)
 	}
-	if n, ok, err := s.src.Respite.Projects(ctx, campaignID, v); err != nil {
+	if byHero, ok, err := s.src.Respite.Projects(ctx, campaignID, v); err != nil {
 		slog.Warn("dm screen: respite could not count projects", slog.String("campaign_id", campaignID), slog.Any("error", err))
 	} else if ok {
-		out.Projects = n
+		out.Projects = projectsRolling(byHero, leave)
 	}
-	warns, err := s.src.Respite.LogRespite(ctx, campaignID, v)
+	warns, err := s.src.Respite.LogRespite(ctx, campaignID, v, in.Leave)
 	if err != nil {
 		slog.Warn("dm screen: respite projects failed", slog.String("campaign_id", campaignID), slog.Any("error", err))
 		out.Warnings = append(out.Warnings, "The projects didn’t get their roll; log the respite in Crafting.")
