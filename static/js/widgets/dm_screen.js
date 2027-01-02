@@ -278,8 +278,7 @@
       // If it fails, this screen stands in until the page is loaded again.
 
       var sz = null, szLoad = null, szFailed = false;
-      // The players' old screen stays until the new one holds all of theirs.
-      function sizesWanted() { return !EMBED && !szFailed && !!el.getAttribute('data-sizes-src') && el.getAttribute('data-screen') !== 'player'; }
+      function sizesWanted() { return !EMBED && !szFailed && !!el.getAttribute('data-sizes-src'); }
       // Whether its code is still to fetch for a screen about to be shown.
       function sizesDue() { return sizesWanted() && !sz; }
       function sizes() { return sz; }
@@ -1755,7 +1754,7 @@
         }
       }
       // The new screen comes up first time, without the old one showing.
-      if (st.out && sizesDue()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
+      if (st.out && !narrow() && sizesDue()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
       else begin();
 
       st.onKey = onKey;

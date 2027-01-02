@@ -3,7 +3,10 @@
 //
 // It is the only screen on a computer, fetched when the screen is first out.
 // The owner walks side, bar and full screen, opens a card from each, runs a
-// fight from the bar, and changes the bar and the full screen.
+// fight from the bar, and changes the bar and the full screen. A player does
+// the same with only their own cards, follows the turn order without learning
+// of the hidden foe, sees the one tracker shown to them, raises a hand, and the
+// Director's "Go ahead" reaches them.
 //
 // RUN: tools/live-checks.sh test/live/dm_screen_sizes.spec.mjs
 
@@ -61,9 +64,17 @@ test('the DM Screen and the players’ screen in three sizes', async (t) => {
   const made = await owner.api(`/campaigns/${cid}/pages/${place}/encounters`, {
     method: 'POST', headers: JSON_HEADERS,
     body: JSON.stringify({ kind: 'fight', name: 'Ambush at the toll', ready: true, heroes, stages: [],
-      creatures: [{ id: 'r1', entityId: ogre, name: 'River ogre', count: 2, group: 'A', start: 'seen' }] })
+      creatures: [{ id: 'r1', entityId: ogre, name: 'River ogre', count: 2, group: 'A', start: 'seen' },
+        { id: 'r2', entityId: '', name: 'Drowned bailiff', count: 1, group: 'B', start: 'hidden' }] })
   });
   assert.equal(made.status, 201, 'the fight was not made: ' + JSON.stringify(made.body).slice(0, 200));
+
+  for (const [name, visibility] of [['The flood rises', 'everyone'], ['The bailiff wakes', 'directors']]) {
+    const kind = await owner.api(`/campaigns/${cid}/tracker-kinds`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name, shape: 'clock', max: 6, visibility }) });
+    assert.ok(kind.ok, 'no tracker kind: ' + JSON.stringify(kind.body).slice(0, 200));
+    const put = await owner.api(`/campaigns/${cid}/trackers/page/${heroes[2]}`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ kindId: (kind.body.data || kind.body).id, name, visibility }) });
+    assert.ok(put.ok, 'no tracker: ' + JSON.stringify(put.body).slice(0, 200));
+  }
 
   const { page } = owner;
   await owner.go(`/campaigns/${cid}`);
@@ -130,6 +141,47 @@ test('the DM Screen and the players’ screen in three sizes', async (t) => {
   // It is still there after a page change and a reload.
   await owner.go(`/campaigns/${cid}`);
   await page.locator('.dmz-strip').waitFor({ state: 'visible' });
+
+  // A player: their own hero, their own cards, and a raised hand.
+  const quill = people[2], pq = quill.page;
+  await quill.go(`/campaigns/${cid}`);
+  await pq.locator('[data-tt-tab]').click();
+  await pq.locator('.dmz-rows').waitFor({ state: 'visible' });
+  await pq.waitForTimeout(700);
+  await picture(pq, 'sizes-player-side', {});
+  // The turn order is read by the server for them: the foe's page is the
+  // Director's, so it has no name, and the hidden one isn't there at all.
+  await pq.locator('.dmz-row[data-z="row:fight"]').click();
+  const order = pq.locator('.dmz-pop .pls-order');
+  await order.waitFor({ state: 'visible' });
+  const turns = await order.innerText();
+  assert.match(turns, /Quill/);
+  assert.match(turns, /A foe/);
+  assert.doesNotMatch(await pq.content(), /ogre|bailiff|Ambush at the toll/i, 'the player was sent a secret');
+  await picture(pq, 'sizes-player-turns', {});
+  await pq.locator('.dmz-row[data-z="row:trackers"]').click();
+  await pq.locator('.dmz-pop [data-pls-trackers] li', { hasText: 'The flood rises' }).waitFor({ state: 'visible' });
+  await picture(pq, 'sizes-player-trackers', {});
+  await tool(pq, 'Raise your hand').click();
+  const pill = page.locator('.rh-pill');
+  await pill.waitFor({ state: 'visible' });
+  assert.match(await pill.innerText(), /Quill/);
+  await picture(page, 'sizes-hand', {});
+  await pill.getByRole('button', { name: 'Go ahead' }).click();
+  await pq.locator('.rh-pill', { hasText: 'Go ahead' }).waitFor({ state: 'visible' });
+  await tool(pq, 'As a bar').click();
+  await pq.waitForTimeout(500);
+  await picture(pq, 'sizes-player-bar', {});
+  // A turn the Director takes reaches the player's bar by itself.
+  await pq.locator('.dmz-order .dmz-who').first().waitFor({ state: 'visible' });
+  const before = await pq.locator('.dmz-order').innerHTML();
+  await page.locator('.dmz-go').click();
+  await page.locator('.dmz-pop [data-dms-sec="fight"]').getByRole('button', { name: 'Heroes go first' }).click();
+  await page.locator('.dmz-pop [data-dms-sec="fight"]').getByRole('button', { name: 'Quill has acted' }).click();
+  await pq.waitForFunction((was) => document.querySelector('.dmz-order').innerHTML !== was, before);
+  await tool(pq, 'Full screen').click();
+  await pq.waitForTimeout(900);
+  await picture(pq, 'sizes-player-full', {});
 
   await tool(page, 'Change this screen').click();
   await picture(page, 'sizes-edit', {});

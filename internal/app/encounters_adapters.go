@@ -871,12 +871,18 @@ func (a dmPageTeller) PlayersHere(ctx context.Context, campaignID string, v dmsc
 	return a.run.PlayersHere(ctx, campaignID, encounters.Viewer{UserID: v.UserID, VisibilityRole: v.Role})
 }
 
-// publishFightChanged tells the DMs' open screens, and nobody else.
+// publishFightChanged tells the DMs' open screens to read the fight again, and
+// everyone else's browser that the turn order they may see is stale. Neither
+// message carries anything, and neither goes to Foundry.
 func publishFightChanged(bus ws.EventBus, campaignID string) {
 	msg := ws.NewMessage(ws.MsgFightChanged, campaignID, "", nil)
 	msg.RequiresDM = true
 	msg.Sources = []string{ws.BrowserSource}
 	bus.Publish(msg)
+	stale := ws.NewMessage(ws.MsgFightStale, campaignID, "", nil)
+	stale.Public = true
+	stale.Sources = []string{ws.BrowserSource}
+	bus.Publish(stale)
 }
 
 // encountersMonsterAdapter implements encounters.MonsterDirectory over the

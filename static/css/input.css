@@ -6810,6 +6810,21 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .pls-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; }
   .pls-acts .dms-quiet { font-size: .85rem; font-weight: 600; }
   .pls-table { min-width: 0; }
+  /* Turn order and Trackers (player_cards.js redraws each body). */
+  .pls-fight, .pls-trackers { display: grid; gap: .45rem; min-width: 0; }
+  .pls-round { font-size: .85rem; font-weight: 600; color: var(--dms-ink); }
+  .pls-order, .pls-tlist { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
+  .pls-turn { display: flex; align-items: center; gap: .5rem; min-width: 0; padding: .25rem .45rem; border: 1px solid transparent; border-radius: .4rem; font-size: .9rem; color: var(--dms-ink); }
+  .pls-turn > i { flex: none; width: 1rem; text-align: center; font-size: .75rem; color: var(--dms-ink-muted); }
+  .pls-turn-n { min-width: 0; overflow-wrap: anywhere; }
+  a.pls-turn-n { text-decoration: underline; text-underline-offset: 2px; }
+  .pls-turn-now { border-color: var(--dms-acc); background: var(--dms-acc-soft); font-weight: 600; }
+  .pls-turn-tag { margin-left: auto; font-size: .72rem; color: var(--kit-acc, var(--color-accent-link, var(--color-accent))); }
+  .pls-turn-done { color: var(--dms-ink-muted); }
+  .pls-tlist { gap: .6rem; }
+  .pls-tlist li { display: grid; gap: .2rem; min-width: 0; }
+  .pls-tlist .dms-link { min-width: 0; overflow-wrap: anywhere; color: var(--dms-ink); }
+  .pls-tlist .dms-bar { flex: none; height: .3rem; }
 }
 
 /* ============================================================ */

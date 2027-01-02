@@ -439,6 +439,7 @@ DELETE	/api/notes-app/campaigns/:id/player-groups/:gid	none	plugins/campaigns.(*
 PUT	/api/notes-app/campaigns/:id/player-groups/:gid	none	plugins/campaigns.(*Handler).UpdatePlayerGroupAPI	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/api/notes-app/campaigns/:id/player-notes/own	none	widgets/entity_notes.(*Handler).Own	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/api/notes-app/campaigns/:id/player-screen	none	plugins/dmscreen.(*Handler).ShowPlayerApp	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
+GET	/api/notes-app/campaigns/:id/player-screen/card/:card	none	plugins/dmscreen.(*Handler).ShowPlayerCard	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 GET	/api/notes-app/campaigns/:id/player-screen/notes	none	plugins/dmscreen.(*Handler).ShowPlayerNote	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 PUT	/api/notes-app/campaigns/:id/player-screen/notes	none	plugins/dmscreen.(*Handler).SavePlayerNote	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 GET	/api/notes-app/campaigns/:id/rolls	none	plugins/rolls.(*Handler).List	middleware.RateLimit > widgets/notes.RequireAppGrant > plugins/campaigns.RequireCampaignAccess > plugins/rolls.RegisterAppRoutes
@@ -1704,6 +1705,7 @@ DELETE	/campaigns/:id/player-groups/:gid	session	plugins/campaigns.(*Handler).De
 PUT	/campaigns/:id/player-groups/:gid	session	plugins/campaigns.(*Handler).UpdatePlayerGroupAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/player-notes/own	session	widgets/entity_notes.(*Handler).Own	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
 GET	/campaigns/:id/player-screen	session	plugins/dmscreen.(*Handler).ShowPlayer	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
+GET	/campaigns/:id/player-screen/card/:card	session	plugins/dmscreen.(*Handler).ShowPlayerCard	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 GET	/campaigns/:id/player-screen/hand	session	plugins/dmscreen.(*HandsHandler).Mine	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 PUT	/campaigns/:id/player-screen/hand	session	plugins/dmscreen.(*HandsHandler).SetMine	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers
 GET	/campaigns/:id/player-screen/notes	session	plugins/dmscreen.(*Handler).ShowPlayerNote	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/dmscreen.requirePlayers

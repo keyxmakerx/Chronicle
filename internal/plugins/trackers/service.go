@@ -68,6 +68,9 @@ type Service interface {
 	// player whoever v is: a Director's hidden trackers and hidden pages
 	// never appear, so the owner sees what the table sees.
 	Shared(ctx context.Context, campaignID string, v Viewer) ([]SharedTracker, error)
+	// ForPlayer is Shared plus the trackers that name this player, for the
+	// players' screen. It reads as a player whoever v is.
+	ForPlayer(ctx context.Context, campaignID string, v Viewer) ([]SharedTracker, error)
 	// Pages lists the pages that have trackers, by name, for the DM
 	// Screen's Homebrew drawer.
 	Pages(ctx context.Context, campaignID string, v Viewer) ([]PageRef, error)

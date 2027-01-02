@@ -26,11 +26,11 @@
   // 'hurt' is the hero with the least left; every other piece is a card.
   var TEMPLATES = {
     dm: [['At the table', ['world', 'hurt', 'fight', 'decks', 'tray', 'rules']], ['Between scenes', ['world', 'worldturn', 'mysteries', 'reveal', 'notes', 'adventures']]],
-    player: [['At the table', ['hero', 'hand', 'tray', 'rolls', 'rules']], ['Between scenes', ['hero', 'world', 'tonight', 'party', 'notes']]]
+    player: [['At the table', ['hero', 'fight', 'trackers', 'hand', 'tray', 'rolls', 'rules']], ['Between scenes', ['hero', 'world', 'tonight', 'party', 'notes']]]
   };
   var AUTO = {
     dm: ['world', 'hurt', 'fight', 'decks', 'tray', 'reveal', 'notes', 'rules', 'adventures', 'worldturn', 'mysteries', 'homebrew'],
-    player: ['hero', 'world', 'hand', 'tonight', 'tray', 'rolls', 'party', 'rules', 'notes']
+    player: ['hero', 'fight', 'world', 'hand', 'trackers', 'tonight', 'tray', 'rolls', 'party', 'rules', 'notes']
   };
   var AUTO_MAX = 6;
   // The full screen's own tabs; every other card is under More.
@@ -38,7 +38,7 @@
   // The Horizon's three sets of columns. A card named nowhere joins the last.
   var COLS = {
     dm: { now: [['fight'], ['reveal', 'notes'], ['rules'], ['worldturn']], play: [['decks'], ['tray']], world: [['world'], ['adventures'], ['mysteries'], ['party', 'homebrew']] },
-    player: { now: [['hero'], ['rules'], ['tonight'], ['notes']], play: [['hand'], ['tray'], ['rolls'], ['dice']], world: [['world'], ['party']] }
+    player: { now: [['hero', 'fight'], ['rules'], ['tonight', 'trackers'], ['notes']], play: [['hand'], ['tray'], ['rolls'], ['dice']], world: [['world'], ['party']] }
   };
   var SETS = [['now', 'Tonight'], ['play', 'Cards and dice'], ['world', 'The world']];
   // Short names for the bar and the tabs; a card not listed keeps its title.
@@ -184,7 +184,11 @@
     }
     function summary(id) {
       var f = id === 'fight' && fight();
-      if (f) return 'Round ' + f.round + ', ' + f.name;
+      if (f) {
+        // A player is told who is up; the fight has no name for them.
+        var up = api.player ? (f.lines.filter(function (l) { return l.now; })[0] || {}).name : f.name;
+        return 'Round ' + f.round + (up ? ', ' + up : '');
+      }
       var s = api.sectionEl(id), t = s && s.querySelector('.dms-sec-sum');
       return t ? t.textContent.trim() : '';
     }
@@ -245,9 +249,27 @@
       return (me ? [me] : []).concat(party());
     }
 
-    // fight is the running fight as the Fight card holds it, or null. Players
-    // have no such card, so they never get one here.
+    // turns is the fight as a player's own card was sent it: no numbers but
+    // the ones their heroes already show on this screen.
+    function turns() {
+      var s = api.sectionEl('fight'), b = s && s.querySelector('[data-pls-fight][data-on="true"]');
+      if (!b) return null;
+      var known = {}, me = mine(), pool = b.getAttribute('data-pool');
+      party().forEach(function (h) { known[h.id] = h; });
+      return {
+        name: 'The fight', round: b.getAttribute('data-round'), next: null,
+        pools: pool ? [[b.getAttribute('data-pool-label'), pool]] : [],
+        lines: Array.prototype.map.call(b.querySelectorAll('[data-pf-line]'), function (l) {
+          var name = l.getAttribute('data-name') || '', foe = l.getAttribute('data-foe') === 'true';
+          var h = foe ? {} : known[l.getAttribute('data-entity')] || (me && me.name === name ? me : {});
+          return { id: l.getAttribute('data-pf-line'), name: name, foe: foe, face: h.face || '', num: h.num || '', low: !!h.low, pct: h.pct === undefined ? null : h.pct, now: l.getAttribute('data-now') === 'true', done: l.getAttribute('data-done') === 'true', conds: h.conds || '' };
+        })
+      };
+    }
+
+    // fight is the running fight as the Fight card holds it, or null.
     function fight() {
+      if (api.player) return turns();
       var s = api.sectionEl('fight'), w = s && s.querySelector('.erun'), S = w && w._erun, H = root.EncounterRunHelpers;
       if (!S || !S.run || !H || (S.mode !== 'run' && S.mode !== 'sides')) return null;
       var run = S.run, known = {}, next = null;
@@ -347,8 +369,9 @@
       part('strip').innerHTML = '<div class="dmz-faces" data-part="faces"></div><div class="dmz-tools" data-part="bartools"></div>';
       part('head').innerHTML = '<div class="dmz-sky" data-part="sky" aria-hidden="true"></div><div data-part="when"></div><div class="dmz-tools" data-part="headtools"></div>';
       r.appendChild(frame);
-      // The Fight card's own widget holds the fight, so it starts with the
-      // screen rather than when the card is first opened.
+      // The Fight card's own widget holds the fight (a player's keeps their
+      // turn order fresh), so it starts with the screen rather than when the
+      // card is first opened.
       var f = api.sectionEl('fight');
       if (f && C.mountWidgets) C.mountWidgets(f);
     }
@@ -382,6 +405,9 @@
         if (id === 'hurt') return !api.player && !!low;
         if (id === 'world') return !!w && list.indexOf(id) >= 0;
         if (id === 'hero') return !!mine() && list.indexOf(id) >= 0;
+        // A player's empty cards wait in the list, not on the bar.
+        if (api.player && id === 'fight') return !!fight() && list.indexOf(id) >= 0;
+        if (api.player && id === 'trackers') return list.indexOf(id) >= 0 && !!api.sectionEl(id).querySelector('[data-pls-trackers] li');
         return list.indexOf(id) >= 0;
       };
     }
@@ -419,6 +445,7 @@
         '<div class="dmz-pools">' + f.pools.map(function (p) { return '<span>' + esc(p[0]) + ' <b>' + esc(p[1]) + '</b></span>'; }).join('') + '</div>' + goButton(f);
     }
     function goButton(f) {
+      if (api.player) return '';
       var words = f.next ? textOf(f.next) : 'Open the fight';
       return '<button type="button" class="dmz-go" data-z="' + (f.next ? 'next' : 'to:fight') + '">' + esc(words) + '</button>';
     }
@@ -787,7 +814,7 @@
     }
     // toLine brings a fighter's own line into view on the Fight card.
     function toLine(id) {
-      var S = api.sectionEl('fight').querySelector('.erun'), n = S && S._erun && S._erun.nodes[id];
+      var s = api.sectionEl('fight'), S = s.querySelector('.erun'), n = api.player ? s.querySelector('[data-pf-line="' + id + '"]') : S && S._erun && S._erun.nodes[id];
       if (n && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' });
     }
 
@@ -915,6 +942,7 @@
     on(root, 'pointercancel', up);
     on(root, 'resize', function () { if (html.hasAttribute('data-dmz')) { measure(); later(); } });
     on(dock, 'encounter-run:drawn', function () { later(); });
+    on(dock, 'dms:card-changed', function () { later(); });
     // The server's fresh markup replaces every card; the painted sky is kept
     // out of the way so it does not start again.
     on(dock, 'htmx:beforeSwap', function (e) { if (e.target === api.root() && sky) sky.remove(); });

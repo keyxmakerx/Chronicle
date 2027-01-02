@@ -495,6 +495,7 @@
       if (self.wsSeen) {
         W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
         W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
+        W.dispatchEvent(new CustomEvent('chronicle:fight-stale'));
         W.dispatchEvent(new CustomEvent('chronicle:hands-stale'));
       }
       self.wsSeen = true;
@@ -514,6 +515,8 @@
       // Both carry nothing: the fight runner and the Trackers block read
       // their own view.
       if (msg && msg.type === 'fight.changed') W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
+      // Carries nothing: the players' turn order reads its own card again.
+      if (msg && msg.type === 'fight.stale') W.dispatchEvent(new CustomEvent('chronicle:fight-stale'));
       if (msg && (msg.type === 'trackers.stale' || msg.type === 'trackers.changed')) W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
       // A player's raised hand went up or came down (raised_hand.js).
       if (msg && msg.type === 'hand.changed') W.dispatchEvent(new CustomEvent('chronicle:hand-changed', { detail: msg.payload || null }));

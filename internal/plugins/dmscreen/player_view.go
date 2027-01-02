@@ -53,6 +53,16 @@ type PlayerView struct {
 	// Notes is the viewer's own private note, nil when notes are unavailable.
 	Notes *NotesView
 
+	// HasFight and HasTrackers are false when the source is missing, and the
+	// card is then left out. Fight is nil when no fight is on. The Failed
+	// flags mark a read that failed, so the card never claims there is nothing.
+	HasFight       bool
+	Fight          *FightView
+	FightFailed    bool
+	HasTrackers    bool
+	Trackers       []TrackerLine
+	TrackersFailed bool
+
 	// Framed is set for the screen shown in an outside app's frame, which has
 	// no page beside it for a card's own leaf.
 	Framed bool
@@ -76,11 +86,19 @@ func (v *PlayerView) PlayerSections() []SectionView {
 			}
 		}
 		out = append(out, hero)
+		if v.HasFight {
+			out = append(out, v.fightSection())
+		}
 		party := SectionView{ID: "party", Title: "The party", Icon: "users", Summary: "No other heroes yet"}
 		if n := len(v.Party); n > 0 {
 			party.Summary = plural(n, "other hero", "other heroes")
 		}
 		out = append(out, party)
+	} else if v.HasFight {
+		out = append(out, v.fightSection())
+	}
+	if v.HasTrackers {
+		out = append(out, SectionView{ID: trackersCard, Title: "Trackers", Icon: "gauge", Summary: v.trackersSummary()})
 	}
 	if v.World != nil {
 		world := SectionView{ID: "world", Title: "Today", Icon: "sun", Summary: v.World.DateLabel}

@@ -41,6 +41,17 @@ type SharedTracker struct {
 // also sent those a page's layout keeps, marked, so the block can say why
 // players don't see them.
 func (s *service) Shared(ctx context.Context, campaignID string, v Viewer) ([]SharedTracker, error) {
+	return s.shared(ctx, campaignID, v, false)
+}
+
+// ForPlayer implements Service.
+func (s *service) ForPlayer(ctx context.Context, campaignID string, v Viewer) ([]SharedTracker, error) {
+	v.Director = false
+	return s.shared(ctx, campaignID, v, true)
+}
+
+// shared is the read behind both; named adds the trackers that name v.
+func (s *service) shared(ctx context.Context, campaignID string, v Viewer, named bool) ([]SharedTracker, error) {
 	director := v.Director
 	// Read as a player, never as the Director: the block is the table's view.
 	if v.Director {
@@ -62,7 +73,7 @@ func (s *service) Shared(ctx context.Context, campaignID string, v Viewer) ([]Sh
 	var shown []Tracker
 	var keeps []bool
 	for _, t := range all {
-		if t.Visibility != SeeEveryone {
+		if _, mine := chosen(v, t); t.Visibility != SeeEveryone && !(named && mine) {
 			continue
 		}
 		k, ok := kinds[t.KindID]

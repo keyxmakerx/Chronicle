@@ -261,6 +261,10 @@ const MsgWorkedOutChanged MessageType = "worked_out.changed"
 // It carries nothing and goes to DMs only.
 const MsgFightChanged MessageType = "fight.changed"
 
+// MsgFightStale tells players' open pages to read the turn order again. It
+// carries nothing, so it says only that something about the fight moved.
+const MsgFightStale MessageType = "fight.stale"
+
 // Crafting turn messages. Both carry nothing, so a page reads its own view:
 // MsgCraftingTurn tells one player that their hero's turn moved, and
 // MsgCraftingBenches tells the Directors' screens. Not change-feed types.

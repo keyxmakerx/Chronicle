@@ -99,6 +99,10 @@ templ playerBody(v *PlayerView, id string) {
 					<span class="dms-more" data-dms-more hidden></span>
 				</div>
 			}
+		case fightCard, trackersCard:
+			<div data-widget="player-cards" data-card={ id } data-url={ fmt.Sprintf("/campaigns/%s/player-screen/card/%s", v.CampaignID, id) }>
+				@playerCardBody(v, id)
+			</div>
 		case "world":
 			<div class="dms-blk">
 				<span class="dms-lbl">In the world</span>
@@ -154,6 +158,96 @@ templ playerBody(v *PlayerView, id string) {
 			</span>
 			<a class="dms-link" data-dms-note-link href={ templ.SafeURL(v.Notes.Link) } hidden?={ v.Notes.Link == "" }>Open in Journal</a>
 	}
+}
+
+// playerCardBody is the redrawable body of the Turn order and Trackers cards.
+// data-summary is the card's header line, which the widget copies up.
+templ playerCardBody(v *PlayerView, id string) {
+	switch id {
+		case fightCard:
+			@fightBody(v)
+		case trackersCard:
+			@trackersBody(v)
+	}
+}
+
+templ fightBody(v *PlayerView) {
+	<div
+		class="pls-fight"
+		data-pls-fight
+		data-on={ fmt.Sprint(v.Fight != nil) }
+		data-round={ v.Fight.round() }
+		data-pool-label={ v.Fight.poolLabel() }
+		data-pool={ v.Fight.PoolValue() }
+		data-summary={ v.fightSummary() }
+	>
+		if v.FightFailed {
+			<p class="dms-small">The turn order can't be read right now.</p>
+		} else if v.Fight == nil {
+			<p class="dms-small">No fight right now.</p>
+		} else {
+			<p class="pls-round">{ v.Fight.Line() }</p>
+			if v.Fight.Pool != nil {
+				<p class="dms-small">{ v.Fight.PoolLabel }: <b>{ v.Fight.PoolValue() }</b></p>
+			}
+			<ol class="pls-order">
+				for i, l := range v.Fight.Lines {
+					<li
+						class={ "pls-turn", templ.KV("pls-turn-now", l.Now), templ.KV("pls-turn-done", l.Done) }
+						data-pf-line={ fmt.Sprint(i) }
+						data-name={ l.Name }
+						data-entity={ l.EntityID }
+						data-foe={ fmt.Sprint(!l.Hero) }
+						data-now={ fmt.Sprint(l.Now) }
+						data-done={ fmt.Sprint(l.Done) }
+						if l.Now {
+							aria-current="true"
+						}
+					>
+						<i class={ "fa-solid", templ.KV("fa-user-shield", l.Hero), templ.KV("fa-skull", !l.Hero) } aria-hidden="true"></i>
+						if l.EntityID != "" {
+							<a class="pls-turn-n" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, l.EntityID)) }>{ l.Name }</a>
+						} else {
+							<span class="pls-turn-n">{ l.Name }</span>
+						}
+						if l.Now {
+							<span class="pls-turn-tag">now</span>
+						}
+						if l.Done {
+							<span class="sr-only">done</span>
+						}
+					</li>
+				}
+			</ol>
+		}
+	</div>
+}
+
+templ trackersBody(v *PlayerView) {
+	<div class="pls-trackers" data-pls-trackers data-summary={ v.trackersSummary() }>
+		if v.TrackersFailed {
+			<p class="dms-small">The trackers can't be read right now.</p>
+		} else if len(v.Trackers) == 0 {
+			<p class="dms-small">No trackers are shown to you yet.</p>
+		} else {
+			<ul class="pls-tlist">
+				for _, t := range v.Trackers {
+					<li>
+						<div class="pls-mtop">
+							<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", v.CampaignID, t.EntityID)) }>{ t.Name }</a>
+							<span class="pls-num"><b>{ t.Value }</b></span>
+						</div>
+						if t.Bounded {
+							<span class="dms-bar" aria-hidden="true"><span style={ fmt.Sprintf("width:%d%%", t.Percent) }></span></span>
+						}
+						if t.Now != "" {
+							<span class="dms-small">{ t.Now }</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</div>
 }
 
 // myHero is the viewer's own hero drawn whole: name and class, every meter

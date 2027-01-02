@@ -7437,6 +7437,15 @@ func (a *App) RegisterRoutes() {
 	if a.PluginHealth.IsHealthy(encounters.PluginSlug) {
 		dmSources.Fight = dmFight
 	}
+	// The players' Turn order card reads the run service, built later.
+	playerFight := &playerFightAdapter{}
+	if a.PluginHealth.IsHealthy(encounters.PluginSlug) {
+		dmSources.PlayerFight = playerFight
+	}
+	playerTrackers := &playerTrackersAdapter{}
+	if a.PluginHealth.IsHealthy(trackers.PluginSlug) {
+		dmSources.PlayerTrackers = playerTrackers
+	}
 	// The Card decks section reads the decks plugin through its service.
 	if a.PluginHealth.IsHealthy(decks.PluginSlug) {
 		dmSources.Decks = &dmDecksAdapter{svc: decksSvc, addons: addonService}
@@ -7807,6 +7816,7 @@ func (a *App) RegisterRoutes() {
 			&trackersMemberAdapter{svc: campaignService},
 			&trackersClockAdapter{svc: calendarService})
 		trackersHandler := trackers.NewHandler(trackersSvc)
+		playerTrackers.svc = trackersSvc
 		trackersHandler.SetPlacementChecker(blockPlacement)
 		trackers.RegisterRoutes(e, trackersHandler, campaignService, authService)
 		// The Trackers card of the Foundry frame's DM Screen.
@@ -8438,6 +8448,7 @@ func (a *App) RegisterRoutes() {
 		}); ok && a.PluginHealth.IsHealthy(decks.PluginSlug) {
 			l.SetStartListener(&decksFightDeal{svc: decksSvc, on: decksOn})
 		}
+		playerFight.run = runSvc
 		runHandler := encounters.NewRunHandler(runSvc)
 		encounters.RegisterRunRoutes(e, runHandler, campaignService, authService)
 		// Practice fights: their own table and service, wired to no listener,
@@ -8781,6 +8792,7 @@ var coreWidgets = []PluginWidget{
 	{Name: "npc-talk-box", Scripts: []string{"/static/js/widgets/npc_talk_view.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
 	{Name: "raised-hand", Scripts: []string{"/static/js/widgets/raised_hand.js"}},
+	{Name: "player-cards", Scripts: []string{"/static/js/widgets/player_cards.js"}},
 	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
 	{Name: "notes", Scripts: []string{"/static/js/widgets/notes.js"}},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
