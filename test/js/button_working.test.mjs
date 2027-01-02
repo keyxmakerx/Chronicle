@@ -12,16 +12,19 @@ import vm from 'node:vm';
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, '..', '..', 'static', 'js', 'theme.js'), 'utf8');
 
-function btn(label, attrs = {}) {
+// The selectors in a list, as a browser reads one.
+const has = (list, one) => list.split(',').includes(one);
+
+function btn(label, attrs = {}, cls = '.btn') {
   const a = { ...attrs };
   return {
     textContent: label,
-    matches: (s) => s === '.btn' || s === '.btn[data-working]' && 'data-working' in a,
+    matches: (s) => has(s, cls),
     hasAttribute: (k) => k in a,
     getAttribute: (k) => (k in a ? a[k] : null),
     setAttribute: (k, v) => { a[k] = String(v); },
     removeAttribute: (k) => { delete a[k]; },
-    closest(s) { return s === '.btn[data-working]' ? ('data-working' in a ? this : null) : null; },
+    closest(s) { return has(s, cls + '[data-working]') && 'data-working' in a ? this : null; },
   };
 }
 
@@ -88,3 +91,29 @@ test('a working button swallows a second press', () => {
   fire('click', { target: b, preventDefault: () => prevented++, stopPropagation: () => stopped++ });
   assert.deepEqual([prevented, stopped], [1, 1]);
 });
+
+// Templates write class="btn-primary" without "btn", so the guard has to know
+// every button class: missing one let a double press make two pages.
+for (const cls of ['.btn', '.btn-primary', '.btn-secondary', '.btn-danger', '.btn-ghost']) {
+  test(`a form sent by a ${cls} button can't be sent twice`, () => {
+    const { fire } = load();
+    const b = btn('Create page', {}, cls);
+    const form = {
+      tagName: 'FORM', matches: () => false,
+      querySelector: (s) => (has(s, `[type="submit"]${cls}`) ? b : null),
+    };
+    const press = () => {
+      let stopped = false;
+      fire('click', { target: b, preventDefault() {}, stopPropagation: () => { stopped = true; } });
+      return stopped;
+    };
+    assert.equal(press(), false);
+    fire('htmx:beforeRequest', { detail: { elt: form } });
+    assert.equal(press(), true, 'the second press must be swallowed');
+    fire('htmx:afterRequest', { detail: { elt: form } });
+    assert.equal(press(), false);
+
+    fire('htmx:beforeRequest', { detail: { elt: form, requestConfig: { triggeringEvent: { submitter: b } } } });
+    assert.equal(press(), true, 'the pressed button is the one that works');
+  });
+}
