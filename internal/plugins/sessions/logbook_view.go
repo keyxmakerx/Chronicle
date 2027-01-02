@@ -487,6 +487,7 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 	if s.IsRecurring {
 		d.Repeats = s.RecurrenceLabel()
 	}
+	h.fillLookBack(ctx, r.cc, s, r.userID, d)
 	e.Detail = d
 
 	visible, err := h.svc.FilterEntitiesForViewer(ctx, cid, s.Entities, int(r.cc.VisibilityRole()), r.userID)

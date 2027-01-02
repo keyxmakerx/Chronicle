@@ -308,6 +308,10 @@ type logbookDetail struct {
 	Status      string
 	// LevelUp asks whoever runs the game whether to level the party.
 	LevelUp bool
+	// LookBackCount and LookBackURL are the calendar events waiting for the
+	// owner now the night is over (LookBackFinder); 0 shows nothing.
+	LookBackCount int
+	LookBackURL   string
 	// LineDate is the date this reader may write lines and start an entry on,
 	// "" when they may not.
 	LineDate string

@@ -115,6 +115,46 @@ func TestLogbookNight_LevelUpNotice(t *testing.T) {
 	}
 }
 
+type fakeLookBack struct{ n int }
+
+func (f fakeLookBack) NightLookBack(context.Context, string, string) (int, string, error) {
+	return f.n, "/campaigns/camp-1/calendar/look-back", nil
+}
+
+// A completed night tells the owner, and nobody else, how many calendar events
+// with a bell went by.
+func TestLogbookNight_LookBackNotice(t *testing.T) {
+	tests := []struct {
+		name   string
+		status string
+		who    reader
+		n      int
+		want   string
+	}{
+		{"owner, one waiting", StatusCompleted, reader{role: campaigns.RoleOwner}, 1, "One event with a bell went by."},
+		{"owner, several waiting", StatusCompleted, reader{role: campaigns.RoleOwner}, 3, "3 events with a bell went by."},
+		{"owner, none waiting", StatusCompleted, reader{role: campaigns.RoleOwner}, 0, ""},
+		{"owner, night still ahead", StatusPlanned, reader{role: campaigns.RoleOwner}, 3, ""},
+		{"co-DM", StatusCompleted, reader{role: campaigns.RoleScribe, codm: true}, 3, ""},
+		{"player", StatusCompleted, reader{role: campaigns.RolePlayer}, 3, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			date := "2020-11-13"
+			s := &Session{ID: "s1", CampaignID: "camp-1", Name: "The Dark Lighthouse", Status: tt.status, ScheduledDate: &date}
+			h := nightHandler(s)
+			h.SetLookBackFinder(fakeLookBack{tt.n})
+			out := nightFragment(t, h, "s1", tt.who)
+			if got := strings.Contains(out, "look-back-notice"); got != (tt.want != "") {
+				t.Fatalf("notice shown = %v, want %q", got, tt.want)
+			}
+			if tt.want != "" && (!strings.Contains(out, tt.want) || !strings.Contains(out, `href="/campaigns/camp-1/calendar/look-back"`)) {
+				t.Errorf("the notice lacks its words or its link")
+			}
+		})
+	}
+}
+
 // Every member is asked, one who joined after the night was made included; a
 // night that is over or called off asks nothing, and nor does it ask a visitor.
 func TestLogbookNight_WhoIsAsked(t *testing.T) {

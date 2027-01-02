@@ -290,6 +290,8 @@ type ExportCalendarData struct {
 	Sun *ExportCalendarSun `json:"sun,omitempty"`
 	// AskWhenDayPasses is the sheet asking what became of a day's events.
 	AskWhenDayPasses bool `json:"ask_when_day_passes,omitempty"`
+	// AskAtNightEnd keeps that asking for when a game night ends.
+	AskAtNightEnd bool `json:"ask_at_night_end,omitempty"`
 	// WeatherSettings is the world's climate and the owner's own kinds of
 	// weather; nil in a backup from before it was carried, which keeps the
 	// defaults on restore.
@@ -653,6 +655,8 @@ type ExportCalendarEvent struct {
 	MovedFromYear  *int    `json:"moved_from_year,omitempty"`
 	MovedFromMonth *int    `json:"moved_from_month,omitempty"`
 	MovedFromDay   *int    `json:"moved_from_day,omitempty"`
+	// AskAfter is the event's bell: the calendar asks what became of it.
+	AskAfter bool `json:"ask_after,omitempty"`
 }
 
 // ExportCalendarEventRoll is an event's roll. Config is the calendar

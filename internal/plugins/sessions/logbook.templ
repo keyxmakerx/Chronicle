@@ -272,6 +272,16 @@ templ logbookFacts(v logbookView, n logbookEntry, d *logbookDetail) {
 			>Level up</button>
 		</p>
 	}
+	if d.LookBackCount > 0 {
+		<p class="lb-note" data-testid="look-back-notice">
+			if d.LookBackCount == 1 {
+				One event with a bell went by.
+			} else {
+				{ fmt.Sprintf("%d events with a bell went by.", d.LookBackCount) }
+			}
+			<a class="quiet-word" href={ templ.SafeURL(d.LookBackURL) }>Look back on what passed</a>
+		</p>
+	}
 }
 
 // logbookAnswer is Going, Maybe and Can't, answered where the night stands.

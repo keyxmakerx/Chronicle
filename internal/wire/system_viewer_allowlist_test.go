@@ -49,6 +49,9 @@ var systemViewerAllowlist = map[string]bool{
 	// is shown the same shelf; the hours to dawn, which tell the time of
 	// day, come from a second read as the viewer.
 	"internal/app/shop_shelf_adapters.go": true,
+	// When today moves, whether any rung event still waits decides where the
+	// looking back starts. Only that yes or no leaves the read.
+	"internal/plugins/calendar/look_back.go": true,
 }
 
 // TestSystemViewerAllowlist scans internal/ for calls to

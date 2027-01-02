@@ -66,6 +66,8 @@ type Handler struct {
 	pictureAudience PictureAudience
 	// presence records who was at each night. Nil-safe.
 	presence NightPresenceStore
+	// lookBack finds the calendar events waiting after a night. Nil-safe.
+	lookBack LookBackFinder
 }
 
 // SetPlacementChecker wires the check a guest-facing block asks for a page placement.
