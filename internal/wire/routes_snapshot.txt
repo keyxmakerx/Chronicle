@@ -1844,6 +1844,13 @@ POST	/campaigns/:id/trash/:eid/restore	session	plugins/entities.(*PageSafetyHand
 POST	/campaigns/:id/trash/:kind/:tid/restore	session	plugins/entities.(*PageSafetyHandler).RestoreOtherFromTrash	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/entities.withActorMiddleware > plugins/campaigns.RequireRole
 POST	/campaigns/:id/unarchive	session	plugins/campaigns.(*Handler).UnarchiveCampaign	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccessEvenIfArchived > plugins/campaigns.RequireRole
 POST	/campaigns/:id/view-as	session	plugins/campaigns.(*Handler).ViewAs	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccessEvenIfArchived > plugins/campaigns.RequireCapability
+GET	/campaigns/:id/waiting	session	plugins/waiting.(*Handler).Page	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/waiting/badge	session	plugins/waiting.(*Handler).Badge	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+POST	/campaigns/:id/waiting/hide	session	plugins/waiting.(*Handler).Hide	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/waiting/list	session	plugins/waiting.(*Handler).List	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/waiting/put-back/:eid/:row	session	plugins/waiting.(*Handler).PutBackPreview	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/waiting/put-back/:eid/:row	session	plugins/waiting.(*Handler).PutBack	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
+POST	/campaigns/:id/waiting/remind	session	plugins/waiting.(*Handler).Remind	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 PUT	/campaigns/:id/welcome-message	session	plugins/campaigns.(*Handler).UpdateWelcomeMessageAPI	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/when-we-could-play	public-capable	plugins/sessions.(*Handler).WhenWeCouldPlayBlock	plugins/auth.OptionalAuth > plugins/campaigns.AllowPublicCampaignAccess > plugins/addons.RequireAddon > plugins/addons.RequireAddon > plugins/campaigns.RequireViewAccess
 GET	/campaigns/:id/when-we-play	session	plugins/sessions.(*Handler).WhenWePlayBlock	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/addons.RequireAddon > plugins/addons.RequireAddon > plugins/campaigns.RequireRole
@@ -1962,4 +1969,6 @@ GET	/systems/browse	session	plugins/packages.(*OwnerHandler).BrowseSystems	plugi
 GET	/systems/my-submissions	session	plugins/packages.(*OwnerHandler).MySubmissions	plugins/auth.RequireAuth
 GET	/systems/submit	session	plugins/packages.(*OwnerHandler).SubmitSystemForm	plugins/auth.RequireAuth
 POST	/systems/submit	session	plugins/packages.(*OwnerHandler).HandleSubmitSystem	plugins/auth.RequireAuth
+GET	/waiting/badge	session	plugins/waiting.(*Handler).Badge	plugins/auth.RequireAuth
+GET	/waiting/list	session	plugins/waiting.(*Handler).List	plugins/auth.RequireAuth
 GET	/ws	none	websocket.HandleUpgrade	-

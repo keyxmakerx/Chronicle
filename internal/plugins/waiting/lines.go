@@ -184,7 +184,7 @@ func emptiedLine(campaignID string, e Emptied, now time.Time) Line {
 	at := e.At.In(now.Location())
 	return Line{
 		Key: emptiedKey(e.RowID), Title: "A sync emptied " + e.Name + "’s sheet",
-		Why:   fmt.Sprintf("%s went blank %s at %s.", capital(labels(e.Lost, 3)), dayWords(at, now), at.Format("15:04")),
+		Why:   fmt.Sprintf("%s went blank %s at %s.", capital(labels(e.Lost, 3)), dayWords(at, now), at.Format("3:04 PM")),
 		Count: 1,
 		Actions: []Action{
 			{Kind: ActPutBack, Label: "Put them back", URL: fmt.Sprintf("/campaigns/%s/waiting/put-back/%s/%d", campaignID, e.EntityID, e.RowID)},
@@ -246,3 +246,6 @@ func hidden(st State, mark string, n *Night, now time.Time) bool {
 	eve := time.Date(d.Year(), d.Month(), d.Day()-1, 0, 0, 0, 0, now.Location())
 	return !st.HiddenAt.Before(eve)
 }
+
+// Key names the line to Hide.
+func (l HeroLine) Key() string { return heroKey(l.HeroID) }

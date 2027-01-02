@@ -76,6 +76,16 @@ func (m *memSheetHistory) List(_ context.Context, entityID string, limit int) ([
 	return out, nil
 }
 
+func (m *memSheetHistory) ListSynced(_ context.Context, campaignID string, since time.Time, _ int) ([]SheetHistoryEntry, error) {
+	var out []SheetHistoryEntry
+	for i := len(m.rows) - 1; i >= 0; i-- {
+		if r := m.rows[i]; r.CampaignID == campaignID && r.SourceKind == "foundry" && !r.UpdatedAt.Before(since) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func (m *memSheetHistory) ListCampaign(_ context.Context, campaignID string, limit int) ([]SheetHistoryEntry, error) {
 	var out []SheetHistoryEntry
 	for i := len(m.rows) - 1; i >= 0 && len(out) < limit; i-- {

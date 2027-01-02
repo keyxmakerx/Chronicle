@@ -16,6 +16,9 @@ type Service interface {
 	Director(ctx context.Context, campaignID string, v Viewer, now time.Time) ([]Line, error)
 	// Mine is a player's list: their own unfinished heroes and nothing more.
 	Mine(ctx context.Context, campaignID, userID string, now time.Time) ([]HeroLine, error)
+	// Strip is the first hero of userID's own, in any campaign, that they were
+	// told about and that still isn't ready; nil when there is none.
+	Strip(ctx context.Context, userID string, now time.Time) (*Strip, error)
 	// Hide puts a line away for this person until it changes or the day
 	// before the game.
 	Hide(ctx context.Context, campaignID string, v Viewer, key string, now time.Time) error
@@ -58,10 +61,17 @@ func (s *service) Director(ctx context.Context, campaignID string, v Viewer, now
 		return nil, err
 	}
 	out := make([]Line, 0, len(all))
+	emptied := map[string]bool{}
 	for _, l := range all {
-		if !hidden(states[v.UserID][l.Key], l.mark, n, now) {
-			out = append(out, l)
+		// A sheet a sync emptied is one job: put it back, then see what is
+		// still missing.
+		if hidden(states[v.UserID][l.Key], l.mark, n, now) || emptied[l.url] && !l.lost {
+			continue
 		}
+		if l.lost {
+			emptied[l.url] = true
+		}
+		out = append(out, l)
 	}
 	return out, nil
 }
@@ -120,6 +130,15 @@ func (s *service) director(ctx context.Context, campaignID string, v Viewer, now
 			out = append(out, requestLine(r))
 		}
 	}
+	for _, src := range s.src.More {
+		list, err := src.Waiting(ctx, campaignID, v)
+		if err != nil {
+			warn("more", campaignID, err)
+		}
+		for _, r := range list {
+			out = append(out, requestLine(r))
+		}
+	}
 	return out, states, n, nil
 }
 
@@ -164,6 +183,31 @@ func (s *service) mine(ctx context.Context, campaignID, userID string, now time.
 }
 
 var errGone = apperror.NewNotFound("that is no longer waiting")
+
+// Strip is a hero line and where it belongs.
+type Strip struct {
+	HeroLine
+	CampaignID string
+}
+
+func (s *service) Strip(ctx context.Context, userID string, now time.Time) (*Strip, error) {
+	ids, err := s.repo.ToldIn(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		lines, states, n, err := s.mine(ctx, id, userID, now)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range lines {
+			if st := states[heroKey(l.HeroID)]; st.ToldAt != nil && !hidden(st, l.mark, n, now) {
+				return &Strip{HeroLine: l, CampaignID: id}, nil
+			}
+		}
+	}
+	return nil, nil
+}
 
 // Hide implements Service.
 func (s *service) Hide(ctx context.Context, campaignID string, v Viewer, key string, now time.Time) error {
@@ -222,7 +266,7 @@ func (s *service) Remind(ctx context.Context, campaignID string, v Viewer, key s
 			return err
 		}
 		if !first {
-			return apperror.NewBadRequest("they were already asked today")
+			return apperror.NewBadRequest("They were already asked today.")
 		}
 		if err := s.repo.Told(ctx, campaignID, l.player, key, now); err != nil {
 			return err
@@ -230,7 +274,7 @@ func (s *service) Remind(ctx context.Context, campaignID string, v Viewer, key s
 		return s.src.Ringer.Ring(ctx, heroRing(campaignID, l.player, RingAsked, m))
 	}
 	// What is missing is hidden from the player, so they can't fix it.
-	return apperror.NewBadRequest("what is missing is hidden from the player, so it is yours to fill in")
+	return apperror.NewBadRequest("What is missing is hidden from the player, so it is yours to fill in.")
 }
 
 func heroRing(campaignID, userID, kind string, m HeroLine) Ring {

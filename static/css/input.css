@@ -9427,3 +9427,48 @@ dialog.np-sheet {
 .sv-note .quiet-word { min-height: 0; font-size: inherit; }
 .dw-report { display: inline-flex; align-items: baseline; gap: 10px; }
 .dw-report-label { font-family: theme('fontFamily.mono'); font-size: 11.5px; color: var(--color-text-muted); }
+
+/* ============================================================================
+ * Waiting for you (plugins/waiting): a list of things to do on the bell, the
+ * DM Screen and its own page. Plain lines with quiet words; the count is
+ * amber so it never reads as unread news.
+ * ========================================================================= */
+.hdr-n.wfy-n { background: #b45309; color: #fff; }
+/* With both, the to-do count takes the corner and news shrinks to a dot. */
+[data-notif-badge]:has(+ [data-wait-badge] .wfy-n) .hdr-n {
+  top: auto; bottom: 1px; right: 1px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0;
+}
+.wfy-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 12px 0; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.wfy-head span + span { font-size: 12px; font-weight: 400; color: var(--color-text-secondary); }
+.wfy-bell { border-bottom: 1px solid var(--color-border); }
+.wfy { padding: 10px 0; border-top: 1px solid var(--color-border); }
+.wfy:first-child, .wfy-camp + .wfy { border-top: 0; }
+.wfy-bell .wfy, .wfy-bell .wfy-camp { padding-inline: 12px; }
+.wfy-camp { padding-top: 10px; font-size: 12px; font-weight: 600; color: var(--color-text-secondary); }
+.wfy-t { display: block; font-size: 14px; line-height: 1.35; font-weight: 600; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.wfy-w { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.wfy-acts { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 3px; }
+.wfy-a { display: inline-flex; align-items: center; min-height: 28px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--color-text-secondary); cursor: pointer; text-align: left; }
+.wfy-a.is-main { font-weight: 600; color: var(--color-accent-link, var(--color-accent)); }
+.wfy-a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wfy-a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 3px; }
+.wfy-a:disabled { opacity: 0.55; cursor: default; text-decoration: none; }
+.wfy-more { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--color-border); }
+.wfy-vals { margin: 6px 0; font-size: 13px; }
+.wfy-vals > div { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
+.wfy-vals dt { color: var(--color-text-secondary); }
+.wfy-vals dd { margin: 0; text-align: right; color: var(--color-text-primary); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.wfy-none { padding: 8px 0; font-size: 13px; color: var(--color-text-secondary); }
+.wfy-page { max-width: 40rem; }
+.wfy-page .wfy { padding: 14px 0; }
+.dms-wfy .wfy { border-color: var(--dms-leaf-edge, var(--color-border)); padding: 7px 0; }
+.dms-wfy:has([data-wfy-empty]), .dms-wfy:not(:has([data-wfy], .wfy-none)) { display: none; }
+/* One heading for the list and the requests under it. */
+.dms-wfy:has([data-wfy]) + [data-dms-waiting] > .dms-lbl { display: none; }
+.dms-wfy .wfy-t { color: inherit; }
+.dms-wfy .wfy-w, .dms-wfy .wfy-a:not(.is-main) { color: var(--dms-ink-muted); }
+.dms-wfy .wfy-a.is-main { color: var(--dms-acc); }
+@media (pointer: coarse) { .wfy-a { min-height: 44px; } }
+.cta-bar[data-cta="hero"] { background: color-mix(in srgb, #b45309 9%, var(--color-bg-secondary, #fff)); border-block-end-color: color-mix(in srgb, #b45309 40%, transparent); }
+.cta-bar[data-cta="hero"] .cta-ico { color: #b45309; }
+.dark .cta-bar[data-cta="hero"] .cta-ico { color: #f0a552; }

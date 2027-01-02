@@ -1272,6 +1272,55 @@
         "hero_subtitle": {
           "type": "string"
         },
+        "ready": {
+          "type": "object",
+          "description": "What a sheet needs before it can be played. Chronicle tells the hero's player and the Director what is still missing.",
+          "additionalProperties": false,
+          "properties": {
+            "hero": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "label"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                }
+              }
+            },
+            "creature": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "label"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                }
+              }
+            }
+          }
+        },
         "hero_conditions": {
           "type": "string"
         },

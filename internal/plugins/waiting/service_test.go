@@ -41,6 +41,14 @@ func (r *fakeRepo) Told(_ context.Context, _, user, key string, at time.Time) er
 	r.edit(user, key, func(s *State) { s.ToldAt = &at })
 	return nil
 }
+func (r *fakeRepo) ToldIn(_ context.Context, user string) ([]string, error) {
+	for _, s := range r.states[user] {
+		if s.ToldAt != nil {
+			return []string{"c1"}, nil
+		}
+	}
+	return nil, nil
+}
 func (r *fakeRepo) Hide(_ context.Context, _, user, key, mark string, at time.Time) error {
 	r.edit(user, key, func(s *State) { s.HiddenMark, s.HiddenAt = mark, &at })
 	return nil
@@ -298,5 +306,23 @@ func TestRemindTellsOnlyThatPlayerOnceADay(t *testing.T) {
 	l, _ := s.Director(ctx, "c", dm, friday.Add(time.Hour))
 	if l[0].Why != "Plays tomorrow. Skills are missing too. Devin was told today." {
 		t.Errorf("why: %q", l[0].Why)
+	}
+}
+
+func TestAnEmptiedSheetIsOneJob(t *testing.T) {
+	w := full()
+	w.night = &Night{Key: "n", Date: "2027-01-06"}
+	w.emptied = []Emptied{{EntityID: "quill", Name: "Quill", RowID: 4, Lost: []Need{{"stamina_max", "Stamina"}}, At: noon}}
+	svc, dm := build(w, newRepo()), Viewer{UserID: "dm", Director: true, Owner: true}
+	got, _ := svc.Director(context.Background(), "c", dm, noon)
+	if k := keys(got); !strings.Contains(k, "emptied:4") || strings.Contains(k, "hero:quill") {
+		t.Errorf("lines %s, want the emptied sheet once", k)
+	}
+	if err := svc.Hide(context.Background(), "c", dm, "emptied:4", noon); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = svc.Director(context.Background(), "c", dm, noon)
+	if k := keys(got); !strings.Contains(k, "hero:quill") {
+		t.Errorf("lines %s, want the unfinished hero once the loss is put off", k)
 	}
 }

@@ -1176,13 +1176,24 @@ templ Topbar() {
 					>
 						<i class="fa-solid fa-bell text-sm"></i>
 						<span data-notif-badge></span>
+						if u := waitingURL(ctx); u != "" {
+							<!-- What waits for this person, in its own colour: it
+							     stays until it's done, where news is only read. -->
+							<span data-wait-badge data-url={ u + "/badge" } hx-get={ u + "/badge" } hx-trigger="load, every 120s" hx-target="this" hx-swap="innerHTML"></span>
+						}
 					</button>
 					<div
 						data-notif-panel
 						data-kit-open
 						hidden
-						class="tb-pop tb-notif fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:w-80 mt-1 max-h-[70vh] overflow-y-auto bg-surface rounded-lg shadow-elev-hover border border-edge z-50"
+						class="tb-pop tb-notif fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:w-[392px] mt-1 max-h-[70vh] overflow-y-auto bg-surface rounded-lg shadow-elev-hover border border-edge z-50"
 					>
+						if u := waitingURL(ctx); u != "" {
+							<section class="wfy-bell" data-wait-box hidden>
+								<div class="wfy-head"><span>Waiting for you</span><span>Leaves when it’s done</span></div>
+								<div data-widget="waiting-list" data-url={ u + "/list" } data-lazy></div>
+							</section>
+						}
 						<div class="flex items-center justify-between px-3 py-2 border-b border-edge">
 							<span class="text-sm font-semibold text-fg">Notifications</span>
 							<button type="button" class="text-xs text-accent hover:underline" data-notif-markall>Mark all read</button>

@@ -17,6 +17,9 @@ type Repository interface {
 	// Gone forgets a line that was fixed, so it counts as new if it returns.
 	Gone(ctx context.Context, campaignID, userID, key string) error
 	Told(ctx context.Context, campaignID, userID, key string, at time.Time) error
+	// ToldIn lists the campaigns where the person was told about a hero of
+	// theirs that still isn't ready.
+	ToldIn(ctx context.Context, userID string) ([]string, error)
 	Hide(ctx context.Context, campaignID, userID, key, mark string, at time.Time) error
 	// Rang records a ring and reports whether it is the first, so two servers
 	// or two ticks never send one twice.
@@ -119,4 +122,24 @@ func (r *sqlRepository) Started(ctx context.Context, campaignID string, now time
 	at = now.UTC().Truncate(time.Second)
 	return at, true, r.exec(ctx, "record waiting start",
 		`INSERT IGNORE INTO waiting_started (campaign_id, started_at) VALUES (?, ?)`, campaignID, at)
+}
+
+func (r *sqlRepository) ToldIn(ctx context.Context, userID string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT s.campaign_id FROM waiting_state s
+		 JOIN campaign_members m ON m.campaign_id = s.campaign_id AND m.user_id = s.user_id
+		 WHERE s.user_id = ? AND s.told_at IS NOT NULL AND s.line_key LIKE 'hero:%' ORDER BY s.campaign_id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list told campaigns: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan told campaign: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }

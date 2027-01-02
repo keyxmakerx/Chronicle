@@ -138,8 +138,11 @@ type Sources struct {
 	Creatures CreatureSource
 	Emptied   EmptiedSource
 	Requests  RequestSource
-	Nights    NightSource
-	People    PeopleSource
+	// More are lines other features add for everyone running the campaign.
+	// Viewer is a Director; the source leaves out what only the owner may see.
+	More   []LineSource
+	Nights NightSource
+	People PeopleSource
 	// Ringer sends the bell and the email; nil keeps the list quiet.
 	Ringer Ringer
 }
@@ -168,6 +171,11 @@ type RequestSource interface {
 	Requests(ctx context.Context, campaignID, ownerID string) ([]Request, error)
 }
 
+// LineSource lets another feature put its own waiting jobs on the list.
+type LineSource interface {
+	Waiting(ctx context.Context, campaignID string, v Viewer) ([]Request, error)
+}
+
 // NightSource reads the next game night, nil when none is planned.
 type NightSource interface {
 	Next(ctx context.Context, campaignID string, now time.Time) (*Night, error)
@@ -188,6 +196,9 @@ type Ring struct {
 	Type       string
 	Title      string
 	Detail     string
+	// Mail is the email's one line when Title says too much for an inbox. The
+	// email carries a name and a link, never Detail.
+	Mail string
 	// Action labels URL, the page the message leads to.
 	Action string
 	URL    string

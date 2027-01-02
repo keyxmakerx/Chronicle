@@ -271,6 +271,8 @@ templ Base(title string) {
 
 		<!-- Notification bell: topbar dropdown; badge polled via HTMX. -->
 		<script src={ AssetURL("/static/js/widgets/notification_bell.js") } defer></script>
+		<!-- Waiting for you: on the bell, the DM Screen and its own page. -->
+		<script src={ AssetURL("/static/js/widgets/waiting_list.js") } defer></script>
 
 		<!-- Player call-to-action: the banner above the page for the
 		     one thing a player must ACT on. Server-rendered and polled; this

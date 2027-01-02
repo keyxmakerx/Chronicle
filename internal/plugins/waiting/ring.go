@@ -135,7 +135,7 @@ func (s *service) tickDirector(ctx context.Context, campaignID string, p Person,
 			continue
 		}
 		if err := s.ringOnce(ctx, l.Key, now, Ring{CampaignID: campaignID, UserID: p.UserID, Type: RingSheetEmptied,
-			Title: l.Title, Detail: l.Why, Action: l.Actions[0].Label, URL: ListURL(campaignID)}); err != nil {
+			Title: l.Title, Detail: l.Why, Mail: l.name + "’s sheet needs a look", Action: l.Actions[0].Label, URL: ListURL(campaignID)}); err != nil {
 			return err
 		}
 	}
