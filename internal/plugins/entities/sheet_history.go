@@ -190,13 +190,24 @@ func diffSheetFields(oldFields, newFields map[string]any) []SheetFieldChange {
 	return out
 }
 
+// sheetKindFolds reports whether writes through a door may share a row: only
+// doors with no person pressing each time (Foundry, an import, an extension).
+// A shop buy, a stash move or a crafting step is somebody's own act, and
+// undoing the last one must not undo the ones before it.
+func sheetKindFolds(kind string) bool {
+	switch kind {
+	case changesource.KindWeb, changesource.KindAI, changesource.KindShop, changesource.KindStash, changesource.KindCraft:
+		return false
+	}
+	return true
+}
+
 // sheetFoldsInto reports whether a new write joins last instead of starting
-// a row: only writes with no person at the keyboard (Foundry, an import),
-// from the same door and account, close in time, touching only fields last
-// already holds. A Foundry push that takes a domain away touches a field the
+// a row: only a door that folds (sheetKindFolds), from the same door and
+// account, close in time, touching only fields last already holds. A Foundry push that takes a domain away touches a field the
 // stamina ticks never did, so it gets a row of its own.
 func sheetFoldsInto(last *SheetHistoryEntry, kind, label, userID string, changes []SheetFieldChange, now time.Time) bool {
-	if last == nil || kind == changesource.KindWeb || kind == changesource.KindAI {
+	if last == nil || !sheetKindFolds(kind) {
 		return false
 	}
 	if last.SourceKind != kind || last.SourceLabel != label || last.UserID != userID {
@@ -383,6 +394,9 @@ func historyValueText(v any) string {
 	}
 	return "changed"
 }
+
+// SheetValueText is a kept value in words, for a screen outside this package.
+func SheetValueText(v any) string { return historyValueText(v) }
 
 // sheetChangeIsLong reports whether either side is a long text, which a row
 // shows as "rewritten" instead of printing it.

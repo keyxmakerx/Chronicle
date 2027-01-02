@@ -85,7 +85,7 @@ type View struct {
 	Respite *RespiteView `json:"-"`
 
 	// LevelUpPicks are the checked level-ups waiting on the Director, drawn
-	// in the "Waiting on you" block beside the armory's requests. Not on the
+	// in the "Waiting for you" block beside the armory's requests. Not on the
 	// wire: the Foundry module reads Requests as it always did.
 	LevelUpPicks []LevelUpWaitingView `json:"-"`
 
@@ -120,6 +120,11 @@ type View struct {
 	// answers, so only the owner and co-DMs get it.
 	Mysteries        templ.Component `json:"-"`
 	MysteriesSummary string          `json:"-"`
+
+	// Benches fills the At the benches section; nil leaves it out. Only the
+	// owner and co-DMs get it, since it can name a secret recipe.
+	Benches        templ.Component `json:"-"`
+	BenchesSummary string          `json:"-"`
 
 	// Framed is set for the screen shown in an outside app's frame (the Foundry
 	// window), which has no page beside it for a card's own leaf. Not on the
@@ -250,6 +255,9 @@ type HeroView struct {
 	Story      HeroStory   `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
+	// Portrait is the hero's small picture for this site's own pages. Not on
+	// the wire: Foundry shows its own token art.
+	Portrait string `json:"-"`
 }
 
 // Folded splits a hero's meters for the one-line folded row: the first
@@ -405,7 +413,7 @@ func (w LevelUpWaitingView) ChangePath(campaignID string) string {
 	return fmt.Sprintf("/campaigns/%s/dm-screen/level-ups/%s/change", campaignID, w.ID)
 }
 
-// RequestsView is the "Waiting on you" block: the oldest few requests, and
+// RequestsView is the "Waiting for you" block: the oldest few requests, and
 // how many more sit on the Stashes page.
 type RequestsView struct {
 	Items []RequestView `json:"items"`

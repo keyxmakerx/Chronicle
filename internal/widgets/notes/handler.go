@@ -66,6 +66,7 @@ type Handler struct {
 	pageLinker      PageLinker
 	jotsGate        AppGate
 	nights          NightEntries
+	playerNotes     PlayerNotes
 }
 
 // SetNightEntries wires the game-night side for the route that starts a
@@ -656,7 +657,7 @@ func (h *Handler) EmbedFragment(c *echo.Context) error {
 		if entityID != "" && !idPattern.MatchString(entityID) {
 			entityID = ""
 		}
-		return middleware.Render(c, http.StatusOK, JotsEmbedFragment(cc, entityID))
+		return middleware.Render(c, http.StatusOK, JotsEmbedFragment(cc, entityID, h.playerNotesOn(c, cc)))
 	default:
 		return apperror.NewBadRequest("mode must be journal or jots")
 	}

@@ -184,12 +184,16 @@ func (h *APIHandler) withholdTextForEgress(c *echo.Context, campaignID string, r
 }
 
 // withholdKeptParts clears, in place, what each page's layout keeps for the
-// Director from a caller below that, and returns it for the field strip.
+// Director from a caller below that, and returns it for the field strip. The
+// owner and Co-DMs get the pages whole, with what is kept named on each.
 func (h *APIHandler) withholdKeptParts(ctx context.Context, role int, userID string, es ...*entities.Entity) entities.KeptParts {
+	kept := entities.KeptPartsOf(ctx, h.entitySvc, es...)
 	if role >= int(campaigns.RoleOwner) {
+		for _, e := range es {
+			e.KeptFromPlayers = kept.Names(e)
+		}
 		return entities.KeptParts{}
 	}
-	kept := entities.KeptPartsOf(ctx, h.entitySvc, es...)
 	kept.Withhold(userID, es...)
 	return kept
 }

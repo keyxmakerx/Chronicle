@@ -506,14 +506,14 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 		conn := f.Foundry.Connection
 		if seen := foundrySeen(conn); conn.HasKey && !conn.Connected && seen != nil && now.Sub(*seen) >= foundryStoppedAfter {
 			out = append(out, NeedsYouItem{
-				Lead: "Foundry", Rest: "Stopped answering " + relativeAgo(now.Sub(*seen)),
+				ID: "foundry", Lead: "Foundry", Rest: "Stopped answering " + relativeAgo(now.Sub(*seen)),
 				URL: deskHref(c.ID, "/foundry"), State: "warn", Count: 1,
 			})
 		}
 	}
 	if f.AI != nil && f.AI.Waiting > 0 {
 		out = append(out, NeedsYouItem{
-			Lead: "Your AI", Rest: plural(f.AI.Waiting, "request", "requests") + " waiting for your answer",
+			ID: "ai", Lead: "Your AI", Rest: plural(f.AI.Waiting, "request", "requests") + " waiting for your answer",
 			URL: deskHref(c.ID, "/ai"), Count: f.AI.Waiting,
 		})
 	}
@@ -526,7 +526,7 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 			parts = append(parts, plural(n, "ask", "asks")+" to answer")
 		}
 		out = append(out, NeedsYouItem{
-			Lead: "Own entries", Rest: strings.Join(parts, " · "),
+			ID: "entries", Lead: "Own entries", Rest: strings.Join(parts, " · "),
 			URL: deskHref(c.ID, "/characters/entries"), Count: f.Entries.Waiting(),
 		})
 	}
@@ -539,19 +539,19 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 			parts = append(parts, plural(a.Moves, "stash request", "stash requests"))
 		}
 		out = append(out, NeedsYouItem{
-			Lead: "Armory", Rest: strings.Join(parts, " · "),
+			ID: "buying", Lead: "Armory", Rest: strings.Join(parts, " · "),
 			URL: deskHref(c.ID, "/armory/stashes"), Count: a.Buys + a.Moves,
 		})
 	}
 	if f.Sheets != nil && f.Sheets.Waiting > 0 {
 		out = append(out, NeedsYouItem{
-			Lead: "Foundry sheet changes", Rest: plural(f.Sheets.Waiting, "change", "changes") + " to review",
+			ID: "sheets", Lead: "Foundry sheet changes", Rest: plural(f.Sheets.Waiting, "change", "changes") + " to review",
 			URL: deskHref(c.ID, "/characters"), Count: f.Sheets.Waiting,
 		})
 	}
 	if f.Asks != nil && f.Asks.Waiting > 0 {
 		out = append(out, NeedsYouItem{
-			Lead: "Ask the Director", Rest: plural(f.Asks.Waiting, "ask", "asks") + " waiting for your answer",
+			ID: "asks", Lead: "Ask the Director", Rest: plural(f.Asks.Waiting, "ask", "asks") + " waiting for your answer",
 			URL: deskHref(c.ID, "/dm-screen"), Count: f.Asks.Waiting,
 		})
 	}
@@ -561,7 +561,7 @@ func needsYou(c *Campaign, f DeskFacts, now time.Time) []NeedsYouItem {
 			rest += " · " + plural(ch.Removed, "page", "pages") + " removed"
 		}
 		out = append(out, NeedsYouItem{
-			Lead: "Players changed pages", Rest: rest,
+			ID: "changes", Lead: "Players changed pages", Rest: rest,
 			URL: deskHref(c.ID, "/players/changes"), Count: ch.Unseen,
 		})
 	}

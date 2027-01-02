@@ -328,7 +328,7 @@ func TestLookRowsCoverEveryListWithWords(t *testing.T) {
 func TestRulesHaveOneBlankPerSettingsKey(t *testing.T) {
 	want := map[string][]string{
 		"draws": drawsValues, "knows": knowsValues, "othersSee": othersSeeValues, "arrives": arrivesValues,
-		"fate": fateValues, "empty": emptyValues, "notice": noticeValues, "discard": {"false", "true"},
+		"fate": fateValues, "empty": emptyValues, "notice": noticeValues, "discard": {"false", "true"}, "slip": {"false", "true"}, "peek": {"false", "true"}, "showAll": {"false", "true"},
 		"fightDeal": {"0", "1", "2", "3", "4", "5"},
 	}
 	seen := map[string]bool{}
@@ -407,7 +407,7 @@ func TestTableRowShowsTheShownSpotAndItsActions(t *testing.T) {
 		r.fx.place(cp, ZoneShown, "", true)
 	}
 	body := r.get("/campaigns/camp-1/decks/workshop/"+r.deck+"/table", "u-dir").Body.String()
-	for _, want := range []string{"Deal to the table", "Put back", "Draw another", "Put it in a deck for keeps", "Draw", "Shuffle them back in", "Comes up next", "Kept for last", `data-maxdraw="2"`} {
+	for _, want := range []string{"Show every player", "Put back", "Draw another", "Put it in a deck for keeps", "Draw", "Shuffle them back in", "Comes up next", "Kept for last", `data-maxdraw="2"`} {
 		if want == "Put it in a deck for keeps" {
 			continue // there is no other deck yet
 		}

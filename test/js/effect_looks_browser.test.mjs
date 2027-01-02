@@ -114,6 +114,17 @@ test('the bench sorts the book by kind and keeps a look for a whole kind', { ski
   assert.deepEqual(v.kinds, { weapon: { restrained: 'lines' } });
   assert.match(await pg.evaluate(() => toasts.join('|')), /binding hex keeps Stone shackles/);
 
+  // The same ability's move on the board: its own words until one is chosen.
+  assert.equal(await pg.inputValue('[data-efl-move="binding hex"]'), '');
+  await pg.selectOption('[data-efl-move="binding hex"]', 'roar');
+  [, v] = await last(pg);
+  assert.deepEqual(v.abilities, { 'binding hex': { restrained: 'stone', move: 'roar' } });
+  assert.equal(await pg.inputValue('[data-efl-move="binding hex"]'), 'roar');
+  if (SHOTS) await pg.locator('.efl-abs').screenshot({ path: join(SHOTS, 'move.png') });
+  await pg.selectOption('[data-efl-move="binding hex"]', '');
+  [, v] = await last(pg);
+  assert.deepEqual(v.abilities, { 'binding hex': { restrained: 'stone' } });
+
   // Back to the condition's look on weapons clears the kinds.
   await pg.click('#efl-bk-weapon');
   await pg.click('[data-efl-unkeep]');

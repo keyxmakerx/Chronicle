@@ -31,14 +31,14 @@ func (r *memDraftRepo) Get(_ context.Context, campaignID, userID string) (*Custo
 	return nil, nil
 }
 
-func (r *memDraftRepo) Insert(_ context.Context, campaignID, userID string, draft []byte) (bool, error) {
+func (r *memDraftRepo) Insert(_ context.Context, campaignID, userID string, version int, draft []byte) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := campaignID + "|" + userID
 	if _, ok := r.rows[k]; ok {
 		return false, nil
 	}
-	r.rows[k] = &CustomizeDraft{Version: 1, Draft: append([]byte(nil), draft...), UpdatedAt: time.Now()}
+	r.rows[k] = &CustomizeDraft{Version: version, Draft: append([]byte(nil), draft...), UpdatedAt: time.Now()}
 	return true, nil
 }
 
@@ -59,7 +59,7 @@ func (r *memDraftRepo) Delete(_ context.Context, campaignID, userID string, vers
 	defer r.mu.Unlock()
 	k := campaignID + "|" + userID
 	d, ok := r.rows[k]
-	if !ok || (version > 0 && d.Version != version) {
+	if !ok || d.Version != version {
 		return false, nil
 	}
 	delete(r.rows, k)
@@ -75,10 +75,10 @@ func TestCustomizeDraftService_Save(t *testing.T) {
 		version  int
 		body     string
 		wantCode int // 0 = success
-		wantVer  int
+		wantVer  int // -1 = a new draft's own start
 		wantRow  bool
 	}{
-		{"first save inserts", "", 0, `{"look":{"a":1}}`, 0, 1, true},
+		{"first save inserts", "", 0, `{"look":{"a":1}}`, 0, -1, true},
 		{"save over version bumps it", `{"look":{}}`, 1, `{"look":{"a":2}}`, 0, 2, true},
 		{"insert when a draft exists conflicts", `{"look":{}}`, 0, `{"look":{"a":1}}`, http.StatusConflict, 0, true},
 		{"stale version conflicts", `{"look":{}}`, 5, `{"look":{"a":1}}`, http.StatusConflict, 0, true},
@@ -99,7 +99,7 @@ func TestCustomizeDraftService_Save(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newMemDraftRepo()
 			if tt.seed != "" {
-				if _, err := repo.Insert(context.Background(), "c1", "u1", []byte(tt.seed)); err != nil {
+				if _, err := repo.Insert(context.Background(), "c1", "u1", 1, []byte(tt.seed)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -111,7 +111,9 @@ func TestCustomizeDraftService_Save(t *testing.T) {
 				}
 			} else if err != nil {
 				t.Fatalf("unexpected error: %v", err)
-			} else if got != tt.wantVer {
+			} else if got < 1 && tt.wantVer == -1 {
+				t.Errorf("a new draft starts at %d", got)
+			} else if tt.wantVer != -1 && got != tt.wantVer {
 				t.Errorf("version = %d, want %d", got, tt.wantVer)
 			}
 			row, _ := repo.Get(context.Background(), "c1", "u1")
@@ -131,7 +133,8 @@ func TestCustomizeDraftService_Discard(t *testing.T) {
 		wantRow  bool
 	}{
 		{"matching version removes", true, 1, 0, false},
-		{"version 0 removes unconditionally", true, 0, 0, false},
+		{"a draft never seen is not thrown away", true, 0, http.StatusConflict, true},
+		{"nothing stored and none seen is fine", false, 0, 0, false},
 		{"stale version conflicts", true, 9, http.StatusConflict, true},
 		{"already gone is fine", false, 1, 0, false},
 		{"negative refused", true, -1, http.StatusBadRequest, true},
@@ -140,7 +143,7 @@ func TestCustomizeDraftService_Discard(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newMemDraftRepo()
 			if tt.seed {
-				_, _ = repo.Insert(context.Background(), "c1", "u1", []byte(`{"look":{}}`))
+				_, _ = repo.Insert(context.Background(), "c1", "u1", 1, []byte(`{"look":{}}`))
 			}
 			err := NewCustomizeDraftService(repo).Discard(context.Background(), "c1", "u1", tt.version)
 			if tt.wantCode != 0 {
@@ -154,6 +157,34 @@ func TestCustomizeDraftService_Discard(t *testing.T) {
 				t.Errorf("row present = %v, want %v", row != nil, tt.wantRow)
 			}
 		})
+	}
+}
+
+// A tab left open since an earlier draft holds that draft's version, which
+// must never match the draft made after it.
+func TestCustomizeDraftService_OldTabNeverMatchesANewDraft(t *testing.T) {
+	ctx := context.Background()
+	repo := newMemDraftRepo()
+	svc := NewCustomizeDraftService(repo)
+	keys := []string{"look"}
+	old, err := svc.Save(ctx, "c1", "u1", 0, json.RawMessage(`{"look":{"a":1}}`), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Discard(ctx, "c1", "u1", old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Save(ctx, "c1", "u1", 0, json.RawMessage(`{"look":{"a":2}}`), keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Save(ctx, "c1", "u1", old, json.RawMessage(`{"look":{"a":1}}`), keys); apperror.SafeCode(err) != http.StatusConflict {
+		t.Errorf("the old tab's save: %v, want a conflict", err)
+	}
+	if err := svc.Discard(ctx, "c1", "u1", old); apperror.SafeCode(err) != http.StatusConflict {
+		t.Errorf("the old tab's discard: %v, want a conflict", err)
+	}
+	if d, _ := repo.Get(ctx, "c1", "u1"); d == nil || string(d.Draft) != `{"look":{"a":2}}` {
+		t.Errorf("the new draft = %+v", d)
 	}
 }
 

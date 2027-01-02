@@ -425,3 +425,35 @@ func TestPracticeHeroStaminaFollowsLayers(t *testing.T) {
 		t.Fatal("no hero1 line")
 	}
 }
+
+// A practice ends without a word to whoever hears that fights are over, so no
+// rule that waits for a fight's end runs on one. The real fight is ended after
+// it to show the listener was there to hear.
+func TestPracticeEndIsNotAFightOver(t *testing.T) {
+	p := newPracticeTest(t)
+	ctx := context.Background()
+	var heard heardFights
+	for _, s := range []any{p.runs, p.practice} {
+		if l, ok := s.(interface{ SetOverListener(OverListener) }); ok {
+			l.SetOverListener(&heard)
+		}
+	}
+	if _, err := p.practice.Start(ctx, "c1", dm, PracticeStart{EncounterID: p.ready}); err != nil {
+		t.Fatalf("start practice: %v", err)
+	}
+	if _, err := p.practice.End(ctx, "c1", dm); err != nil {
+		t.Fatalf("end practice: %v", err)
+	}
+	if len(heard) != 0 {
+		t.Fatalf("a practice was told as a fight that is over: %+v", heard)
+	}
+	if _, err := p.runs.Start(ctx, "c1", dm, RunStart{EncounterID: p.ready}); err != nil {
+		t.Fatalf("start the real fight: %v", err)
+	}
+	if _, err := p.runs.End(ctx, "c1", dm); err != nil {
+		t.Fatalf("end the real fight: %v", err)
+	}
+	if len(heard) != 1 {
+		t.Errorf("the real fight was told %d times, want 1", len(heard))
+	}
+}

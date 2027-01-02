@@ -14,7 +14,10 @@
  * back how the steps went. The server renders the block only for the
  * Director and the player who claimed the character.
  *
- * Attributes: data-campaign-id, data-entity-id.
+ * Attributes: data-campaign-id, data-entity-id. With data-only (a project's
+ * id) the block is that one project's turn and nothing else: data-start
+ * "bench" opens its steps, "roll" makes the roll, and crafting:turn-over
+ * bubbles once the person is done with it (detail.rolled says they rolled).
  */
 (function () {
   'use strict';
@@ -163,6 +166,7 @@
     // and break-down; copy the copy picked to break; play says a moment is
     // playing at the bench, so the panel waits for it.
     var tpicks = {}, tried = null, broke = null, copy = '', play = false, moment = null;
+    var only = String(cfg.only || ''), atWork = '', sheet = null;
 
     /* JSON in and out; a refusal rejects with the server's own words. */
     function api(method, path, body) {
@@ -357,7 +361,7 @@
         (lookEl ? '<div data-look></div>' : '') + '<div class="crp-result">' +
         (R.dice.length ? '<div class="crp-dice" aria-label="The dice show ' + esc(R.dice.join(' and ')) + '">' + R.dice.map(function (d) { return '<span class="crp-die">' + d + '</span>'; }).join('') + '</div>' : drawnCard(R.card)) +
         '<ul class="crp-terms">' + rows.map(function (t) { return '<li><span>' + esc(t.text) + '</span><span>' + esc(t.n) + '</span></li>'; }).join('') +
-        '<li class="is-tot"><span>Project points</span><span>+' + R.total + '</span></li></ul>' +
+        '<li class="is-tot"><span>Project points</span><span>' + signed(R.total) + '</span></li></ul>' +
         '<div class="crp-outcome">' + progress(R.to, p.goal, R.from + ' → ' + R.to, p.name);
       if (R.look && R.look.words) h += '<p class="crp-said">“' + esc(R.look.words) + '”</p>';
       h += befell(R, p.name, who);
@@ -399,8 +403,21 @@
         }).join('') + '</div>';
     }
 
+    /* One project's turn: its bench or its result, and no list around it. */
+    function renderOnly() {
+      var p = project(only), h = '';
+      if (isOpen('bench', only) && p && recipe(p.recipeId)) h = benchFold(p, recipe(p.recipeId));
+      else if (isOpen('result', only) && last) h = resultFold(p || last.project);
+      else if (!busy) h = '<div class="crp-fold"><p role="status">' + esc(said || 'This roll isn’t ready any more.') + '</p><div class="crp-foot"><button type="button" class="btn btn-secondary btn-sm" data-act="close" data-id="' + esc(only) + '">Close</button></div></div>';
+      el.innerHTML = '<div class="cra crp crp-only">' + h + '<div class="cra-toast" role="status" hidden></div></div>';
+      if (said && open) showToast();
+      if (isOpen('bench', only)) mountBench(only);
+      seatLook();
+      seatCard();
+    }
     function render() {
       unmountBench();
+      if (only) return renderOnly();
       var ready = 0, waiting = T.count(D.spoils), unknown = T.locked(D.spoils);
       D.projects.forEach(function (p) { if (p.status === 'active' && !p.waits) ready += p.rollsReady; });
       var h = '<div class="cra crp"><div class="crp-head"><h3 class="cb-head"><i class="fa-solid fa-flask" aria-hidden="true"></i> Projects</h3>' +
@@ -459,7 +476,9 @@
         }
         D = got;
         if (!keep) open = null;
-        render();
+        if (!only || open) render();
+        // The bench box above this block shows the same projects.
+        el.dispatchEvent(new CustomEvent('crafting:loaded', {bubbles: true, detail: {character: D}}));
       });
     }
     function fail(err) {
@@ -506,7 +525,17 @@
         onWorked: function (work) { roll(pid, work, b ? b.id : ''); }};
       box.appendChild(benchEl);
       Chronicle.mountWidget(benchEl);
+      if (atWork !== pid) { atWork = pid; sayWorking(pid, true); }
       watchBench(benchEl, function () { unmountBench(); mountBench(pid); });
+    }
+
+    /* Tells the Director's screen who is at the bench. It is only a glance,
+       so a miss is never shown or tried again. */
+    function sayWorking(pid, on) {
+      api('PUT', '/projects/' + encodeURIComponent(pid) + '/working', {on: on}).catch(function () {});
+    }
+    function leaveBench() {
+      if (atWork) { sayWorking(atWork, false); atWork = ''; }
     }
 
     /* Motion at the bench: off under Calm, Off or reduced motion, where the
@@ -585,11 +614,13 @@
         busy = false;
         if (dead) return;
         last = res;
+        atWork = ''; // the roll itself says the work is done
         D.projects = D.projects.map(function (x) { return x.id === pid ? res.project : x; });
         open = {kind: 'result', id: pid};
         dropLook();
         lookEl = lookFor(res, recipe(p.recipeId));
         render();
+        if (only) el.dispatchEvent(new CustomEvent('crafting:turn-rolled', {bubbles: true}));
         throwDice(res, p.name);
         focus('[data-p="' + pid + '"] [data-act="close"]');
         // A finished project changed the pack, and a roll can change what waits.
@@ -599,6 +630,8 @@
         if (dead) return;
         holdButtons(pid, false);
         toast(err.message);
+        // A turn that can't be rolled says why in the block's place.
+        if (only && (err.status === 409 || !benchEl)) { open = null; render(); return; }
         // A held roll or a stale project: show where things stand now.
         if (err.status === 409) load().catch(fail);
         else if (benchEl && benchEl._crb && benchEl._crb.retry) benchEl._crb.retry();
@@ -777,6 +810,8 @@
 
     function close(id) {
       var p = project(id);
+      leaveBench();
+      if (only) { el.dispatchEvent(new CustomEvent('crafting:turn-over', {bubbles: true, detail: {rolled: !!last}})); return; }
       if (p && p.status !== 'active') D.projects = D.projects.filter(function (x) { return x !== p; });
       open = null; render();
       focus('[data-id="' + id + '"][data-act]');
@@ -792,7 +827,13 @@
         case 'begin': begin(id); break;
         case 'kmore': step(id, 1); break;
         case 'kless': step(id, -1); break;
-        case 'bench': open = isOpen('bench', id) ? null : {kind: 'bench', id: id}; render(); break;
+        case 'bench':
+          if (!only && narrow()) {
+            sheet = openSheet({campaignId: cid, entityId: eid, projectId: id, name: (project(id) || {}).name, from: b, done: function () { sheet = null; if (!dead) load().catch(fail); }});
+            break;
+          }
+          if (isOpen('bench', id)) { open = null; leaveBench(); } else open = {kind: 'bench', id: id};
+          render(); break;
         case 'skin': switchSkin(id); break;
         case 'plain': roll(id, 'skipped', ''); break;
         case 'close':
@@ -837,8 +878,61 @@
     document.addEventListener('keydown', onKey);
 
     el.innerHTML = '<div class="cra-loading" aria-hidden="true"><i></i><i></i><i></i></div><p class="sr-only" role="status">Loading crafting…</p>';
-    load().catch(fail);
-    return {destroy: function () { dead = true; clearTimeout(toastT); clearTimeout(momentT); unmountBench(); dropLook(); el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); document.removeEventListener('click', outside); document.removeEventListener('keydown', onKey); el.innerHTML = ''; }};
+    load(!!only).then(function () {
+      if (!only || dead) return;
+      if (cfg.start === 'roll' && project(only)) { roll(only, 'skipped', ''); return; }
+      open = project(only) ? {kind: 'bench', id: only} : null;
+      render();
+    }).catch(fail);
+    return {destroy: function () { leaveBench(); dead = true; if (sheet) sheet.close(); clearTimeout(toastT); clearTimeout(momentT); unmountBench(); dropLook(); el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); document.removeEventListener('click', outside); document.removeEventListener('keydown', onKey); el.innerHTML = ''; }};
+  }
+
+  function narrow() { return !!(window.matchMedia && matchMedia('(max-width: 640px)').matches); }
+
+  /* One project's bench on a sheet over the page, the whole screen on a
+     phone, where the bench is too small to work inside a card. It is a fixed
+     panel, not a modal dialog, so the dice thrown on the page show above it;
+     the page behind is inert until it closes. done runs after it closes. */
+  function openSheet(o) {
+    var box = document.createElement('div'), root = document.documentElement, shut = false, held = [];
+    box.className = 'crw';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', (o.name || 'Project') + ' at the bench');
+    box.innerHTML = '<div class="crw-sheet"><div class="crw-head"><button type="button" class="crw-x" aria-label="Put the bench away"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div></div>';
+    var block = document.createElement('div');
+    block.setAttribute('data-widget', 'crafting-block');
+    block.setAttribute('data-campaign-id', o.campaignId);
+    block.setAttribute('data-entity-id', o.entityId);
+    block.setAttribute('data-only', o.projectId);
+    block.setAttribute('data-start', 'bench');
+    box.firstChild.appendChild(block);
+    box.firstChild.insertAdjacentHTML('beforeend', '<p class="crw-turn">Turn your phone sideways for a bigger bench.</p>');
+    Array.prototype.forEach.call(document.body.children, function (n) { if (!n.inert) { n.inert = true; held.push(n); } });
+    document.body.appendChild(box);
+    root.classList.add('crw-open');
+    Chronicle.mountWidget(block);
+    void box.offsetWidth; // so the sheet's own transition plays
+    box.classList.add('is-in');
+    box.querySelector('.crw-x').focus({preventScroll: true});
+
+    function close() {
+      if (shut) return;
+      shut = true;
+      document.removeEventListener('keydown', onKey);
+      held.forEach(function (n) { n.inert = false; });
+      root.classList.remove('crw-open');
+      box.classList.remove('is-in');
+      if (Chronicle.destroyWidget) Chronicle.destroyWidget(block);
+      setTimeout(function () { box.remove(); }, 160);
+      if (o.done) o.done(); // first, since it may free the button to go back to
+      if (o.from && o.from.isConnected) o.from.focus({preventScroll: true});
+    }
+    function onKey(e) { if (e.key === 'Escape' && !e.defaultPrevented) close(); }
+    box.querySelector('.crw-x').addEventListener('click', close);
+    box.addEventListener('crafting:turn-over', close);
+    document.addEventListener('keydown', onKey);
+    return {close: close};
   }
 
   Chronicle.register('crafting-block', {
@@ -888,5 +982,5 @@
     Array.prototype.forEach.call(root.querySelectorAll('.crp-result .crp-terms, .crp-result .crp-outcome'), function (x) { x.style.visibility = 'hidden'; });
   }
 
-  window.CraftingBlock = {keptOf: keptOf, keptName: keptName, held: held, tagged: tagged, blockers: blockers, waitText: waitText, termRows: T.terms, costText: costText, befell: befell, standIns: standIns, pickSkin: pickSkin, drawnCard: drawnCard, faceUp: faceUp, seat: seat};
+  window.CraftingBlock = {openSheet: openSheet, keptOf: keptOf, keptName: keptName, held: held, tagged: tagged, blockers: blockers, waitText: waitText, termRows: T.terms, costText: costText, befell: befell, standIns: standIns, pickSkin: pickSkin, drawnCard: drawnCard, faceUp: faceUp, seat: seat};
 })();

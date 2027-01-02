@@ -66,6 +66,10 @@ type Service interface {
 	// SetMyDice replaces the viewer's own pick, checked against what the
 	// campaign offers. The zero pick follows the campaign's dice again.
 	SetMyDice(ctx context.Context, campaignID string, v Viewer, p DicePick) (*MyDice, error)
+	// MembersDice is the dice each member who picked their own is thrown in,
+	// by user ID, for a connected app (Foundry) to throw their rolls in the
+	// same look. Members with no pick of their own throw the campaign's.
+	MembersDice(ctx context.Context, campaignID string) (map[string]DiceLook, error)
 	// Bend plays a fate card on a power roll made for a hero: turns a bane
 	// into an edge, or rolls one die again and keeps the better. The server
 	// decides the result and the roll is bent once.
@@ -231,6 +235,9 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	dice := append([]Die(nil), in.Dice...)
 	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), tags)
 	outcome := markPair(s.pairRoll(ctx, campaignID, tags), dice)
+	if outcome == "" {
+		outcome = clip(in.Outcome, OutcomeMax)
+	}
 	name := clip(in.RollerName, NameMax)
 	if name == "" {
 		name = "Someone in Foundry"
@@ -355,6 +362,20 @@ func oneOf(v string, list []string) bool {
 	return false
 }
 
+// cleanCritField is cleanCrits on a partial change's crit mix: a key left
+// out or null stays as it is.
+func cleanCritField(f patch.Field[string], keys []string, set, msg string) (patch.Field[string], error) {
+	v, ok := f.Get()
+	if !ok {
+		return f, nil
+	}
+	clean, err := cleanCrits(v, keys, set, msg)
+	if err != nil {
+		return f, err
+	}
+	return patch.Of(clean), nil
+}
+
 // checkChoice refuses a present value that is neither empty (the default) nor
 // in list.
 func checkChoice(f patch.Field[string], list []string, msg string) error {
@@ -377,12 +398,6 @@ func (s *service) SetSettings(ctx context.Context, campaignID string, v Viewer, 
 	if c, ok := in.DiceColour.Get(); ok && c != "" && !diceColourSlug.MatchString(c) {
 		return nil, errInvalid("That dice colour isn't one of the set's.")
 	}
-	if err := checkChoice(in.CritSucc, CritSuccKeys, "Pick one of the crit success animations."); err != nil {
-		return nil, err
-	}
-	if err := checkChoice(in.CritFail, CritFailKeys, "Pick one of the crit fail animations."); err != nil {
-		return nil, err
-	}
 	if q, ok := in.Quality.Get(); ok && q != "" && q != QualityAuto && q != QualityBasic && q != QualityHD {
 		return nil, errInvalid("Pick auto, basic or HD detail.")
 	}
@@ -397,6 +412,15 @@ func (s *service) SetSettings(ctx context.Context, campaignID string, v Viewer, 
 	}
 	if cur.Look == "" {
 		cur.Look = LookQuick
+	}
+	// A mix is checked against the set it will play on, the one this change
+	// leaves; a mix the body doesn't carry is not checked again.
+	set := in.DiceSet.Val(cur.DiceSet)
+	if in.CritSucc, err = cleanCritField(in.CritSucc, CritSuccKeys, set, "Pick crit success animations from the list."); err != nil {
+		return nil, err
+	}
+	if in.CritFail, err = cleanCritField(in.CritFail, CritFailKeys, set, "Pick crit fail animations from the list."); err != nil {
+		return nil, err
 	}
 	next := Settings{
 		Look:        in.Look.Val(cur.Look),
@@ -480,19 +504,31 @@ func isOffered(st Settings, set string) bool {
 // longer has) is skipped, never deleted, so the campaign's dice show and
 // widening the offer again brings the pick back. A set that is skipped takes
 // its colour with it, since a colour belongs to its set.
+//
+// Each crit is still a mix (comma-separated keys); a roll picks one of it
+// (settleCrits). The member's own mix wins where it has any crit
+// that may play on the set. Otherwise the campaign's mix plays, except on a
+// themed set the member chose that isn't the campaign's: that set brings its
+// own crits, picked at roll time. A crit kept to another set's theme is
+// skipped, the member's or the campaign's.
 func effectiveDice(st Settings, p DicePick) DiceLook {
-	out := DiceLook{Set: st.DiceSet, Colour: st.DiceColour, CritSucc: st.CritSucc, CritFail: st.CritFail}
-	if !st.PlayersPick {
-		return out
-	}
-	if p.Set != "" && oneOf(p.Set, DiceSetKeys) && isOffered(st, p.Set) && (p.Colour == "" || diceColourSlug.MatchString(p.Colour)) {
+	out := DiceLook{Set: st.DiceSet, Colour: st.DiceColour}
+	if st.PlayersPick && p.Set != "" && oneOf(p.Set, DiceSetKeys) && isOffered(st, p.Set) && (p.Colour == "" || diceColourSlug.MatchString(p.Colour)) {
 		out.Set, out.Colour, out.Own = p.Set, p.Colour, true
 	}
-	if p.CritSucc != "" && oneOf(p.CritSucc, CritSuccKeys) {
-		out.CritSucc, out.Own = p.CritSucc, true
+	_, themed := diceThemes[out.Set]
+	campaign := !themed || out.Set == st.DiceSet
+	if campaign {
+		out.CritSucc = playable(st.CritSucc, CritSuccKeys, out.Set)
+		out.CritFail = playable(st.CritFail, CritFailKeys, out.Set)
 	}
-	if p.CritFail != "" && oneOf(p.CritFail, CritFailKeys) {
-		out.CritFail, out.Own = p.CritFail, true
+	if st.PlayersPick {
+		if own := playable(p.CritSucc, CritSuccKeys, out.Set); own != "" {
+			out.CritSucc, out.Own = own, true
+		}
+		if own := playable(p.CritFail, CritFailKeys, out.Set); own != "" {
+			out.CritFail, out.Own = own, true
+		}
 	}
 	return out
 }
@@ -515,8 +551,32 @@ func (s *service) rollerDice(ctx context.Context, campaignID, rollerID string) *
 		}
 	}
 	look := effectiveDice(st, p)
+	settleCrits(&look, func(n int) int { return cryptoRoll(n) - 1 })
 	return &look
 }
+
+func (s *service) MembersDice(ctx context.Context, campaignID string) (map[string]DiceLook, error) {
+	st, err := s.repo.Settings(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	picks, err := s.repo.DicePicks(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]DiceLook{}
+	for id, p := range picks {
+		if look := effectiveDice(st, p); look.Own {
+			out[id] = look
+		}
+	}
+	return out, nil
+}
+
+// CampaignDice is the campaign's own dice as a roll with no pick of its own
+// carries them, before a themed set's crit is picked: a crit kept to another
+// set's theme is left to the engine's default.
+func CampaignDice(st Settings) DiceLook { return effectiveDice(st, DicePick{}) }
 
 func (s *service) MyDice(ctx context.Context, campaignID string, v Viewer) (*MyDice, error) {
 	if v.UserID == "" {
@@ -551,7 +611,7 @@ func (s *service) SetMyDice(ctx context.Context, campaignID string, v Viewer, p 
 	}
 	// A pick kept in a browser from before a crit was retired arrives under
 	// its old name; it saves as the crit that took its place.
-	p.CritSucc, p.CritFail = currentCrit(p.CritSucc), currentCrit(p.CritFail)
+	p.CritSucc, p.CritFail = currentCrits(p.CritSucc), currentCrits(p.CritFail)
 	if !p.IsZero() {
 		if !st.PlayersPick {
 			return nil, apperror.NewForbidden("Your Director has set everyone’s dice.")
@@ -562,11 +622,16 @@ func (s *service) SetMyDice(ctx context.Context, campaignID string, v Viewer, p 
 		if p.Colour != "" && !diceColourSlug.MatchString(p.Colour) {
 			return nil, errInvalid("That dice colour isn't one of the set's.")
 		}
-		if p.CritSucc != "" && !oneOf(p.CritSucc, CritSuccKeys) {
-			return nil, errInvalid("Pick one of the crit success animations.")
+		// A mix plays on the member's own set, or the campaign's while they follow it.
+		set := p.Set
+		if set == "" {
+			set = st.DiceSet
 		}
-		if p.CritFail != "" && !oneOf(p.CritFail, CritFailKeys) {
-			return nil, errInvalid("Pick one of the crit fail animations.")
+		if p.CritSucc, err = cleanCrits(p.CritSucc, CritSuccKeys, set, "Pick crit success animations from the list."); err != nil {
+			return nil, err
+		}
+		if p.CritFail, err = cleanCrits(p.CritFail, CritFailKeys, set, "Pick crit fail animations from the list."); err != nil {
+			return nil, err
 		}
 	}
 	if err := s.repo.SaveDicePick(ctx, campaignID, v.UserID, p); err != nil {

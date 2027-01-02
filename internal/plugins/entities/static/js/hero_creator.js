@@ -362,6 +362,7 @@
     this.updateUrl = root.getAttribute('data-update-url') || '';
     // Opened on the player's own hero: saving changes that hero.
     this.buildUrl = root.getAttribute('data-build-url') || '';
+    this.fillUrl = root.getAttribute('data-fill-url') || '';
     this.fieldsUrl = root.getAttribute('data-fields-url') || '';
     this.heroUrl = root.getAttribute('data-hero-url') || '';
     this.rebuild = !!(this.buildUrl && this.fieldsUrl && !this.practice);
@@ -424,6 +425,9 @@
       self.render();
       self.fit();
       self.watch();
+      self.tellDraft();
+      // Browsers keep a framed page's storage apart from the site's.
+      if (window.Chronicle && Chronicle.embed && !self.resumed && self.tell) self.tell('A hero you began on the Chronicle site stays there. This one is kept here until you finish.');
     }).catch(function () {
       var page = self.root.querySelector('.hc-loading__text');
       if (page) page.textContent = 'The creator could not open. Reload the page to try again.';
@@ -546,7 +550,37 @@
       if (ch.up && typeof ch.up === 'object' && typeof ch.up.by === 'string' && typeof ch.up.way === 'string') this.chars.up = { by: ch.up.by, way: ch.up.way };
     }
   };
+  // What the other players may see of a hero being made: the picks' names, each
+  // only when its entry is one everyone may see, and how many are left. An
+  // outside app's frame passes it on; on the site nobody listens.
+  Creator.prototype.tellDraft = function () {
+    if (this.practice || this.rebuild || !this.plan || !(window.Chronicle && Chronicle.embed)) return;
+    var self = this, picks = [], knows = {};
+    this.plan.steps.forEach(function (st) {
+      var a = st.levelAsk;
+      if (!a) {
+        self.namesOf(st.fieldKey).forEach(function (n) {
+          var c = self.choice(st.fieldKey, n), open = !!(c && c.everyone);
+          picks.push({ key: st.fieldKey, label: st.label, name: open ? c.name : '', hidden: !open });
+        });
+        return;
+      }
+      var from = self.plan.steps.filter(function (s) { return !s.levelAsk && self.namesOf(s.fieldKey).some(function (n) { return lower(n) === lower(st.levelBy); }); })[0];
+      var by = from && self.choice(from.fieldKey, st.levelBy);
+      if (!by || !by.everyone || !a.kind) return;
+      knows[a.kind] = (knows[a.kind] || []).concat(self.namesOf(st.fieldKey));
+    });
+    document.dispatchEvent(new CustomEvent('chronicle:hero-draft', { detail: { name: String(this.name || '').trim(), picks: picks, knows: knows, left: this.missing().length } }));
+  };
+  // Tells an outside app's frame that the hero exists. True when the frame
+  // takes it from here, so the page doesn't move.
+  Creator.prototype.tellMade = function (id, name) {
+    var ev = new CustomEvent('chronicle:built', { cancelable: true, detail: { kind: 'hero', entityId: id, name: name } });
+    document.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
   Creator.prototype.save = function () {
+    this.tellDraft();
     // A copy or a change starts from the server's hero, so it keeps no draft
     // that a later blank start would pick up.
     // A try-out has one place to live, written only when it is kept.
@@ -1092,9 +1126,14 @@
         if (m) speed = Math.max(speed, +m[1]);
       });
     }
+    var steady = traits.reduce(function (n, it) {
+      var m = /\+(\d+) bonus to (?:your )?(?:\{@combat )?stability/i.exec(itemText(it));
+      return m ? n + +m[1] : n;
+    }, 0);
     o.speed = anc ? sumOf([speed, kitBest('speed_bonus')]) : null;
     o.size = anc && ap.size != null ? String(ap.size) : null;
     o.stab = anc ? sumOf([num(ap.stability), kitBest('stability_bonus')]) : null;
+    if (o.stab != null) o.stab += steady;
     this.declaredFigures().forEach(function (f) { o[f.key] = f.field ? self.sumFor(f.field) : self.pickText(f.step, f.property); });
     return o;
   };
@@ -3174,13 +3213,15 @@
       // way on, instead of moving past it.
       var failed = res.body.requestFailed || [];
       if (failed.length) {
+        self.tellMade(res.body.id, name);
         err.innerHTML = esc('Your hero is made, but a pick for ' + failed.map(function (k) { var s2 = self.stepByKey(k); return s2 ? lower(s2.label) : k; }).join(', ') +
           ' could not be sent to your ') + gm() + '. Open the hero and pick it again.' +
           ' <a class="hc-link" href="' + esc(res.body.url) + '">Open the hero</a>';
         err.hidden = false;
         return;
       }
-      self.keepDraftsTo(res.body.id).then(go, go);
+      var done = function () { if (!self.tellMade(res.body.id, name)) go(); };
+      self.keepDraftsTo(res.body.id).then(done, done);
     }).catch(function () { fail('The hero could not be made. Check your connection and try again.'); });
   };
 
@@ -3255,11 +3296,22 @@
       if (res.changed) { self.changedElsewhere(); return null; }
       var patch = res.patch || {}, left = (res.left || []).map(function (k) { var st = self.stepByKey(k); return st ? lower(st.label) : (res.labels || {})[k] || k; });
       var saved = Object.keys(patch).length ? call(self.fieldsUrl, 'PUT', { fields_patch: patch }) : Promise.resolve({});
+      // The server works out the maximums a level 1 hero lacks from what was
+      // just saved on it.
       return saved.then(function () {
-        if (!left.length) { home(); return; }
+        return res.fill ? call(self.fillUrl, 'POST', {}).catch(function () {
+          throw new Error('Your changes are saved, but the missing numbers could not be filled in. Save again to retry.');
+        }) : null;
+      }).then(function () {
+        var empty = res.empty || [];
+        if (!left.length && !empty.length) { home(); return; }
         var err = self.root.querySelector('[data-error]'), btn = self.root.querySelector('[data-act="create"]');
         err.classList.add('is-saved');
-        err.innerHTML = esc('Saved, but some things stay as they were: ' + left.join(', ') + '. Ask your ' + gm() + ' to change them on your hero’s page.') +
+        var n = empty.length > 1 ? 'them' : 'it', why = res.levelUnclear ? 'your hero has no level but looks to be past level 1' :
+          res.pastStart ? 'only a level 1 hero’s starting numbers can be worked out here' : 'your hero’s picks don’t give a number for ' + n;
+        err.innerHTML = esc((left.length ? 'Saved, but some things stay as they were: ' + left.join(', ') + '. ' : 'Saved. ') +
+          (empty.length ? 'Nothing was filled in for ' + empty.join(' and ') + ', because ' + why + '. ' : '') +
+          'Ask your ' + gm() + (empty.length && res.levelUnclear ? ' to set the level' : ' to change ' + (left.length + empty.length > 1 ? 'them' : 'it')) + ' on your hero’s page.') +
           ' <a class="hc-link" href="' + esc(self.heroUrl) + '">Back to your hero</a>';
         err.hidden = false;
         btn.disabled = false;

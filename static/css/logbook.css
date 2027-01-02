@@ -208,11 +208,17 @@
 /* ---------- The party's margin ---------- */
 .lb-margin .lb-cap { margin: 0; padding-bottom: 10px; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); }
 .lb-margin ul { list-style: none; margin: 0; padding: 0; }
+.lb-margin .lb-kept { margin-bottom: 28px; }
+.lb-kept .lb-by { justify-content: flex-end; }
 .lb-say { padding: 12px 0; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); }
 .lb-words { margin: 0; font-size: 15px; line-height: 1.6; color: var(--color-text-body); overflow-wrap: anywhere; }
 .lb-words p { margin: 0; }
 .lb-words a { color: var(--color-accent-link, var(--color-accent)); text-decoration: none; }
 .lb-words a:hover { text-decoration: underline; }
+/* A name whose page is still hidden, for the Director's team alone: amber is
+   their mark everywhere. */
+.lb-known { cursor: pointer; text-decoration: underline dotted var(--color-warn) 2px; text-underline-offset: 4px; }
+.lb-known:is(:hover, :focus-visible) { text-decoration-style: solid; }
 .lb-by { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 4px; font-size: 13px; color: var(--lb-muted); }
 .lb-by > span { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
 .lb-by .quiet-word { flex: none; min-height: 0; }

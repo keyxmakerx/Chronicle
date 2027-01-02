@@ -187,14 +187,14 @@ test('the catalogue lists every set, colour and crit with the defaults', { skip 
   const c = await p.evaluate(() => Chronicle.dice.catalogue());
   assert.deepEqual(c.sets.map((s) => s.key), ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
     'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity']);
+    'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity', 'vampire']);
   for (const s of c.sets) {
     assert.ok(s.name && s.show && s.showWhat, `${s.key} has a name and a show`);
     assert.ok(s.colours.length >= 3, `${s.key} has colours`);
     for (const col of s.colours) assert.ok(col.key && col.name && /^#[0-9a-f]{6}$/i.test(col.swatch[0]) && /^#[0-9a-f]{6}$/i.test(col.glow), `${s.key}/${col.key}`);
   }
-  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil', 'hawking', 'whitehole']);
-  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom', 'holeout']);
+  assert.deepEqual(c.crits.succ.map((x) => x.key), ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil', 'hawking', 'whitehole', 'bloodcrown', 'bleeding', 'armillary', 'runeheart']);
+  assert.deepEqual(c.crits.fail.map((x) => x.key), ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom', 'holeout', 'coffin', 'nightcloak', 'gorgon', 'bloodeyes', 'wardbreak', 'misfire']);
   for (const x of c.crits.succ.concat(c.crits.fail)) {
     assert.ok(x.name && x.what && x.echoWhat, x.key);
     // The Dice tab's shelf shows every crit as its still.
@@ -339,6 +339,119 @@ test('every set throws and lights its number, on every shape of die', { skip, ti
   });
 });
 
+test('the Vampire bats leave with their throw: a second throw, a skip, a stop and Calm', { skip, timeout: 600000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:320px';
+    document.body.appendChild(host);
+    const bats = (st) => st.scene.children.filter((o) => o.name === 'bat').length;
+    const throwDice = (values, extra) => E.roll(Object.assign({ host, quality: { mode: 'basic' }, hold: 0,
+      dice: values.map((value) => ({ sides: 20, kind: 'vampire', value })) }, extra));
+    const flying = async () => {
+      for (let n = 0; n < 2000; n++) {
+        const st = host._chronicleDice && host._chronicleDice.st;
+        if (st && bats(st)) return st;
+        await new Promise(requestAnimationFrame);
+      }
+      throw new Error('no bats flew');
+    };
+    const at = (st) => st.dice.map((d) => d.group.position.toArray().concat(d.group.quaternion.toArray()).map((v) => v.toFixed(3)).join());
+    // Every die is down (on the table, or leaning on another in this small box), shows its value and stays put.
+    const rests = async (st, values) => {
+      const before = at(st);
+      await new Promise((r) => setTimeout(r, 300));
+      return { still: at(st).join() === before.join(), down: st.dice.every((d) => d.group.position.y < d.rest + 2 * d.size),
+        shown: st.dice.map((d) => d.faces[E.landedFace(d, d.group.quaternion).face].value).join() === values.join(), bats: bats(st), canvases: host.querySelectorAll('canvas').length };
+    };
+    const twelve = [20, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+    const a = throwDice(twelve);
+    const stA = await flying(), most = bats(stA);
+    const b = throwDice([17], { keep: true });
+    const first = { values: (await a).values, dead: !!stA.dead, bats: bats(stA), dice: stA.dice.length };
+    const stB = await flying(), one = bats(stB);
+    const second = { values: (await b).values, rest: await rests(stB, [17]) };
+
+    const c = throwDice(twelve, { keep: true, skippable: true });
+    const stC = await flying();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const skipped = { values: (await c).values, rest: await rests(stC, twelve) };
+
+    const d = throwDice(twelve);
+    const stD = await flying();
+    E.stop(host);
+    const stopped = { values: (await d).values, bats: bats(stD), canvases: host.querySelectorAll('canvas').length };
+
+    await throwDice([2, 19], { keep: true, still: true });
+    const calm = { bats: bats(host._chronicleDice.st), slots: host._chronicleDice.st.scene.userData.vampCarried || 0 };
+    E.stop(host);
+    return { twelve, most, one, first, second, skipped, stopped, calm };
+  });
+  assert.ok(out.most >= 1 && out.most <= 5, `a few bats for twelve dice (${out.most})`);
+  assert.ok(out.one >= 1 && out.one <= 3, `and for one die (${out.one})`);
+  assert.deepEqual(out.first, { values: out.twelve, dead: true, bats: 0, dice: 0 }, 'the replaced throw takes its bats with it');
+  const still = { still: true, down: true, shown: true, bats: 0, canvases: 1 };
+  assert.deepEqual(out.second, { values: [17], rest: still });
+  assert.deepEqual(out.skipped, { values: out.twelve, rest: still });
+  assert.deepEqual(out.stopped, { values: out.twelve, bats: 0, canvases: 0 });
+  assert.deepEqual(out.calm, { bats: 0, slots: 0 }, 'dice set down call no bats');
+});
+
+test('a d10 on its 10 or its 1 gets a small show of its own, and leaves nothing behind', { skip, timeout: 600000 }, async (t) => {
+  const p = await enginePage(t);
+  const out = await p.evaluate(async () => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:320px';
+    document.body.appendChild(host);
+    const d10 = (values, extra) => values.map((value, i) => Object.assign({ sides: 10, kind: 'jewelled', value }, extra && extra[i]));
+    const go = (dice, extra) => E.roll(Object.assign({ host, quality: { mode: 'basic' }, hold: 0, dice }, extra));
+    const kinds = (res) => res.flourish.map((x) => x.i + ':' + x.kind).sort().join(' ');
+    // A resting table holds as many things as one whose dice showed nothing special.
+    const rest = (st, values) => ({
+      shown: st.dice.map((d) => d.faces[E.landedFace(d, d.group.quaternion).face].value).join() === values.join(),
+      upright: st.dice.every((d) => d.group.scale.x === 1 && d.group.scale.y === 1), things: st.scene.children.length });
+    const plain = async (values) => { await go(d10(values), { keep: true }); const n = host._chronicleDice.st.scene.children.length; E.stop(host); return n; };
+    const bare4 = await plain([3, 4, 3, 4]), bare3 = await plain([3, 4, 5]);
+
+    // Only a d10's 10 and 1: not the percentile tens die's "10", not a d20's 1, not a crit die.
+    const mixed = await go(d10([10, 3, 1, 7, 10, 1, 5]).concat([{ sides: 100, kind: 'jewelled', value: 10 }, { sides: 20, kind: 'jewelled', value: 1 }]));
+    const many = await go(d10([10, 10, 10, 10, 10, 10, 1, 1, 1, 1, 1]));
+    const off = await go(d10([10, 1]), { flourish: false });
+    const calm = await go(d10([10, 1]), { still: true });
+    const crit = await go(d10([10, 10], [{ crit: 'succ', counts: true }, { crit: 'succ' }]).concat(d10([1])), { succFx: 'godlight', failFx: 'rift' });
+
+    // Played through with keep: the dice end at rest on their values with nothing else on the table.
+    const kept = await go(d10([10, 1, 10, 1]), { keep: true });
+    const played = rest(host._chronicleDice.st, [10, 1, 10, 1]);
+    E.stop(host);
+    // Skipped at once: the same.
+    const sk = go(d10([10, 1, 1]), { keep: true, skippable: true });
+    await new Promise((r) => setTimeout(r, 50));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const skipped = { values: (await sk).values, rest: rest(host._chronicleDice.st, [10, 1, 1]) };
+    E.stop(host);
+    // Stopped mid-show: the table goes.
+    const st = go(d10([10, 1]));
+    for (let n = 0; n < 4000 && !(host._chronicleDice && host._chronicleDice.st.fx.length); n++) await new Promise(requestAnimationFrame);
+    E.stop(host);
+    await st;
+    return { mixed: kinds(mixed), many: kinds(many), off: off.flourish.length, calm: calm.flourish.length, crit: { list: kinds(crit), grand: crit.grand },
+      kept: kinds(kept), played, skipped, bare4, bare3, stopped: host.querySelectorAll('canvas').length };
+  });
+  assert.equal(out.mixed, '0:ten 2:one 4:ten 5:one');
+  assert.equal(out.many.split(' ').filter((x) => x.endsWith('ten')).length, 4, 'at most four flourishes a throw');
+  assert.equal(out.many.split(' ').filter((x) => x.endsWith('one')).length, 4, 'and four fumbles');
+  assert.equal(out.off, 0, 'crit animations off plays none');
+  assert.equal(out.calm, 0, 'Calm plays none');
+  assert.ok(out.crit.list === '' || out.crit.list === '2:one', `the crit dice play only their crit (${out.crit.list})`);
+  assert.equal(out.crit.grand >= 0 && out.crit.grand <= 1, true);
+  assert.equal(out.kept, '0:ten 1:one 2:ten 3:one');
+  assert.deepEqual(out.played, { shown: true, upright: true, things: out.bare4 });
+  assert.deepEqual(out.skipped, { values: [10, 1, 1], rest: { shown: true, upright: true, things: out.bare3 } });
+  assert.equal(out.stopped, 0);
+});
+
 for (const motion of ['calm', 'off']) {
   test(`${motion} motion resolves at once with the same values`, { skip }, async (t) => {
     const p = await page(t, motion);
@@ -397,6 +510,20 @@ test('a portrait is a still picture of the set\'s own die, drawn on one kept tab
   assert.deepEqual(out.size, [72, 72]);
   assert.ok(out.cover > 0.3 && out.cover < 0.95, `the die fills the picture without spilling off it (${out.cover})`);
   assert.equal(out.tables, 1, 'one hidden table draws every portrait');
+});
+
+// A colour's tex names a picture the portrait waits for; a set that reads no picture still gets its portrait.
+test('every colour of the Verdant cage gives a portrait', { skip, timeout: 120000 }, async (t) => {
+  const p = await page(t, null);
+  const out = await p.evaluate(async () => {
+    const cat = await Chronicle.dice.catalogue();
+    const colours = cat.sets.find((s) => s.key === 'cage').colours.map((c) => c.key);
+    const shots = [];
+    for (const colour of colours) shots.push(await Chronicle.dice.portrait({ set: 'cage', colour, px: 40 }).then((u) => u.slice(0, 22), (e) => String(e)));
+    return { colours, shots };
+  });
+  assert.equal(out.colours.length, 5);
+  out.shots.forEach((s, i) => assert.equal(s, 'data:image/png;base64,', `${out.colours[i]}: ${s}`));
 });
 
 test('a loose hole goes on the side of the die with room, never over the die beside it', { skip, timeout: 120000 }, async (t) => {

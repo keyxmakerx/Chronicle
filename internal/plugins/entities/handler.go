@@ -2524,8 +2524,11 @@ func (h *Handler) fieldsPayload(c *echo.Context, cc *campaigns.CampaignContext, 
 	if book := h.climateBook(c.Request().Context(), cc.Campaign.ID, entity, effectiveFields, int(cc.VisibilityRole()), userID); book != nil {
 		response["climateBook"] = book
 	}
-	if k, _ := terrainKey(effectiveFields); k != "" {
+	if k, _ := lookKey(effectiveFields, FieldTypeTerrain); k != "" {
 		response["terrainBook"] = Terrains
+	}
+	if k, _ := lookKey(effectiveFields, FieldTypeSky); k != "" {
+		response["skyBook"] = Skies
 	}
 	if keys := h.ownerFieldsFor(c.Request().Context(), cc, entity, et, userID); len(keys) > 0 {
 		response["owner_fields"] = keys

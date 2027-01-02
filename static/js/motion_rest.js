@@ -15,6 +15,11 @@
  * where it stopped. MotionRest.still() says when to stop requesting frames, and
  * MotionRest.onWake(fn) calls fn when motion starts again, to restart a loop.
  *
+ * MotionRest.stir(s) keeps the clock running for the next s seconds although
+ * the viewer is away: for a change worth seeing from across the table, such as
+ * the weather turning, which would otherwise stop half way until someone
+ * touches the page. A hidden tab and the reduce switches still win.
+ *
  * Under either reduce switch (the campaign's html[data-cz-reduce] or the
  * person's own html[data-view-motion="calm"]) the clock is held at rest for
  * good: speed 0 from the first frame, never waking, so every loop that reads
@@ -39,7 +44,7 @@
   // The rest clock: its value at the last fold point and the real time it was taken.
   var base = 0, baseReal = now0(), raf = 0;
   var hidden = !!document.hidden, blurred = false, pointerOut = false, idle = false, forced = null;
-  var idleTimer = 0, wakers = [];
+  var idleTimer = 0, wakers = [], stirTo = 0, stirTimer = 0;
 
   function now0() { return performance.now() / 1000; }
   function smooth(u) { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }
@@ -59,7 +64,7 @@
   }
   function nowRest() { fold(now0()); return base; }
 
-  function away() { return calm() || (forced != null ? forced : (hidden || blurred || pointerOut || idle)); }
+  function away() { return calm() || (forced != null ? forced : (hidden || (now0() >= stirTo && (blurred || pointerOut || idle)))); }
   function update() {
     var r = now0(); fold(r);
     var target = away() ? 0 : 1;
@@ -93,6 +98,13 @@
     new MutationObserver(update).observe(document.documentElement, { attributes: true, attributeFilter: ['data-cz-reduce', 'data-view-motion'] });
   }
 
+  function stir(s) {
+    stirTo = Math.max(stirTo, now0() + s);
+    clearTimeout(stirTimer);
+    stirTimer = setTimeout(update, (stirTo - now0()) * 1000 + 50);
+    update();
+  }
+
   window.MotionRest = {
     now: nowRest,
     speed: function () { fold(now0()); return speed; },
@@ -101,6 +113,7 @@
     onWake: function (fn) { if (wakers.indexOf(fn) < 0) wakers.push(fn); },
     offWake: function (fn) { var i = wakers.indexOf(fn); if (i >= 0) wakers.splice(i, 1); },
     // For mockups and tests: true rests as if the viewer stepped away; false hands back to the real signals, as if they returned.
+    stir: stir,
     simulate: function (awayNow) { forced = awayNow ? true : null; poke(); update(); },
     IDLE_MS: IDLE_MS, DOWN_S: DOWN_S, UP_S: UP_S
   };

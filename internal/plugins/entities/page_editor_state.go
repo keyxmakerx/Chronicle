@@ -90,6 +90,8 @@ func exampleFieldValue(f FieldDefinition) string {
 		return "Cold coast"
 	case FieldTypeTerrain:
 		return "Forest"
+	case FieldTypeSky:
+		return "Endless dusk"
 	}
 	return "Example"
 }

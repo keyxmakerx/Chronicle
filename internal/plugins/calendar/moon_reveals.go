@@ -164,6 +164,18 @@ func mergeSpans(in []revealSpan) []revealSpan {
 	return out
 }
 
+// spansMeetBy reports whether shown and days share a day no later than today.
+func spansMeetBy(shown, days []revealSpan, today int) bool {
+	for _, d := range days {
+		for _, sp := range shown {
+			if max(sp.a, d.a) <= min(sp.b, d.b, today) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // eventRevealSpans is the days event e shows its moons on, for every
 // occurrence that has begun by today: each occurrence's start through the
 // event's own length. Skipped occurrences give nothing, and a called-off

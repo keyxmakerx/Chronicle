@@ -79,6 +79,7 @@ func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.Mi
 	// The viewer's own face-up fate cards, for the Table's line under a roll.
 	add(http.MethodGet, "/decks/hand/bends", h.FateHand)
 	add(http.MethodGet, "/decks/:did/draw-view", h.DrawView)
+	add(http.MethodGet, "/decks/:did/chooser", h.ChooserFragment)
 	add(http.MethodGet, "/decks/:did/preview-face", h.PreviewFaceFragment)
 	add(http.MethodGet, "/decks/:did/copies/:copy/face", h.ShownFaceFragment)
 	add(http.MethodGet, "/decks/hand/hero/:eid", h.HeroStripFragment)
@@ -94,6 +95,8 @@ func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.Mi
 	// or drawing in a loop cannot flood the log or the database.
 	moves := middleware.UserRateLimit(func(c *echo.Context) string { return auth.GetUserID(c) }, moveRateLimit, time.Minute)
 	add(http.MethodPost, "/decks/hand/:did/copies/:copy/turn", h.TurnFaceFragment, moves)
+	add(http.MethodPost, "/decks/hand/:did/copies/:copy/peek", h.PeekFragment, moves)
+	add(http.MethodPut, "/decks/screen/room", h.SetSameRoom, moves)
 	add(http.MethodPut, "/decks/screen/picks", h.SetScreenPicks, moves)
 	add(http.MethodPost, "/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
 	add(http.MethodPost, "/decks/:did/draw", h.Draw, moves)

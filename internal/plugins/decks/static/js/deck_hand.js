@@ -12,8 +12,9 @@
  *              changed" (the Table dispatches chronicle:decks-changed; the
  *              message carries nothing).
  *
- * A face is requested only by a tap on a face-down card, and only through the
- * one request that both turns the copy and returns its face; no card's name,
+ * A face is requested only by a tap on a face-down card, through the one
+ * request that both turns the copy and returns its face, or by Peek where the
+ * deck offers it, which shows the card and leaves it face down; no card's name,
  * words, kind or picture is in the page, an attribute or a template before
  * that. A refused move changes nothing on screen, says why in plain words and
  * puts focus back where it was. Text from the server reaches the DOM only as
@@ -39,6 +40,7 @@
     var d = base + '/' + encodeURIComponent(deckID);
     return {
       turn: base + '/hand/' + encodeURIComponent(deckID) + '/copies/' + encodeURIComponent(copyID) + '/turn',
+      peek: base + '/hand/' + encodeURIComponent(deckID) + '/copies/' + encodeURIComponent(copyID) + '/peek',
       open: base + '/hand/' + encodeURIComponent(deckID) + '/copies/' + encodeURIComponent(copyID),
       verb: function (v) { return d + '/copies/' + encodeURIComponent(copyID) + '/' + v; },
       draw: d + '/draw'
@@ -58,6 +60,7 @@
   function moveFor(verb, asked) {
     if (verb === 'play') return asked ? '' : 'play';
     if (verb === 'discard') return 'used';
+    if (verb === 'slip') return 'deal';
     if (verb === 'show') return 'ready';
     return '';
   }
@@ -333,14 +336,111 @@
 
       function close(toOpener) {
         if (!overlay) return;
-        overlay.remove();
+        var gone = overlay, card = $('[data-dkh-front] .dk-card', gone);
+        var o = opener, home = o && o.isConnected ? o.getBoundingClientRect() : null;
         overlay = null;
-        var o = opener;
         opener = null;
+        window.removeEventListener('resize', fitBig);
+        document.documentElement.classList.remove('dkh-locked');
+        gone.setAttribute('inert', '');
+        gone.style.pointerEvents = 'none';
+        // Put back, the card goes home to its place in the hand. A card that was
+        // moved has already left, so only the dark fades.
+        var back = toOpener !== false && home && !gone.__left && !gone.hasAttribute('data-dkh-peeked') ? travel(card, home, true) : null;
+        fadeOver(gone, back).then(function () { gone.remove(); });
         if (toOpener !== false && o && o.isConnected && o.focus) o.focus({ preventScroll: true });
       }
 
       inst.close = close;
+
+      // ---- The opened card: its size, its way in and out, and its two sides ----
+
+      function level() {
+        var DC = window.DeckCards;
+        var less = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        var attr = document.documentElement.getAttribute('data-motion');
+        return DC && DC.levelOf ? DC.levelOf(attr, less) : less ? 'off' : attr || 'full';
+      }
+      function play(node, frames, ms, ease) {
+        if (!node || !node.animate) return Promise.resolve();
+        var a = node.animate(frames, { duration: ms, easing: ease || 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' });
+        return a.finished.then(function () { return a; }, function () { return a; });
+      }
+      function drop(a) { if (a && a.cancel) a.cancel(); }
+
+      /**
+       * fitBig: the card is drawn at its open size and enlarged as a whole, so
+       * its lettering and frame grow with it. It takes most of the window's
+       * height, and leaves the words their column (beside it, or below on a phone).
+       */
+      function fitBig() {
+        if (!overlay) return;
+        var big = $('[data-dkh-big]', overlay), card = $('[data-dkh-front] .dk-card', overlay);
+        if (!big || !card) return;
+        big.style.setProperty('--dkh-z', '1');
+        var w = card.offsetWidth, h = card.offsetHeight;
+        if (!w || !h) return;
+        var narrow = window.innerWidth < 760;
+        var z = Math.min((window.innerHeight * (narrow ? 0.5 : 0.82)) / h, (window.innerWidth * (narrow ? 0.72 : 0.42)) / w);
+        big.style.setProperty('--dkh-z', String(Math.max(0.8, Math.min(3, z)).toFixed(3)));
+      }
+
+      /** travel: the card moves between its place in the hand and the middle of the window. */
+      function travel(card, rect, leaving) {
+        if (!card || level() !== 'full' || !rect.width) return null;
+        var to = card.getBoundingClientRect();
+        // The card sits in an enlarged box, so a length in it is that much longer on screen.
+        var z = parseFloat(getComputedStyle(card.closest('[data-dkh-big]')).getPropertyValue('--dkh-z')) || 1;
+        var away = { transform: 'translate(' + (rect.left + rect.width / 2 - to.left - to.width / 2) / z + 'px,' + (rect.top + rect.height / 2 - to.top - to.height / 2) / z + 'px) scale(' + (rect.width / to.width) + ')' };
+        var here = { transform: 'none' };
+        return leaving ? play(card, [here, away], 200, 'cubic-bezier(0.4, 0, 0.2, 1)') : play(card, [away, here], 360).then(drop);
+      }
+      function fadeOver(node, with_) {
+        if (level() === 'off') return Promise.resolve();
+        var side = $('.dkh-side', node);
+        if (side && with_) play(side, [{ opacity: 1 }, { opacity: 0 }], 90, 'linear');
+        if (!with_) return play(node, [{ opacity: 1 }, { opacity: 0 }], 150, 'linear');
+        // The dark lifts while the card is on its way, and the card lands as itself.
+        play(node, [{ backgroundColor: getComputedStyle(node).backgroundColor }, { backgroundColor: 'transparent' }], 200, 'linear');
+        return with_;
+      }
+
+      /** story: the card turns to its back and tells where it has been, or turns to its face again. */
+      function story(btn) {
+        var mine = overlay;
+        if (mine.__turning) return;
+        var big = $('[data-dkh-big]', mine), front = $('[data-dkh-front]', mine), rev = $('[data-dkh-rev]', mine);
+        var read = $('[data-dkh-read]', mine), told = $('[data-dkh-story]', mine);
+        var open = told.hidden, lv = level();
+        var from = open ? front : rev, to = open ? rev : front;
+        function swapSides() {
+          from.hidden = true; to.hidden = false;
+          read.hidden = open; told.hidden = !open;
+          btn.textContent = open ? 'Back to its words' : 'Where it has been';
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          mine.__story = open;
+        }
+        if (lv === 'off') { swapSides(); return; }
+        mine.__turning = true;
+        var words = open ? read : told;
+        var half = lv === 'calm' ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'perspective(1400px) rotateY(0deg)' }, { transform: 'perspective(1400px) rotateY(' + (open ? 90 : -90) + 'deg)' }];
+        var rest = lv === 'calm' ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'perspective(1400px) rotateY(' + (open ? -90 : 90) + 'deg)' }, { transform: 'perspective(1400px) rotateY(0deg)' }];
+        play(words, [{ opacity: 1 }, { opacity: 0 }], 120, 'linear').then(drop);
+        play(big, half, 150, 'cubic-bezier(0.4, 0, 1, 1)').then(function (a) {
+          swapSides(); drop(a);
+          play(open ? told : read, [{ opacity: 0 }, { opacity: 1 }], 200, 'linear').then(drop);
+          return play(big, rest, 240);
+        }).then(function (a) { drop(a); mine.__turning = false; });
+      }
+
+      /** slipList: who the card can be slipped to folds out under the words. */
+      function slipList(btn) {
+        var box = $('[data-dkh-slipto]', overlay), open = box.hidden;
+        box.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && level() !== 'off') play(box, [{ opacity: 0 }, { opacity: 1 }], 120, 'linear').then(drop);
+        if (open) { var f = $('button', box); if (f) f.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }
+      }
 
       // A fate card is played on a roll, so the card puts itself away and the Table
       // opens on its Rolls leaf, where the power roll and the fate line are.
@@ -354,28 +454,37 @@
         var fresh = $('[data-dkh-over]', doc);
         if (!fresh) throw new Error('no card');
         var had = overlay;
-        // A card read again in place must not slide in a second time.
-        // The sheet lives on the page itself: the Table drawer is a moving
+        // A card read again in place must not come in a second time.
+        // It lives on the page itself: the Table drawer is a moving
         // box, and a fixed layer inside it would be clipped to it.
         fresh.addEventListener('click', inst.onClick);
         fresh.addEventListener('keydown', inst.onKey);
         if (had) { fresh.classList.add('dkh-again'); had.replaceWith(fresh); } else document.body.appendChild(fresh);
         overlay = fresh;
         adopt(fresh);
+        fitBig();
+        if (!had) {
+          document.documentElement.classList.add('dkh-locked');
+          window.addEventListener('resize', fitBig);
+          if (opener && !fresh.hasAttribute('data-dkh-peeked')) travel($('[data-dkh-front] .dk-card', fresh), opener.getBoundingClientRect(), false);
+        } else if (had.__story) {
+          var sb = $('[data-dkh-storyb]', fresh);
+          if (sb) { $('[data-dkh-front]', fresh).hidden = true; $('[data-dkh-rev]', fresh).hidden = false; $('[data-dkh-read]', fresh).hidden = true; $('[data-dkh-story]', fresh).hidden = false; sb.textContent = 'Back to its words'; sb.setAttribute('aria-expanded', 'true'); fresh.__story = true; }
+        }
         if (focusIt) {
-          var first = $('[data-dkh-act]', fresh) || $('[data-dkh-close]', fresh);
+          var first = $('[data-dkh-act], [data-dkh-peekturn]', fresh) || $('[data-dkh-close]', fresh);
           if (first) first.focus({ preventScroll: true });
         }
       }
 
-      function openCard(btn) {
+      function openCard(btn, peek) {
         var slot = slotOf(btn);
         if (!slot) return;
         var u = urls(base, slot.getAttribute('data-deck'), slot.getAttribute('data-copy'));
         opener = btn;
         working(btn, true);
         clearErr();
-        fetch(u.open, { credentials: 'same-origin', headers: HEADERS }).then(function (r) {
+        (peek ? send('POST', u.peek) : fetch(u.open, { credentials: 'same-origin', headers: HEADERS })).then(function (r) {
           return r.ok ? r.text() : refusal(r);
         }).then(function (html) {
           working(btn, false);
@@ -389,7 +498,8 @@
 
       /** reopen: the open card read again after the hand changed; gone means closed. */
       function reopen() {
-        if (!overlay) return Promise.resolve();
+        // A peeked card is still face down, so there is nothing to read again.
+        if (!overlay || overlay.hasAttribute('data-dkh-peeked')) return Promise.resolve();
         var mine = overlay;
         var u = urls(base, overlay.getAttribute('data-deck'), overlay.getAttribute('data-copy'));
         var hadFocus = overlay.contains(document.activeElement);
@@ -524,14 +634,20 @@
         working(btn, true);
         var cardName = nameOf(big);
         var hero = heroOf(opener);
-        send('POST', u.verb(verb), {}).then(function (res) {
+        var body = verb === 'slip' ? { heroId: btn.getAttribute('data-hero') } : {};
+        send('POST', u.verb(verb), body).then(function (res) {
           working(btn, false);
           if (verb === 'play') announcePlay(res, cardName, hero);
           var name = moveFor(verb, asked), DC = window.DeckCards;
-          var played = name && DC && DC.move && big ? DC.move(big, name, { dx: 0, dy: -60 }) : Promise.resolve();
+          var stays = verb === 'show' || (verb === 'play' && asked);
+          var side = verb === 'slip' ? window.innerWidth / 3 : 0;
+          if (!stays && overlay && overlay.__story) { $('[data-dkh-front]', overlay).hidden = false; $('[data-dkh-rev]', overlay).hidden = true; }
+          var played = name && DC && DC.move && big ? DC.move(big, name, { dx: side, dy: side ? 0 : -60 }) : Promise.resolve();
           return played.then(function () {
-            if (verb === 'show' || (verb === 'play' && asked)) return reopen().then(refresh);
+            if (stays) return reopen().then(refresh);
+            if (overlay) overlay.__left = true;
             close(false);
+            if (verb === 'slip' && C.notify) C.notify('Slipped to ' + btn.textContent.trim() + '.', 'success');
             return refresh().then(function () { restoreOpenerFocus(); });
           });
         }, function (e) {
@@ -655,17 +771,33 @@
         if (!t.closest) return;
         var b;
         if ((b = t.closest('[data-dkh-open]')) && el.contains(b)) return openCard(b);
+        if ((b = t.closest('[data-dkh-peek]')) && el.contains(b)) return openCard(b, true);
+        if (t.closest('[data-dkh-peekturn]') && overlay && overlay.contains(t)) {
+          var face = slotFor(overlay.getAttribute('data-copy')), tb = face && $('.dk-turn', face);
+          close(true);
+          if (tb) turn(tb); else later();
+          return;
+        }
         if ((b = t.closest('[data-dkh-act]')) && overlay && overlay.contains(b)) return act(b);
+        if ((b = t.closest('[data-dkh-storyb]')) && overlay && overlay.contains(b)) return story(b);
+        if ((b = t.closest('[data-dkh-slip]')) && overlay && overlay.contains(b)) return slipList(b);
         if ((b = t.closest('[data-dkh-totable]')) && overlay && overlay.contains(b)) return toTable();
         if ((b = t.closest('[data-dkh-close]')) && overlay && overlay.contains(b)) return close(true);
         if ((b = t.closest('[data-dkd-open]')) && el.contains(b)) return openDraw(b);
         if ((b = t.closest('[data-dkh-draw]')) && el.contains(b)) return draw(b);
-        if (overlay && t === overlay) return close(true);
+        if (overlay && (t === overlay || t.hasAttribute('data-dkh-sheet'))) return close(true);
       };
       el.addEventListener('click', inst.onClick);
 
       inst.onKey = function (ev) {
-        if (ev.key === 'Escape' && overlay) { ev.preventDefault(); ev.stopPropagation(); close(true); }
+        if (!overlay) return;
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(true); return; }
+        if (ev.key !== 'Tab' || !overlay.contains(ev.target)) return;
+        // The card covers the window, so Tab goes round inside it.
+        var t = $$('button', overlay).filter(function (b) { return !b.disabled && b.offsetParent !== null; });
+        var a = document.activeElement, first = t[0], last = t[t.length - 1];
+        if (ev.shiftKey && a === first) { ev.preventDefault(); last.focus(); }
+        else if (!ev.shiftKey && a === last) { ev.preventDefault(); first.focus(); }
       };
       el.addEventListener('keydown', inst.onKey);
     },

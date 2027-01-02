@@ -246,6 +246,15 @@ func applyStep(s *Step, in StepInput) error {
 	return nil
 }
 
+// changedElsewhere reports whether a step holds something the card neither knew
+// of nor sends. What it sends may differ from what it knew: that is its own
+// change, saved or about to be.
+func changedElsewhere(stored, sent Step, was StepWas) bool {
+	return (stored.Keep != was.Keep && stored.Keep != sent.Keep) ||
+		(stored.Body != was.Body && stored.Body != sent.Body) ||
+		(stored.News != was.News && stored.News != sent.News)
+}
+
 func errTurnChanged() error {
 	return apperror.NewConflict("this turn was already settled; reload the screen")
 }
@@ -303,8 +312,12 @@ func (s *service) Keep(ctx context.Context, campaignID string, v Viewer, turnID 
 	}
 	for i := range t.Steps {
 		if in, ok := set[t.Steps[i].ID]; ok {
+			was := t.Steps[i]
 			if err := applyStep(&t.Steps[i], in); err != nil {
 				return nil, err
+			}
+			if in.Was != nil && changedElsewhere(was, t.Steps[i], *in.Was) {
+				return nil, apperror.NewConflict("This turn was changed on another screen, so nothing was kept yet. It now shows the newest words.")
 			}
 		}
 	}

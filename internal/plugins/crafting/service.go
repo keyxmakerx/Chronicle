@@ -83,8 +83,14 @@ type Service interface {
 	CancelProject(ctx context.Context, campaignID, id string, v Viewer) error
 
 	Projects(ctx context.Context, campaignID string, v Viewer) (*ProjectsPage, error)
-	LogRespite(ctx context.Context, campaignID string, v Viewer) (*RespiteResult, error)
+	LogRespite(ctx context.Context, campaignID string, v Viewer, leave ...string) (*RespiteResult, error)
 	RespitePressed(ctx context.Context, campaignID string, v Viewer) error
+	// BenchTurn, Benches, Working and MoveOn are the crafting turn a respite
+	// gives (respite_turn.go).
+	BenchTurn(ctx context.Context, campaignID, characterID string, v Viewer) (*BenchTurn, error)
+	Benches(ctx context.Context, campaignID string, v Viewer) (*BenchBoard, error)
+	Working(ctx context.Context, campaignID, projectID string, v Viewer, on bool) error
+	MoveOn(ctx context.Context, campaignID, characterID string, v Viewer, back bool) error
 	// RespiteSince says whether a respite was logged after a time.
 	RespiteSince(ctx context.Context, campaignID string, since time.Time) (bool, error)
 	GiveRoll(ctx context.Context, campaignID, id string, v Viewer) (*ProjectView, error)
@@ -164,6 +170,7 @@ type service struct {
 	rules    RulesSource
 	projects ProjectDeps
 	newID    func() string
+	bench    atBench
 }
 
 // NewService builds the service. rules may be nil, which means every

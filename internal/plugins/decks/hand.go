@@ -23,6 +23,10 @@ type HandCard struct {
 	Look     Look
 	// Discard is the deck's setting letting a player discard from their own hand.
 	Discard bool
+	// Peek is whether the viewer may look at the card while it is face down.
+	Peek bool
+	// ShowAll is the deck's setting making Show reach every player.
+	ShowAll bool
 	Copy    PlayerCopy
 }
 
@@ -103,7 +107,7 @@ func (h *HandView) Empty() bool {
 func handCards(d PlayerDeck, list []PlayerCopy) []HandCard {
 	out := make([]HandCard, 0, len(list))
 	for _, c := range list {
-		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Discard, Copy: c})
+		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Discard, Peek: d.CanPeek && !c.FaceUp, ShowAll: d.ShowAll, Copy: c})
 	}
 	return out
 }
@@ -197,7 +201,26 @@ func (s *service) Hand(ctx context.Context, campaignID string, v Viewer) (*HandV
 	if err != nil {
 		return nil, err
 	}
-	out.Table = t.Decks
+	// A shown card the viewer already reads in a hand on this leaf is not drawn
+	// a second time.
+	inHand := map[string]bool{}
+	for _, o := range out.Others {
+		if len(o.Faces) > 0 {
+			inHand[o.DeckID+" "+o.HeroID] = true
+		}
+	}
+	for _, td := range t.Decks {
+		cards := td.Cards[:0:0]
+		for _, tc := range td.Cards {
+			if _, own := names[tc.HeroID]; (tc.HeroID != "" && own) || inHand[td.DeckID+" "+tc.HeroID] {
+				continue
+			}
+			cards = append(cards, tc)
+		}
+		if td.Cards = cards; len(cards) > 0 {
+			out.Table = append(out.Table, td)
+		}
+	}
 	return out, nil
 }
 
@@ -367,8 +390,19 @@ type OpenedCard struct {
 	CanPlay    bool
 	CanShow    bool
 	CanDiscard bool
-	// Shown is a card its holder has shown to the table; it cannot be taken back.
-	Shown bool
+	// ShowAll says Show reaches every player in the campaign.
+	ShowAll bool
+	// Peeked is a card its holder looks at while it stays face down; the only
+	// control it has is turning it over.
+	Peeked bool
+	// Shown is a card shown to the others with the deck, and Everyone one turned
+	// over for the whole campaign; neither can be taken back.
+	Shown    bool
+	Everyone bool
+	// SlipTo are the heroes this card may be handed to; empty when it may not.
+	SlipTo []Hero
+	// Story is where the card has been, oldest first, as its viewer may read it.
+	Story []StoryLine
 }
 
 // sameNotFound makes every "not there" answer of a player's fragment read the
@@ -385,7 +419,7 @@ func sameNotFound(err error) error {
 // Open reads a face-up copy the viewer may read: one in their own hero's hand
 // or play, in a party deck's hand or used pile, or on the table. A face-down
 // copy has no face to open and says so; any other copy is a 404 like a
-// missing one.
+// missing one. A Director reads any copy that has left the pile.
 func (s *service) Open(ctx context.Context, campaignID, deckID, copyID string, v Viewer) (*OpenedCard, error) {
 	r := s.newRequest(ctx, campaignID, v)
 	d, err := r.deck(deckID)
@@ -397,7 +431,17 @@ func (s *service) Open(ctx context.Context, campaignID, deckID, copyID string, v
 	}
 	c, err := r.lookupCopy(d, copyID)
 	if err != nil {
+		if card, shown, terr := r.openOnTable(deckID, copyID); terr != nil || shown {
+			return card, terr
+		}
 		return nil, sameNotFound(err)
+	}
+	if v.Director {
+		if c.Zone == ZonePile {
+			return nil, errNotFound("page")
+		}
+		// A Director reads any card that is out, and reading turns nothing over.
+		c.FaceUp = true
 	}
 	if !c.FaceUp {
 		return nil, errConflictMsg("that card is face down; turn it over first")
@@ -406,8 +450,8 @@ func (s *service) Open(ctx context.Context, campaignID, deckID, copyID string, v
 	return card, sameNotFound(err)
 }
 
-// openOnTable reads a card lying on the table from a deck the viewer may not
-// list. The table is every member's to read (Table sends the same face), so
+// openOnTable reads a card everyone sees, from a deck the viewer may not list
+// or another hero's hand. What everyone sees is every member's to read (Table sends the same face), so
 // such a card opens to read and nothing more; anything else of that deck stays
 // as hidden as the deck is.
 func (r *request) openOnTable(deckID, copyID string) (*OpenedCard, bool, error) {
@@ -425,7 +469,7 @@ func (r *request) openOnTable(deckID, copyID string) (*OpenedCard, bool, error) 
 	if err != nil {
 		return nil, false, apperrorInternal(err)
 	}
-	if !found || c.Zone != ZonePlay || c.HolderEntityID != "" || !c.FaceUp {
+	if !found || !everyoneSees(c) {
 		return nil, false, nil
 	}
 	card, found, err := r.s.repo.GetCard(r.ctx, r.cid, d.ID, c.CardID)
@@ -442,6 +486,14 @@ func (r *request) openOnTable(deckID, copyID string) (*OpenedCard, bool, error) 
 	f := faceOf(one[0])
 	return &OpenedCard{DeckID: d.ID, DeckName: d.Name, Look: look,
 		Copy: PlayerCopy{ID: c.ID, DeckID: c.DeckID, FaceUp: true, Face: &f}}, true, nil
+}
+
+// everyoneSees says a copy is face up to every member: put in front of all, or
+// turned over for everyone while still in a hero's hand, by a Director or by
+// its player where the deck's Show reaches everyone. Any other shown card
+// follows what the deck lets others see.
+func everyoneSees(c Copy) bool {
+	return c.FaceUp && ((c.Zone == ZonePlay && c.HolderEntityID == "") || (c.Zone == ZoneHand && c.Open && c.Everyone))
 }
 
 func (r *request) opened(d Deck, c Copy) (*OpenedCard, error) {
@@ -464,9 +516,18 @@ func (r *request) opened(d Deck, c Copy) (*OpenedCard, error) {
 	mine := (own || party) && c.Zone == ZoneHand
 	out.CanPlay = mine && c.AskedAt == nil
 	// Showing means something only where others read faces.
-	out.CanShow = mine && !party && !c.Open && d.Settings.OthersSee == "face"
-	out.Shown = c.Open
+	out.ShowAll = d.Settings.ShowAll
+	out.CanShow = mine && !party && ((out.ShowAll && !everyoneSees(c)) || (!c.Open && d.Settings.OthersSee == "face"))
+	out.Shown, out.Everyone = c.Open, everyoneSees(c)
 	out.CanDiscard = mine && d.Settings.Discard
+	if own && c.Zone == ZoneHand && d.Settings.Slip && d.Kind != KindHero && c.AskedAt == nil {
+		if out.SlipTo, err = r.slipHeroes(c.HolderEntityID); err != nil {
+			return nil, err
+		}
+	}
+	if out.Story, err = r.story(d, c); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

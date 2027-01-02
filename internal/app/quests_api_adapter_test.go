@@ -93,3 +93,83 @@ func TestSyncQuestAPIAdapterThumbURL(t *testing.T) {
 		}
 	}
 }
+
+// stepBook is a quest's record of paid steps.
+type stepBook struct {
+	quests.QuestService
+	paid     map[quests.PaidStep]bool
+	released int
+}
+
+func (b *stepBook) ClaimStep(_ context.Context, _, _ string, v quests.Viewer, step quests.PaidStep) (*quests.StepClaim, error) {
+	if !v.IsDM || step.RewardID == "" {
+		return nil, apperror.NewBadRequest("bad claim")
+	}
+	if b.paid[step] {
+		return &quests.StepClaim{}, nil
+	}
+	b.paid[step] = true
+	return &quests.StepClaim{Claimed: true}, nil
+}
+
+func (b *stepBook) ReleaseStep(ctx context.Context, _, _ string, _ quests.Viewer, step quests.PaidStep) (*quests.StepClaim, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	b.released++
+	delete(b.paid, step)
+	return &quests.StepClaim{Claimed: true}, nil
+}
+
+func TestSyncQuestAPIAdapterPaysAStepOnce(t *testing.T) {
+	step := quests.PaidStep{RewardID: "m", CharacterID: "ana", Amount: 4000}
+	tests := []struct {
+		name         string
+		questID      string
+		firstErr     error
+		wantPayments int
+		wantReleased int
+	}{
+		{"a step asked for twice is paid once", "q", nil, 1, 0},
+		{"a refusal can be tried again", "q", apperror.NewBadRequest("no coin field"), 2, 1},
+		{"a fault may have paid, so it is not tried again", "q", context.DeadlineExceeded, 1, 0},
+		{"a module that names no quest pays each time", "", nil, 2, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			book := &stepBook{paid: map[quests.PaidStep]bool{}}
+			a := &syncQuestAPIAdapter{}
+			a.attach(book, struct{ quests.BoardService }{}, struct{ quests.PickerService }{})
+			payments := 0
+			// The module hangs up as the first payment runs.
+			ctx, hangUp := context.WithCancel(context.Background())
+			pay := func(ctx context.Context) (any, error) {
+				payments++
+				if tt.questID == "" {
+					return "paid", nil
+				}
+				hangUp()
+				if ctx.Err() != nil {
+					t.Error("the payment stopped when the module hung up")
+				}
+				if payments == 1 {
+					return nil, tt.firstErr
+				}
+				return "paid", nil
+			}
+			if _, err := a.once(ctx, "c", "u", tt.questID, step, pay); err != tt.firstErr {
+				t.Fatalf("first: %v, want %v", err, tt.firstErr)
+			}
+			out, err := a.once(context.Background(), "c", "u", tt.questID, step, pay)
+			if err != nil {
+				t.Fatalf("second: %v", err)
+			}
+			if payments != tt.wantPayments || book.released != tt.wantReleased {
+				t.Errorf("%d payments and %d released, want %d and %d", payments, book.released, tt.wantPayments, tt.wantReleased)
+			}
+			if _, already := out.(questStepPaid); already != (tt.wantPayments == 1) {
+				t.Errorf("second answer %v", out)
+			}
+		})
+	}
+}

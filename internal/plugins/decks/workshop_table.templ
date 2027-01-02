@@ -10,7 +10,7 @@ templ DeckTable(p deckPage) {
 	{{ t := p.table() }}
 	<div id="dkw-table">
 	@versionMark(p.Deck.Version, p.Deck.Name)
-	<section class="dkw-table" data-dkw-table aria-label="The table" data-pile={ strconv.Itoa(t.Pile) } data-maxdraw={ strconv.Itoa(t.MaxDraw) }>
+	<section class="dkw-table" data-dkw-table aria-label="Draw and deal" data-pile={ strconv.Itoa(t.Pile) } data-maxdraw={ strconv.Itoa(t.MaxDraw) }>
 		<div class="dkw-col dkw-pile">
 			<h2 class="dkw-lab">The pile</h2>
 			if t.Pile > 0 {
@@ -55,7 +55,7 @@ templ DeckTable(p deckPage) {
 									}
 								</select>
 							}
-							<button type="button" class="dkw-word" data-act="deal-table">Deal to the table</button>
+							<button type="button" class="dkw-word" data-act="deal-table">Show every player</button>
 							if p.Deck.Kind == KindParty {
 								<button type="button" class="dkw-word" data-act="deal-party">Deal to the party's hand</button>
 							}
@@ -92,7 +92,7 @@ templ DeckTable(p deckPage) {
 			for _, g := range t.playGroups() {
 				<section class="dkw-hand">
 					<p class="dkw-holder"><b>{ upperFirst(g.Where) }</b> <span class="dkw-quiet">{ strconv.Itoa(len(g.Cards)) } in play</span></p>
-					<div class="dkw-strip" data-dkw-strip role="group" aria-label={ "Cards in play at " + g.Where }>
+					<div class="dkw-strip" data-dkw-strip role="group" aria-label={ "Cards in play for " + g.Where }>
 						<ul class="dkw-handlist">
 							for _, c := range g.Cards {
 								<li data-copy={ c.CopyID }>
@@ -163,8 +163,10 @@ templ nudge(p deckPage, which, label, current string) {
 // heldWords says how a hand's holder has treated a copy.
 func heldWords(h heldCard) string {
 	switch {
+	case h.Everyone:
+		return "turned over, everyone sees it"
 	case h.Shown:
-		return "turned over and shown to the table"
+		return "turned over and shown to the others with this deck"
 	case h.Turned:
 		return "turned over, not shown"
 	}
@@ -198,7 +200,7 @@ templ askDrawRow(p deckPage) {
 		}
 		for _, a := range sent {
 			<p class="dkw-ask dkw-quiet">
-				{ a.Who } is asked to draw one card.
+				{ a.Words() }
 				<button type="button" class="dkw-word" data-act="take-back-ask" data-user={ a.UserID } aria-label={ "Take back the ask to " + a.Who }>Take it back</button>
 			</p>
 		}
@@ -231,17 +233,20 @@ templ askDrawRow(p deckPage) {
 templ askCardPick(p deckPage, live bool) {
 	if live {
 		<select id="dkw-askcard" class="dkw-pick" data-dkw-askcard data-act="nudge" data-which="next">
-			@askCardOptions(p)
+			@askCardOptions(p, false)
 		</select>
 	} else {
 		<select id="dkw-askcard" class="dkw-pick" data-dkw-askcard>
-			@askCardOptions(p)
+			@askCardOptions(p, true)
 		</select>
 	}
 }
 
-templ askCardOptions(p deckPage) {
+templ askCardOptions(p deckPage, asking bool) {
 	<option value="">The pile decides</option>
+	if asking {
+		<option value="three">They pick one of three</option>
+	}
 	for _, c := range p.inPileCards() {
 		<option value={ c.ID } selected?={ c.ID == p.Deck.NextCardID }>{ c.Name }</option>
 	}

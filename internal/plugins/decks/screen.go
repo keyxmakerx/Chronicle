@@ -64,7 +64,7 @@ type ScreenShown struct {
 	Face   Face
 }
 
-// ScreenDeck is one deck row of the section.
+// ScreenDeck is one deck the section can deal from.
 type ScreenDeck struct {
 	ID    string
 	Name  string
@@ -76,6 +76,11 @@ type ScreenDeck struct {
 	// deck; Asked are the open asks.
 	Ask   []askChoice
 	Asked []askSent
+	// Hero is the one hero a hero deck is for, "" for any other deck.
+	Hero string
+	// Out is how many cards are anywhere but the pile, or asked for: what
+	// "Take them all back" would bring home.
+	Out int
 }
 
 // Sub is the row's second line: "Events · 9 left · 2 drawn", with no drawn
@@ -107,8 +112,71 @@ type ScreenView struct {
 	// Total is every deck of the campaign.
 	Total   int
 	Choices []ScreenChoice
-	// Heroes are the party's heroes, for "Deal to…".
-	Heroes []Hero
+	// Heroes are the party's heroes, each with a picture for their face.
+	Heroes []ScreenHero
+	// Mine are the cards the Director holds where nobody else sees them, oldest
+	// first. Asks are the open asks, and Out every card somebody else has.
+	Mine []ScreenMine
+	Asks []ScreenAsk
+	Out  []ScreenOut
+	// Peeks says some deck lets players peek, and SameRoom that none offers it
+	// now because everyone is in one room.
+	Peeks    bool
+	SameRoom bool
+}
+
+// ScreenHero is a hero a card can go to. Player says somebody plays them, so
+// they can be asked.
+type ScreenHero struct {
+	Hero
+	Player bool
+}
+
+// ScreenMine is a card the Director holds, with its deck.
+type ScreenMine struct {
+	Deck *ScreenDeck
+	ScreenShown
+}
+
+// ScreenAsk is an open ask: who is asked, what for, and the cards the Director
+// chose or laid out. Only a Director is ever sent the cards.
+type ScreenAsk struct {
+	Deck   *ScreenDeck
+	Hero   *ScreenHero
+	UserID string
+	Words  string
+	Cards  []Face
+}
+
+// ScreenOut is what one hero holds. A nil Hero is a card in front of everyone,
+// or one in the party's own hand.
+type ScreenOut struct {
+	Hero  *ScreenHero
+	Cards []ScreenOutCard
+}
+
+// ScreenOutCard is one card out of the pile, as a Director reads it.
+type ScreenOutCard struct {
+	Deck   *ScreenDeck
+	CopyID string
+	Face   Face
+	// Status says who has seen it: "Ilse has read it".
+	Status string
+	// CanReveal is a card not everyone sees yet.
+	CanReveal bool
+}
+
+// Hidden counts the cards out that not everyone sees.
+func (v *ScreenView) Hidden() int {
+	n := 0
+	for _, o := range v.Out {
+		for _, c := range o.Cards {
+			if c.CanReveal {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // Summary is the section's one line on the screen's rail: "3 decks · 2 drawn".
@@ -173,6 +241,12 @@ func (s *service) Screen(ctx context.Context, campaignID string, v Viewer) (*Scr
 		return nil, apperrorInternal(err)
 	}
 	out := &ScreenView{CampaignID: campaignID, Total: len(all)}
+	for _, d := range all {
+		out.Peeks = out.Peeks || d.Settings.Peek
+	}
+	if out.SameRoom, err = s.screen.SameRoom(ctx, campaignID); err != nil {
+		return nil, apperrorInternal(err)
+	}
 	heroes, err := s.heroes.Party(ctx, campaignID, v)
 	if err != nil {
 		return nil, apperrorInternal(err)
@@ -185,22 +259,29 @@ func (s *service) Screen(ctx context.Context, campaignID string, v Viewer) (*Scr
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
-	asksBy := map[string][]DirectorAsk{}
+	plays := map[string]bool{}
+	for _, m := range members {
+		plays[m.UserID] = !m.Director
+	}
+	faces := make([]ScreenHero, 0, len(heroes))
+	for _, h := range heroes {
+		faces = append(faces, ScreenHero{Hero: h, Player: h.OwnerUserID != "" && plays[h.OwnerUserID]})
+	}
+	out.Heroes = faces
+	b := &screenBuild{s: s, ctx: ctx, cid: campaignID, out: out, members: members, asks: map[string][]DrawAsk{}, by: map[string]int{}}
 	for _, a := range campAsks {
-		asksBy[a.DeckID] = append(asksBy[a.DeckID], DirectorAsk{UserID: a.UserID, HeroID: a.HeroID, At: a.CreatedAt})
+		b.asks[a.DeckID] = append(b.asks[a.DeckID], a)
 	}
 	row := func(d Deck) (ScreenDeck, error) {
-		sd := ScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Pile: counts[d.ID].Pile,
+		n := counts[d.ID]
+		sd := ScreenDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Pile: n.Pile, Hero: d.HolderEntityID,
+			Out: n.Shown + n.Hand + n.Play + n.Used + len(b.asks[d.ID]),
 			Ask: askOptions(d.Kind, d.HolderEntityID, heroes, members)}
-		sd.Asked = asksWorded(asksBy[d.ID], members)
-		if counts[d.ID].Shown > 0 {
-			drawn, err := s.shownOf(ctx, campaignID, d)
-			if err != nil {
-				return sd, err
-			}
-			sd.Drawn = drawn
+		// A deck with nothing out costs no more reads.
+		if n.Shown+n.Hand+n.Play+len(b.asks[d.ID]) == 0 {
+			return sd, nil
 		}
-		return sd, nil
+		return sd, b.add(&sd, d)
 	}
 	for _, id := range order {
 		sd, err := row(byID[id])
@@ -220,12 +301,199 @@ func (s *service) Screen(ctx context.Context, campaignID string, v Viewer) (*Scr
 		}
 		out.Rest = append(out.Rest, sd)
 	}
-	out.Heroes = heroes
+	b.finish()
 	return out, nil
 }
 
-// shownOf lists a deck's shown copies, oldest drawn first, each with its face.
-func (s *service) shownOf(ctx context.Context, campaignID string, d Deck) ([]ScreenShown, error) {
+// screenBuild gathers what is out of every deck into the section's lists.
+type screenBuild struct {
+	s       *service
+	ctx     context.Context
+	cid     string
+	out     *ScreenView
+	members []Member
+	asks    map[string][]DrawAsk
+	// by is the place of each holder's group in groups.
+	by     map[string]int
+	groups []ScreenOut
+}
+
+func (b *screenBuild) hero(id string) *ScreenHero {
+	for i := range b.out.Heroes {
+		if b.out.Heroes[i].ID == id {
+			return &b.out.Heroes[i]
+		}
+	}
+	h := ScreenHero{Hero: Hero{ID: id, Name: "A hero"}}
+	// A card can be in the hand of someone who has left the party.
+	if got, ok, err := b.s.heroes.InCampaign(b.ctx, b.cid, id); err == nil && ok {
+		h.Hero = got
+	}
+	return &h
+}
+
+// add reads one deck's cards that are out and its open asks.
+func (b *screenBuild) add(sd *ScreenDeck, d Deck) error {
+	copies, byCard, err := b.s.outOf(b.ctx, b.cid, d)
+	if err != nil {
+		return err
+	}
+	here := *sd
+	for _, c := range copies {
+		card, ok := byCard[c.CardID]
+		if !ok {
+			continue
+		}
+		face := faceOf(card)
+		if c.Zone == ZoneShown {
+			sh := ScreenShown{CopyID: c.ID, Face: face}
+			sd.Drawn = append(sd.Drawn, sh)
+			b.out.Mine = append(b.out.Mine, ScreenMine{Deck: &here, ScreenShown: sh})
+			continue
+		}
+		if c.Zone != ZoneHand && c.Zone != ZonePlay {
+			continue
+		}
+		i, ok := b.by[c.HolderEntityID]
+		if !ok {
+			i = len(b.groups)
+			b.by[c.HolderEntityID] = i
+			g := ScreenOut{}
+			if c.HolderEntityID != "" {
+				g.Hero = b.hero(c.HolderEntityID)
+			}
+			b.groups = append(b.groups, g)
+		}
+		g := &b.groups[i]
+		seen := everyoneSees(c) || c.Zone == ZonePlay || (inPartyHand(d, c) && c.FaceUp)
+		g.Cards = append(g.Cards, ScreenOutCard{Deck: &here, CopyID: c.ID, Face: face, CanReveal: !seen, Status: outStatus(d, c, g.Hero)})
+	}
+	sent := make([]DirectorAsk, 0, len(b.asks[d.ID]))
+	for _, a := range b.asks[d.ID] {
+		sent = append(sent, DirectorAsk{UserID: a.UserID, HeroID: a.HeroID, Offer: len(a.Offer), CardID: a.CardID, At: a.CreatedAt})
+	}
+	sd.Asked = asksWorded(sent, b.members)
+	for _, a := range b.asks[d.ID] {
+		sa := ScreenAsk{Deck: &here, Hero: b.hero(a.HeroID), UserID: a.UserID}
+		ids := a.Offer
+		switch {
+		case len(a.Offer) > 0:
+			sa.Words = sa.Hero.Name + " is asked to pick one of " + countWord(len(a.Offer)) + "."
+		case a.CardID != "":
+			sa.Words = sa.Hero.Name + " is asked to draw. It will be " + byCard[a.CardID].Name + "."
+			ids = []string{a.CardID}
+		default:
+			sa.Words = sa.Hero.Name + " is asked to draw."
+		}
+		for _, id := range ids {
+			if card, ok := byCard[id]; ok {
+				sa.Cards = append(sa.Cards, faceOf(card))
+			}
+		}
+		b.out.Asks = append(b.out.Asks, sa)
+	}
+	return nil
+}
+
+// outStatus says who has seen a card that is out.
+func outStatus(d Deck, c Copy, h *ScreenHero) string {
+	switch {
+	case c.Zone == ZonePlay && h == nil, everyoneSees(c):
+		return "Everyone sees it"
+	case c.Zone == ZonePlay:
+		return "Played"
+	case h == nil && c.FaceUp:
+		return "In the party's hand, face up"
+	case h == nil:
+		return "In the party's hand, face down"
+	case c.AskedAt != nil:
+		return h.Name + " asks to play it"
+	case c.Open && d.Settings.OthersSee == "face":
+		return h.Name + " has shown it"
+	case c.FaceUp:
+		return h.Name + " has read it"
+	case c.PeekedAt != nil:
+		return h.Name + " peeked and left it face down"
+	}
+	return h.Name + " has not turned it over"
+}
+
+// finish puts the holders in the party's order, heroes first.
+func (b *screenBuild) finish() {
+	for _, h := range b.out.Heroes {
+		if i, ok := b.by[h.ID]; ok {
+			b.out.Out = append(b.out.Out, b.groups[i])
+			delete(b.by, h.ID)
+		}
+	}
+	for i, g := range b.groups {
+		id := ""
+		if g.Hero != nil {
+			id = g.Hero.ID
+		}
+		if _, left := b.by[id]; left {
+			b.out.Out = append(b.out.Out, b.groups[i])
+		}
+	}
+}
+
+// outOf reads a deck's copies that are not in the pile, oldest there first,
+// and its cards by id.
+func (s *service) outOf(ctx context.Context, campaignID string, d Deck) ([]Copy, map[string]Card, error) {
+	copies, err := s.repo.ListCopies(ctx, campaignID, d.ID)
+	if err != nil {
+		return nil, nil, apperrorInternal(err)
+	}
+	cards, err := s.repo.ListCards(ctx, campaignID, d.ID)
+	if err != nil {
+		return nil, nil, apperrorInternal(err)
+	}
+	cards = s.withRuleEffects(ctx, campaignID, cards)
+	byCard := make(map[string]Card, len(cards))
+	for _, c := range cards {
+		byCard[c.ID] = c
+	}
+	var out []Copy
+	for _, c := range copies {
+		if c.Zone != ZonePile {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].MovedAt.Equal(out[j].MovedAt) {
+			return out[i].MovedAt.Before(out[j].MovedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, byCard, nil
+}
+
+// ChooserCard is one card of the "A card I choose" grid. Where says where its
+// copies are when none is left to draw.
+type ChooserCard struct {
+	ID    string
+	Face  Face
+	Left  int
+	Where string
+}
+
+// ChooserView is a whole deck face up, for a Director to choose from.
+type ChooserView struct {
+	DeckID string
+	Look   Look
+	Cards  []ChooserCard
+}
+
+// Chooser reads a deck face up, with who holds each card. Directors only.
+func (s *service) Chooser(ctx context.Context, campaignID, deckID string, v Viewer) (*ChooserView, error) {
+	if !v.Director {
+		return nil, errNotFound("deck")
+	}
+	r := s.newRequest(ctx, campaignID, v)
+	d, err := r.directorDeck(deckID)
+	if err != nil {
+		return nil, err
+	}
 	copies, err := s.repo.ListCopies(ctx, campaignID, d.ID)
 	if err != nil {
 		return nil, apperrorInternal(err)
@@ -235,29 +503,61 @@ func (s *service) shownOf(ctx context.Context, campaignID string, d Deck) ([]Scr
 		return nil, apperrorInternal(err)
 	}
 	cards = s.withRuleEffects(ctx, campaignID, cards)
-	byCard := make(map[string]Card, len(cards))
-	for _, c := range cards {
-		byCard[c.ID] = c
-	}
-	var shown []Copy
+	left, where := map[string]int{}, map[string]string{}
+	names := map[string]string{}
 	for _, c := range copies {
-		if c.Zone == ZoneShown {
-			shown = append(shown, c)
+		switch {
+		case c.Zone == ZonePile:
+			left[c.CardID]++
+		case c.Zone == ZoneShown:
+			where[c.CardID] = "With you"
+		case c.Zone == ZoneUsed:
+			where[c.CardID] = "Used"
+		case c.Zone == ZoneGone:
+			where[c.CardID] = "Out of the game"
+		case c.HolderEntityID == "" && c.Zone == ZonePlay:
+			where[c.CardID] = "Everyone sees it"
+		case c.HolderEntityID == "":
+			where[c.CardID] = "In the party's hand"
+		default:
+			n, ok := names[c.HolderEntityID]
+			if !ok {
+				n = "A hero"
+				if h, found, err := s.heroes.InCampaign(ctx, campaignID, c.HolderEntityID); err != nil {
+					return nil, apperrorInternal(err)
+				} else if found {
+					n = h.Name
+				}
+				names[c.HolderEntityID] = n
+			}
+			where[c.CardID] = n + " has it"
 		}
 	}
-	sort.SliceStable(shown, func(i, j int) bool {
-		if !shown[i].MovedAt.Equal(shown[j].MovedAt) {
-			return shown[i].MovedAt.Before(shown[j].MovedAt)
+	out := &ChooserView{DeckID: d.ID, Look: d.Look, Cards: make([]ChooserCard, 0, len(cards))}
+	for _, c := range cards {
+		cc := ChooserCard{ID: c.ID, Face: faceOf(c), Left: left[c.ID]}
+		if cc.Left == 0 {
+			cc.Where = where[c.ID]
+			if cc.Where == "" {
+				cc.Where = "Not in the deck"
+			}
 		}
-		return shown[i].ID < shown[j].ID
-	})
-	out := make([]ScreenShown, 0, len(shown))
-	for _, c := range shown {
-		card, ok := byCard[c.CardID]
-		if !ok {
-			continue
+		out.Cards = append(out.Cards, cc)
+	}
+	return out, nil
+}
+
+// shownOf lists a deck's shown copies, oldest drawn first, each with its face.
+func (s *service) shownOf(ctx context.Context, campaignID string, d Deck) ([]ScreenShown, error) {
+	copies, byCard, err := s.outOf(ctx, campaignID, d)
+	if err != nil {
+		return nil, err
+	}
+	out := []ScreenShown{}
+	for _, c := range copies {
+		if card, ok := byCard[c.CardID]; ok && c.Zone == ZoneShown {
+			out = append(out, ScreenShown{CopyID: c.ID, Face: faceOf(card)})
 		}
-		out = append(out, ScreenShown{CopyID: c.ID, Face: faceOf(card)})
 	}
 	return out, nil
 }
@@ -321,6 +621,8 @@ type DrawView struct {
 	// seven when the count is not the viewer's to know.
 	Fan     int
 	CanDraw bool
+	// CanShow says the deck lets a player show their card to the others.
+	CanShow bool
 	// Refusal says why a draw would be refused ("" when it would not).
 	Refusal string
 	// DrawsLeft is a player's remaining draws; nil is no limit or a Director.
@@ -331,7 +633,10 @@ type DrawView struct {
 	// is the hero's name it goes to.
 	Asked    bool
 	AskedFor string
-	Shown    []DrawShown
+	// Offer is the cards an asked player picks one of; AskKey names the ask.
+	Offer  []OfferedCard
+	AskKey string
+	Shown  []DrawShown
 }
 
 func fanOf(pile *int) int {
@@ -416,12 +721,18 @@ func (r *request) playerDrawView(d Deck) (*DrawView, error) {
 		}
 	}
 	out := &DrawView{DeckID: d.ID, Name: d.Name, Sub: deckSub(d.Kind, pd.Pile), Shape: pd.Look.Shape, Turn: pd.Look.Turn,
-		Look: pd.Look, Pile: pd.Pile, Fan: fanOf(pd.Pile), HeroID: hero, Shown: []DrawShown{}}
+		Look: pd.Look, Pile: pd.Pile, Fan: fanOf(pd.Pile), HeroID: hero, CanShow: d.Settings.OthersSee == "face", Shown: []DrawShown{}}
 	if !invited {
 		out.DrawsLeft = pd.DrawsLeft
 	}
 	if invited && pd.Asked {
 		out.Asked, out.AskedFor = true, heroName
+		if ask, ok := r.myAsk(d.ID); ok && len(ask.Offer) > 0 {
+			out.AskKey = ask.ID
+			if out.Offer, err = r.offered(d, ask); err != nil {
+				return nil, err
+			}
+		}
 	}
 	switch {
 	case hero == "":
@@ -588,7 +899,7 @@ func (d ScreenDeck) AskChoices() []AskChoice {
 func (d ScreenDeck) AskedPlayers() []AskedPlayer {
 	out := make([]AskedPlayer, 0, len(d.Asked))
 	for _, a := range d.Asked {
-		out = append(out, AskedPlayer(a))
+		out = append(out, AskedPlayer{UserID: a.UserID, Who: a.Who})
 	}
 	return out
 }

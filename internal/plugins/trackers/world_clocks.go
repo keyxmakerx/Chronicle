@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/labstack/echo/v5"
 
@@ -33,6 +34,8 @@ type clockRing struct {
 	Bounded bool
 	Sub     string
 	Href    string
+	// Kept is the Director's line on a tracker players don't see.
+	Kept string
 }
 
 // worldClocksView is what the template draws.
@@ -44,14 +47,25 @@ type worldClocksView struct {
 	Hint string
 }
 
+// keptByLayout is what a Director reads beside a tracker that is set to be
+// seen but sits in a block the page's layout keeps; the widget says the same.
+const keptByLayout = "Players don't see this: the page's layout keeps it"
+
 // ringFor words one shared tracker. A steps tracker counts its steps from 1
 // ("step 3 of 6"); a clock and a bounded count measure from their floor.
 func ringFor(campaignID string, t SharedTracker) clockRing {
 	r := clockRing{Name: t.Name, Sub: t.Now, Href: "/campaigns/" + url.PathEscape(campaignID) + "/entities/" + url.PathEscape(t.EntityID)}
+	if t.LayoutKeeps {
+		r.Kept = keptByLayout
+	}
 	switch {
 	case t.Shape == ShapeSteps && t.Count > 0:
 		r.Bounded, r.Pct = true, (t.Value+1)*100/t.Count
 		r.Label = fmt.Sprintf("%d/%d", t.Value+1, t.Count)
+	case t.Shape == ShapePull && t.Bounded:
+		// Half a ring is even; its line says who leads by the number.
+		r.Bounded, r.Pct = true, (t.Value-t.Min)*100/(t.Max-t.Min)
+		r.Label = fmt.Sprint(max(t.Value, -t.Value))
 	case t.Bounded:
 		r.Bounded, r.Pct = true, (t.Value-t.Min)*100/(t.Max-t.Min)
 		r.Label = fmt.Sprintf("%d/%d", t.Value, t.Max)
@@ -71,6 +85,9 @@ func ringFor(campaignID string, t SharedTracker) clockRing {
 // hint shown when there are none.
 func buildWorldClocks(campaignID string, list []SharedTracker, owner bool) worldClocksView {
 	var v worldClocksView
+	if !owner {
+		list = slices.DeleteFunc(slices.Clone(list), func(t SharedTracker) bool { return t.LayoutKeeps })
+	}
 	for i, t := range list {
 		if i >= worldClocksShown {
 			v.More = fmt.Sprintf("%d more, on their pages", len(list)-worldClocksShown)

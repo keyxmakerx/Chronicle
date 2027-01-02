@@ -81,6 +81,9 @@ type NightItem struct {
 	// left out when the reader may not see that page.
 	CharacterID   string `json:"characterId,omitempty"`
 	CharacterName string `json:"characterName,omitempty"`
+	// marked is HTML with hidden pages' names underlined, set only for a
+	// logbook read by the Director's team.
+	marked string
 }
 
 // NightOffer is one of the viewer's own notes the night offers to take in.

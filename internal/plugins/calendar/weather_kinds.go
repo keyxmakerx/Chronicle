@@ -8,6 +8,7 @@ package calendar
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -276,11 +277,13 @@ type WeatherKindSeasons struct {
 }
 
 // WeatherKindLook is the sky effect drawn for a kind; without one the sky
-// uses the effect of the built-in weather the kind is like. Lightning and
+// uses the effect of the built-in weather the kind is like. Tint colours
+// that effect (red sand, green fog); empty keeps the effect's own colour. Lightning and
 // Dark are extras the Foundry module draws on maps for every day of the
 // kind (flashes, and a darker frame), set once here rather than per day.
 type WeatherKindLook struct {
 	Effect    string `json:"effect,omitempty"`
+	Tint      string `json:"tint,omitempty"`
 	Lightning bool   `json:"lightning,omitempty"`
 	Dark      bool   `json:"dark,omitempty"`
 }
@@ -291,6 +294,60 @@ func (l *WeatherKindLook) extras() *WeatherExtras {
 		return nil
 	}
 	return &WeatherExtras{Lightning: l.Lightning, Dark: l.Dark}
+}
+
+// skyLook is how the sky draws the kind.
+func (k WeatherKind) skyLook() *WeatherLook {
+	out := &WeatherLook{Like: k.Like}
+	if k.Look != nil {
+		out.Effect, out.Tint = k.Look.Effect, k.Look.Tint
+	}
+	return out
+}
+
+// kindLooks reads how the sky draws each of the owner's kinds, by kind id.
+// A read that fails leaves the looks out rather than the weather: the sky
+// then falls back to the reading's icon.
+func (s *calendarService) kindLooks(ctx context.Context, calendarID string) map[string]*WeatherLook {
+	if s.weatherRepo == nil {
+		return nil
+	}
+	got, err := s.weatherRepo.GetSettings(ctx, calendarID)
+	if err != nil || got == nil {
+		return nil
+	}
+	out := map[string]*WeatherLook{}
+	for _, k := range keepValidWeatherKinds(got.Kinds) {
+		out[k.ID] = k.skyLook()
+	}
+	return out
+}
+
+// ownKind reports that a reading names a kind no built-in weather has.
+func ownKind(presetID *string) bool {
+	if presetID == nil || *presetID == "" {
+		return false
+	}
+	_, builtin := weatherPresetLabel(*presetID)
+	return !builtin
+}
+
+// drawLooks fills in Look on the days of an owner's kind. The settings are
+// read only when a day needs them.
+func (s *calendarService) drawLooks(ctx context.Context, calendarID string, days []DayWeather) []DayWeather {
+	var looks map[string]*WeatherLook
+	for i := range days {
+		if !ownKind(days[i].PresetID) {
+			continue
+		}
+		if looks == nil {
+			if looks = s.kindLooks(ctx, calendarID); looks == nil {
+				return days
+			}
+		}
+		days[i].Look = looks[*days[i].PresetID]
+	}
+	return days
 }
 
 // levels returns pointers to the four season levels so a caller can fill a
@@ -422,10 +479,12 @@ func validateWeatherKind(k WeatherKind, taken map[string]bool) (WeatherKind, err
 	}
 	k.Words = words
 	if k.Look != nil {
-		if k.Look.Effect == "" && !k.Look.Lightning && !k.Look.Dark {
+		if *k.Look == (WeatherKindLook{}) {
 			k.Look = nil
 		} else if k.Look.Effect != "" && !weatherEffectKnown(k.Look.Effect) {
 			return bad("%s's sky effect isn't one the sky can draw; choose one from the list.", label)
+		} else if k.Look.Tint != "" && !weatherKindColorRe.MatchString(k.Look.Tint) {
+			return bad("%s's sky colour must be written like #c9a878.", label)
 		}
 	}
 	return k, nil

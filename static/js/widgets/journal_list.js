@@ -19,7 +19,12 @@
       return (C && C.gmTerm ? C.gmTerm() : 'GM') + ' only';
     },
     party: 'Shared with party',
-    custom: 'Specific people'
+    custom: 'Specific people',
+    // A Player Note's older audience; no Journal note has it.
+    get gm_scribe() {
+      var C = root.Chronicle;
+      return (C && C.gmTerm ? C.gmTerm() : 'GM') + ' and Scribes';
+    }
   };
 
   /** Label for a visibility value. */
@@ -320,6 +325,37 @@
     var archivedTotal = 0;
     for (var j = 0; j < notes.length; j++) if (notes[j].archived) archivedTotal++;
     return { items: items, matched: matched.length, archivedTotal: archivedTotal };
+  };
+
+  /**
+   * The group of notes the viewer left on pages (jots and Player Notes), as
+   * it follows the Journal's own notes: the same filters, search and sort,
+   * never the folders, grouping or bulk selection, which they are not part of.
+   * A note's page counts as something to search by. Returns {items, matched}.
+   */
+  JL.PAGES_KEY = '__pages__';
+  JL.pageItems = function (notes, state, ctx) {
+    var hits = {};
+    var q = (state.query || '').trim().toLowerCase();
+    var rules = state.filters || [];
+    var matched = (notes || []).filter(function (n) {
+      if (state.archiveView ? !n.archived : n.archived) return false;
+      if (!rules.every(function (r) {
+        if (r.field === 'folder') return false;
+        if (r.field === 'linksTo') return n.entityId === r.value;
+        return JL.ruleMatches(n, r, ctx);
+      })) return false;
+      var content = state.scope === 'contents' && ctx.pageHits ? ctx.pageHits[n.id] : undefined;
+      if (content) hits[n.id] = content;
+      return !q || content !== undefined || (n.title || '').toLowerCase().indexOf(q) !== -1 ||
+        (n.pageName || '').toLowerCase().indexOf(q) !== -1;
+    });
+    if (!matched.length) return { items: [], matched: 0 };
+    var items = [{ kind: 'header', key: JL.PAGES_KEY, label: 'Left on pages', count: matched.length }];
+    if (!(state.collapsed || {})[JL.PAGES_KEY]) {
+      sortNotes(matched, state).forEach(function (n) { items.push({ kind: 'page', note: n, snippet: hits[n.id] || null }); });
+    }
+    return { items: items, matched: matched.length };
   };
 
   /**

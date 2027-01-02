@@ -121,3 +121,68 @@ func TestEventReads_DropHiddenMoonIDsForPlayers(t *testing.T) {
 		})
 	}
 }
+
+// An event about hidden moons alone carries no sky for a player: with its list
+// emptied, an eclipse would be drawn with another moon crossing the sun.
+func TestPayloadKeepingMoons_AllHidden(t *testing.T) {
+	keep := map[int]bool{1: true}
+	for payload, want := range map[string]string{
+		`{"type":"eclipse-solar","moons":[2]}`:   "",
+		`{"type":"eclipse-solar","moons":[1,2]}`: `{"moons":[1],"type":"eclipse-solar"}`,
+		`{"type":"meteor-shower","moons":[]}`:    `{"moons":[],"type":"meteor-shower"}`,
+	} {
+		p, got := payload, ""
+		if out := payloadKeepingMoons(&p, keep); out != nil {
+			got = *out
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", payload, got, want)
+		}
+	}
+}
+
+// Once a reveal has shown players a hidden moon on one of an event's days,
+// that event keeps the moon's id for them, so their sky can draw what the
+// event does to it. An event whose night hasn't come, or that no reveal
+// touches, still says nothing.
+func TestDropHiddenMoonIDs_KeepsAMoonAlreadyShownOnTheEvent(t *testing.T) {
+	blood := `{"type":"blood","moons":[7]}`
+	ev := func(id string, month, day int) Event {
+		p := blood
+		return Event{ID: id, CalendarID: "cal", Name: id, Year: 5, Month: month, Day: day, Payload: &p}
+	}
+	yearly := RecurrenceYearly
+	rep := ev("repeats", 1, 5)
+	rep.Year, rep.IsRecurring, rep.RecurrenceType = 2, true, &yearly
+	// The fixture's week has five days, so this one comes round on the 6th.
+	weekly, everyWeek := ev("weekly", 1, 1), RecurrenceWeekly
+	weekly.IsRecurring, weekly.RecurrenceType = true, &everyWeek
+	events := []Event{weekly, ev("shown", 1, 5), ev("other night", 1, 20), ev("still to come", 2, 15), rep}
+	cases := []struct {
+		name    string
+		reveals []MoonReveal
+		want    map[string]bool
+	}{
+		{"no reveal", nil, nil},
+		{"past nights", []MoonReveal{{Kind: RevealDays, Start: dd(5, 1, 3), End: dd(5, 1, 6)}}, map[string]bool{"shown": true, "repeats": true, "weekly": true}},
+		{"a reveal reaching past today", []MoonReveal{{Kind: RevealDays, Start: dd(5, 2, 8), End: dd(5, 2, 18)}}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := revealFixture(t, true, tc.reveals...)
+			cal, _ := svc.calRepo.GetByID(context.Background(), "cal")
+			got, err := svc.dropHiddenMoonIDs(context.Background(), cal, events)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, e := range got {
+				if has := len(payloadMoons(e.Payload)) == 1; has != tc.want[e.ID] {
+					t.Errorf("%s: names the moon = %v, want %v", e.ID, has, tc.want[e.ID])
+				}
+				if *events[i].Payload != blood {
+					t.Fatalf("%s: the stored event was edited in place", e.ID)
+				}
+			}
+		})
+	}
+}

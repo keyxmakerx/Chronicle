@@ -180,14 +180,7 @@ func (h *Handler) NewHero(c *echo.Context) error {
 		}
 		return apperror.NewForbidden(access.refusalMessage())
 	}
-	return middleware.Render(c, http.StatusOK, HeroCreatorPage(cc, HeroCreatorView{
-		TypeName:   target.Name,
-		PreviewURL: "/campaigns/" + cc.Campaign.ID + "/characters/new/preview",
-		ForSelf:    access.ForSelf,
-		CSRFToken:  middleware.GetCSRFToken(c),
-		TermsURL:   h.termsURLIf(c.Request().Context(), cc.Campaign.ID, "/campaigns/"+cc.Campaign.ID+"/characters/new/terms"),
-		Look:       heroLookFrom(c.QueryParam("look")),
-	}))
+	return middleware.Render(c, http.StatusOK, HeroCreatorPage(cc, h.newHeroView(c, cc, target, access)))
 }
 
 // requireHeroPlanAccess is the gate on the creator's plan and its rules
@@ -243,8 +236,60 @@ func (h *Handler) HeroPlanAPI(c *echo.Context) error {
 	h.addHeroAbout(c, cc, plan)
 	h.fillBuildPictures(c, cc.Campaign.ID, plan)
 	plan.LevelAsks = heroLevelAsks(c.Request().Context(), h.heroStart, cc.Campaign.ID, auth.GetUserID(c), plan)
-	plan.CanPin = cc.CanAuthorDmOnly() && !plan.Practice && !plan.Tryout
+	// Pinning is not one of the routes an outside app's frame has.
+	plan.CanPin = cc.CanAuthorDmOnly() && !plan.Practice && !plan.Tryout && !inAppFrame(c)
 	return c.JSON(http.StatusOK, plan)
+}
+
+// inAppFrame reports whether the request came over an outside app's grant.
+func inAppFrame(c *echo.Context) bool {
+	return strings.HasPrefix(c.Request().URL.Path, "/api/notes-app/")
+}
+
+// HeroEmbed is the hero creator for an outside app's frame, for whoever may
+// make a hero here; anyone else is told why not.
+//
+// GET /api/notes-app/campaigns/:id/build/hero/embed
+func (h *Handler) HeroEmbed(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	target, access, err := h.heroTarget(c, cc)
+	if err != nil {
+		return err
+	}
+	if !access.Allowed {
+		if access.OwnHero != nil {
+			return apperror.NewForbidden("You already have a hero, " + access.OwnHero.Name + ". Players have one hero at a time in this campaign.")
+		}
+		return apperror.NewForbidden(access.refusalMessage())
+	}
+	return middleware.Render(c, http.StatusOK, heroEmbedFragment(cc, h.newHeroView(c, cc, target, access)))
+}
+
+// newHeroView is what the creator needs to make a new hero.
+func (h *Handler) newHeroView(c *echo.Context, cc *campaigns.CampaignContext, target *EntityType, access heroAccess) HeroCreatorView {
+	return HeroCreatorView{
+		TypeName:   target.Name,
+		PreviewURL: "/campaigns/" + cc.Campaign.ID + "/characters/new/preview",
+		ForSelf:    access.ForSelf,
+		CSRFToken:  middleware.GetCSRFToken(c),
+		TermsURL:   h.termsURLIf(c.Request().Context(), cc.Campaign.ID, "/campaigns/"+cc.Campaign.ID+"/characters/new/terms"),
+		Look:       heroLookFrom(c.QueryParam("look")),
+	}
+}
+
+// RegisterBuildAppRoutes mounts the new-hero creator on a grant group. Each
+// keeps its site gate; mayBuild is the grant's mark (notes.RequireBuildGrant).
+// Practice heroes, changing a hero and its picture stay on the site.
+func RegisterBuildAppRoutes(g *echo.Group, h *Handler, mayBuild echo.MiddlewareFunc) {
+	player := campaigns.RequireRole(campaigns.RolePlayer)
+	g.GET("/build/hero/embed", h.HeroEmbed, mayBuild, player)
+	g.GET("/characters/new/plan", h.HeroPlanAPI, mayBuild, player, middleware.RulesGzip())
+	g.GET("/characters/new/terms", h.HeroTermsAPI, mayBuild, player)
+	g.POST("/characters/new/preview", h.HeroPreviewAPI, mayBuild, player)
+	g.POST("/characters/new", h.CreateHero, mayBuild, player)
 }
 
 // addHeroAbout gives the plan its "About your hero" step, from the fields of

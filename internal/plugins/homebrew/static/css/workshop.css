@@ -11,7 +11,10 @@
   --hb-line: var(--color-border); --hb-tint: var(--color-bg-tertiary); --hb-panel: var(--color-card-bg, var(--color-bg-primary));
   --hb-bg: var(--color-bg-secondary, var(--color-bg-primary));
   --hb-acc: var(--annals-acc, var(--color-accent));
+  /* Words in the accent, and words on it, are their own colours: a pale or dark accent alone is too faint to read. */
+  --hb-acc-ink: var(--color-accent-link, var(--hb-acc)); --hb-on: var(--color-accent-on-fill, #fff);
   --hb-dm: rgb(var(--color-warn-rgb, 217 119 6));
+  --hb-dm-ink: color-mix(in srgb, var(--hb-dm) 70%, var(--hb-ink));
   --hb-bad: rgb(var(--color-danger-rgb, 220 38 38));
   --hb-elev: 0 1px 2px rgb(0 0 0 / .06), 0 2px 6px rgb(0 0 0 / .06);
   --hb-elev-hover: 0 4px 14px rgb(0 0 0 / .12);
@@ -36,9 +39,9 @@
 .hbw-pane-h { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--hb-line); flex: none; min-height: 48px; }
 .hbw-h { margin: 0; flex: 1; font-size: 14px; font-weight: 600; color: var(--hb-ink); }
 .hbw-scroll { overflow: auto; min-height: 0; flex: 1; }
-.hbw-lab { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--hb-acc); margin: 0; }
+.hbw-lab { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--hb-acc-ink); margin: 0; }
 .hbw-muted { margin: 0; font-size: 12.5px; color: var(--hb-muted); }
-.hbw-warn { margin: 0; font-size: 12.5px; color: var(--hb-dm); }
+.hbw-warn { margin: 0; font-size: 12.5px; color: var(--hb-dm-ink); }
 
 /* Controls: each at least 32px to hit. */
 .hbw-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; font: inherit; font-size: 13px; white-space: nowrap;
@@ -47,11 +50,11 @@
 .hbw-btn:hover:not(:disabled) { box-shadow: var(--hb-elev-hover); }
 .hbw-btn:active:not(:disabled) { box-shadow: inset 0 1px 3px rgb(0 0 0 / .2); }
 .hbw-btn:disabled { opacity: .5; cursor: default; box-shadow: none; }
-.hbw-btn.hbw-primary { background: var(--hb-acc); border-color: transparent; color: #fff; }
+.hbw-btn.hbw-primary { background: var(--hb-acc); border-color: transparent; color: var(--hb-on); }
 .hbw-ic { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; flex: none;
   border: 0; border-radius: var(--hb-r-sm); background: none; color: var(--hb-muted); cursor: pointer; }
 .hbw-ic:hover { color: var(--hb-ink); background: var(--hb-tint); }
-.hbw-q { font: inherit; font-size: 13px; min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--hb-acc); cursor: pointer; }
+.hbw-q { font: inherit; font-size: 13px; min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--hb-acc-ink); cursor: pointer; }
 .hbw-q:hover { text-decoration: underline; }
 a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; } a.hbw-link:hover { text-decoration: underline; }
 .hbw-q.hbw-danger { color: var(--hb-muted); } .hbw-q.hbw-danger:hover { color: var(--hb-bad); }
@@ -70,6 +73,8 @@ a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; }
 .hbw-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; font: inherit; font-size: 12.5px;
   border: 1px dashed var(--hb-line); border-radius: 999px; background: var(--hb-panel); color: var(--hb-ink); cursor: pointer; }
 .hbw-chip:hover { border-style: solid; border-color: var(--hb-acc); }
+.hbw-chip[aria-disabled="true"] { opacity: .5; } .hbw-chip[aria-disabled="true"]:hover { border-style: dashed; border-color: var(--hb-line); }
+.hbw-item small.hbw-off { color: var(--hb-dm-ink); }
 .hbw-chip i { color: var(--hb-muted); }
 
 /* Canvas: a dotted sheet the cards sit on. */
@@ -90,10 +95,13 @@ a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; }
 .hbw-card.hbw-empty { width: 260px; padding: 12px; margin: 0; color: var(--hb-muted); border-style: dashed; box-shadow: none; cursor: default; }
 .hbw-card-k { display: flex; align-items: center; gap: 6px; padding: 8px 10px 0; font-size: 10.5px; font-weight: 700; letter-spacing: .09em;
   text-transform: uppercase; color: var(--hb-muted); }
-.hbw-part .hbw-card-k { color: var(--hb-acc); }
+.hbw-part .hbw-card-k { color: var(--hb-acc-ink); }
 .hbw-see { margin-left: auto; color: var(--hb-muted); } .hbw-see.dm { color: var(--hb-dm); }
 .hbw-card-t { padding: 2px 10px 8px; font-weight: 600; font-size: 13.5px; color: var(--hb-ink); overflow-wrap: anywhere; }
-.hbw-card-b { padding: 0 10px 9px; margin-top: -4px; font-size: 12px; color: var(--hb-muted); white-space: pre-line; overflow-wrap: anywhere; }
+/* Two lines, so a step with many settings never covers the card below it; the
+ * rest is a click away in the panel. */
+.hbw-card-b { margin: -4px 10px 9px; font-size: 12px; color: var(--hb-muted); white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .hbw-port { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--hb-panel); border: 2px solid var(--hb-muted); transform: translateY(-50%); }
 .hbw-port.in { left: -6px; } .hbw-port.out { right: -6px; }
 .hbw-hint { position: absolute; left: 12px; bottom: 10px; margin: 0; padding: 4px 8px; font-size: 12px; color: var(--hb-muted);
@@ -101,37 +109,85 @@ a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; }
 .hbw-zoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; padding: 2px;
   background: var(--hb-panel); border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); box-shadow: var(--hb-elev); }
 
+/* The recipe written out: the same parts and rules as the map, as sentences. */
+.hbw[data-view="list"] .hbw-wrap, .hbw:not([data-view="list"]) .hbw-rules, .hbw[data-view="list"] .hbw-palette { display: none; }
+.hbw-tabs { display: flex; gap: 14px; padding-right: 6px; }
+.hbw-tab { min-height: 32px; padding: 0 2px; border: 0; background: none; box-shadow: inset 0 -1px 0 var(--hb-line); font: inherit; font-size: 11px; font-weight: 600;
+  letter-spacing: .09em; text-transform: uppercase; color: var(--hb-muted); cursor: pointer; }
+.hbw-tab:hover { color: var(--hb-ink); }
+.hbw-tab[aria-pressed="true"] { color: var(--hb-acc-ink); box-shadow: inset 0 -2px 0 var(--hb-acc); }
+.hbw-rules { padding: 16px 20px 24px; }
+.hbw-rsec { max-width: 720px; margin: 0 auto 24px; }
+.hbw-rsec > .hbw-lab { margin-bottom: 6px; }
+.hbw-rule { padding: 8px 0; border-bottom: 1px solid var(--hb-line); }
+.hbw-rule.warn .hbw-lwhen .hbw-det { color: var(--hb-dm-ink); }
+.hbw-line { display: flex; gap: 10px; align-items: baseline; width: 100%; min-height: 36px; padding: 7px 8px; border: 0; border-radius: var(--hb-r-sm); background: none;
+  font: inherit; font-size: 14.5px; line-height: 1.45; text-align: left; color: var(--hb-ink); cursor: pointer; scroll-margin-top: 72px; }
+.hbw-line:hover { background: var(--hb-tint); }
+.hbw-line[aria-pressed="true"] { background: var(--hb-tint); box-shadow: inset 2px 0 0 var(--hb-acc); }
+.hbw-line.peek, .hbw-line.flash { box-shadow: 0 0 0 2px var(--hb-acc); }
+.hbw-line > i { width: 16px; flex: none; color: var(--hb-muted); }
+.hbw-lead { flex: none; width: 46px; color: var(--hb-muted); }
+.hbw-lwhen .hbw-lead { color: var(--hb-acc-ink); font-weight: 600; }
+.hbw-lthen .hbw-lead { text-align: right; }
+/* Two lines, as on the map's cards; the form holds the rest. */
+.hbw-say { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hbw-what { font-weight: 600; } .hbw-lthen .hbw-what { font-weight: 500; }
+.hbw-det { color: var(--hb-muted); }
+.hbw-outs { list-style: none; margin: 0 8px 6px 64px; padding: 2px 0 2px 12px; border-left: 2px solid var(--hb-line); font-size: 13px; color: var(--hb-body); display: grid; gap: 4px; }
+.hbw-adder { padding-left: 4px; } .hbw-adder > .hbw-q i { margin-right: 6px; font-size: 11px; }
+.hbw-rule .hbw-adder { padding-left: 60px; }
+.hbw-picker { display: grid; gap: 6px; margin: 4px 0 8px; padding: 8px; border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); background: var(--hb-panel); box-shadow: var(--hb-elev-hover); }
+.hbw-names { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; overscroll-behavior: contain; }
+.hbw-name { display: block; width: 100%; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13.5px; text-align: left; color: var(--hb-ink); cursor: pointer; }
+.hbw-name:hover { background: var(--hb-tint); }
+.hbw-done { display: none; }
+.hbw[data-view="list"][data-sel] .hbw-done { display: inline-flex; align-items: center; padding: 0 10px; }
+
 /* Inspector. */
 .hbw-insp { padding: 12px; display: grid; gap: 12px; align-content: start; }
 .hbw-f { display: grid; gap: 4px; min-width: 0; }
 .hbw-in { width: 100%; min-height: 32px; padding: 5px 10px; font: inherit; color: var(--hb-ink);
-  border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); background: var(--hb-panel); }
+  border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); background-color: var(--hb-panel); }
+select.hbw-in { appearance: none; padding-right: 30px; background: var(--hb-panel) right 8px center / 18px no-repeat
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236b7280' stroke-width='1.6'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E"); }
 textarea.hbw-in { resize: vertical; }
 .hbw-row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 .hbw-row > .hbw-f { flex: 1; }
 .hbw-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); overflow: hidden; justify-self: start; }
 .hbw-seg button { min-height: 32px; padding: 0 10px; font: inherit; font-size: 12.5px; border: 0; background: var(--hb-panel); color: var(--hb-ink); cursor: pointer; }
 .hbw-seg button + button { border-left: 1px solid var(--hb-line); }
-.hbw-seg button[aria-pressed="true"] { background: var(--hb-acc); color: #fff; }
+.hbw-seg button[aria-pressed="true"] { background: var(--hb-acc); color: var(--hb-on); }
 .hbw-seg button:disabled { cursor: default; opacity: .6; }
+
+/* A card's settings, drawn from the catalog's fields. */
+.hbw-fields { display: grid; gap: 12px; min-width: 0; }
+.hbw-field { display: grid; gap: 4px; min-width: 0; }
+.hbw-group { margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--hb-line); }
+.hbw-check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13.5px; color: var(--hb-ink); cursor: pointer; }
+.hbw-check input { width: 16px; height: 16px; border-radius: 4px; accent-color: var(--hb-acc); }
+.hbw-check input:not(:checked) { background-color: var(--hb-panel); border-color: var(--hb-muted); }
+.hbw-field > .hbw-q { justify-self: start; }
 
 /* Live preview and where it shows up, under the inspector. */
 .hbw-sec { padding: 12px; display: grid; gap: 8px; border-top: 1px solid var(--hb-line); }
-.hbw-prev { display: grid; gap: 8px; }
+.hbw-prev { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .hbw-pv { display: grid; gap: 4px; padding: 8px; background: var(--hb-tint); border-radius: var(--hb-r-sm); }
 .hbw-pv-part { display: grid; gap: 6px; padding: 6px; border-radius: 6px; cursor: pointer; outline: 1.5px dashed transparent; outline-offset: -1px; }
 .hbw-pv-part:hover { outline-color: var(--hb-acc); }
-.hbw-pv-part > .hbw-row { align-items: center; flex-wrap: nowrap; gap: 4px; }
-.hbw-pv-name { flex: 1; min-width: 0; color: var(--hb-ink); overflow-wrap: anywhere; }
+.hbw-pv-part > .hbw-row { align-items: center; gap: 4px; }
+.hbw-pv-name { flex: 1 1 9ch; min-width: min(9ch, 100%); color: var(--hb-ink); overflow-wrap: anywhere; }
+.hbw-pv-step { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .hbw-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
   background: var(--hb-panel); color: var(--hb-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.hbw-pill.dm { color: var(--hb-dm); }
+.hbw-pill.dm { color: var(--hb-dm-ink); }
 .hbw-bar { display: flex; gap: 3px; }
-.hbw-bar i { flex: 1; height: 8px; border-radius: 4px; background: var(--hb-line); }
+.hbw-bar i { flex: 1; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hb-ink) 14%, transparent); }
 .hbw-bar i.on { background: var(--hb-acc); }
 .hbw-band { font-size: 12.5px; padding: 6px 8px; border-radius: 6px; background: var(--hb-panel); overflow-wrap: anywhere; }
 .hbw-ic:disabled { opacity: .4; cursor: default; background: none; }
 .hbw-pv-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.hbw-pv-acts .hbw-btn { max-width: 100%; white-space: normal; text-align: left; }
 .hbw-wait { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .hbw-wait li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--hb-line); border-radius: var(--hb-r-sm); cursor: pointer; }
 .hbw-wait li > span { flex: 1; min-width: 0; font-size: 13px; color: var(--hb-ink); }
@@ -144,8 +200,23 @@ textarea.hbw-in { resize: vertical; }
   .hbw-work { grid-template-columns: minmax(0, 1fr); height: auto; }
   .hbw-lib .hbw-scroll { max-height: 280px; }
   .hbw-cvpane { height: 70vh; }
+  /* Written out, the recipe is as long as it is and the page scrolls. The form
+   * of a pressed line is a sheet at the foot, over the table's own. */
+  .hbw[data-view="list"] .hbw-cvpane { height: auto; }
+  .hbw[data-view="list"] .hbw-lib .hbw-scroll { max-height: 200px; }
+  .hbw-rules { padding: 12px 8px 16px; }
+  .hbw-outs { margin-left: 24px; } .hbw-rule .hbw-adder { padding-left: 4px; } .hbw-lead { width: 40px; }
+  .hbw[data-view="list"][data-sel]:not([data-own]) { padding-bottom: 62vh; }
+  .hbw[data-view="list"][data-sel]:not([data-own]) .hbw-inspane { position: fixed; inset: auto 0 0 var(--hb-left, 0); max-height: 62vh; z-index: calc(var(--z-sheet, 60) + 1);
+    border-radius: var(--hb-r) var(--hb-r) 0 0; box-shadow: 0 -8px 28px rgb(0 0 0 / .22); animation: var(--hb-in, hbw-up) var(--dur-standard, .25s) var(--ease-standard, ease-out); }
+  .hbw[data-view="list"][data-sel]:not([data-own]) .hbw-inspane .hbw-scroll { overscroll-behavior: contain; }
+  .hbw[data-view="list"][data-own] .hbw-cvpane { height: 70vh; }
 }
-@media (prefers-reduced-motion: reduce) { .hbw-page * { transition: none !important; } }
+@keyframes hbw-up { from { transform: translateY(100%); } }
+@keyframes hbw-fade { from { opacity: 0; } }
+html[data-motion="calm"] .hbw { --hb-in: hbw-fade; }
+html[data-motion="off"] .hbw { --hb-in: none; }
+@media (prefers-reduced-motion: reduce) { .hbw-page * { transition: none !important; animation: none !important; } }
 
 /* A part drawn by its own plugin opens over the canvas as a sheet of its
  * own; the dotted ground stays at its edges so the Director still reads it
@@ -159,11 +230,19 @@ textarea.hbw-in { resize: vertical; }
 
 /* A test step's inspector: skill tags and a box of steps per result. */
 .hbw-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.hbw-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px 0 10px; border: 1px solid var(--hb-acc); border-radius: 999px; font-size: 12.5px; color: var(--hb-acc); }
+.hbw-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 4px 0 10px; border: 1px solid var(--hb-acc); border-radius: 999px; font-size: 12.5px; color: var(--hb-acc-ink); }
 .hbw-tagx { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 24px; min-height: 24px; }
 .hbw-tagin { width: 96px; min-height: 28px; border-style: dashed; border-radius: 999px; }
 .hbw-res { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--hb-line); border-radius: var(--hb-r); background: var(--hb-panel); }
 .hbw-res-h { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; color: var(--hb-ink); }
 .hbw-res-step { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--hb-line); }
 .hbw-true { justify-self: start; padding: 1px 8px; border: 1px dashed var(--hb-dm); border-radius: 999px; font-size: 11.5px; color: var(--hb-dm); }
-.hbw-res-add { justify-self: start; border: 0; background: none; color: var(--hb-acc); cursor: pointer; }
+.hbw-res-add { justify-self: start; border: 0; background: none; color: var(--hb-acc-ink); cursor: pointer; }
+
+/* A finger needs 44px, and has no use for the note about dragging. */
+@media (pointer: coarse) {
+  .hbw-btn, .hbw-chip, .hbw-in, .hbw-seg button, .hbw-check, .hbw-q, .hbw-tab, .hbw-line, .hbw-name { min-height: 44px; }
+  .hbw-ic { width: 44px; height: 44px; }
+  .hbw-hint { display: none; }
+  .hbw-focus { top: 61px; }
+}

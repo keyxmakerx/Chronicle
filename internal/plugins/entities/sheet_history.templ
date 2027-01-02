@@ -180,6 +180,7 @@ templ sheetHistoryRow(v SheetHistoryView, r SheetHistoryRowView, lead bool) {
 							hx-post={ fmt.Sprintf("%s/%d/undo", sheetHistoryURL(v.CampaignID, v.EntityID), r.ID) }
 							hx-disabled-elt="find button"
 						>
+							<input type="hidden" name="ticked" value="1"/>
 							for _, p := range r.Parts {
 								if p.CanPut {
 									<label class="shx-tick">

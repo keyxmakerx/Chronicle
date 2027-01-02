@@ -38,6 +38,10 @@ type stubEntityServiceForPartialUpdate struct {
 	merges  []map[string]any
 }
 
+func (*stubEntityServiceForPartialUpdate) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 // MergeFields records the patch the handler hands the service; the merge
 // itself is the service's job, under a row lock.
 func (s *stubEntityServiceForPartialUpdate) MergeFields(_ context.Context, _ string, patch map[string]any) error {

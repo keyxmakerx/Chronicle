@@ -38,6 +38,12 @@ func visitorMayRead(c Choice) bool {
 	return c.ForName == "" && c.Status == "" && !c.Mine && c.Visibility != EntryVisibilityDirectors && c.Visibility != EntryVisibilityCharacter
 }
 
+// ChoiceForEveryone reports whether any reader of the campaign may see the
+// choice, so its name can be shown to people other than the one choosing.
+func ChoiceForEveryone(c Choice) bool {
+	return visitorMayRead(c)
+}
+
 func visitorChoices(in []Choice) []Choice {
 	out := make([]Choice, 0, len(in))
 	for _, c := range in {

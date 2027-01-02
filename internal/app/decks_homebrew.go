@@ -354,20 +354,24 @@ func cardMatches(args, payload json.RawMessage) (bool, error) {
 // player sees, and the deck's own rules decide who sees the deck.
 func registerDecksHomebrew(reg *homebrew.Registry, st *decksStory) error {
 	names := []homebrew.Field{
-		{Name: "deck", Label: "Deck", Type: homebrew.FieldText},
-		{Name: "card", Label: "Card", Type: homebrew.FieldText},
+		{Name: "deck", Label: "Deck", Type: homebrew.FieldText, From: pickFromDeckNames},
+		{Name: "card", Label: "Card", Type: homebrew.FieldText, From: pickFromCardNames, Of: "deck"},
 	}
+	// A When may leave either name out, and then any deck or card will do.
+	anyNames := []homebrew.Field{names[0], names[1]}
+	anyNames[0].Optional, anyNames[0].Hint = true, "Empty: any deck."
+	anyNames[1].Optional, anyNames[1].Hint = true, "Empty: any card."
 	carries := []homebrew.Carried{{Name: "deck", Label: "Deck"}, {Name: "card", Label: "Card"}}
 	regs := []func() error{
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: names, Carries: carries, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed, PlayerUndo: true})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayedEvent, Label: "A card is played", Fields: anyNames, Carries: carries, Check: checkCardPlayed, Match: cardMatches, Share: shareCardPlayed, PlayerUndo: true})
 		},
 		func() error {
-			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: names, Carries: carries, Check: checkCardNames, Match: cardMatches})
+			return reg.RegisterEvent(homebrew.EventDef{Name: cardDrawnEvent, Label: "A card is drawn", Fields: anyNames, Carries: carries, Check: checkCardNames, Match: cardMatches})
 		},
 		func() error {
 			return reg.RegisterEvent(homebrew.EventDef{Name: cardPlayAsked, Label: "A card is about to be played (runs on the Director's yes)",
-				Fields: names, Carries: carries, Check: checkCardNames, Match: cardMatches,
+				Fields: anyNames, Carries: carries, Check: checkCardNames, Match: cardMatches,
 				Ask: &homebrew.EventAsk{Owner: "Card decks", Words: st.playAskWords, Answered: st.playAnswered}})
 		},
 		func() error {
@@ -384,7 +388,8 @@ func registerDecksHomebrew(reg *homebrew.Registry, st *decksStory) error {
 				Fields: names[:1], Check: checkDeckOnly, Run: st.shuffleBack})
 		},
 		func() error {
-			return reg.RegisterPart(homebrew.PartKind{Name: deckPartKind, Label: "Deck", ForceSee: homebrew.SeeDirector, Check: st.checkDeckPart, Share: shareDeckPart})
+			return reg.RegisterPart(homebrew.PartKind{Name: deckPartKind, Label: "Deck", ForceSee: homebrew.SeeDirector, Check: st.checkDeckPart, Share: shareDeckPart,
+				Fields: []homebrew.Field{{Name: "deckId", Label: "Which deck", Type: homebrew.FieldChoice, From: pickFromDecks}}})
 		},
 		func() error {
 			return reg.RegisterAction(homebrew.ActionDef{Name: deckDraw, Label: "Draw cards for the hero", Waits: true,

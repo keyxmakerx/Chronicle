@@ -165,6 +165,34 @@ func TestHub_NotesGrantSocketGetsNoteEventsOnly(t *testing.T) {
 	}
 }
 
+// The notebook lists a page's Player Notes, so a frame hears of them too,
+// under the audience its player's own browser gets.
+func TestHub_NotesGrantSocketGetsReadablePlayerNotes(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		msg  func(*Message)
+		want bool
+	}{
+		{"for everyone", func(m *Message) { m.Public = true }, true},
+		{"shared with this player", func(m *Message) { m.AllowedUsers, m.StrictAudience = []string{"ana", "player"}, true }, true},
+		{"private to someone else", func(m *Message) { m.AllowedUsers, m.StrictAudience = []string{"ana"}, true }, false},
+		{"someone else's, for the Director", func(m *Message) { m.AllowedUsers = []string{"ana"} }, false},
+		{"someone else's, for the Director and Scribes", func(m *Message) { m.AllowedUsers, m.AdmitScribes = []string{"ana"}, true }, false},
+	} {
+		for _, typ := range []MessageType{MsgEntityNoteCreated, MsgEntityNoteUpdated, MsgEntityNoteDeleted} {
+			h := newVisibilityTestHub(t)
+			frame := registerTestClientAs(t, h, NotesAppSource, "camp", "player", 1, false)
+			msg := NewMessage(typ, "camp", "n1", map[string]string{"noteId": "n1"})
+			tt.msg(msg)
+			h.Broadcast(msg)
+			settleBroadcast()
+			if got := drainOrNil(frame) != nil; got != tt.want {
+				t.Errorf("%s %s: reached the frame %v, want %v", typ, tt.name, got, tt.want)
+			}
+		}
+	}
+}
+
 // The screens' Table follows rolls over the frame's socket, under the same
 // audience rules as the holder's browser: a public roll arrives, a Director's
 // secret roll does not.

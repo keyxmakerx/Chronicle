@@ -137,6 +137,10 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 		for k, v := range patch {
 			had[k] = v
 		}
+		fill, _ := missingAfter(plan, rebuilt.FieldsData, patch, asks, rebuildFields(rebuilt, et), hidden, h.pastStart(c, cc))
+		for k, v := range fill {
+			had[k] = v
+		}
 		fields = had
 		asks = nil
 	}

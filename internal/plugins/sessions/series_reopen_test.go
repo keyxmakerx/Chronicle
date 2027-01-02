@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,24 @@ func TestSeriesGoesOn(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSeriesBefore(t *testing.T) {
+	row := func(id, date, status, name string) Session {
+		return Session{ID: id, Name: name, Status: status, IsRecurring: true, CreatedBy: "gm", ScheduledDate: &date,
+			RecurrenceType: strp(RecurrenceWeekly), RecurrenceInterval: 1}
+	}
+	rows := []Session{
+		row("s3", "2027-01-16", StatusPlanned, "Saturday game"),
+		row("s2", "2027-01-09", StatusCompleted, "Saturday game"),
+		row("s1", "2027-01-02", StatusCompleted, "Saturday game"),
+		row("other", "2027-01-09", StatusCompleted, "Another table"),
+		row("off", "2027-01-09", StatusCancelled, "Saturday game"),
+	}
+	for id, want := range map[string]string{"s3": "s2 s1", "s1": "", "gone": ""} {
+		if got := strings.Join(seriesBefore(rows, id), " "); got != want {
+			t.Errorf("before %s: got %q, want %q", id, got, want)
+		}
 	}
 }

@@ -165,8 +165,8 @@ func TestIntegration_MigrationIsIdempotentAndReversible(t *testing.T) {
 	}
 	// Later migrations hang off the first one's tables, so up runs in order and
 	// down in reverse.
-	ups := []string{read("001_decks.up.sql"), read("002_deck_moments.up.sql"), read("003_deck_screen.up.sql"), read("004_deck_effects.up.sql"), read("005_deck_asks.up.sql"), read("006_card_sign.up.sql")}
-	downs := []string{read("006_card_sign.down.sql"), read("005_deck_asks.down.sql"), read("004_deck_effects.down.sql"), read("003_deck_screen.down.sql"), read("002_deck_moments.down.sql"), read("001_decks.down.sql")}
+	ups := []string{read("001_decks.up.sql"), read("002_deck_moments.up.sql"), read("003_deck_screen.up.sql"), read("004_deck_effects.up.sql"), read("005_deck_asks.up.sql"), read("006_card_sign.up.sql"), read("007_card_offers.up.sql"), read("008_card_peeks.up.sql")}
+	downs := []string{read("008_card_peeks.down.sql"), read("007_card_offers.down.sql"), read("006_card_sign.down.sql"), read("005_deck_asks.down.sql"), read("004_deck_effects.down.sql"), read("003_deck_screen.down.sql"), read("002_deck_moments.down.sql"), read("001_decks.down.sql")}
 	// The migration runner applies a multi-statement file; do the same twice.
 	db2, err := sql.Open("mysql", mustDSN(t)+"&multiStatements=true")
 	if err != nil {
@@ -1568,6 +1568,96 @@ func TestIntegration_CreateDeckWithCardsIsAllOrNothing(t *testing.T) {
 		}
 		if got := after(); got != before {
 			t.Errorf("%s left rows behind: %v, was %v", c.name, got, before)
+		}
+	}
+}
+
+// A hand card a Director turned over for everyone is listed beside the table's
+// with its hero; one only opened by its player is not. Taking it back clears it.
+func TestIntegration_ACardTurnedOverForEveryone(t *testing.T) {
+	fx := newDBFixture(t)
+	d := fx.deck(t, "Omens")
+	card := fx.card(t, d, "A", 1)
+	deck := d.ID
+	act := func(verb string, in ActInput) {
+		t.Helper()
+		cp := fx.handCopies(t, card)
+		if len(cp) != 1 {
+			t.Fatalf("%s: %d copies in hands", verb, len(cp))
+		}
+		svc, _ := fx.effectsService()
+		if _, err := svc.Act(fx.ctx, fx.campaign, deck, cp[0].ID, verb, fx.director(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := func() []TableRow {
+		t.Helper()
+		rows, err := fx.repo.ListTable(fx.ctx, fx.campaign)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	if _, err := fx.draw1(drawPlan(fx, d, Place{Zone: ZoneHand, HolderEntityID: fx.hero, FaceUp: true, Open: true})); err != nil {
+		t.Fatal(err)
+	}
+	if rows := listed(); len(rows) != 0 {
+		t.Fatalf("a card its player opened is listed for everyone: %+v", rows)
+	}
+	act("reveal", ActInput{})
+	if rows := listed(); len(rows) != 1 || rows[0].Face.Name != "A" || rows[0].HolderEntityID != fx.hero {
+		t.Fatalf("turned over for everyone: %+v", rows)
+	}
+	act("take-back", ActInput{})
+	if rows := listed(); len(rows) != 0 {
+		t.Errorf("taken back and still listed: %+v", rows)
+	}
+}
+
+func TestIntegration_APeekIsKeptUntilTheCardMovesAndTheRoomIsPerCampaign(t *testing.T) {
+	fx := newDBFixture(t)
+	d := fx.deck(t, "Omens")
+	card := fx.card(t, d, "A", 1)
+	if _, err := fx.draw1(drawPlan(fx, d, Place{Zone: ZoneHand, HolderEntityID: fx.hero})); err != nil {
+		t.Fatal(err)
+	}
+	held := func() Copy {
+		t.Helper()
+		all, err := fx.repo.ListCopies(fx.ctx, fx.campaign, d.ID)
+		if err != nil || len(all) != 1 || all[0].CardID != card.ID {
+			t.Fatalf("copies: %+v, %v", all, err)
+		}
+		return all[0]
+	}
+	cp := held()
+	// Twice, since the second look in the same second changes no row.
+	for i := 0; i < 2; i++ {
+		if ok, err := fx.repo.MarkPeeked(fx.ctx, cp); err != nil || !ok {
+			t.Fatalf("look %d: %v, %v", i+1, ok, err)
+		}
+	}
+	other := cp
+	other.HolderEntityID = fx.hero2
+	if ok, err := fx.repo.MarkPeeked(fx.ctx, other); err != nil || ok {
+		t.Errorf("another hero's look was marked: %v, %v", ok, err)
+	}
+	if held().PeekedAt == nil {
+		t.Error("the look was not kept")
+	}
+	svc, _ := fx.effectsService()
+	if _, err := svc.Act(fx.ctx, fx.campaign, d.ID, cp.ID, "take-back", fx.director(), ActInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if now := held(); now.PeekedAt != nil || now.Zone != ZonePile {
+		t.Errorf("the look stayed on a card back in the pile: %+v", now)
+	}
+	screen := NewScreenRepository(fx.db)
+	for _, want := range []bool{true, false} {
+		if err := screen.SetSameRoom(fx.ctx, fx.campaign, want); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := screen.SameRoom(fx.ctx, fx.campaign); err != nil || got != want {
+			t.Errorf("same room %v, %v; want %v", got, err, want)
 		}
 	}
 }

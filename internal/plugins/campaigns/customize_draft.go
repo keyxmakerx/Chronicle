@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -15,11 +16,16 @@ import (
 // keeping a runaway client from filling the table.
 const maxCustomizeDraftBytes = 1 << 20
 
+// maxFirstDraftVersion bounds where a new draft's version starts, leaving the
+// unsigned 32-bit column room for every write that follows.
+const maxFirstDraftVersion = 1 << 30
+
 // CustomizeDraft is the owner's unsaved Customize work for one campaign: a
 // JSON object of named sections, each owned by the code that applies it.
 type CustomizeDraft struct {
-	// Version counts the writes to this draft; a writer must echo the version
-	// it read so two tabs cannot overwrite each other.
+	// Version names this draft and counts its writes: it starts at a random
+	// number, so a tab left open from an earlier draft never matches a newer
+	// one. A writer must echo the version it read.
 	Version   int
 	Draft     json.RawMessage
 	UpdatedAt time.Time
@@ -35,17 +41,20 @@ type CustomizeDraftService interface {
 	// "I believe there is no draft". A stale version is a Conflict. An empty
 	// object removes the draft and returns version 0.
 	Save(ctx context.Context, campaignID, userID string, version int, draft json.RawMessage, allowedKeys []string) (int, error)
-	// Discard removes the draft. version 0 removes it whatever its version.
+	// Discard removes the draft the caller last saw; version means what it
+	// means for Save, so 0 over a stored draft is a Conflict.
 	Discard(ctx context.Context, campaignID, userID string, version int) error
 }
 
 type customizeDraftService struct {
 	repo CustomizeDraftRepository
+	// firstVersion picks where a new draft's version starts.
+	firstVersion func() int
 }
 
 // NewCustomizeDraftService creates the draft service.
 func NewCustomizeDraftService(repo CustomizeDraftRepository) CustomizeDraftService {
-	return &customizeDraftService{repo: repo}
+	return &customizeDraftService{repo: repo, firstVersion: func() int { return rand.IntN(maxFirstDraftVersion) + 1 }}
 }
 
 func (s *customizeDraftService) Get(ctx context.Context, campaignID, userID string) (*CustomizeDraft, error) {
@@ -101,14 +110,15 @@ func (s *customizeDraftService) Save(ctx context.Context, campaignID, userID str
 	}
 
 	if version == 0 {
-		ok, err := s.repo.Insert(ctx, campaignID, userID, buf.Bytes())
+		first := s.firstVersion()
+		ok, err := s.repo.Insert(ctx, campaignID, userID, first, buf.Bytes())
 		if err != nil {
 			return 0, apperror.NewInternal(err)
 		}
 		if !ok {
 			return 0, errDraftChanged
 		}
-		return 1, nil
+		return first, nil
 	}
 	ok, err := s.repo.Update(ctx, campaignID, userID, version, buf.Bytes())
 	if err != nil {

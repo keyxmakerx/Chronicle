@@ -68,6 +68,19 @@ func (h *Handler) Catalog(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// Choices handles GET /campaigns/:id/homebrew/choices/:name.
+func (h *Handler) Choices(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.Choices(c.Request().Context(), cid, c.Param("name"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"data": out})
+}
+
 // List handles GET /campaigns/:id/homebrew/recipes.
 func (h *Handler) List(c *echo.Context) error {
 	cid, v, err := viewerFrom(c)
@@ -213,6 +226,25 @@ func (h *Handler) Update(c *echo.Context) error {
 		return err
 	}
 	out, err := h.svc.Update(c.Request().Context(), cid, c.Param("rid"), v, in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// SwitchOff handles POST /campaigns/:id/homebrew/recipes/:rid/off.
+func (h *Handler) SwitchOff(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Version int `json:"version"`
+	}
+	if err := bind(c, &in); err != nil {
+		return err
+	}
+	out, err := h.svc.SwitchOff(c.Request().Context(), cid, c.Param("rid"), v, in.Version)
 	if err != nil {
 		return err
 	}

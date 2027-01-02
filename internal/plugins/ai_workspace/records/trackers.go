@@ -47,6 +47,7 @@ const (
 	trackerCount  = "count"
 	trackerSteps  = "steps"
 	trackerClock  = "clock"
+	trackerPull   = "pull"
 	trackerHidden = "directors"
 	trackerShown  = "everyone"
 	trackerChosen = "players"
@@ -110,7 +111,10 @@ type TrackerLogLine struct {
 	Op         string
 	Amount     int
 	Note, When string
-	Struck     bool
+	// By says what made the change: a rule's name, a player's, or "" for the
+	// Director's own hand.
+	By     string
+	Struck bool
 }
 
 // TrackerPlayer is a player a tracker is shown to; CanChange lets them change
@@ -176,7 +180,7 @@ type TrackerKind struct {
 func (TrackerKind) Name() string  { return "tracker" }
 func (TrackerKind) Label() string { return "Tracker" }
 func (TrackerKind) Doc() string {
-	return "A tracker (owner or co-DM only): a number, named steps or a clock kept on pages, with a dated log of every change. Matched by `name`. Keys: `shape` (`count`, the default; `steps`; or `clock`), `min` and `max` (a count's ends, either optional; a clock's `max` is its segments, 2 to 24), `steps` (2 to 20, in order, each `Name: what it means`), `bands` (a count's or clock's meanings from a value up, each `3: what it means`), `players_see` (false, the default, keeps it hidden from players: a secret counter; true shows it on the page), `every` (a category's name: the tracker is on every page of it), and `pages` (page names to put it on). " +
+	return "A tracker (owner or co-DM only): a number, named steps or a clock kept on pages, with a dated log of every change. Matched by `name`. Keys: `shape` (`count`, the default; `steps`; `clock`; or `pull`, a tug of war between two sides), `min` and `max` (a count's ends, either optional; a clock's `max` is its segments, 2 to 24; a pull's `max` is how many pulls win it, 1 to 12), `steps` (2 to 20, in order, each `Name: what it means`; a pull takes exactly two, its left side then its right, each `Side: what it gets by winning`), `bands` (a count's or clock's meanings from a value up, each `3: what it means`), `players_see` (false, the default, keeps it hidden from players: a secret counter; true shows it on the page), `every` (a category's name: the tracker is on every page of it), and `pages` (page names to put it on). " +
 		"To choose who sees it on a page, name the page with `page` (or `pages`) and add `shown_to`: `directors` (hidden), `everyone`, or a list of players, each by display name or by the name of their hero page, as `what: players` shows; the tracker is put on the page first if it isn't there, and a list is `shown_to: [Pat, Sam]` (a single name is a list of one). `may_change` lists the players from `shown_to` who may also change its value; the rest may only look. `players_see` is only the default for trackers put on pages later. `shown_to` and `may_change` are not undone by Undo. " +
 		"To change its value on one page, add `page` with `add` (a step up or down, such as 1 or -1) or `set` (the new value), and a `note` saying why; a page that doesn't have the tracker yet gets it. A new tracker (`action: create`) can instead take `start` with `page`: the number it begins at on that page, which must fit its `min` and `max`, its steps (0 is the first step) or its clock's segments; it is logged as a change, noted \"Starting value\" unless a `note` says otherwise, and can't be combined with `add` or `set`. On update a key you leave out keeps what is there and `pages` adds pages. A tracker kept by a Homebrew recipe is changed through its recipe, not here. Removing one is refused while it is still on pages. A tracker shows on a page whose layout has a Trackers block, and on a hero's own sheet page in a tab under the sheet. Read today's values with `what: trackers`.\n\n" +
 		"```\n---\nkind: tracker\nname: Counsel\nmin: 0\nmax: 5\nbands:\n  - \"0: Orrin has no counsel to give\"\n  - \"3: Orrin's advice comes unbidden\"\npages: [Orrin]\n---\n\n---\nkind: tracker\naction: update\nname: Counsel\npage: Orrin\nadd: 1\nnote: Counselled Saatraaol at the Lastwell gate\n---\n\n---\nkind: tracker\naction: update\nname: Hunger\npage: Sivin\nshown_to: [Sivin]\n---\n```"
@@ -507,6 +511,9 @@ func trackerShapeLine(in TrackerSetup) string {
 		return "steps " + strings.Join(names, ", ")
 	case trackerClock:
 		return fmt.Sprintf("a clock of %d segments", *in.Max)
+	}
+	if in.Shape == trackerPull && len(in.Steps) == 2 && in.Max != nil {
+		return fmt.Sprintf("a tug of war between %s and %s, won by %d", in.Steps[0].Name, in.Steps[1].Name, *in.Max)
 	}
 	switch {
 	case in.Min != nil && in.Max != nil:
@@ -857,6 +864,11 @@ func (run *lookupRun) trackersLookup(page string) (LookupAnswer, error) {
 				if e.When != "" {
 					l += " on " + e.When
 				}
+				if e.By != "" {
+					l += " by " + e.By
+				} else {
+					l += " by hand"
+				}
 				if e.Note != "" {
 					l += ": " + e.Note
 				}
@@ -889,6 +901,9 @@ func trackerValue(t TrackerOnPage) string {
 		if t.Max != nil {
 			return fmt.Sprintf("%d of %d segments", t.Value, *t.Max)
 		}
+	}
+	if t.Shape == trackerPull && t.Now != "" {
+		return t.Now
 	}
 	return strconv.Itoa(t.Value)
 }

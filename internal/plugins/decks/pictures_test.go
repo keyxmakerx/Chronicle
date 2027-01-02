@@ -194,8 +194,11 @@ func TestCardPictureOfAnotherHerosCard(t *testing.T) {
 			if !fx.seen(fx.tam, "pic-a") || fx.seen(fx.ilse, "pic-a") {
 				t.Fatal("a turned card must open to its holder only")
 			}
+			// A deck that keeps faces from the others refuses the show outright.
 			_, err = fx.svc.Act(bg, camp, deck, id, "show", fx.tam, ActInput{})
-			fx.must(err)
+			if (err == nil) != tt.afterShow {
+				t.Fatalf("show with othersSee=%s: %v", tt.others, err)
+			}
 			if got := fx.seen(fx.ilse, "pic-a"); got != tt.afterShow {
 				t.Errorf("after show, othersSee=%s: other player sees picture = %v, want %v", tt.others, got, tt.afterShow)
 			}

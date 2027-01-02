@@ -255,7 +255,7 @@ func waitingRow() LevelUpWaitingView {
 func TestPanel_WaitingLevelUps(t *testing.T) {
 	out := render(t, &View{CampaignID: "c1", LevelUpPicks: []LevelUpWaitingView{waitingRow()}})
 	for _, want := range []string{
-		"Waiting on you",
+		"Waiting for you",
 		"Wren Ashby chose Thunderhead and +1 Reason for level 4, and took the extra Stormglass Charm",
 		`data-url="/campaigns/c1/dm-screen/level-ups/lu-1/allow"`,
 		`data-url="/campaigns/c1/dm-screen/level-ups/lu-1/change"`,
@@ -335,7 +335,7 @@ func TestPlayersScreenNeverShowsWaitingLevelUps(t *testing.T) {
 	if err := PlayerPanel(&PlayerView{CampaignID: "c1"}).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"Waiting on you", "Allow", "level-ups"} {
+	for _, s := range []string{"Waiting for you", "Allow", "level-ups"} {
 		if strings.Contains(buf.String(), s) {
 			t.Errorf("the players' screen says %q", s)
 		}

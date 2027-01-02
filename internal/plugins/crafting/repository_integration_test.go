@@ -361,6 +361,21 @@ func TestRepoIntegration_Projects(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := store.AddRoll(ctx, f.campaign, b.ID, f.user, WorkClean, "10,10,2,3", `[{"text":"2d10","n":20},{"text":"A breakthrough: 2d10 again","n":5}]`, 25, 15, 30); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().UTC().Add(-time.Hour)
+	if got, err := store.RolledSince(ctx, f.campaign, past); err != nil || len(got) != 2 ||
+		!got[0].Breakthrough || got[1].Breakthrough || got[0].Total != 25 || got[0].CharacterID != b.CharacterID || got[0].To != gotB.Points || got[0].Status != ProjectActive {
+		t.Fatalf("rolled since: %+v %v", got, err)
+	}
+	if got, _ := store.RolledSince(ctx, f.campaign, time.Now().UTC().Add(time.Hour)); len(got) != 0 {
+		t.Fatalf("rolls from before the time came back: %+v", got)
+	}
+	if got, _ := store.RolledSince(ctx, f.other, past); len(got) != 0 {
+		t.Fatalf("one campaign's rolls showed in another: %+v", got)
+	}
+
 	// The recipe and the item it makes are deleted: the project keeps its
 	// name and goal. The hero deleted: their projects and rolls go.
 	if _, err := f.db.Exec(`DELETE FROM crafting_recipes WHERE id = ?`, r.ID); err != nil {
@@ -422,6 +437,34 @@ func TestRepoIntegration_Turns(t *testing.T) {
 	}
 	if got, _ := store.TurnsTaken(ctx, f.campaign, mira, rid); len(got) != 0 || !take(TurnTry, "", rid) {
 		t.Fatalf("a new respite didn't give the turns back: %v", got)
+	}
+	if !take(TurnPass, "", rid) {
+		t.Fatal("the Director couldn't move on")
+	}
+	if got, err := store.TurnsPassed(ctx, f.campaign, rid); err != nil || len(got) != 1 || !got[mira] {
+		t.Fatalf("turns passed: %v %v", got, err)
+	}
+	if got, _ := store.TurnsPassed(ctx, f.campaign, rid-1); len(got) != 0 {
+		t.Fatalf("a pass counted for another respite: %v", got)
+	}
+	// A respite Mira sat out gives her projects no roll, leaves her try spent
+	// and keeps her moved on; Tobin's are freed.
+	tobin := f.entity(t, "Tobin")
+	if ok, err := store.TakeTurn(ctx, f.campaign, tobin, TurnTry, "", rid); err != nil || !ok {
+		t.Fatalf("Tobin's turn: %v %v", ok, err)
+	}
+	if n, err := store.LogRespite(ctx, f.campaign, f.user, "", mira); err != nil {
+		t.Fatalf("respite without Mira: %d %v", n, err)
+	}
+	sat, _ := store.RespiteID(ctx, f.campaign)
+	if got, _ := store.TurnsTaken(ctx, f.campaign, mira, sat); len(got) != 2 || !got["try:"] {
+		t.Fatalf("Mira's spent turn came back from a respite she sat out: %v", got)
+	}
+	if got, _ := store.TurnsPassed(ctx, f.campaign, sat); len(got) != 1 || !got[mira] {
+		t.Fatalf("a respite Mira sat out asked her to roll again: %v", got)
+	}
+	if got, _ := store.TurnsTaken(ctx, f.campaign, tobin, sat); len(got) != 0 {
+		t.Fatalf("Tobin rested but his turn stayed spent: %v", got)
 	}
 	if got, _ := store.TurnsTaken(ctx, f.other, mira, rid); len(got) != 0 {
 		t.Fatal("turns were read through another campaign")

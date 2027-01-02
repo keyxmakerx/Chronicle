@@ -30,6 +30,9 @@ type PartKind struct {
 	// plugin's .ai.md, "Owner-drawn parts".
 	Widget string
 	Check  CheckFunc
+	// Fields, when set, are the part's data as the inspector asks for it, so
+	// a kind needs no editor of its own. Check still has the last word.
+	Fields []Field
 	// Sync, when set, keeps records the owner holds for this kind's parts
 	// in step with the recipes that hold them.
 	Sync *PartSync
@@ -138,16 +141,59 @@ func HasCarried(carries []Carried, name string) bool {
 	return false
 }
 
-// Field is one arg of an event or action, as the Workshop's inspector asks
-// for it. The owner's Check still has the last word on its value.
+// Field is one arg of an event or action, or one value in a part's data, as
+// the Workshop's inspector asks for it. The owner's Check still has the last
+// word on its value.
 type Field struct {
 	Name  string `json:"name"`  // the arg's JSON key
 	Label string `json:"label"` // what the inspector calls it
-	Type  string `json:"type"`  // FieldWhole, FieldText or FieldList
+	Type  string `json:"type"`  // one of the Field types below
 	// Optional fields start empty on a new When or Then, where a whole
-	// number otherwise starts at 1.
+	// number otherwise starts at 1 and a choice at its first option.
 	Optional bool `json:"optional,omitempty"`
+	// Hint is a line of help under the control.
+	Hint string `json:"hint,omitempty"`
+	// Options are a FieldChoice's values. A choice without any takes them
+	// From the campaign.
+	Options []Choice `json:"options,omitempty"`
+	// From names the registered choices the value comes from: a FieldChoice
+	// or FieldMany may only hold one of them, a FieldText offers them as the
+	// Director types.
+	From string `json:"from,omitempty"`
+	// Of names the sibling field that narrows From: only the choices whose
+	// Of is that field's value are offered (a deck's cards).
+	Of string `json:"of,omitempty"`
+	// Show, when set, draws the field only while a sibling holds one of some
+	// values; hiding it clears it, since an owner refuses stray values.
+	Show *ShowWhen `json:"show,omitempty"`
+	// Fields are what a FieldRows row or a FieldGroup holds.
+	Fields []Field `json:"fields,omitempty"`
+	// Row names one row of a FieldRows, for its add and remove buttons.
+	Row string `json:"row,omitempty"`
 }
+
+// ShowWhen is the test for a Field's Show: the sibling Field and the values
+// it may hold.
+type ShowWhen struct {
+	Field string   `json:"field"`
+	In    []string `json:"in"`
+}
+
+// Choice is one value a Field may take and the words for it.
+type Choice struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+	// Of is what the choice belongs to, for a Field that is narrowed by
+	// another (a card's deck).
+	Of string `json:"of,omitempty"`
+}
+
+// ChoicesFunc lists a campaign's choices for a Director.
+type ChoicesFunc func(ctx context.Context, campaignID string) ([]Choice, error)
+
+// FromCarried is the one From that is not a campaign's list: the values the
+// rule's own When carries, which the editor knows.
+const FromCarried = "carried"
 
 // Field types the inspector can draw.
 const (
@@ -156,6 +202,22 @@ const (
 	// FieldList is a list of settings the inspector shows but does not edit;
 	// the step's owner writes it, as a card's several effects.
 	FieldList = "list"
+	// FieldNumber is a number that may have a fraction.
+	FieldNumber = "number"
+	// FieldChoice is one of a set of values, a string.
+	FieldChoice = "choice"
+	// FieldMany is a list of values, each From the campaign.
+	FieldMany = "many"
+	// FieldValue is a text or a number, whichever is typed.
+	FieldValue = "value"
+	// FieldYes is a yes or no.
+	FieldYes = "yes"
+	// FieldLines is a list of short texts, written one a line.
+	FieldLines = "lines"
+	// FieldRows is a list of objects, each drawn through Fields.
+	FieldRows = "rows"
+	// FieldGroup is one object drawn through Fields.
+	FieldGroup = "group"
 )
 
 // ActionDef is something a rule can do.
@@ -374,6 +436,7 @@ type Registry struct {
 	parts   map[string]PartKind
 	events  map[string]EventDef
 	actions map[string]ActionDef
+	choices map[string]ChoicesFunc
 	// system names a campaign's game system, for the Store's "needs".
 	system func(ctx context.Context, campaignID string) string
 }
@@ -418,7 +481,7 @@ func (r *Registry) systemOf(ctx context.Context, campaignID string) string {
 
 // NewRegistry returns an empty registry.
 func NewRegistry() *Registry {
-	return &Registry{parts: map[string]PartKind{}, events: map[string]EventDef{}, actions: map[string]ActionDef{}}
+	return &Registry{parts: map[string]PartKind{}, events: map[string]EventDef{}, actions: map[string]ActionDef{}, choices: map[string]ChoicesFunc{}}
 }
 
 // A name is lower case words joined by - or ., so it is safe in a URL, a log
@@ -437,20 +500,84 @@ func checkName(what, name string, check CheckFunc) error {
 
 var fieldNameRe = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,39}$`)
 
+// maxFieldDepth keeps nested fields readable in the inspector's one column.
+const maxFieldDepth = 4
+
 // checkFields keeps an owner's arg list drawable: camelCase keys, each once,
 // with a label and a type the inspector knows.
 func checkFields(what, name string, fields []Field) error {
+	return checkFieldsAt(what, name, fields, 1)
+}
+
+func checkFieldsAt(what, name string, fields []Field, depth int) error {
+	bad := func(f Field, why string) error {
+		return fmt.Errorf("homebrew: %s %q field %q %s", what, name, f.Name, why)
+	}
+	if depth > maxFieldDepth {
+		return fmt.Errorf("homebrew: %s %q nests its fields too deep", what, name)
+	}
 	seen := map[string]bool{}
 	for _, f := range fields {
 		if !fieldNameRe.MatchString(f.Name) || seen[f.Name] {
 			return fmt.Errorf("homebrew: %s %q has a bad or repeated field %q", what, name, f.Name)
 		}
-		if strings.TrimSpace(f.Label) == "" || (f.Type != FieldWhole && f.Type != FieldText && f.Type != FieldList) {
-			return fmt.Errorf("homebrew: %s %q field %q needs a label and a known type", what, name, f.Name)
-		}
 		seen[f.Name] = true
 	}
+	for _, f := range fields {
+		if strings.TrimSpace(f.Label) == "" {
+			return bad(f, "needs a label and a known type")
+		}
+		nested := false
+		switch f.Type {
+		case FieldWhole, FieldText, FieldList, FieldNumber, FieldYes, FieldLines, FieldValue:
+		case FieldChoice:
+			if (len(f.Options) == 0) == (f.From == "") {
+				return bad(f, "is a choice, which has either Options or From")
+			}
+		case FieldMany:
+			if f.From == "" {
+				return bad(f, "is a list of choices with no From")
+			}
+		case FieldRows, FieldGroup:
+			nested = true
+		default:
+			return bad(f, "needs a label and a known type")
+		}
+		if nested != (len(f.Fields) > 0) {
+			return bad(f, "must have Fields when, and only when, it is rows or a group")
+		}
+		if (f.Of != "" && (!seen[f.Of] || f.From == "")) || (f.Show != nil && (!seen[f.Show.Field] || len(f.Show.In) == 0)) {
+			return bad(f, "depends on a field that isn't beside it")
+		}
+		if nested {
+			if err := checkFieldsAt(what, name, f.Fields, depth+1); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
+}
+
+// RegisterChoices adds a named list of a campaign's own things (its decks, its
+// creatures) that a Field may offer through From.
+func (r *Registry) RegisterChoices(name string, list ChoicesFunc) error {
+	if len(name) > 40 || !nameRe.MatchString(name) || list == nil {
+		return fmt.Errorf("homebrew: choices %q need a lower-case dashed name and a list", name)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, dup := r.choices[name]; dup {
+		return fmt.Errorf("homebrew: choices %q are already registered", name)
+	}
+	r.choices[name] = list
+	return nil
+}
+
+func (r *Registry) choice(name string) (ChoicesFunc, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	f, ok := r.choices[name]
+	return f, ok
 }
 
 // RegisterPart adds a kind of part. A second registration of a name is an
@@ -464,6 +591,9 @@ func (r *Registry) RegisterPart(k PartKind) error {
 	}
 	if k.Sync != nil && (k.Sync.Check == nil || k.Sync.Apply == nil) {
 		return fmt.Errorf("homebrew: part kind %q has a Sync without Check and Apply", k.Name)
+	}
+	if err := checkFields("part kind", k.Name, k.Fields); err != nil {
+		return err
 	}
 	if k.Preview != "" && k.Preview != PreviewShape {
 		return fmt.Errorf("homebrew: part kind %q has an unknown preview %q", k.Name, k.Preview)
@@ -746,6 +876,9 @@ type CatalogEntry struct {
 	Says string `json:"says,omitempty"`
 	// Carries is an event's carried values, which an "Only if…" step may test.
 	Carries []Carried `json:"carries,omitempty"`
+	// After lists the events a step can follow, when what it needs isn't
+	// carried by every one; the editor doesn't offer it under another.
+	After []string `json:"after,omitempty"`
 	// Gate is set on a step that tests rather than does ("Only if…").
 	Gate bool `json:"gate,omitempty"`
 	// Unfired is an event's Unfired.
@@ -761,7 +894,7 @@ func (r *Registry) Catalog() Catalog {
 	defer r.mu.RUnlock()
 	c := Catalog{Parts: []CatalogEntry{}, Events: []CatalogEntry{}, Actions: []CatalogEntry{}}
 	for _, k := range r.parts {
-		e := CatalogEntry{Name: k.Name, Label: k.Label, ForceSee: k.ForceSee, Widget: k.Widget}
+		e := CatalogEntry{Name: k.Name, Label: k.Label, ForceSee: k.ForceSee, Widget: k.Widget, Fields: k.Fields}
 		if k.Preview != "" {
 			e.Preview = k.Preview
 		}
@@ -778,6 +911,17 @@ func (r *Registry) Catalog() Catalog {
 		ce := CatalogEntry{Name: a.Name, Label: a.Label, PartKinds: a.PartKinds, ClientRun: a.ClientRun, Waits: a.Waits, Asks: a.Asks, Rolls: a.Rolls != nil, Inner: a.Inner != nil, Gives: a.Gives, Kit: a.Kit != nil, Fields: a.Fields, Says: a.Says, Gate: a.Gate != nil}
 		if a.Preview != nil {
 			ce.Preview = a.Preview
+		}
+		// A test's need depends on what it tests, which the editor reads
+		// from what an event carries.
+		if a.Needs != nil && a.Gate == nil {
+			ce.After = []string{}
+			for _, e := range r.events {
+				if a.Needs(json.RawMessage("{}"), e.Carries) == nil {
+					ce.After = append(ce.After, e.Name)
+				}
+			}
+			sort.Strings(ce.After)
 		}
 		c.Actions = append(c.Actions, ce)
 	}

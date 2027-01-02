@@ -28,9 +28,22 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 		addons.RequireAddon(addonSvc, AddonSlug),
 		campaigns.RequireRole(campaigns.RolePlayer),
 	)
-	g.GET("/entities/:eid/notes", h.List)
-	g.POST("/entities/:eid/notes", h.Create)
-	g.GET("/entities/:eid/notes/:nid", h.Get)
-	g.PUT("/entities/:eid/notes/:nid", h.Update)
-	g.DELETE("/entities/:eid/notes/:nid", h.Delete)
+	registerNoteRoutes(g, h)
+}
+
+// RegisterAppRoutes mounts the same routes for an app a player allowed (the
+// Foundry notebook). g already carries the notes grant and campaign access.
+func RegisterAppRoutes(g *echo.Group, h *Handler, addonSvc addons.AddonService) {
+	registerNoteRoutes(g, h, addons.RequireAddon(addonSvc, AddonSlug), campaigns.RequireRole(campaigns.RolePlayer))
+}
+
+// registerNoteRoutes is the one list of routes, so the site and an allowed
+// app can't drift apart.
+func registerNoteRoutes(g *echo.Group, h *Handler, gates ...echo.MiddlewareFunc) {
+	g.GET("/player-notes/own", h.Own, gates...)
+	g.GET("/entities/:eid/notes", h.List, gates...)
+	g.POST("/entities/:eid/notes", h.Create, gates...)
+	g.GET("/entities/:eid/notes/:nid", h.Get, gates...)
+	g.PUT("/entities/:eid/notes/:nid", h.Update, gates...)
+	g.DELETE("/entities/:eid/notes/:nid", h.Delete, gates...)
 }

@@ -133,6 +133,17 @@ test('removing a material unhooks its steps and shifts the rest', () => {
   assert.deepEqual(r.steps.map((s) => s.material), [0, undefined, 1]);
 });
 
+test('extras follow their material when the list changes, and go with it', () => {
+  const [salt, root, herb] = [{ itemId: 'salt', qty: 1 }, { itemId: 'root', qty: 1 }, { tag: 'herb', qty: 1 }];
+  const x = { enchant: { line: 1, name: 'Rime', slots: 3 }, substitutes: [{ for: 2, use: 'herb', costs: 'bane' }, { for: 0, use: 'salt', costs: 'none' }] };
+  const moved = plain(L.followMaterials(x, [salt, root, herb], [root, herb]));
+  assert.equal(moved.enchant.line, 0);
+  assert.deepEqual(moved.substitutes, [{ for: 1, use: 'herb', costs: 'bane' }]);
+  assert.equal(L.followMaterials(x, [salt, root, herb], [salt, herb]).enchant, null, 'the enchanted material is gone');
+  assert.equal(L.followMaterials(x, [salt, root, herb], [{ ...salt, qty: 4 }, root, herb]).enchant.line, 1, 'an amount is not a move');
+  assert.equal(x.enchant.line, 1, 'the extras handed in are not changed');
+});
+
 test('a new step picks a material it accepts and its default setting', () => {
   const r = recipe({ materials: [{ itemId: 'ingot', qty: 1 }, { itemId: 'water', qty: 1 }] });
   assert.deepEqual(plain(L.newStep(lib, r, 'pour', ITEMS)), { t: 'pour', material: 1 });

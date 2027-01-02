@@ -16,40 +16,172 @@
 .dkd-btn-quiet:active:not(:disabled) { opacity: .85; box-shadow: var(--elev-static, none); }
 .dkd-ov :focus-visible, .dkd-screen :focus-visible, .dkd-pacts :focus-visible, .dkd-menu :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .dkd-line { margin: 0; min-height: 1.25rem; font-size: .8125rem; line-height: 1.4; color: var(--color-text-secondary); }
-.dkd-line[data-tone="refuse"], [data-dkd-err] { color: var(--color-text-primary); }
+.dkd-line[data-tone="refuse"] { color: var(--color-text-primary); }
 .dkd-line:empty { min-height: 0; }
 
-/* ---- the DM Screen section: Card decks ---- */
-[data-dkd-screen] { display: grid; gap: 0; }
-.dkd-deck + .dkd-deck, [data-dkd-rest] > .dkd-deck:first-child { border-top: var(--shape-rule, 1px) solid var(--surface-border); }
-[data-dkd-row] { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 8px; border: 0; border-radius: var(--shape-r-ctl, 8px); background: none; color: var(--surface-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
-[data-dkd-row]:hover { background: var(--surface-raised); }
-[data-dkd-row]:active { background: color-mix(in srgb, var(--surface-text) 8%, var(--surface-raised)); }
-[data-dkd-row]:focus-visible { outline-offset: -2px; }
-.dkd-back { position: relative; display: block; width: 28px; height: 41px; overflow: hidden; border-radius: 4px; }
-.dkd-back > .dk-wrap, .dkd-back > .dk-card { position: absolute; left: 2px; top: 0; transform: scale(.1875); transform-origin: 0 0; }
-.dkd-name { display: block; font-size: .9rem; font-weight: 600; line-height: 1.25; color: var(--surface-text); overflow-wrap: anywhere; }
-[data-dkd-sub] { display: block; font-size: .78rem; line-height: 1.3; color: var(--surface-text-muted); }
-[data-dkd-row] .dkd-chev { width: 16px; height: 16px; color: var(--surface-text-muted); transition: transform var(--dur-standard) var(--ease-out); }
-[data-dkd-row][aria-expanded="true"] .dkd-chev { transform: rotate(180deg); }
-.dkd-deck > [data-dkd-acts], .dkd-deck > [data-dkd-shown], .dkd-deck > [data-dkd-err] { margin-left: 8px; margin-right: 8px; }
-[data-dkd-acts] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0 8px; }
-[data-dkd-acts][hidden], [data-dkd-shown][hidden], [data-dkd-rest][hidden], [data-dkd-picker][hidden], [data-dkd-err][hidden] { display: none; }
-[data-dkd-acts] .dkd-btn { min-width: 84px; }
-[data-dkd-shown] { display: flex; flex-wrap: nowrap; gap: 10px; align-items: flex-start; padding: 6px 6px 12px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-[data-dkd-shown]:empty { display: none; }
-[data-dkd-copy] { position: relative; flex: none; display: block; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
-[data-dkd-copy] .dk-wrap { pointer-events: none; }
-[data-dkd-copy]:hover, [data-dkd-copy][aria-expanded="true"] { box-shadow: 0 0 0 2px var(--color-accent); }
-[data-dkd-copy]:active { opacity: .8; }
-[data-dkd-err] { margin: 0 8px 8px; font-size: .8125rem; line-height: 1.4; }
-.dkd-deck { position: relative; }
-[data-dkd-more], [data-dkd-choose] { justify-self: start; min-height: 36px; margin: 2px 4px; padding: 0 8px; border: 0; border-radius: var(--shape-r-ctl, 8px); background: none; color: var(--surface-text-muted); font: inherit; font-size: .8125rem; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
-[data-dkd-more]:hover, [data-dkd-choose]:hover { background: var(--surface-raised); color: var(--surface-text); text-decoration: underline; text-underline-offset: 3px; }
-[data-dkd-picker] { display: grid; gap: 2px; padding: 6px 8px 10px; }
-[data-dkd-picker] label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: .875rem; color: var(--surface-text); cursor: pointer; overflow-wrap: anywhere; }
-[data-dkd-picker] input[type="checkbox"] { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
-[data-dkd-picks-save] { justify-self: start; margin-top: 4px; }
+/* ---- the DM Screen section: Card decks ----
+   Pick a deck, who draws and which card, and one button does it. It is as wide
+   as the DM Screen gives it, from about 300px up, so it sizes by its own box. */
+[data-dkd-screen] { container: dkd / inline-size; color: var(--surface-text); font-size: .9375rem; }
+[data-dkd-screen] [hidden] { display: none !important; }
+[data-dkd-screen] :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+[data-dkd-screen] small, .dkd-quiet, .dkd-hint { font-size: .8125rem; line-height: 1.35; color: var(--surface-text-muted); }
+[data-dkd-screen] p { margin: 0; }
+[data-dkd-screen] .dkd-word { padding: 0; justify-content: flex-start; font-size: .875rem; }
+[data-dkd-screen] .dkd-word:hover:not(:disabled) { background: none; }
+.dkd-words { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.dkd-words > .dkd-full { flex: 1 1 100%; }
+.dkd-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin: 0; min-height: 36px; font-size: .8125rem; font-weight: 500; color: var(--surface-text-muted); }
+.dkd-lab { flex: 0 0 5.25rem; font-size: .8125rem; color: var(--surface-text-muted); }
+.dkd-line2 { display: flex; align-items: center; gap: 6px 12px; }
+.dkd-err { padding: 6px 0; font-size: .875rem; line-height: 1.4; color: var(--surface-text); }
+.dkd-news { font-size: .9375rem; line-height: 1.4; }
+.dkd-news:not(:empty) { padding: 4px 0 8px; }
+
+.dkd-decks { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.dkd-deck { display: flex; align-items: center; gap: 10px; min-height: 52px; max-width: 100%; padding: 2px 0 7px; border: 0; border-bottom: 2px solid transparent; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-micro) var(--ease-out); }
+.dkd-deck .dkd-txt { min-width: 0; }
+.dkd-deck .dkd-back { flex: none; display: block; width: 34px; height: 48px; overflow: hidden; border-radius: 4px; }
+.dkd-deck .dkd-back .dk-card { zoom: .37; }
+.dkd-deck .dkd-name { display: block; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; color: var(--surface-text-muted); transition: color var(--dur-micro) var(--ease-out); }
+.dkd-deck .dkd-sub { display: block; font-size: .8125rem; color: var(--surface-text-muted); }
+.dkd-deck:hover .dkd-name, .dkd-deck[aria-pressed="true"] .dkd-name { color: var(--surface-text); }
+.dkd-deck[aria-pressed="true"] { border-bottom-color: var(--color-accent); }
+.dkd-deck:active { opacity: .85; }
+
+.dkd-picker { display: grid; gap: 2px; padding: 6px 0 10px; }
+.dkd-picker label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: .875rem; cursor: pointer; overflow-wrap: anywhere; }
+.dkd-picker input[type="checkbox"] { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.dkd-pick { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; font-size: .875rem; cursor: pointer; }
+.dkd-pick input { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.dkd-pick + .dkd-quiet { margin-bottom: 10px; }
+.dkd-picker .dkd-btn { justify-self: start; margin-top: 4px; }
+.dkd-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 4px 0 10px; }
+.dkd-sure p { flex: 1 1 100%; }
+
+/* The cards the Director holds: the one picked is large, with its words beside it. */
+.dkd-mine, .dkd-out { padding-top: 6px; margin-top: 8px; border-top: var(--shape-rule, 1px) solid var(--surface-border); }
+.dkd-mine { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; align-items: start; margin-bottom: 10px; }
+.dkd-mine > .dkd-h, .dkd-mine > .dkd-line2, .dkd-mine > .dkd-words, .dkd-mine > .dkd-err { grid-column: 1 / -1; }
+.dkd-mrow { display: flex; align-items: flex-end; gap: 8px; max-width: min(340px, 60cqi); padding: 3px 3px 10px; margin: -3px 0 -3px -3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.dkd-copy { flex: none; display: block; padding: 0; border: 0; border-radius: 7px; background: none; cursor: grab; transition: box-shadow var(--dur-micro) var(--ease-out); }
+.dkd-copy .dk-wrap { pointer-events: none; zoom: .55; }
+.dkd-copy[aria-pressed="true"] { touch-action: none; }
+.dkd-copy[aria-pressed="true"] .dk-wrap { zoom: 1.1; }
+.dkd-copy:hover { box-shadow: 0 0 0 2px var(--color-accent); }
+.dkd-copy:active { cursor: grabbing; }
+.dkd-mtxt { align-self: center; min-width: 0; }
+.dkd-mtxt b { display: block; margin-bottom: 4px; font-size: 1.0625rem; font-weight: 600; line-height: 1.25; }
+.dkd-mtxt p { line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.dkd-mine .dkd-lab { flex: none; }
+
+.dkd-dealer { display: grid; gap: 8px; padding: 8px 0 4px; border-top: var(--shape-rule, 1px) solid var(--surface-border); }
+.dkd-faces { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.dkd-who { position: relative; display: grid; justify-items: center; gap: 3px; width: 58px; padding: 4px 0 2px; border: 0; background: none; color: var(--surface-text-muted); font: inherit; font-size: .75rem; line-height: 1.2; cursor: pointer; }
+.dkd-who > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dkd-face { display: grid; place-items: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: color-mix(in srgb, var(--surface-text) 9%, transparent); color: var(--surface-text); font-weight: 600; transition: box-shadow var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.dkd-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.dkd-face svg { width: 24px; height: 24px; }
+.dkd-who:hover:not(:disabled) { color: var(--surface-text); }
+.dkd-who:hover:not(:disabled) .dkd-face { box-shadow: 0 0 0 1px var(--color-accent); }
+.dkd-who[aria-checked="true"] { color: var(--surface-text); font-weight: 600; }
+.dkd-who[aria-checked="true"] .dkd-face { box-shadow: 0 0 0 2px var(--color-card-bg), 0 0 0 4px var(--color-accent); }
+.dkd-who[data-hot] .dkd-face { transform: scale(1.2); box-shadow: 0 0 0 3px var(--color-accent); }
+.dkd-who:active:not(:disabled) { opacity: .8; }
+.dkd-who:disabled { opacity: .35; cursor: default; }
+.dkd-hows { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.dkd-how { min-height: 36px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--surface-text-muted); font: inherit; font-size: .875rem; cursor: pointer; transition: color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
+.dkd-how:hover, .dkd-how[aria-checked="true"] { color: var(--surface-text); }
+.dkd-how[aria-checked="true"] { border-bottom-color: var(--color-accent); }
+.dkd-how:active { opacity: .8; }
+
+.dkd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px 6px; max-height: 380px; padding: 4px; margin: 0 0 0 -4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.dkd-pickc { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 6px 2px; border: 0; border-radius: var(--shape-r-ctl, 8px); background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.dkd-pickc .dk-wrap { pointer-events: none; zoom: .78; margin-bottom: 4px; }
+.dkd-pickc .dkd-cname { font-size: .8125rem; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
+.dkd-pickc:hover:not(:disabled) { background: var(--surface-raised); }
+.dkd-pickc[aria-checked="true"] { background: color-mix(in srgb, var(--color-accent) 12%, transparent); box-shadow: inset 0 0 0 2px var(--color-accent); }
+.dkd-pickc:active:not(:disabled) { opacity: .85; }
+.dkd-pickc:disabled { cursor: default; }
+.dkd-pickc:disabled .dk-wrap { opacity: .35; }
+
+.dkd-goes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.dkd-goes .dkd-hint { flex: 1 1 100%; }
+
+/* What is out: the asks, then each holder with their cards. */
+.dkd-out { margin-top: 10px; }
+.dkd-held { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; }
+.dkd-held > .dkd-face { width: 36px; height: 36px; margin-top: 4px; }
+.dkd-held > .dkd-htxt, .dkd-hlist { flex: 1; min-width: 0; }
+.dkd-held > .dkd-htxt { align-self: center; }
+.dkd-htxt > span, .dkd-htxt > small { display: block; line-height: 1.3; overflow-wrap: anywhere; }
+.dkd-hlist { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.dkd-hcard { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--shape-r-ctl, 8px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.dkd-hcard:hover { background: var(--surface-raised); }
+.dkd-hcard:active { opacity: .85; }
+.dkd-hlist .dkd-words { padding-left: 44px; }
+.dkd-mini { flex: none; display: block; width: 34px; height: 46px; overflow: hidden; border-radius: 4px; }
+.dkd-mini .dk-wrap { zoom: .37; }
+.dkd-tri { display: flex; gap: 4px; }
+.dkd-tri .dkd-mini { margin: 0; }
+
+/* A card on its way, or under the pointer; it lives on the page so nothing clips it. */
+.dkd-fly { position: fixed; z-index: var(--z-menu-lift); pointer-events: none; }
+.dkd-fly > * { width: 100%; height: 100%; }
+.dkd-held-up { filter: drop-shadow(0 10px 18px rgb(0 0 0 / .35)); }
+
+@container dkd (max-width: 430px) {
+  .dkd-line2 { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .dkd-lab { flex: none; }
+  .dkd-mine { grid-template-columns: minmax(0, 1fr); }
+  .dkd-mrow { max-width: none; }
+  .dkd-mtxt { padding-bottom: 8px; }
+  .dkd-held { flex-wrap: wrap; }
+  .dkd-held > .dkd-htxt { flex: 1 1 60%; }
+}
+
+/* One card opened for a Director, as large as the window lets it be. */
+.dkr { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: auto minmax(0, 24rem); align-content: center; justify-content: center; align-items: center; gap: clamp(24px, 5vw, 64px); padding: 24px; }
+.dkr-card .dk-wrap { zoom: min(2, calc((100vh - 240px) / 1px / 310)); }
+.dkr-side { display: grid; gap: 20px; min-width: 0; font-size: 1.0625rem; line-height: 1.55; }
+/* A leaf read on its own beside its card keeps its words and drops its frame. */
+:is(.dkr-side, .dko .dkp-read) .dk-leaf, :is(.dkr-side, .dko .dkp-read) .dk-leaf .dk-lfi { width: auto; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0; clip-path: none; background: none; box-shadow: none; color: var(--color-text-primary); }
+:is(.dkr-side, .dkp-read) .dk-leaf::before, :is(.dkr-side, .dkp-read) .dk-leaf::after, :is(.dkr-side, .dkp-read) .dk-rv { display: none; }
+:is(.dkr-side, .dko .dkp-read) .dk-leaf .dk-lfi { gap: 8px; }
+:is(.dkr-side, .dko .dkp-read) .dk-leaf .dk-dn { font-size: 1.375rem; line-height: 1.2; text-wrap: balance; }
+:is(.dkr-side, .dko .dkp-read) .dk-leaf .dk-words { font-size: 1.0625rem; line-height: 1.55; white-space: pre-line; }
+.dkr-side h3 { margin: 0 0 6px; font-size: .875rem; font-weight: 600; color: var(--color-text-secondary); }
+.dkr-side ol { margin: 0; padding: 0; list-style: none; }
+.dkr-side li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 12px; padding: 7px 0; border-top: var(--shape-rule, 1px) solid var(--color-border); font-size: .9375rem; }
+.dkr-side time { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.dkd-ov[data-phone] .dkr { grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: 20px; padding: 16px 20px 28px; }
+.dkd-ov[data-phone] .dkr-card .dk-wrap { zoom: 1.15; }
+.dkd-ov[data-phone] .dkr-side { width: 100%; }
+
+/* One of three: the cards side by side, the raised one read below. */
+.dkp { align-items: stretch; justify-content: center; gap: 14px; }
+.dkp-row { display: flex; justify-content: center; align-items: flex-start; gap: clamp(8px, 3vw, 32px); padding: 16px 0 8px; }
+.dkp-card { position: relative; flex: none; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; transition: transform var(--dur-standard) var(--ease-out), opacity var(--dur-standard) var(--ease-out); }
+.dkp-in { display: block; }
+.dkp-in .dk-wrap, .dkp-in .dk-card { pointer-events: none; }
+.dkp-card:hover:not(:disabled) { transform: translateY(-4px); }
+.dkp-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 5px; }
+.dkp-row[data-picked] .dkp-card { opacity: .62; }
+.dkp-row[data-picked] .dkp-card:hover { opacity: .85; }
+.dkp-row[data-picked] .dkp-card[aria-checked="true"] { opacity: 1; transform: translateY(-10px) scale(1.04); }
+.dkp-row[data-done] .dkp-card { pointer-events: none; }
+.dkp-card[data-gone] { display: grid; place-items: center; width: 120px; min-height: 180px; border: 1px dashed var(--color-border); color: var(--color-text-muted); font: inherit; font-size: .8125rem; cursor: default; }
+.dkp-read { display: grid; justify-items: center; min-height: 4.5rem; text-align: center; }
+.dko .dkp-read .dk-leaf { max-width: 34rem; }
+.dkp-read .dk-leaf .dk-kl { justify-content: center; }
+.dkp[data-phone] { padding: 0 12px 12px; gap: 8px; justify-content: flex-start; overflow-y: auto; }
+.dkp[data-phone] .dkp-row { gap: 10px; }
+.dkp[data-phone] .dkp-row .dkp-card[data-gone] { width: 92px; min-height: 130px; }
+html[data-motion="calm"] .dkp-card, html[data-motion="off"] .dkp-card { transition: opacity var(--dur-micro) var(--ease-out); }
+html[data-motion="calm"] .dkp-card:hover:not(:disabled), html[data-motion="off"] .dkp-card:hover:not(:disabled) { transform: none; }
+html[data-motion="off"] .dkp-card { transition: none; }
+@media (prefers-reduced-motion: reduce) { .dkp-card, .dkd-face, .dkd-deck, .dkd-how, .dkd-pickc, .dkd-hcard { transition: none; } .dkp-card:hover:not(:disabled) { transform: none; } }
+html[data-motion="off"] :is(.dkd-face, .dkd-deck, .dkd-deck .dkd-name, .dkd-how, .dkd-pickc, .dkd-hcard, .dkd-copy) { transition: none; }
 
 /* A drawn card's menu: a small picker that grows out of the card. */
 .dkd-menu { position: absolute; z-index: 5; min-width: 11.5rem; max-width: calc(100% - 8px); padding: 4px; border: 1px solid var(--color-border); border-radius: var(--shape-r-ctl, 8px); background: var(--color-card-bg); box-shadow: var(--elev-hover); transform-origin: 0 0; }
@@ -185,23 +317,22 @@ html.dkd-locked, html.dkd-locked body { overflow: hidden !important; }
 
 /* Touch: every control 44 tall. */
 @media (max-width: 700px), (hover: none) and (pointer: coarse) {
-  [data-dkd-row] { min-height: 56px; }
-  .dkd-word, .dkd-btn, .dkd-mi, [data-dkd-more], [data-dkd-choose], [data-dkd-picker] label, [data-dkd-open] { min-height: 44px; }
-  [data-dkd-acts] { gap: 4px 12px; }
+  .dkd-how, .dkd-deck { min-height: 44px; }
+  .dkd-word, .dkd-btn, .dkd-mi, .dkd-picker label, [data-dkd-open] { min-height: 44px; }
 }
 
 /* Motion. Full: the lift is a few pixels over --dur-micro. Calm: nothing travels, so a back shows a ring instead. Off: no transitions. */
-html[data-motion="calm"] .dko-back, html[data-motion="calm"] .dko-fanbox, html[data-motion="calm"] [data-dkd-row] .dkd-chev { transition: box-shadow var(--dur-micro) var(--ease-out); }
+html[data-motion="calm"] .dko-back, html[data-motion="calm"] .dko-fanbox { transition: box-shadow var(--dur-micro) var(--ease-out); }
 html[data-motion="calm"] .dko-back:hover:not(:disabled), html[data-motion="calm"] .dko-back:active:not(:disabled), html[data-motion="calm"] .dko-back:focus-visible, html[data-motion="calm"] .dko-back[data-working] { transition: box-shadow var(--dur-instant) var(--ease-out); transform: rotate(var(--a, 0deg)); }
 html[data-motion="calm"] .dko-back[data-working], html[data-motion="calm"] .dko-back:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--color-accent); }
 html[data-motion="calm"] .dko-fan[data-dim] .dko-fanbox { transform: none; }
-html[data-motion="off"] .dko-back, html[data-motion="off"] .dko-fanbox, html[data-motion="off"] .dko-fan, html[data-motion="off"] .dko-ground, html[data-motion="off"] [data-dkd-row] .dkd-chev { transition: none; }
+html[data-motion="off"] .dko-back, html[data-motion="off"] .dko-fanbox, html[data-motion="off"] .dko-fan, html[data-motion="off"] .dko-ground { transition: none; }
 html[data-motion="off"] .dko-back[data-working], html[data-motion="off"] .dko-back:hover:not(:disabled) { transform: rotate(var(--a, 0deg)); box-shadow: 0 0 0 2px var(--color-accent); }
 html[data-motion="off"] .dko-fan[data-dim] .dko-fanbox { transform: none; }
-html[data-motion="off"] .dkd-word, html[data-motion="off"] .dkd-btn-quiet, html[data-motion="off"] .dkd-x, html[data-motion="off"] .dkd-mi, html[data-motion="off"] [data-dkd-row], html[data-motion="off"] [data-dkd-more], html[data-motion="off"] [data-dkd-choose] { transition: none; }
+html[data-motion="off"] .dkd-word, html[data-motion="off"] .dkd-btn-quiet, html[data-motion="off"] .dkd-x, html[data-motion="off"] .dkd-mi { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .dkd-word, .dkd-btn-quiet, .dkd-x, .dkd-mi, [data-dkd-row], [data-dkd-more], [data-dkd-choose] { transition: none; }
-  .dko-back, .dko-fanbox, .dko-fan, .dko-ground, [data-dkd-row] .dkd-chev { transition: none; }
+  .dkd-word, .dkd-btn-quiet, .dkd-x, .dkd-mi { transition: none; }
+  .dko-back, .dko-fanbox, .dko-fan, .dko-ground { transition: none; }
   .dko-back[data-working], .dko-back:hover:not(:disabled) { transform: rotate(var(--a, 0deg)); box-shadow: 0 0 0 2px var(--color-accent); }
   .dko-fan[data-dim] .dko-fanbox { transform: none; }
 }
@@ -215,8 +346,3 @@ html[data-motion="off"] .dkd-word, html[data-motion="off"] .dkd-btn-quiet, html[
 .dko-arrive .dkd-btn, .dko-arrive .dkd-word { min-height: 44px; }
 .dkd-ov[data-arrive] .dkd-panel { width: min(420px, calc(100% - 32px)); height: auto; max-height: calc(100% - 32px); }
 .dkd-ov[data-arrive][data-phone] .dkd-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: calc(100% - var(--dkd-top, 56px)); }
-/* Ask a player to draw: a quiet pick in the row's actions, and a line per open ask. */
-.dkd-askpick { min-height: 36px; padding: 0 6px; border: 0; border-radius: var(--shape-r-ctl, 8px); background: none; color: var(--color-accent-link, var(--color-accent)); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; max-width: 100%; }
-.dkd-askpick:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
-.dkd-deck > .dkd-asked { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin: 0 8px 6px; }
-.dkd-asked .dkd-word { min-height: 28px; padding: 0 6px; }

@@ -357,6 +357,16 @@ test('a fill draft holds a span that spilled in from last year, starting on the 
   assert.deepEqual(at(D.ev[0]), [1523, 1, 1]);
 });
 
+test('a fill does not make a yearly festival the calendar already keeps', () => {
+  const feast = (name, day) => ({ name, year: 1523, month: 3, day, is_recurring: true, recurrence_type: 'yearly', gen: { key: name } });
+  const stand = { recipes: { get: () => ({ details: {} }) }, mass: { fillRestOfYear: () => ({ items: [feast('Seed-blessing', 16), feast('Market', 2)] }) } };
+  const D = YT.blankDraft('fill', 's');
+  D.from = { year: 1523, month: 1, day: 1 };
+  D.standing = [{ id: 'x', name: 'Seed-Blessing', month: 3, day: 16, is_recurring: true }];
+  YT.rollFillLane(stand, {}, D, 'events');
+  assert.deepEqual(Array.from(D.ev, (e) => e.name), ['Market']);
+});
+
 test('the real engine places a comet before day 1 of the year, and a fill from day 1 never keeps one', () => {
   const h = JSON.parse(readFileSync(path.join(here, '..', '..', 'internal', 'plugins', 'calendar', 'presets', 'harptos.json'), 'utf8')).calendar;
   const first = h.current_year * 10000 + h.current_month * 100 + h.current_day;

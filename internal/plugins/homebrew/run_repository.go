@@ -5,8 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
+
+// finishedWhen is when a run that is no longer held was over.
+const finishedWhen = `COALESCE(done_at, created_at)`
 
 type sqlRunStore struct{ db *sql.DB }
 
@@ -16,7 +20,7 @@ func NewRunStore(db *sql.DB) RunStore { return &sqlRunStore{db: db} }
 const runCols = `id, campaign_id, recipe_id, recipe_name, what, rule_json, COALESCE(scope, ''), COALESCE(payload, ''),
 	status, COALESCE(outcome, ''), COALESCE(created_by, ''), created_at, COALESCE(done_by, ''), done_at,
 	COALESCE(ask_at, -1), COALESCE(answer, ''), COALESCE(wait_for, ''),
-	COALESCE(undo_json, ''), undone_at, COALESCE(undone_by, '')`
+	COALESCE(undo_json, ''), undone_at, COALESCE(undone_by, ''), at_fight_end`
 
 func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var r Run
@@ -24,7 +28,7 @@ func scanRun(sc interface{ Scan(...any) error }) (Run, error) {
 	var doneAt, undoneAt sql.NullTime
 	var askAt int
 	if err := sc.Scan(&r.ID, &r.CampaignID, &r.RecipeID, &r.RecipeName, &r.What, &rule, &r.Scope, &payload,
-		&r.Status, &lines, &r.CreatedBy, &r.CreatedAt, &r.DoneBy, &doneAt, &askAt, &answer, &r.WaitFor, &undo, &undoneAt, &r.UndoneBy); err != nil {
+		&r.Status, &lines, &r.CreatedBy, &r.CreatedAt, &r.DoneBy, &doneAt, &askAt, &answer, &r.WaitFor, &undo, &undoneAt, &r.UndoneBy, &r.AtFightEnd); err != nil {
 		return r, err
 	}
 	if undo != "" {
@@ -128,10 +132,10 @@ func (s *sqlRunStore) CreateRun(ctx context.Context, r Run) error {
 		return fmt.Errorf("encode run undo: %w", err)
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO homebrew_runs
-		(id, campaign_id, recipe_id, recipe_name, what, rule_json, scope, payload, status, outcome, created_by, created_at, done_by, done_at, ask_at, answer, wait_for, undo_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, campaign_id, recipe_id, recipe_name, what, rule_json, scope, payload, status, outcome, created_by, created_at, done_by, done_at, ask_at, answer, wait_for, undo_json, at_fight_end)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.CampaignID, r.RecipeID, r.RecipeName, r.What, string(rule), nullable(r.Scope), nullable(string(r.Payload)),
-		r.Status, lines, nullable(r.CreatedBy), r.CreatedAt, nullable(r.DoneBy), r.DoneAt, askAt(r), answer, nullable(r.WaitFor), undo)
+		r.Status, lines, nullable(r.CreatedBy), r.CreatedAt, nullable(r.DoneBy), r.DoneAt, askAt(r), answer, nullable(r.WaitFor), undo, r.AtFightEnd)
 	if err != nil {
 		return fmt.Errorf("create run: %w", err)
 	}
@@ -185,12 +189,14 @@ func (s *sqlRunStore) FinishRun(ctx context.Context, r Run, from string) (bool, 
 }
 
 func (s *sqlRunStore) ListRuns(ctx context.Context, campaignID string, held bool, limit int) ([]Run, error) {
-	op := "<>"
+	// A finished run is as new as when it finished, so an old held rule just
+	// run heads the list instead of being lost below newer ones.
+	op, when := "<>", finishedWhen
 	if held {
-		op = "="
+		op, when = "=", "created_at"
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT `+runCols+` FROM homebrew_runs
-		WHERE campaign_id = ? AND status `+op+` ? ORDER BY created_at DESC, id DESC LIMIT ?`, campaignID, RunHeld, limit)
+		WHERE campaign_id = ? AND status `+op+` ? ORDER BY `+when+` DESC, id DESC LIMIT ?`, campaignID, RunHeld, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list runs: %w", err)
 	}
@@ -255,12 +261,43 @@ func (s *sqlRunStore) EndRunning(ctx context.Context, claimedBefore, now time.Ti
 	return res.RowsAffected()
 }
 
+// ClaimOccasions is one statement, so two reports arriving together can't both
+// find an occasion unused.
+func (s *sqlRunStore) ClaimOccasions(ctx context.Context, campaignID, recipeID, rule string, keys []string, now time.Time) (int, error) {
+	if len(keys) == 0 {
+		return 0, nil
+	}
+	args := make([]any, 0, len(keys)*5)
+	for _, k := range keys {
+		args = append(args, campaignID, recipeID, rule, k, now)
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO homebrew_occasions (campaign_id, recipe_id, rule_key, occasion, used_at)
+		VALUES (?, ?, ?, ?, ?)`+strings.Repeat(`, (?, ?, ?, ?, ?)`, len(keys)-1)+`
+		ON DUPLICATE KEY UPDATE used_at = used_at`, args...)
+	if err != nil {
+		return 0, fmt.Errorf("claim occasions: %w", err)
+	}
+	// A row that was already there and stays as it was counts for nothing.
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("claim occasions: %w", err)
+	}
+	return int(n), nil
+}
+
+func (s *sqlRunStore) ForgetOccasions(ctx context.Context, campaignID, recipeID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM homebrew_occasions WHERE campaign_id = ? AND recipe_id = ?`, campaignID, recipeID); err != nil {
+		return fmt.Errorf("forget occasions: %w", err)
+	}
+	return nil
+}
+
 // PruneRuns keeps the newest keep finished runs. MariaDB can't LIMIT a
 // subquery under IN, so the cut-off row is found first.
 func (s *sqlRunStore) PruneRuns(ctx context.Context, campaignID string, keep int) error {
 	var cut sql.NullTime
-	err := s.db.QueryRowContext(ctx, `SELECT created_at FROM homebrew_runs
-		WHERE campaign_id = ? AND status <> ? ORDER BY created_at DESC LIMIT 1 OFFSET ?`, campaignID, RunHeld, keep).Scan(&cut)
+	err := s.db.QueryRowContext(ctx, `SELECT `+finishedWhen+` FROM homebrew_runs
+		WHERE campaign_id = ? AND status <> ? ORDER BY 1 DESC LIMIT 1 OFFSET ?`, campaignID, RunHeld, keep).Scan(&cut)
 	if err == sql.ErrNoRows || (err == nil && !cut.Valid) {
 		return nil
 	}
@@ -268,7 +305,7 @@ func (s *sqlRunStore) PruneRuns(ctx context.Context, campaignID string, keep int
 		return fmt.Errorf("prune runs: %w", err)
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM homebrew_runs
-		WHERE campaign_id = ? AND status <> ? AND created_at <= ?`, campaignID, RunHeld, cut.Time); err != nil {
+		WHERE campaign_id = ? AND status <> ? AND `+finishedWhen+` <= ?`, campaignID, RunHeld, cut.Time); err != nil {
 		return fmt.Errorf("prune runs: %w", err)
 	}
 	return nil

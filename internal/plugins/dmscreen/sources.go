@@ -121,7 +121,9 @@ type Hero struct {
 	Name         string
 	PlayerName   string
 	PlayerUserID string
-	Fields       map[string]any
+	// Portrait is the address of the page's picture, small; empty without one.
+	Portrait string
+	Fields   map[string]any
 	// PageRestricted names the fields added to just this hero's page that
 	// are GM-only or owner-only; a narrower withholds them along with the
 	// category's restricted fields.
@@ -230,6 +232,13 @@ type MysteriesSource interface {
 	MysteriesSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, ok bool, err error)
 }
 
+// BenchesSource draws the At the benches section: whose crafting turn is open
+// since the latest respite, from the crafting plugin. ok is false when there
+// is no turn to follow or the add-on is off.
+type BenchesSource interface {
+	BenchesSection(ctx context.Context, campaignID string, v Viewer) (body templ.Component, summary string, ok bool, err error)
+}
+
 // Sources groups the screen's inputs. Any of them may be nil, which leaves
 // that section out.
 type Sources struct {
@@ -249,6 +258,7 @@ type Sources struct {
 	// WorldTurn also hears each day that passes; nil leaves the card out.
 	WorldTurn WorldTurnSource
 	Mysteries MysteriesSource
+	Benches   BenchesSource
 	// HeroStories feeds the party card; nil leaves the threads out.
 	HeroStories HeroStorySource
 	// Respite carries out the party card's respite; nil leaves it out.

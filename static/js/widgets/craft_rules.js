@@ -21,6 +21,8 @@
  * {id, name, ings: [[qty, name]], goal, roll, liquid, rules, looks, extras}
  * with the rules and extras as the AI writes them, lists fills the pickers,
  * and save({rules, looks, extras}) is called after every change.
+ * When the recipe's materials change, the app calls el._crr.materials with
+ * the new ings and a function that moves the extras to them.
  */
 (function () {
   'use strict';
@@ -561,7 +563,12 @@
     }
     el.addEventListener('click', onClick); el.addEventListener('keydown', onKey); window.addEventListener('resize', moveBar);
     requestAnimationFrame(moveBar);
-    return {destroy: function () {
+    return {materials: function (ings, follow) {
+      var r = S.rec();
+      r.ings = ings; r.x = R.cleanExtras(follow(r.x), ings.length);
+      head();
+      Object.keys(more).forEach(function (k) { more[k].refresh(); });
+    }, destroy: function () {
       el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey); window.removeEventListener('resize', moveBar);
       if (ed) ed.destroy(); if (looks) looks.destroy(); Object.keys(more).forEach(function (k) { more[k].destroy(); });
     }};

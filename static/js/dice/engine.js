@@ -872,7 +872,7 @@ var SETS = {};
 //   dense                        a glass set dark enough to cast a solid die's shadow, not a tinted glow
 //   physical(c, q, back)         optional extra MeshPhysicalMaterial settings
 //   shader(s, c)                 optional extra onBeforeCompile work on the body (this is the material)
-//   build(T, die, q)             optional: { parts: [meshes in the die's space], tick(dt, spin), dispose() }
+//   build(T, die, q)             optional: { parts: [meshes in the die's space], tick(dt, spin, skipped), dispose() }
 //   cover(c)                     optional: how much a show's light covers the face (light faces need some)
 // What a set's see-through handling is at this quality: crystal is HD only.
 // A stone with something inside stays a stone there, drawn the cheap way ('lite').
@@ -3016,7 +3016,9 @@ function detectQuality(force) {
 // o.skippable: a press anywhere skips the animations (see onSkip)
 // o.onSettle(points): the dice have landed; points are where they rest, in the host's pixels
 // o.onQuality(q, layer): Auto quality dropped a layer; o.hold: ms the dice rest; o.keep: never clear
-// Resolves once the dice are gone with { values, drawn, crit, grand, echoes, duel, q, stepped, simMs, fps }.
+// o.flourish: false for no small show on a d10's 10 or 1 (the person turned crit animations off)
+// Resolves once the dice are gone with { values, drawn, crit, grand, echoes, duel, flourish ([{ i, kind }]
+// of the d10 shows played), q, stepped, simMs, fps }.
 //
 // A crit registers with registerCrit(key, { name, kind, what, fx(st, die, fi, th, o), beat, peak,
 // echo(st, die, fi, th, e), echoWhat }). beat: seconds from its start to its big moment (when echoes
@@ -3078,7 +3080,7 @@ function throwOn(T, C, st, host, qp, o) {
   if (wins.length) first = wins;
   var crit = first.length ? kinds[first[0]] : null, duel = !crit && !o.still && CRITS.duel && o.duel || null;
   if (duel) first = [duel.win, duel.lose];
-  var from = o.from ? st.toWorld(o.from.x, o.from.y) : null, t0p = performance.now(), plan = null, fix = [];
+  var from = o.from ? st.toWorld(o.from.x, o.from.y) : null, t0p = performance.now(), plan = null, fix = [], flo = [];
   if (o.still) {
     setDown(T, st, dice, want, from);
     // Calm fades the dice in where they rest; nothing travels.
@@ -3100,6 +3102,7 @@ function throwOn(T, C, st, host, qp, o) {
       }).length;
     }
     plan = simulate(C, st, dice, from, rank);
+    flo = flourishes(o.dice, o, restOrder(plan));
     dice.forEach(function (d, i) {
       var f = plan.frames[i], k = (plan.steps - 1) * 7;
       fix.push(symmetry(T, d.sd, faceOf(d, want[i]), plan.landed[i].face, new T.Quaternion(f[k + 3], f[k + 4], f[k + 5], f[k + 6])));
@@ -3125,8 +3128,8 @@ function throwOn(T, C, st, host, qp, o) {
     }
     if (o.skippable) setTimeout(function () { if (!ended) { window.addEventListener('pointerdown', onSkip, true); window.addEventListener('keydown', onSkip, true); } }, 0);
     function cleanup() { window.removeEventListener('pointerdown', onSkip, true); window.removeEventListener('keydown', onSkip, true); }
-    function result() { return { values: want.slice(), drawn: true, crit: crit, grand: grandAt, echoes: echoAt.slice(), duel: !!duel, q: Object.assign({}, st.q), stepped: stepped.slice(), simMs: Math.round(simMs), fps: fps() }; }
-    var grandAt = -1, echoAt = [], prevQ = dice.map(function () { return new T.Quaternion(); }), spins = dice.map(function () { return 0; });
+    function result() { return { values: want.slice(), drawn: true, crit: crit, grand: grandAt, echoes: echoAt.slice(), duel: !!duel, flourish: played.slice(), q: Object.assign({}, st.q), stepped: stepped.slice(), simMs: Math.round(simMs), fps: fps() }; }
+    var grandAt = -1, echoAt = [], played = [], prevQ = dice.map(function () { return new T.Quaternion(); }), spins = dice.map(function () { return 0; });
     var me = { st: st, cancel: function () { ended = true; cancelAnimationFrame(raf); cleanup(); disposeStage(st); if (host._chronicleDice === me) host._chronicleDice = null; resolve(result()); } };
     host._chronicleDice = me;
     // Frames a second over the whole roll, so a step-down (which restarts the watch) doesn't hide it.
@@ -3144,9 +3147,19 @@ function throwOn(T, C, st, host, qp, o) {
     function land() {
       phase = 'fx';
       st.scene.updateMatrixWorld(true);
-      dice.forEach(function (d, i) { spins[i] = 0; st.fx.push(highlight(st, d, faceOf(d, want[i]))); });
-      if (crit) playCrits(st, dice, kinds, crits, first, o, function (g, e) { grandAt = g; echoAt = e; });
+      var hold = null;
+      if (crit) playCrits(st, dice, kinds, crits, first, o, function (g, e, h) { grandAt = g; echoAt = e; hold = h; });
       else if (duel) playDuel(st, dice[duel.win], dice[duel.lose], faceOf(dice[duel.win], want[duel.win]));
+      // With a grand crit playing, a die in its area shows only its number, and the rest wait until
+      // the grand is past its height, so nothing small plays over it.
+      var mine = flo.filter(function (x) { var p = dice[x.i].group.position; return !hold || Math.hypot(p.x - hold.x, p.z - hold.z) >= hold.r; }), ones = {};
+      mine.forEach(function (x) { if (x.kind === 'one') ones[x.i] = true; });
+      dice.forEach(function (d, i) { spins[i] = 0; if (!ones[i]) st.fx.push(highlight(st, d, faceOf(d, want[i]))); });
+      mine.forEach(function (x, n) {
+        var d = dice[x.i], fi = faceOf(d, want[x.i]), wait = hold ? hold.at : 0;
+        st.fx.push(x.kind === 'ten' ? flourishTen(st, d, fi, wait + n * FLOURISH_GAP) : fumbleOne(st, d, fi, n * FLOURISH_GAP, wait));
+        played.push({ i: x.i, kind: x.kind });
+      });
       if (o.onSettle) o.onSettle(dice.map(function (d) { return st.toScreen(d.group.position.clone().setY(d.size * 1.6)); }));
     }
     // Auto quality: when frames run long, drop the next costly layer, one at a time, mid-roll if need be.
@@ -3165,7 +3178,11 @@ function throwOn(T, C, st, host, qp, o) {
     }
     function finish() {
       ended = true; cleanup();
-      if (o.keep) { resolve(result()); return; }
+      if (o.keep) {
+        // No more frames follow, so anything still flying round a die is put away before the last one.
+        dice.forEach(function (d) { if (d.tick) d.tick(0, 0, true); });
+        st.draw(); resolve(result()); return;
+      }
       st.canvas.style.opacity = '0';
       setTimeout(function () {
         if (!st.dead) disposeStage(st);
@@ -3197,7 +3214,7 @@ function throwOn(T, C, st, host, qp, o) {
       }
       // What moves inside a die keeps real time: a skipped roll jumps its effects to the end, and that jump
       // would make a flame or a heart flicker. A still roll holds one moment of it.
-      if (!o.still) dice.forEach(function (d, i) { if (d.tick) d.tick(Math.min(0.05, real), spins[i]); });
+      if (!o.still) dice.forEach(function (d, i) { if (d.tick) d.tick(Math.min(0.05, real), spins[i], skip); });
       else if (!frames) dice.forEach(settleInside);
       updateContact(st);
       st.draw();
@@ -3247,7 +3264,7 @@ function playCrits(st, dice, kinds, crits, first, o, done) {
   var beat = pick.beat == null ? 1.2 : pick.beat, peak = pick.peak == null ? beat + 0.8 : pick.peak, t = -0.5, list = [];
   same.forEach(function (i, n) { list.push({ i: i, at: beat + 0.1 * n, c: pick, e: { from: gd, fromFi: gfi, order: n, grand: pick.key } }); });
   other.forEach(function (i, n) { list.push({ i: i, at: peak + 0.1 * n, c: opick, e: { from: null, fromFi: -1, order: n, grand: pick.key } }); });
-  done(g, others);
+  done(g, others, { at: 0.5 + peak, x: gp.x, z: gp.z, r: gd.size * FLOURISH_NEAR });
   st.fx.push({ update: function (dt) {
     var was = t; t += dt;
     if (was < 0 && t >= 0) st.fx.push(pick.fx(st, gd, gfi, gd.th, { clear: clear, echoes: others.length }));
@@ -3275,6 +3292,166 @@ function echoPlain(st, die, fi, th) {
   glowNumeral(die, fi, th.burn, 1); fc.mat.emissiveIntensity = 0;
   st.fx.push(wave(st, { x: base.x, z: base.z }, th.burn, die.size * 0.8, die.size * 2.2, 0.8, isLight(th)));
   return { update: function (dt) { t += dt; fc.mat.emissiveIntensity = 2.2 * env4(t, 0, 0.15, 0.5, 1.4); return t < 1.4; } };
+}
+
+// ---------- A d10's 10 and 1: a small show of their own ----------
+// Where two d10 are the main dice a real crit is rare, so any d10 that lands on its 10 gets a small
+// flourish and any that lands on its 1 a small fumble. Only for show: no value, crit or word changes.
+// A die already playing a crit or an echo plays that instead; o.flourish false (the person's "Crit
+// animations: Off") and Calm play neither, and with motion off nothing is drawn at all. A handful
+// of d10 often has one, so it is brief and quiet: nothing brighter than the number's own show, no
+// light, no camera move.
+var FLOURISH_MAX = 4, FLOURISH_GAP = 0.12, FLOURISH_NEAR = 3;
+// Which dice play one, in landing order (order: die indices, first to rest first), at most
+// FLOURISH_MAX of each kind, each FLOURISH_GAP seconds after the one before. list is o.dice.
+function flourishes(list, o, order) {
+  if (!o || o.still || o.flourish === false || !Array.isArray(list)) return [];
+  var idx = order || list.map(function (d, i) { return i; }), n = { ten: 0, one: 0 }, out = [];
+  idx.forEach(function (i) {
+    var d = list[i];
+    // sides 100 is the percentile tens die, whose faces read 00 to 90.
+    if (!d || d.sides !== 10 || d.crit === 'succ' || d.crit === 'fail') return;
+    var kind = d.value === 10 ? 'ten' : d.value === 1 ? 'one' : null;
+    if (!kind || n[kind] >= FLOURISH_MAX) return;
+    n[kind]++; out.push({ i: i, kind: kind, at: out.length * FLOURISH_GAP });
+  });
+  return out;
+}
+// The dice in the order they came to rest in a simulated throw.
+function restOrder(plan) {
+  var at = plan.frames.map(function (f) {
+    var last = (plan.steps - 1) * 7, k = plan.steps - 1;
+    for (; k > 0; k--) {
+      var o = (k - 1) * 7;
+      if (Math.abs(f[o] - f[last]) + Math.abs(f[o + 1] - f[last + 1]) + Math.abs(f[o + 2] - f[last + 2]) > 0.002) break;
+    }
+    return k;
+  });
+  return at.map(function (k, i) { return i; }).sort(function (a, b) { return at[a] - at[b] || a - b; });
+}
+function floorIsPale() { var n = parseInt(pageFloor().slice(1), 16); return (0.3 * (n >> 16 & 255) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255)) / 255 > 0.55; }
+// A wide, soft-edged band for the flourish's ring: no bright leading line.
+var RINGTEX = null;
+function ringTex(T) {
+  if (RINGTEX) return RINGTEX;
+  var c = canvas(256), g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  [[0, 0], [0.4, 0], [0.62, 0.22], [0.78, 0.55], [0.86, 0.6], [0.93, 0.32], [1, 0]].forEach(function (s) { gr.addColorStop(s[0], 'rgba(255,255,255,' + s[1] + ')'); });
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  RINGTEX = new T.CanvasTexture(c); RINGTEX.colorSpace = T.SRGBColorSpace; share(RINGTEX); return RINGTEX;
+}
+// One soft ring of the burn colour spreading once across the table from under a die.
+function softRing(st, at, color, from, to, dur, pale) {
+  var T = st.T, m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({ map: ringTex(T), color: color, transparent: true, opacity: 0, depthWrite: false,
+    blending: pale ? T.NormalBlending : T.AdditiveBlending, toneMapped: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(at.x, 0.02, at.z); m.renderOrder = -1; st.scene.add(m);
+  var t = 0, peak = pale ? 0.22 : 0.32;
+  function set() { var k = clamp01(t / dur), s = from + (to - from) * out3(k); m.scale.set(s, s, s); m.material.opacity = peak * smooth(0, 0.12, k) * (1 - k) * (1 - k); }
+  set();
+  return { update: function (dt) { t += dt; if (t >= dur) { drop(st, [m]); return false; } set(); return true; } };
+}
+// The numeral's strokes lit up to fraction p, in order, like a fuse, drawn into a face's glow layer.
+function burnTo(gf, lay, p, color) {
+  gf.clear();
+  if (lay.style === 'classic') { gf.g.globalAlpha = clamp01(p); numberOnto(gf.g, gf.lay, color); gf.g.globalAlpha = 1; return; }
+  var lens = lay.strokes.map(polyLen), total = lens.reduce(function (a, b) { return a + b; }, 0), done = total * clamp01(p), acc = 0, lit = [];
+  lay.strokes.forEach(function (pl, i) {
+    var L = lens[i], take = Math.max(0, Math.min(L, done - acc)); acc += L;
+    var cut = take > 0 ? cutPaths([pl], take / L)[0] : null;
+    if (cut) lit.push(cut);
+  });
+  glowStrokes(gf.g, lit, strokeW(lay), color);
+}
+// A 10: the number burns a little brighter than its show, a ring runs out, a few motes rise.
+function flourishTen(st, die, fi, delay) {
+  var t = -delay, s = die.size, th = die.th, lay = die.faces[fi].lay, pale = floorIsPale(), basic = st.q.detail === 'basic';
+  var gf = null, fc = null, drawn = -1, peak = coverOf(die) > 0 ? 0.55 : 0.95, RUN = 0.42, END = 0.92;
+  function start() {
+    var p = die.group.position;
+    gf = glowFace(die, fi); fc = glowLayer(die, fi);
+    // Laid over a pale page the ring is a tint, so a pale burn is deepened to show as colour.
+    st.fx.push(softRing(st, { x: p.x, z: p.z }, pale ? mix(th.burn, '#000000', 0.3) : th.burn, s * 0.8, s * 3.6, 0.9, pale));
+    var n = basic ? 3 : 5;
+    st.fx.push(spray(st, { n: n, colors: pale ? [mix(th.burn, '#000000', 0.15)] : [th.burn, mix(th.burn, '#ffffff', 0.35)], size: s * 0.1, life: [0.5, 0.75],
+      drag: 2.4, g: -0.5, noFloor: true, blend: pale ? 'normal' : 'add', alpha: pale ? 0.75 : 0.85,
+      spawn: function (i, r) {
+        var a = (i + r() * 0.6) / n * 6.283, rr = s * (0.55 + r() * 0.35);
+        return { p: [p.x + Math.cos(a) * rr, s * (0.5 + r() * 0.5), p.z + Math.sin(a) * rr], v: [Math.cos(a) * s * 0.25, s * (1.1 + r() * 0.6), Math.sin(a) * s * 0.25], delay: r() * 0.18 };
+      } }));
+  }
+  return { update: function (dt) {
+    var was = t; t += dt;
+    if (t < 0) return true;
+    // A skip can jump past the whole flourish: then it never starts and leaves nothing behind.
+    if (was < 0 && t >= END) return false;
+    if (!gf) start();
+    var p = Math.min(1, t / RUN);
+    // The fuse is redrawn only while it runs; after that only its brightness changes.
+    if (drawn < 1) { burnTo(gf, lay, inout(p), th.burn); gf.commit(); drawn = p; }
+    fc.mat.emissiveIntensity = peak * smooth(0, 0.08, t) * (1 - smooth(RUN + 0.08, END, t));
+    if (t >= END) { fc.mat.emissiveIntensity = 0; return false; }
+    return true;
+  } };
+}
+
+// A 1's number: a dull ember that dies to ash grey, in place of the set's show, and stays so.
+var ASH_FS = [
+  'uniform sampler2D uData; uniform float uEmber; uniform float uAsh; uniform vec3 uEmberC; uniform vec3 uAshC;',
+  'varying vec2 vUv;',
+  'void main() {',
+  '  float m = texture2D( uData, vUv ).g;',
+  '  gl_FragColor = vec4( ( uEmberC * uEmber + uAshC * uAsh ) * m, clamp( m * uAsh, 0.0, 1.0 ) );',
+  '  #include <tonemapping_fragment>',
+  '  #include <colorspace_fragment>',
+  '}'
+].join('\n');
+function ashNumber(st, die, fi) {
+  var T = st.T, fc = die.faces[fi], pale = isLight(die.th) || coverOf(die) > 0;
+  var m = new T.ShaderMaterial({ vertexShader: HL_VS, fragmentShader: ASH_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+    uniforms: { uData: { value: numeralData(T, die, fi).tex }, uEmber: { value: 0 }, uAsh: { value: 0 },
+      uEmberC: { value: new T.Color(mix(die.th.burn, '#3a2a22', 0.45)) }, uAshC: { value: new T.Color(pale ? '#48443f' : '#8a857e') } } });
+  var mesh = new T.Mesh(overlayGeo(T, die.body, die.sd, die.atl, fi), m); mesh.renderOrder = 4; fc.piece.add(mesh);
+  var u = m.uniforms;
+  return function (t) {
+    u.uEmber.value = (pale ? 0.35 : 0.6) * smooth(0, 0.05, t) * (1 - smooth(0.08, 0.45, t));
+    u.uAsh.value = 0.92 * smooth(0.12, 0.6, t);
+  };
+}
+// A 1: the number goes to ash, the die gives a small heavy shudder and a low puff of dust settles
+// round its base. hold: seconds the shudder and dust wait, past a grand crit's height.
+function fumbleOne(st, die, fi, delay, hold) {
+  var t = -delay, s = die.size, g = die.group, pale = floorIsPale(), basic = st.q.detail === 'basic';
+  var ash = null, moved = false, q0 = g.quaternion.clone(), p0 = g.position.clone(), turn = new st.T.Quaternion(), rnd = mulberry(fi * 13 + 3);
+  var ax = new st.T.Vector3(Math.cos(rnd() * 6.283), 0, 0); ax.z = Math.sqrt(Math.max(0, 1 - ax.x * ax.x)) * (rnd() < 0.5 ? -1 : 1); ax.normalize();
+  var SHAKE = 0.62, END = Math.max(0.9, hold + SHAKE);
+  function rest() { g.quaternion.copy(q0); g.position.copy(p0); g.scale.set(1, 1, 1); }
+  function dust() {
+    var n = basic ? 5 : 9;
+    st.fx.push(spray(st, { n: n, smoke: true, colors: pale ? ['#4a4440', '#5c5550'] : ['#423d38', '#524b45'], size: s * 0.55, life: [0.5, 0.8], drag: 4.2, g: 0.6,
+      blend: 'normal', alpha: pale ? 0.42 : 0.5,
+      spawn: function (i, r) {
+        var a = (i + r() * 0.7) / n * 6.283, rr = s * (0.5 + r() * 0.2), sp = s * (1.6 + r() * 1.1);
+        return { p: [p0.x + Math.cos(a) * rr, 0.06 + r() * s * 0.08, p0.z + Math.sin(a) * rr], v: [Math.cos(a) * sp, s * (0.25 + r() * 0.35), Math.sin(a) * sp], delay: r() * 0.05 };
+      } }));
+  }
+  return { update: function (dt) {
+    var was = t; t += dt;
+    if (t < 0) return true;
+    if (!ash) ash = ashNumber(st, die, fi);
+    ash(t);
+    if (was < 0 && t >= END) { rest(); return false; }
+    var m = t - hold;
+    if (m >= 0 && !moved) { moved = true; dust(); }
+    if (m >= 0 && m < SHAKE) {
+      // A small squash as it settles heavily, then a tilt that rocks out to rest.
+      var sq = m < 0.16 ? Math.sin(Math.PI * m / 0.16) * 0.06 : 0, a = 0.07 * Math.exp(-m * 5.5) * Math.sin(m * 2 * Math.PI * 4.2) * smooth(0.04, 0.12, m);
+      g.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      g.quaternion.copy(q0).premultiply(turn.setFromAxisAngle(ax, a));
+      g.position.set(p0.x, p0.y - sq * s * 0.5 + Math.abs(a) * s * 0.55, p0.z);
+    } else if (m >= SHAKE) rest();
+    if (t >= END) { ash(9); rest(); return false; }
+    return true;
+  } };
 }
 
 // ---------- Portraits: a still picture of one die, for pickers ----------
@@ -3339,10 +3516,10 @@ function portrait(o) {
 // Every set in the order a picker lists them; the first three are built in above.
 var SET_KEYS = ['jewelled', 'confetti', 'acrylic', 'cage', 'heartlight', 'gothic', 'obsidian', 'moonstone', 'oak', 'nebula', 'bone', 'scale',
   'damascus', 'cloisonne', 'kintsugi', 'leather', 'runestone', 'arcana', 'relic', 'agate', 'neon', 'amber', 'botanical', 'clockwork',
-  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity'];
+  'dichroic', 'machined', 'opal', 'liquidcore', 'rutile', 'gem', 'stones', 'spellglass', 'singularity', 'vampire'];
 var CRIT_KEYS = {
-  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil', 'hawking', 'whitehole'],
-  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom', 'holeout']
+  succ: ['godlight', 'dragoneye', 'seal', 'feybloom', 'goldhoard', 'thunder', 'constellation', 'geode', 'halo', 'wyrm', 'anvil', 'hawking', 'whitehole', 'bloodcrown', 'bleeding', 'armillary', 'runeheart'],
+  fail: ['rot', 'pit', 'rift', 'wilt', 'brokentable', 'void', 'chains', 'candles', 'voidhunger', 'silk', 'maelstrom', 'holeout', 'coffin', 'nightcloak', 'gorgon', 'bloodeyes', 'wardbreak', 'misfire']
 };
 // Crits that were retired, and the one that took each one's place: a roll or a pick saved with an old
 // name plays its nearest look. The server keeps the same list (retiredCrits in the rolls plugin).
@@ -3411,11 +3588,11 @@ function hasCrit(key, kind) { return (CRIT_KEYS[kind] || []).indexOf(critKey(key
 export {
   CRIT_KEYS, GEMKEY, GEM_FS, GEM_VS, MARKS, PX, QUALITY, RIMPATCH, SET_KEYS, TAN, add,
   cachedQuality, canvas, catalogue, clamp01, configure, cracksFor, cross, cutBevel, cutPaths, detectQuality,
-  dimmer, dot, drawBurn, drop, env4, faceOf, faceToLocal, flakeLayout, forgetQuality, fxLight,
+  dimmer, dot, drawBurn, drop, env4, faceOf, faceToLocal, flakeLayout, flourishes, forgetQuality, fxLight,
   gemMat, glow, glowFace, glowLayer, glowNumeral, glowStrokes, hasCrit, hasSet, heightToNormal,
   hexA, in3, inout, isLight, kindOf, landedFace, len, loadCrits, loadDuel, loadSets, mix, mul, mulberry,
   norm, numberOnto, out3, paintNumeral, polyLen, polyPath, portrait, qualityFor, ready, registerCrit,
-  registerSet, registerSetting, roll, setDown, shadeDie, share, simulate, smooth, solid, splitDie, spray, spriteTex,
+  registerSet, registerSetting, restOrder, roll, setDown, shadeDie, share, simulate, smooth, solid, splitDie, spray, spriteTex,
   starTex, stop, strokePaths, strokeW, strokesFor, sub, symmetry, tintDie, wave, wholeDie, worldOf, writhe
 };
 // What the dice tray (rolls plugin, dice_tray_stage.js) builds its own scene from: it lays its

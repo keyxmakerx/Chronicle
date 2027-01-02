@@ -208,7 +208,7 @@ test('draw three, deal one to the table, put one back, keep one in a second deck
   assert.equal(await page.locator('.dkw-shownone').count(), 3);
   assert.match(await page.locator('[data-dkw-left]').textContent(), /1/);
 
-  await page.locator('.dkw-shownone').first().getByRole('button', { name: 'Deal to the table' }).click();
+  await page.locator('.dkw-shownone').first().getByRole('button', { name: 'Show every player' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.dkw-shownone').length === 2);
   await page.locator('.dkw-shownone').first().getByRole('button', { name: 'Put back' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.dkw-shownone').length === 1);

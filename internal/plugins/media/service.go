@@ -58,6 +58,8 @@ type MediaService interface {
 	// fails the merge closed rather than defaulting to "merge".
 	SetMemberChecker(checker MemberChecker)
 	SetEntityVisibilityFilter(f EntityVisibilityFilter)
+	// SetPagePictures wires what each page shows a reader (page_pictures.go).
+	SetPagePictures(p PagePictures)
 	// SetCardPictureGuard wires the card-picture rule onto the merge decision, so
 	// an upload of the bytes of a card's picture is never merged into it for
 	// someone below Director (ADR-078). CardPictureGuardWired lets the app's
@@ -174,6 +176,7 @@ type mediaService struct {
 	// canMergeWithExisting fail closed rather than assume "merge".
 	memberChecker    MemberChecker
 	entityVisibility EntityVisibilityFilter
+	pagePictures     PagePictures
 	// cardPictures keeps an upload from merging into a card's picture for
 	// anyone below Director. Nil leaves merging as ADR-058 decision 5 has it.
 	cardPictures CardPictureGuard
@@ -548,7 +551,7 @@ func (s *mediaService) cardRefusesMerge(ctx context.Context, campaignID, fileID,
 		return false, nil
 	}
 	if s.entityVisibility != nil {
-		_, _ = s.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, []string{noMatchProbeID}, int(campaigns.RoleNone), uploaderID)
+		_, _ = pagesShowing(ctx, s.entityVisibility, s.pagePictures, campaignID, noMatchProbeID, []string{noMatchProbeID}, int(campaigns.RoleNone), uploaderID)
 	}
 	isPicture, err := s.cardPictures.IsCardPicture(ctx, campaignID, fileID)
 	if err != nil {
@@ -585,7 +588,7 @@ func (s *mediaService) canMergeOnPages(ctx context.Context, campaignID, existing
 	}
 
 	role := promotedVisibilityRole(s.memberChecker, campaignID, uploaderID)
-	viewable, err := s.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, entityIDs, role, uploaderID)
+	viewable, err := pagesShowing(ctx, s.entityVisibility, s.pagePictures, campaignID, existingFileID, entityIDs, role, uploaderID)
 	if err != nil {
 		return false, nil, fmt.Errorf("filtering viewable entities for merge check: %w", err)
 	}
@@ -619,7 +622,7 @@ func (s *mediaService) mergeCheckForNoMatch(ctx context.Context, campaignID, upl
 		return
 	}
 	role := promotedVisibilityRole(s.memberChecker, campaignID, uploaderID)
-	_, _ = s.entityVisibility.FilterViewableEntityIDs(ctx, campaignID, []string{noMatchProbeID}, role, uploaderID)
+	_, _ = pagesShowing(ctx, s.entityVisibility, s.pagePictures, campaignID, noMatchProbeID, []string{noMatchProbeID}, role, uploaderID)
 	if s.cardPictures != nil {
 		_, _ = s.cardPictures.IsCardPicture(ctx, campaignID, noMatchProbeID)
 	}

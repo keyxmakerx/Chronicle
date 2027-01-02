@@ -79,6 +79,9 @@ func (v *View) Sections() []SectionView {
 		}
 	}
 	out = append(out, party)
+	if v.Benches != nil {
+		out = append(out, SectionView{ID: "benches", Title: "At the benches", Icon: "flask", Summary: v.BenchesSummary})
+	}
 	if v.Decks != nil {
 		out = append(out, SectionView{ID: "decks", Title: "Card decks", Icon: "layer-group", Summary: v.DecksSummary})
 	}

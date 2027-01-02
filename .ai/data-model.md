@@ -234,6 +234,7 @@ both. Behaviour: `internal/plugins/calendar/.ai.md`.
 | `sessions` | Game nights. `scheduled_time` is in the organizer's zone (`scheduled_tz`). `recap_posted_at` is set the first time a recap is written and never moves. `calendar_event_id` is the calendar event a night was made from |
 | `session_entities` | Pages tied to a night |
 | `session_attendees`, `session_occurrence_rsvps` | Answers, for a single night and for each date of a repeating one |
+| `session_evenings` | One per ended or noted night: the Director's `notes` (JSON: moments left out of the recap, tests not played, where the party stopped, the line for next time) and `ended_at` |
 | `session_night_recaps` | The recap and picture of each date of a repeating night other than its `sessions.scheduled_date`, which uses the columns on `sessions` |
 | `session_occurrence_skips` | A date taken out of a repeating night, and the night it became when it was moved |
 | `session_reschedule_suggestions` | "Suggest another time" answers |
@@ -306,9 +307,10 @@ module's repository.
 | `decks` | A deck. `next_card_id` and `last_card_id` are a Director's nudges and are never sent to a player |
 | `deck_players` | Players chosen for a deck. `draws_left` NULL means no limit. A grant counts only if it is not older than the member's `joined_at` |
 | `deck_cards` | Card definitions. `director_note` and `when_json` are never sent to a player, and the media server hides `picture` while the card is face down (ADR-078) |
-| `deck_copies` | The physical cards. `zone` is `pile`, `shown`, `hand`, `play`, `used` or `gone`. The pile has no stored order. `holder_entity_id` NULL is the whole table in `play`, and the party's own hand in a party deck's `hand` |
+| `deck_copies` | The physical cards. `zone` is `pile`, `shown`, `hand`, `play`, `used` or `gone`. The pile has no stored order. `holder_entity_id` NULL is the whole table in `play`, and the party's own hand in a party deck's `hand`. `shown_all` is a hand card turned over for every member. `peeked_at` is when its holder looked at it face down; it goes when the copy moves |
+| `deck_rooms` | `same_room` per campaign: everyone plays in one room, so no deck offers a peek. No row is no |
 | `deck_moments` | A notice that a card fits. `open_deck_id` is unique, so a deck has one open at most |
-| `deck_draw_asks` | A Director asked a player to draw; the draw that answers it deletes the row |
+| `deck_draw_asks` | A Director asked a player to draw; the draw that answers it deletes the row. `card_id` is a card the Director chose and is never sent to the player; `offer_json` is the cards they pick one of |
 | `deck_screen_picks`, `deck_fresh_seen` | Decks a Director put on the DM Screen, and dealt cards a player was already shown |
 | `deck_log` | Every move, for Directors only |
 
@@ -392,10 +394,11 @@ What each means is in `internal/plugins/armory/.ai.md`, "Tables":
 | worldturn | `world_turn_factions`, `world_turn_moves`, `world_turns` and `world_turn_steps` are the Director's; `world_turn_news` is the only one players' reads touch |
 | mysteries | `mysteries`, `mystery_answers` and `mystery_ways` are the Director's; `mystery_told` holds the lines players read, beside `mysteries.heading` |
 | herothreads | `hero_threads` holds the hero's player's words beside the Directors' plan and last day it came up; `hero_thread_follows` is the Directors' |
+| waiting | `waiting_state` is what each person was told or put off about one line, `waiting_rings` the rings already sent, `waiting_started` when a campaign was first looked at. The lines themselves are never stored |
 | designs | `design_library`: saved looks; `design_shares` (link) and `design_share_owners`; `design_gallery`: a published copy that outlives its design and account, with `status` `visible`, `pending`, `rejected` or `removed`; `design_gallery_reports`; `design_gallery_events`, for the daily limit |
 | fieldrules | `field_rules`: worked-out rules for a sheet; `local_words`: what a place or an era calls a word |
 | foundry_vtt | `foundry_vtt_campaign_tokens`: raising `token_version` ends older install links |
-| homebrew | `homebrew_recipes`; `homebrew_runs`: each time a rule fired, `held` while it waits for a Director or a player (`wait_for`), with `undo_json`. The newest 200 finished runs are kept and held ones are never pruned; `homebrew_test_tries`: a hero's tries at a test |
+| homebrew | `homebrew_recipes`; `homebrew_runs`: each time a rule fired, `held` while it waits for a Director or a player (`wait_for`), with `undo_json`. The newest 200 finished runs are kept and held ones are never pruned; `homebrew_test_tries`: a hero's tries at a test; `homebrew_occasions`: the days and fights each rule already ran for |
 | pageblocks | `page_block_content`: one JSON document per page and block |
 | pagetests, questions | `page_tests` and `page_questions`: `shown` is a column because players are listed only the shown ones |
 | quests | `quests`: one JSON sheet per page; `quest_board_pages` and `quest_board_type_looks`: looks; `quest_boards`: on a page or a category, exactly one, with `who` (`dm`, `scribe`, `all`); `quest_board_items`: pins |

@@ -1,7 +1,8 @@
 // dice.test.mjs — pins Chronicle.dice: the values it settles before drawing
 // (ranges, the tens die, caller-decided results, refusals), which dice crit
 // (the d20 rule, a game system's own rule, the dice that count), how each die
-// gets its look, and in the engine the numbering of every die, the promise
+// gets its look, which d10s play the small show of a 10 or a 1, and in the
+// engine the numbering of every die, the promise
 // that a real cannon-es throw turned by one of the die's own symmetries lands
 // on the decided face, and that Calm's set-down shows the decided face too.
 
@@ -290,6 +291,53 @@ test('a person who turned crit animations off gets no crit on any roll', async (
   assert.deepEqual(plain(dice._internal.critsOf(groups, out, {})), [['succ', 'succ', 'succ']], 'with them on, the marks and the d20 rule stand');
   const rolled = await dice.roll([{ dice: [{ sides: 20, crit: 'succ' }] }], { results: [[20]] });
   assert.deepEqual(plain(rolled[0].crits), [null]);
+});
+
+test('a d10 that lands on 10 or 1 gets a small show, and only such a die', () => {
+  const d10 = (values, extra = {}) => values.map((value) => Object.assign({ sides: 10, value }, extra));
+  const pick = (list, o = {}, order) => E.flourishes(list, o, order).map((x) => [x.i, x.kind, Math.round(x.at * 100)]);
+  const cases = [
+    { name: 'a 10 and a 1 on two d10', list: d10([10, 1]), want: [[0, 'ten', 0], [1, 'one', 12]] },
+    { name: 'nothing else on a d10', list: d10([2, 5, 9]), want: [] },
+    // sides 100 is the percentile tens die: its "10" is ten, not a natural 10.
+    { name: 'not the tens die', list: [{ sides: 100, value: 10 }, { sides: 100, value: 0 }], want: [] },
+    { name: 'not another die\'s top or bottom', list: [{ sides: 20, value: 1 }, { sides: 20, value: 20 }, { sides: 12, value: 1 }, { sides: 6, value: 1 }], want: [] },
+    { name: 'not a die playing a crit', list: d10([10, 10, 1], {}).map((d, i) => (i < 2 ? Object.assign(d, { crit: 'succ' }) : Object.assign(d, { crit: 'fail' }))), want: [] },
+    { name: 'a die the system left uncritted still shows', list: d10([10], { crit: null }), want: [[0, 'ten', 0]] },
+    { name: 'in landing order', list: d10([1, 4, 10]), order: [2, 1, 0], want: [[2, 'ten', 0], [0, 'one', 12]] },
+    { name: 'off when crit animations are off', list: d10([10, 1]), o: { flourish: false }, want: [] },
+    { name: 'off in Calm', list: d10([10, 1]), o: { still: true }, want: [] },
+  ];
+  for (const c of cases) assert.deepEqual(pick(c.list, c.o, c.order), c.want, c.name);
+  const many = E.flourishes(d10([10, 10, 10, 10, 10, 10, 1, 1, 1, 1, 1]), {});
+  assert.equal(many.filter((x) => x.kind === 'ten').length, 4, 'at most four flourishes');
+  assert.equal(many.filter((x) => x.kind === 'one').length, 4, 'and four fumbles');
+  assert.deepEqual(many.map((x) => x.i), [0, 1, 2, 3, 6, 7, 8, 9]);
+});
+
+test('the d10 faces that read 10 and 1 are real, opposite faces', () => {
+  const sd = E.solid(10), ten = sd.faces.find((f) => f.value === 10), one = sd.faces.find((f) => f.value === 1);
+  assert.ok(ten && one);
+  assert.ok(ten.n.x * one.n.x + ten.n.y * one.n.y + ten.n.z * one.n.z < -0.99, '1 sits under 10');
+});
+
+test('dice come to rest in the order the throw settled them', () => {
+  // Three dice, seven numbers a step: the second stops first, the third last.
+  const steps = 6, frames = [[5, 4, 3, 2, 2, 2], [1, 1, 1, 1, 1, 1], [9, 8, 7, 6, 5, 4]].map((xs) => {
+    const f = new Float32Array(steps * 7);
+    xs.forEach((x, k) => { f[k * 7] = x; f[k * 7 + 6] = 1; });
+    return f;
+  });
+  assert.deepEqual(E.restOrder({ frames, steps }), [1, 0, 2]);
+});
+
+test('crit animations off also turns off the d10 show', () => {
+  const win = loadWindow(), I2 = win.Chronicle.dice._internal;
+  assert.equal(I2.flourishOn(I2.withTable({})), true, 'on by default');
+  win.Chronicle.diceTable = { crits: false };
+  assert.equal(I2.flourishOn(I2.withTable({})), false, 'the person\'s Off');
+  assert.equal(I2.flourishOn(I2.withTable({ table: { crits: false } })), false, 'a roll\'s own table saying Off, as the Table tab and Foundry send');
+  assert.equal(I2.flourishOn(I2.withTable({ table: {} })), true);
 });
 
 test('the engine and its libraries load only from same-origin paths, Chronicle\'s or a host\'s copy', () => {

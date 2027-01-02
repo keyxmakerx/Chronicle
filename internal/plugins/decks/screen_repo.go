@@ -3,6 +3,7 @@ package decks
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ type ScreenRepository interface {
 	Picks(ctx context.Context, campaignID, userID string) ([]string, error)
 	// SetPicks replaces the Director's picks; an empty list clears them.
 	SetPicks(ctx context.Context, campaignID, userID string, deckIDs []string) error
+	// SameRoom is whether the campaign plays in one room; false until said.
+	SameRoom(ctx context.Context, campaignID string) (bool, error)
+	SetSameRoom(ctx context.Context, campaignID string, same bool) error
 	// LastMoves gives, per deck, the id of its newest log line. A deck with no
 	// line is absent.
 	LastMoves(ctx context.Context, campaignID string) (map[string]int64, error)
@@ -82,6 +86,27 @@ func (s *sqlScreen) SetPicks(ctx context.Context, campaignID, userID string, dec
 		}
 	}
 	return tx.Commit()
+}
+
+func (s *sqlScreen) SameRoom(ctx context.Context, campaignID string) (bool, error) {
+	var same bool
+	err := s.db.QueryRowContext(ctx, `SELECT same_room FROM deck_rooms WHERE campaign_id = ?`, campaignID).Scan(&same)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read same room: %w", err)
+	}
+	return same, nil
+}
+
+func (s *sqlScreen) SetSameRoom(ctx context.Context, campaignID string, same bool) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO deck_rooms (campaign_id, same_room) VALUES (?, ?) ON DUPLICATE KEY UPDATE same_room = VALUES(same_room)`,
+		campaignID, same); err != nil {
+		return fmt.Errorf("store same room: %w", err)
+	}
+	return nil
 }
 
 func (s *sqlScreen) LastMoves(ctx context.Context, campaignID string) (map[string]int64, error) {

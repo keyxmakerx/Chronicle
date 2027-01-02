@@ -321,6 +321,10 @@ type logbookDetail struct {
 	AnswerDate  string
 	// Tools is nil for a reader with nothing to run here.
 	Tools *logbookTools
+	// Kept are sentences from the evening, offered beside the recap while its
+	// Director writes it. They are in the recap only once used, because every
+	// member reads a recap as it is saved.
+	Kept []string
 }
 
 // logbookTools is what a Scribe or co-Director may do on an open night. Each
@@ -345,8 +349,37 @@ type logbookTools struct {
 	// that is not the night shown.
 	Completes                      string
 	CanSetRealDate, CanSetPresence bool
+	// EveningURL is where the Director reads and ends this night; "" for
+	// anyone else, and for a night that can't have been played.
+	EveningURL string
 	// Session is the row, for the edit dialog, without recap or GM notes.
 	Session *Session
+}
+
+// hasMarginTools reports whether an open night's margin offers anything of its
+// own: a line to add, or sentences from the evening.
+func (n logbookEntry) hasMarginTools() bool {
+	return n.Detail != nil && (n.Detail.LineDate != "" || len(n.Detail.Kept) > 0)
+}
+
+// Where the evening stands on an open night.
+const (
+	eveningNone = iota
+	// eveningOpen is a night waiting to be ended: the evening stands over its
+	// text, in place of Mark complete, which ending it does too.
+	eveningOpen
+	// eveningKept is one already played, folded behind a word.
+	eveningKept
+)
+
+func (t *logbookTools) evening() int {
+	switch {
+	case t == nil || t.EveningURL == "":
+		return eveningNone
+	case t.CanComplete && t.Completes == "":
+		return eveningOpen
+	}
+	return eveningKept
 }
 
 // label is the night's heading as plain words, for accessible names.
@@ -367,6 +400,9 @@ type logbookView struct {
 	// CC is the reader's context, which is a player's while viewing as one.
 	CC                  *campaigns.CampaignContext
 	CSRFToken, ViewerID string
+	// WhoSees says who a page revealed from the margin opens to, "" for a
+	// reader who may not reveal one.
+	WhoSees string
 }
 
 // logbookPagesShown caps the names beside one night; the text links the rest.

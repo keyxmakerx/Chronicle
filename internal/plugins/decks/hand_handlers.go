@@ -54,6 +54,21 @@ func (h *Handler) OpenCardFragment(c *echo.Context) error {
 	return middleware.Render(c, http.StatusOK, HandOpened(openedPage{CampaignID: cid, Card: card}))
 }
 
+// PeekFragment handles POST /campaigns/:id/decks/hand/:did/copies/:copy/peek:
+// a face-down card of the viewer's own, opened while it stays face down. It is
+// a POST so no cache or history ever holds the answer.
+func (h *Handler) PeekFragment(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	card, err := h.svc.Peek(c.Request().Context(), cid, c.Param("did"), c.Param("copy"), v)
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, HandOpened(openedPage{CampaignID: cid, Card: card}))
+}
+
 // TurnFaceFragment handles POST /campaigns/:id/decks/hand/:did/copies/:copy/turn:
 // it turns the copy over and answers with its face, in one request.
 func (h *Handler) TurnFaceFragment(c *echo.Context) error {

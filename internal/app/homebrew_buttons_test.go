@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -181,7 +182,7 @@ func TestButtonPressedRegisters(t *testing.T) {
 	}
 	ev := reg.Catalog().Events
 	if len(ev) != 1 || ev[0].Name != buttonPressedEvent || ev[0].PressArg != "button" || len(ev[0].PartKinds) != 0 ||
-		len(ev[0].Fields) != 1 || ev[0].Fields[0] != (homebrew.Field{Name: "button", Label: "Button", Type: homebrew.FieldText}) {
+		len(ev[0].Fields) != 1 || !reflect.DeepEqual(ev[0].Fields[0], homebrew.Field{Name: "button", Label: "Button", Type: homebrew.FieldText}) {
 		t.Fatalf("catalog events = %+v", ev)
 	}
 }
@@ -193,6 +194,10 @@ func (m *memRuns) ReleaseUndo(context.Context, string, string, []homebrew.UndoSt
 	return nil
 }
 func (m *memRuns) FinishUndo(context.Context, string, string, []string) error { return nil }
+func (m *memRuns) ClaimOccasions(_ context.Context, _, _, _ string, keys []string, _ time.Time) (int, error) {
+	return len(keys), nil
+}
+func (m *memRuns) ForgetOccasions(context.Context, string, string) error { return nil }
 func (m *memRuns) ListUndoable(context.Context, string, string, time.Time, int, bool) ([]homebrew.Run, error) {
 	return nil, nil
 }

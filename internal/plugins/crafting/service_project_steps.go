@@ -127,6 +127,7 @@ func (s *service) movePointsTry(ctx context.Context, campaignID string, p Projec
 	next.Version = p.Version + 1
 	line = said(fmt.Sprintf("%s goes from %d to %d of %d.", p.RecipeName, p.Points, to, p.Goal))
 	if !finished {
+		noteRuleMove(ctx, next, to-p.Points, nil)
 		return line, true, nil
 	}
 	var x Extras
@@ -139,6 +140,7 @@ func (s *service) movePointsTry(ctx context.Context, campaignID string, p Projec
 	}
 	res := &RollResult{}
 	s.deliver(ctx, e, nil, &next, 0, x, s.today(ctx, campaignID), names, v, res)
+	noteRuleMove(ctx, next, to-p.Points, res)
 	if res.Made != "" {
 		return line + " It is finished: " + res.Made + " went to " + e.Name + "’s pack.", true, nil
 	}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
@@ -26,7 +27,17 @@ const (
 	// NotesBlock shows the page's player notes, and PostsBlock its posts.
 	NotesBlock = "entity_notes"
 	PostsBlock = "posts"
+	// TrackersBlock shows the page's trackers, and RecipeBlock the trackers
+	// of the one homebrew recipe its config names.
+	TrackersBlock = "trackers"
+	RecipeBlock   = "homebrew_recipe"
+	recipeIDKey   = "recipe_id"
 )
+
+// RecipeTrackers is the kind of block that shows one homebrew recipe's
+// trackers on a page: the recipe's own block where the layout places it, else
+// the Trackers block, which lists every tracker.
+func RecipeTrackers(recipeID string) string { return RecipeBlock + ":" + recipeID }
 
 // characterSheetBlock is the core sheet, which shows the page's text, picture
 // and fields together.
@@ -208,6 +219,16 @@ func (s *entityService) categoriesKeepingText(ctx context.Context, campaignID st
 // blockKeptFromPlayers reports whether a layout shows what a kind of block
 // shows only where the Director's team sees it.
 func blockKeptFromPlayers(et *EntityType, l EntityTypeLayout, block string) bool {
+	if id, ok := strings.CutPrefix(block, RecipeBlock+":"); ok {
+		shown, hidden := findBlocks(l, func(b map[string]any) bool {
+			cfg, _ := b["config"].(map[string]any)
+			return b["type"] == RecipeBlock && cfg[recipeIDKey] == id
+		})
+		if shown || hidden {
+			return !shown
+		}
+		block = TrackersBlock
+	}
 	shown, hidden := findBlocks(l, func(b map[string]any) bool {
 		typ, _ := b["type"].(string)
 		return showsSame(et, block, typ)
@@ -230,6 +251,8 @@ func showsSame(et *EntityType, block, typ string) bool {
 	case fieldsBlock:
 		return typ == characterSheetBlock || typ == BlockGameSystemSheet || typ == extWidgetBlock ||
 			(typ == BlockSystemPanels && et != nil && isCreatureType(*et))
+	case BlockCharacterItems:
+		return typ == blockInventoryLegacy
 	}
 	return false
 }
@@ -266,6 +289,110 @@ func (k KeptParts) Fields(e *Entity) bool { return k.fields[e.ID] }
 // player who claimed a page keeps its picture and fields: they play it.
 func (k KeptParts) Picture(e *Entity, userID string) bool {
 	return k.image[e.ID] && !e.IsOwnedBy(userID)
+}
+
+// Names lists the parts of a page kept from players, for the Director's own
+// tools that copy pages where players can read them. Never nil. A client that
+// meets a name it does not know must treat the whole page as kept, so a name
+// added here is a change of contract.
+func (k KeptParts) Names(e *Entity) []string {
+	out := []string{}
+	for _, p := range []struct {
+		name string
+		kept map[string]bool
+	}{{"picture", k.image}, {"words", k.text}, {"notes", k.notes}, {"fields", k.fields}} {
+		if p.kept[e.ID] {
+			out = append(out, p.name)
+		}
+	}
+	return out
+}
+
+// KeptPage is a page with parts kept from players.
+type KeptPage struct {
+	ID    string   `json:"id"`
+	Parts []string `json:"parts"`
+}
+
+// keptPagesBatch is how many pages KeptPages reads at a time.
+const keptPagesBatch = 500
+
+// KeptPages lists a campaign's pages that keep a part from players. Changing a
+// layout does not change its pages, so a client that copied them asks here.
+func (s *entityService) KeptPages(ctx context.Context, campaignID string) ([]KeptPage, error) {
+	types, err := s.types.ListByCampaign(ctx, campaignID)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("reading categories for kept pages: %w", err))
+	}
+	var named map[int]PageLayouts
+	if s.pageLayouts != nil {
+		named = s.pageLayouts.ForCampaign(ctx, campaignID)
+	}
+	var ids []int
+	for i := range types {
+		for _, block := range []string{imageBlock, entryBlock, NotesBlock, fieldsBlock} {
+			if a := newBlockAudience(ctx, &types[i], named[types[i].ID], block); a.main || a.differs {
+				ids = append(ids, types[i].ID)
+				break
+			}
+		}
+	}
+	out := []KeptPage{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	for n := 1; ; n++ {
+		pages, total, err := s.entities.ListByCampaign(ctx, campaignID, ids, permissions.RoleOwner, "",
+			ListOptions{Page: n, PerPage: keptPagesBatch, ShopGoods: ShopGoodsInclude})
+		if err != nil {
+			return nil, apperror.NewInternal(fmt.Errorf("reading pages that keep parts: %w", err))
+		}
+		ptrs := make([]*Entity, len(pages))
+		for i := range pages {
+			ptrs[i] = &pages[i]
+		}
+		kept := KeptPartsOf(ctx, s, ptrs...)
+		for _, e := range ptrs {
+			if parts := kept.Names(e); len(parts) > 0 {
+				out = append(out, KeptPage{ID: e.ID, Parts: parts})
+			}
+		}
+		if len(pages) == 0 || n*keptPagesBatch >= total {
+			return out, nil
+		}
+	}
+}
+
+// layoutSaved tells open clients a category's layout changed, and with it
+// what its pages keep.
+func (s *entityService) layoutSaved(ctx context.Context, typeID int) {
+	et, err := s.types.FindByID(ctx, typeID)
+	if err != nil || et == nil {
+		return
+	}
+	s.events.PublishEntityTypeEvent("updated", et.CampaignID, et)
+}
+
+// PageLayoutChosen tells open clients a page wears another layout now.
+func (s *entityService) PageLayoutChosen(e *Entity) {
+	s.events.PublishEntityEvent("updated", e.CampaignID, e.ID, e)
+}
+
+// KeptItemHolders returns, by page id, which pages keep what they carry from
+// this reader below the Director's team: those whose layout places the items
+// only where that team sees them. It is the one place that decides it. The
+// player who claimed a page keeps its items, as its picture and fields.
+func KeptItemHolders(ctx context.Context, svc LayoutAudience, userID string, pages ...*Entity) map[string]bool {
+	asked := make([]*Entity, 0, len(pages))
+	for _, e := range pages {
+		if e != nil && !e.IsOwnedBy(userID) {
+			asked = append(asked, e)
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	return svc.KeptFromPlayers(ctx, BlockCharacterItems, asked...)
 }
 
 // Withhold clears, in place, the kept text, player notes and pictures of each
@@ -323,7 +450,7 @@ func (k KeptParts) FieldRules(e *Entity, typeFields []FieldDefinition, userID st
 // for the Director's team now, once it is as after: in another category, or a
 // copy that wears the category's main layout.
 func uncoveredBy(ctx context.Context, svc LayoutAudience, now, after *Entity) bool {
-	for _, block := range []string{entryBlock, fieldsBlock, imageBlock, coverBlock, NotesBlock, PostsBlock} {
+	for _, block := range []string{entryBlock, fieldsBlock, imageBlock, coverBlock, NotesBlock, PostsBlock, TrackersBlock, BlockCharacterItems} {
 		if svc.KeptFromPlayers(ctx, block, now)[now.ID] && !svc.KeptFromPlayers(ctx, block, after)[after.ID] {
 			return true
 		}

@@ -548,6 +548,11 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 	if own, err := time.Parse("2006-01-02", strPtrVal(s.ScheduledDate)); err == nil && night.Date != strPtrVal(s.ScheduledDate) {
 		t.Completes = own.Format("Jan 2")
 	}
+	if h.evenings != nil && isDirector(sightingViewer(r.c)) && night.Date != "" && nightIsOn(s) &&
+		!notYetPlayed(&Session{ScheduledDate: &night.Date, ScheduledTZ: s.ScheduledTZ}, r.now) &&
+		slices.Contains(occurrenceDates(*s, night.Date, night.Date), night.Date) {
+		t.EveningURL = base + "/evening"
+	}
 	if s.IsRecurring || len(s.NightRecaps) > 0 {
 		t.TrashAsk = trashGameQuestion(s)
 	}
@@ -557,6 +562,14 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 		e.Writing = write && !t.Locked
 		t.Picture = h.nightPicture(ctx, cid, s.ID, night.Slot)
 		t.Picture.Query = t.Query
+	}
+	if e.Writing && t.EveningURL != "" {
+		// A help beside the editor: the recap is written without it.
+		if ev, err := h.evenings.Read(ctx, s, night.Date, sightingViewer(r.c)); err != nil {
+			slog.Warn("sessions: the evening beside the recap failed", slog.String("campaign_id", cid), slog.Any("error", err))
+		} else {
+			d.Kept = ev.recapLines()
+		}
 	}
 	row := *s
 	row.Recap, row.RecapHTML, row.NightRecaps = nil, nil, nil
@@ -642,6 +655,8 @@ func (r *logbookRead) decorate(view *logbookView, members []campaigns.CampaignMe
 			}
 		}
 	}
+
+	r.markKnown(view, members)
 
 	if h.presence != nil && len(sessionIDs) > 0 {
 		rec, err := h.presence.Records(ctx, cid, sessionIDs)

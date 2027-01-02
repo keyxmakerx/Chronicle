@@ -278,6 +278,14 @@ func (f *fakeCalendarSvc) LockDayWeather(_ context.Context, _, _ string, dates [
 	f.lockedDays, f.lockedTo = dates, &locked
 	return len(dates), nil
 }
+func (f *fakeCalendarSvc) SkyShowChoices(context.Context, string, string) (*SkyShowChoices, error) {
+	return &SkyShowChoices{}, nil
+}
+func (f *fakeCalendarSvc) StartSkyShow(context.Context, string, string, SkyShowInput) (string, *SkyNow, error) {
+	return "show-1", &SkyNow{Label: "Rain"}, nil
+}
+func (f *fakeCalendarSvc) KeepSkyShow(context.Context, string, string, string) error { return nil }
+func (f *fakeCalendarSvc) StopSkyShow(context.Context, string, string, string) error { return nil }
 func (f *fakeCalendarSvc) ListWeatherForecast(context.Context, string, string, permissions.Viewer) ([]ForecastEntry, error) {
 	return []ForecastEntry{}, nil
 }

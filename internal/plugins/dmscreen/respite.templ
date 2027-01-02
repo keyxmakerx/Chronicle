@@ -50,7 +50,7 @@ templ respiteFold(campaignID string, r *RespiteView) {
 			for _, h := range r.Heroes {
 				<li>
 					<label>
-						<input type="checkbox" data-rest-hero={ h.ID } checked/>
+						<input type="checkbox" data-rest-hero={ h.ID } data-rest-rolls={ fmt.Sprint(h.Projects) } checked/>
 						<span class="dms-rest-name">{ h.Name }</span>
 					</label>
 					<span class="dms-rest-what">{ h.Line() }</span>
@@ -59,7 +59,7 @@ templ respiteFold(campaignID string, r *RespiteView) {
 			if r.HasProjects {
 				<li class="dms-rest-also">
 					<span class="dms-rest-name">Projects</span>
-					<span class="dms-rest-what">
+					<span class="dms-rest-what" data-rest-projects={ fmt.Sprint(r.Projects) } aria-live="polite">
 						switch r.Projects {
 							case 0:
 								None in progress

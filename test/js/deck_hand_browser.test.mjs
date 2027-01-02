@@ -119,6 +119,35 @@ test('a refused turn leaves the card face down, says why and puts focus back', {
   await page.context().close();
 });
 
+// A card the deck lets its holder look at while it stays face down.
+const peekable = (copy) => down(copy).replace(/<\/div>$/, '<button type="button" class="dkh-word dkh-peek" data-dkh-peek>Peek</button></div>');
+const PEEKED = opened().replace('data-deck="d1"', 'data-deck="d1" data-dkh-peeked').replace(/<div class="dkh-acts">[\s\S]*?<\/div>/, '<div class="dkh-acts"><button type="button" data-dkh-peekturn>Turn it over</button><button type="button" data-dkh-close>Leave it face down</button></div>');
+
+test('a peek asks once, leaves the card face down, and a live message does not close or turn it', { skip }, async () => {
+  const page = await open(body(peekable('c1')), { [`POST ${BASE}/hand/d1/copies/c1/peek`]: html200(PEEKED), [`GET ${BASE}/hand`]: html200(body(peekable('c1'))) });
+  assert.equal(await page.locator('.dk-name').count(), 0, 'the face is in the page before the peek');
+  await page.click('[data-dkh-peek]');
+  await page.waitForSelector('[data-dkh-over]');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('chronicle:decks-changed')));
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('[data-dkh-over]').count(), 1);
+  await page.click('[data-dkh-over] .dkh-acts [data-dkh-close]');
+  await page.waitForSelector('[data-dkh-over]', { state: 'detached' });
+  const made = await calls(page);
+  assert.equal(made.filter((c) => /peek/.test(c)).length, 1);
+  assert.equal(made.some((c) => /turn$/.test(c)), false, 'looking turned the card');
+  assert.equal(await page.locator('[data-dk-card][data-state="down"]').count(), 1);
+  await page.close();
+});
+
+test('Turn it over from a peek turns the card in the hand', { skip }, async () => {
+  const page = await open(body(peekable('c1')), { [`POST ${BASE}/hand/d1/copies/c1/peek`]: html200(PEEKED), [`POST ${BASE}/hand/d1/copies/c1/turn`]: html200(FACE) });
+  await page.click('[data-dkh-peek]');
+  await page.click('[data-dkh-peekturn]');
+  await page.waitForFunction(() => window.__calls.some((c) => /turn$/.test(c)));
+  await page.close();
+});
+
 test('a burst of live messages fetches the hand once, and the page shows the answer', { skip }, async () => {
   const page = await open(body(down('c1')), { [`GET ${BASE}/hand`]: html200(body(down('c1'), down('c2'))) });
   await page.evaluate(() => { for (let i = 0; i < 5; i++) window.dispatchEvent(new CustomEvent('chronicle:decks-changed')); });
@@ -306,11 +335,11 @@ test('a small hand keeps its fan with no fade and no count, and a live redraw ad
   await page.context().close();
 });
 
-test('the opened card is dimmed by the site scrim, not a mix of the text colour', { skip }, async () => {
+test('the opened card lies on the same dark in both themes, not a mix of the text colour', { skip }, async () => {
   const page = await open(body(up('c1')), { [`GET ${BASE}/hand/d1/copies/c1`]: html200(opened()) });
-  await page.addStyleTag({ content: ':root { --surface-overlay: rgb(6 7 11 / 0.55); }' });
+  await page.addStyleTag({ content: ':root { --color-text-primary: #ffeedd; }' });
   await page.click('[data-dkh-open]');
   await page.waitForSelector('[data-dkh-over]');
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-dkh-over]')).backgroundColor), 'rgba(6, 7, 11, 0.55)');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-dkh-over]')).backgroundColor), 'rgba(7, 8, 12, 0.94)');
   await page.context().close();
 });

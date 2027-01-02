@@ -240,7 +240,7 @@
     return '<section class="hc-page paper" aria-label="Own entries">' + head +
       this.draftsWaitingHTML() + '<div class="oe-fields" role="tablist" aria-label="Pick lists">' + tabs + '</div>' + this.waitingHTML(f) + list +
       this.grantsHTML() +
-      '<div class="hc-foot"><span>' + this.accepted(f.key).length + ' of your own</span><span class="hc-foot__sp"></span>' +
+      '<div class="hc-foot oe-foot"><span>' + this.accepted(f.key).length + ' of your own</span><span class="hc-foot__sp"></span>' +
       '<button type="button" class="hc-btn" data-act="add">+ Add ' + an(f.label) + ' ' + esc(lower(f.label)) + '</button></div></section>';
   };
 

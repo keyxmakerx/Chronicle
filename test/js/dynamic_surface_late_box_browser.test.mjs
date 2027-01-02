@@ -81,3 +81,27 @@ test('a late renderer does not paint a surface that was taken off the page', { s
     await browser.close();
   }
 });
+
+for (const event of ['htmx:historyRestore', 'htmx:pushedIntoHistory']) {
+  test(`an overlay left open goes with its page (${event})`, { skip }, async () => {
+    const { browser, page } = await open();
+    try {
+      await page.evaluate(() => { Chronicle.surface.overlay.push('<button>In the old page</button>', { label: 'Old' }); });
+      assert.equal(await page.locator('.cs-overlay').count(), 1);
+      await page.evaluate((name) => {
+        // Back swaps the whole body; a link swaps less and leaves the layer.
+        if (name === 'htmx:historyRestore') document.body.innerHTML = '';
+        document.body.insertAdjacentHTML('afterbegin', '<button id="a">A</button><button id="b">B</button>');
+        document.dispatchEvent(new CustomEvent(name, { detail: {} }));
+      }, event);
+      assert.equal(await page.locator('.cs-overlay').count(), 0, 'the old layer is off the page');
+      await page.locator('#a').focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'b', 'Tab moves through the new page');
+      await page.evaluate(() => { Chronicle.surface.overlay.push('<p>New</p>', { label: 'New' }); });
+      assert.equal(await page.locator('.cs-overlay__panel').isVisible(), true, 'the next overlay shows');
+    } finally {
+      await browser.close();
+    }
+  });
+}

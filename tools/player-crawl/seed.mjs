@@ -157,6 +157,14 @@ export async function seed(base, log = console.log) {
     }
   } catch { skipped.push('addons: could not list/enable'); }
 
+  // Everyone lets an outside app build for them, so the walk reads the app
+  // routes (notes, calendar, screen and builders) as that app would.
+  for (const c of [owner, player, player2, scribe]) {
+    r = await c.post(`${C}/notes/allow-app`, { json: { origin: new URL(base).origin, build: true }, headers: { Accept: 'application/json' } });
+    try { c.grant = JSON.parse(r.text).token; } catch { /* said below */ }
+    if (!c.grant) skipped.push(`allow an outside app as ${c.label}: ${r.status}`);
+  }
+
   const create = async (name, type, isPrivate) => {
     const res = await owner.post(`${C}/entities`, {
       body: { name, entity_type_id: typeId(type), is_private: isPrivate ? 'true' : 'false', csrf_token: owner.csrf() },

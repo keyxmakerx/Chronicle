@@ -224,6 +224,18 @@ templ fullApp(title string) {
 				data-css-src={ AssetURL("/static/css/npc_talk.css") }
 			></div>
 		}
+		<!-- Raised hands: a player's hand button and the pill it puts on every
+		     Director's page. Outside #main-content like the others. -->
+		if raisedHandVisible(ctx) {
+			<div
+				hidden
+				data-widget="raised-hand"
+				data-campaign-id={ GetCampaignID(ctx) }
+				data-user-id={ GetUserID(ctx) }
+				data-director={ fmt.Sprint(topbarHasDMScreen(ctx)) }
+				data-css-src={ AssetURL("/static/css/raised_hand.css") }
+			></div>
+		}
 		<!-- Level-ups: the ring, number and pill that tell a player their
 		     hero can level up. Outside #main-content so a boosted navigation
 		     never cuts the move short; it is a no-op for anyone who owns no
@@ -1170,6 +1182,8 @@ templ Topbar() {
 						data-dms-default-open="hero,tonight,rolls,party"
 						data-dms-default-lines="hero"
 						data-dms-lazy="true"
+						data-sizes-src={ AssetURL("/static/js/widgets/dm_sizes.js") }
+						data-sizes-css={ AssetURL("/static/css/dm_sizes.css") }
 					></div>
 				}
 			}
@@ -1191,13 +1205,24 @@ templ Topbar() {
 					>
 						<i class="fa-solid fa-bell text-sm"></i>
 						<span data-notif-badge></span>
+						if u := waitingURL(ctx); u != "" {
+							<!-- What waits for this person, in its own colour: it
+							     stays until it's done, where news is only read. -->
+							<span data-wait-badge data-url={ u + "/badge" } hx-get={ u + "/badge" } hx-trigger="load, every 120s" hx-target="this" hx-swap="innerHTML"></span>
+						}
 					</button>
 					<div
 						data-notif-panel
 						data-kit-open
 						hidden
-						class="tb-pop tb-notif fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:w-80 mt-1 max-h-[70vh] overflow-y-auto bg-surface rounded-lg shadow-elev-hover border border-edge z-50"
+						class="tb-pop tb-notif fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:w-[392px] mt-1 max-h-[70vh] overflow-y-auto bg-surface rounded-lg shadow-elev-hover border border-edge z-50"
 					>
+						if u := waitingURL(ctx); u != "" {
+							<section class="wfy-bell" data-wait-box hidden>
+								<div class="wfy-head"><span>Waiting for you</span><span>Leaves when it’s done</span></div>
+								<div data-widget="waiting-list" data-url={ u + "/list" } data-lazy></div>
+							</section>
+						}
 						<div class="flex items-center justify-between px-3 py-2 border-b border-edge">
 							<span class="text-sm font-semibold text-fg">Notifications</span>
 							<button type="button" class="text-xs text-accent hover:underline" data-notif-markall>Mark all read</button>
@@ -1228,6 +1253,8 @@ templ Topbar() {
 				     widget docks the panel at the right edge; hidden
 				     under "view as player" because the role reads 1. -->
 				<div data-tb-tool="dms" data-widget="dm-screen" data-url={ fmt.Sprintf("/campaigns/%s/dm-screen", GetCampaignID(ctx)) }
+					data-sizes-src={ AssetURL("/static/js/widgets/dm_sizes.js") }
+					data-sizes-css={ AssetURL("/static/css/dm_sizes.css") }
 					if IsAddonEnabled(ctx, "decks") {
 						data-dkd-src={ AssetURL("/static/plugins/decks/js/deck_draw.js") }
 						data-dkd-cards-src={ AssetURL("/static/plugins/decks/js/deck_cards.js") }
@@ -1781,6 +1808,7 @@ templ NotesWidget() {
 		data-campaign-id={ GetCampaignID(ctx) }
 		data-entity-id={ extractEntityID(ctx) }
 		data-user-id={ GetUserID(ctx) }
+		data-player-notes={ fmt.Sprint(IsAddonEnabled(ctx, "player-notes")) }
 	></div>
 }
 

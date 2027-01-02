@@ -28,6 +28,8 @@ type RollReport struct {
 	// CritTags name what kind of roll this was (e.g. "main-action"), for a
 	// game system whose crits count only on some rolls.
 	CritTags []string `json:"critTags,omitempty"`
+	// Outcome is the result in the game system's words, such as "Tier 2".
+	Outcome string `json:"outcome,omitempty"`
 }
 
 // RollsProvider records rolls into the campaign's roll log, so this plugin
@@ -35,17 +37,32 @@ type RollReport struct {
 // on. memberID is the Chronicle member the roller is linked to, or "".
 type RollsProvider interface {
 	Report(ctx context.Context, campaignID, memberID string, in RollReport) (id string, duplicate bool, err error)
-	// Look is the campaign's dice set and colour, for the module's
-	// "Sync with Chronicle" dice in Dice So Nice.
+	// Look is the campaign's dice, for the module's "Sync with Chronicle"
+	// dice in Dice So Nice and its own 3D dice.
 	Look(ctx context.Context, campaignID string) (RollLook, error)
+	// MembersDice is the dice of each member who picked their own, by
+	// Chronicle user ID.
+	MembersDice(ctx context.Context, campaignID string) ([]MemberRollLook, error)
 }
 
-// RollLook is the campaign's dice pick: only the set and colour, the two
-// things Foundry's dice can follow. The keys match the campaign rolls
-// settings page's own answer, which the module was written against.
+// RollLook is the campaign's dice pick: the set and colour, and the crit
+// animations its rolls play. The keys match the campaign rolls settings
+// page's own answer, which the module was written against.
 type RollLook struct {
 	DiceSet    string `json:"diceSet"`
 	DiceColour string `json:"diceColour"`
+	CritSucc   string `json:"critSucc"`
+	CritFail   string `json:"critFail"`
+}
+
+// MemberRollLook is one member's own dice, in the keys a roll's rollerDice
+// uses. A member who isn't listed throws the campaign's.
+type MemberRollLook struct {
+	UserID   string `json:"userId"`
+	Set      string `json:"set"`
+	Colour   string `json:"colour"`
+	CritSucc string `json:"critSucc"`
+	CritFail string `json:"critFail"`
 }
 
 // SetRolls wires the roll log. Until it is set the route answers 404, which
@@ -116,4 +133,22 @@ func (h *APIHandler) RollSettings(c *echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, look)
+}
+
+// MembersDice handles GET /api/v1/campaigns/:id/rolls/dice: the dice each
+// member picked for themselves, so Foundry throws a linked player's rolls in
+// their own look before Chronicle has echoed one. Read like the settings: a
+// member's dice show on every screen their rolls are thrown on.
+func (h *APIHandler) MembersDice(c *echo.Context) error {
+	if h.rolls == nil {
+		return apperror.NewNotFound("this Chronicle has no shared rolls")
+	}
+	looks, err := h.rolls.MembersDice(c.Request().Context(), c.Param("id"))
+	if err != nil {
+		return err
+	}
+	if looks == nil {
+		looks = []MemberRollLook{}
+	}
+	return c.JSON(http.StatusOK, looks)
 }

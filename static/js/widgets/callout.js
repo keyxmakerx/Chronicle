@@ -63,7 +63,13 @@
     var x = bar.querySelector('[data-cta-dismiss]');
     if (x) {
       x.addEventListener('click', function () {
-        setDismissed(kind);
+        // A hero's line is put away on the server, until what it lacks changes.
+        var url = bar.getAttribute('data-cta-url');
+        if (url) {
+          var fd = new FormData();
+          fd.append('key', bar.getAttribute('data-cta-key') || '');
+          Chronicle.apiFetch(url, { method: 'POST', body: fd }).catch(function () {});
+        } else setDismissed(kind);
         if (bar.parentNode) bar.parentNode.removeChild(bar);
       });
     }

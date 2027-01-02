@@ -8,8 +8,8 @@
  *
  * A weapon ability (Weapon or Strike, never Magic, Psionic or Area) at melee
  * or ranged reach plays a blow chosen from its name, then its text: a sword
- * or an axe a blade, a hammer or a fist a blunt smash, a claw, a bow's
- * arrow, a thrown axe, a grab, a dagger, a javelin, a bite. Nothing named
+ * or an axe a blade, a hammer, a fist, a horn or a shield a blunt smash, a claw, a bow's
+ * arrow, a thrown axe, a grab or a whip, a dagger or a spear's thrust, a javelin, a bite. Nothing named
  * plays a blade in melee and an arrow at range. Picks follow the order
  * spells use: the guess, the world's blow look, the campaign's default, the
  * campaign's pick for the ability, then whoever used it (a hero's only when
@@ -59,11 +59,11 @@ const BLOW_WORDS = [
   ['javelin', /\bjavelins?\b|\bspear[- ]?throw|\bthrown spears?\b|\bthrows? (?:a |the |its |their |his |her )?spears?\b/i],
   ['thrown', /\bhand ?axes?\b|\bhatchets?\b|\bthrow(?:s|n|ing)?\b|\btomahawks?\b/i],
   ['arrow', /\b(?:long|short|cross)?bows?\b|\barrows?\b|\bshots?\b|\bshoots?\b|\bquarrels?\b/i],
-  ['grab', /\bgrab(?:s|bed|bing)?\b|\bgrappl\w*/i],
-  ['bite', /\bbites?\b|\bbiting\b|\bjaws?\b|\bfangs?\b|\bmaw\b|\bgnaw\w*/i],
+  ['grab', /\bgrab(?:s|bed|bing)?\b|\bgrappl\w*|\btentacles?\b|\btong(?:ue|ues)\b|\btonguelash\b|\bconstrict\w*|\bcoils?\b|\bentangl\w*|\bensnar\w*|\bwhips?\b/i],
+  ['bite', /\bbites?\b|\bbiting\b|\bjaws?\b|\bfangs?\b|\bmaw\b|\bgnaw\w*|\bnips?\b|\bchomps?\b|\bdevour\w*|\bbeaks?\b/i],
   ['claw', /\bclaws?\b|\bclawing\b|\btalons?\b|\brakes?\b|\braking\b/i],
-  ['dagger', /\bdaggers?\b|\bknife\b|\bknives\b|\bstab(?:s|bed|bing)?\b|\bdirks?\b/i],
-  ['blunt', /hammers?\b|\bmaces?\b|\bfists?\b|\bslam(?:s|med|ming)?\b|\bclubs?\b|\bpunch\w*|\bmauls?\b|\bcudgels?\b|\bflails?\b/i],
+  ['dagger', /\bdaggers?\b|\bknife\b|\bknives\b|\bstab(?:s|bed|bing)?\b|\bdirks?\b|\bspears?\b|\bpikes?\b|\blances?\b|\brapiers?\b|\bimpal\w*|\bskewer\w*|\bpierc\w*|\bstingers?\b|\bsting\b/i],
+  ['blunt', /hammers?\b|\bmaces?\b|\bfists?\b|\bslam(?:s|med|ming)?\b|\bclubs?\b|\bpunch\w*|\bmauls?\b|\bcudgels?\b|\bflails?\b|\bbash\w*|\bhorns?\b|\bgor(?:e|es|ed|ing)\b|\bhoof\b|\bhooves\b|\bheadbutt\w*|\bkicks?\b|\bstomp\w*|\btrampl\w*|\btails?\b|\bstaffs?\b|\bstaves\b|\bram(?:s|med|ming)?\b|\bflurry of blows\b/i],
   ['blade', /swords?\b|(?:\b|battle|great)axes?\b|\bblades?\b|\bslash\w*|\bcleav\w*|\bscimitars?\b|\bsabres?\b|\bsabers?\b|\bglaives?\b/i],
 ];
 
@@ -204,7 +204,7 @@ const cl = (x) => Math.max(0, Math.min(1, x));
  * (standing almost still for a beat on the hit), how far what it draws on
  * the target is driven back, the shake, and how far along the blow the
  * attacker's hand has moved (back through the wind-up, in on the blow).
- * @param {string} blow  one of BLOWS, or a program of the blade's shapes (bladeProgram)
+ * @param {string} blow  one of BLOWS, or a program blowProgram picked
  * @param {number} t  seconds since it began
  * @returns {{t: number, kb: number, shk: number[], step: number}}
  */

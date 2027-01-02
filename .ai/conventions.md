@@ -265,7 +265,7 @@ Campaign middleware proves the caller belongs to the campaign in the URL. It pro
 | Sync API, `v1` group (`syncapi/routes.go`) | `RequireAuthOrAPIKey`, `RequireKeyOwnerStillOwner`, `RequireSyncAPIAddon`, rate limit, `RequireJSONContentType` (415 on a write that is not JSON) | Foundry module, in-app widgets |
 | Sync API upload, `v1Multipart` | the same without the JSON check, plus `RequireSessionCSRF` | `POST /api/v1/campaigns/:id/media` only |
 | Foundry module manifest and zip (`foundry_vtt.RegisterPublicRoutes`) | rate limit; the signed campaign token is the only check | Foundry's update check |
-| Notes app `/api/notes-app/...` | rate limit, `notes.RequireAppGrant`, `RequireCampaignAccess` | a player's connected app |
+| Notes app `/api/notes-app/...` | rate limit, `notes.RequireAppGrant`, `RequireCampaignAccess`; building routes add `notes.RequireBuildGrant` | a player's connected app |
 | AI connector (`/api/ai/.../mcp`, `/api/ai/drop/:token`) | the handler checks the connection key, or the token in the link | the owner's AI app |
 | Emailed links (`/rsvp/:token`, `/proposals/respond/:token`) | the token in the link | an invited player |
 | `/ws` | the handler checks a session or an API key | browser, Foundry module |

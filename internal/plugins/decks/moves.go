@@ -26,12 +26,16 @@ const (
 	// verbSpend applies the card's fate to a copy in the shown spot, as a
 	// play would, for a draw another plugin made on the Director's behalf.
 	verbSpend = "spend"
+	// verbSlip hands a card from one hero's hand to another's, face down.
+	verbSlip = "slip"
+	// verbReveal is a Director turning a held card over for everyone.
+	verbReveal = "reveal"
 )
 
 var verbs = map[string]bool{
 	verbDeal: true, verbPutBack: true, verbAnother: true, verbTurn: true, verbPlay: true, verbApprove: true,
 	verbTurnDown: true, verbTakeOff: true, verbDiscard: true, verbTakeBack: true,
-	verbShow: true, verbKeep: true, verbSpend: true,
+	verbShow: true, verbKeep: true, verbSpend: true, verbSlip: true, verbReveal: true,
 }
 
 // inPartyHand is a copy in the party deck's own hand: in a hand, held by no
@@ -213,7 +217,8 @@ func (s *service) Draw(ctx context.Context, campaignID, deckID string, v Viewer,
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}
-	invited := false
+	// chosen is an asked draw that takes the card the Director picked for it.
+	invited, chosen := false, false
 	var invite Moment
 	if v.Director {
 		if in.HeroID != "" {
@@ -259,10 +264,20 @@ func (s *service) Draw(ctx context.Context, campaignID, deckID string, v Viewer,
 			// An asked draw needs no grant and spends no draw, whatever the deck's
 			// rule; it pulls what any player's draw may, so the Director's next
 			// card comes up and a card with a hidden test never does.
-			if allowed := s.eligibleForPlayer(ctx, campaignID, d, cards, v); allowed != nil {
+			plan.AskID = ask.ID
+			if len(ask.Offer) > 0 {
+				// The cards were judged when the Director asked, and the player has
+				// read them, so the one they pick is theirs while a copy is left.
+				picked, err := s.pickFrom(ask, in)
+				if err != nil {
+					return nil, err
+				}
+				plan.CardID = picked
+			} else if ask.CardID != "" {
+				plan.CardID, chosen = ask.CardID, true
+			} else if allowed := s.eligibleForPlayer(ctx, campaignID, d, cards, v); allowed != nil {
 				plan.Restrict, plan.Allowed = true, allowed
 			}
-			plan.AskID = ask.ID
 		} else {
 			p, ok, err := r.chosen(d)
 			if err != nil {
@@ -292,11 +307,20 @@ func (s *service) Draw(ctx context.Context, campaignID, deckID string, v Viewer,
 			}
 			plan.SpendUserID = v.UserID
 		}
-		plan.To = Place{Zone: ZoneHand, HolderEntityID: in.HeroID, FaceUp: d.Settings.Arrives == "up"}
+		plan.To = Place{Zone: ZoneHand, HolderEntityID: in.HeroID, FaceUp: d.Settings.Arrives == "up" || (plan.CardID != "" && !chosen)}
 		plan.DealtBy = v.UserID
 		plan.Log.HolderEntityID = in.HeroID
 	}
 	got, err := s.repo.Draw(ctx, plan)
+	if chosen && errors.Is(err, errEmptyPile) {
+		// The chosen card left the pile after the ask. Saying so would tell the
+		// player it was chosen, so chance decides instead.
+		plan.CardID = ""
+		if allowed := s.eligibleForPlayer(ctx, campaignID, d, cards, v); allowed != nil {
+			plan.Restrict, plan.Allowed = true, allowed
+		}
+		got, err = s.repo.Draw(ctx, plan)
+	}
 	if err != nil {
 		if errors.Is(err, errAskGone) {
 			return nil, errConflictMsg("That ask to draw was taken back, or you already drew for it.")
@@ -306,6 +330,9 @@ func (s *service) Draw(ctx context.Context, campaignID, deckID string, v Viewer,
 			// does not reshuffle, so the reply cannot say a hidden test is why. An
 			// invitation taken back while the draw was on its way reads the same.
 			return nil, errNothingLeft()
+		}
+		if plan.CardID != "" && errors.Is(err, errEmptyPile) {
+			return nil, errConflictMsg("That card has just left the deck. Pick another.")
 		}
 		return nil, s.drawError(err, false)
 	}
@@ -341,6 +368,9 @@ func (s *service) DealCard(ctx context.Context, campaignID, deckID string, v Vie
 	if !found {
 		return nil, errNotFound("card")
 	}
+	if in.To == "me" {
+		return s.takeCard(ctx, r, d, in.CardID)
+	}
 	to, err := s.target(ctx, campaignID, d, in.To, in.HeroID)
 	if err != nil {
 		return nil, err
@@ -356,6 +386,22 @@ func (s *service) DealCard(ctx context.Context, campaignID, deckID string, v Vie
 	s.poked(campaignID)
 	s.tell(ctx, campaignID, false, d, named, to.HolderEntityID, v)
 	return r.result(d, got[0].ID)
+}
+
+// takeCard brings a named card to the Director's shown spot. Like a Director's
+// draw it is told to nobody.
+func (s *service) takeCard(ctx context.Context, r *request, d Deck, cardID string) (*ActionResult, error) {
+	to := Place{Zone: ZoneShown}
+	plan := DrawPlan{CampaignID: r.cid, DeckID: d.ID, Count: 1, To: to, CardID: cardID, Pick: s.pick,
+		Log: LogLine{Action: ActDraw, ActorUserID: r.v.UserID}}
+	got, err := s.repo.Draw(ctx, plan)
+	if err != nil {
+		return nil, s.drawError(err, true)
+	}
+	s.announce(ctx, r.cid, moveNote{Deck: d, Action: ActDraw,
+		Move: Move{CampaignID: r.cid, DeckID: d.ID, CopyID: got[0].ID, From: Place{Zone: ZonePile}, To: to, Log: plan.Log}})
+	s.poked(r.cid)
+	return r.drawResult(d, got)
 }
 
 func (s *service) Act(ctx context.Context, campaignID, deckID, copyID, verb string, v Viewer, in ActInput) (*ActionResult, error) {
@@ -385,7 +431,7 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		return nil, errNotFound("card")
 	}
 
-	here := Place{Zone: c.Zone, HolderEntityID: c.HolderEntityID, FaceUp: c.FaceUp, Open: c.Open}
+	here := Place{Zone: c.Zone, HolderEntityID: c.HolderEntityID, FaceUp: c.FaceUp, Open: c.Open, Everyone: c.Everyone}
 	m := Move{CampaignID: campaignID, DeckID: d.ID, CopyID: c.ID, From: here, To: here,
 		Log: LogLine{ActorUserID: v.UserID, HolderEntityID: c.HolderEntityID}}
 	// mine is whether the copy is in front of or in the hand of a hero the
@@ -468,7 +514,7 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		}
 		// Turning is private: it changes what the holder and Directors see and
 		// nothing else. A card turned down is no longer open.
-		m.To.FaceUp, m.To.Open, m.Turned, action = !c.FaceUp, false, true, ActTurn
+		m.To.FaceUp, m.To.Open, m.To.Everyone, m.Turned, action = !c.FaceUp, false, false, true, ActTurn
 
 	case verbShow:
 		if c.Zone != ZoneHand {
@@ -480,15 +526,56 @@ func (s *service) act(ctx context.Context, campaignID, deckID, copyID, verb stri
 		if !mine {
 			return nil, errForbidden("you can only show a card in your own hero's hand")
 		}
+		if !v.Director && d.Settings.OthersSee != "face" && !d.Settings.ShowAll {
+			return nil, errForbidden("cards from this deck can't be shown to the others")
+		}
 		if !c.FaceUp {
 			return nil, conflict("turn the card over before showing it")
 		}
-		if c.Open {
+		if everyoneSees(c) || (c.Open && !d.Settings.ShowAll) {
 			// A repeat is refused before anything is written, so it cannot fill
 			// the log or the notices.
-			return nil, conflict("that card is already shown to the table")
+			return nil, conflict("that card is already shown to everyone")
 		}
-		m.To.Open, action = true, ActShow
+		m.To.Open, m.To.Everyone, action = true, d.Settings.ShowAll, ActShow
+
+	case verbReveal:
+		if err := requireDirector(v); err != nil {
+			return nil, err
+		}
+		if c.Zone != ZoneHand {
+			return nil, wrongZone("in a hand")
+		}
+		if everyoneSees(c) || (party && c.FaceUp) {
+			return nil, conflict("everyone already sees that card")
+		}
+		// The party's hand is open to the whole party once a card in it is face up.
+		m.To.FaceUp, m.To.Open, m.To.Everyone, m.Turned, action = true, !party, !party, !c.FaceUp, ActShow
+
+	case verbSlip:
+		if c.Zone != ZoneHand || c.HolderEntityID == "" {
+			return nil, wrongZone("in a hero's hand")
+		}
+		if !mine {
+			return nil, errForbidden("you can only slip a card from your own hero's hand")
+		}
+		if d.Kind == KindHero {
+			return nil, conflict("this deck belongs to one hero, so its cards stay with them")
+		}
+		if !v.Director && !d.Settings.Slip {
+			return nil, errForbidden("cards from this deck can't be handed on")
+		}
+		if c.AskedAt != nil {
+			return nil, conflict("that card is waiting for a Director's answer")
+		}
+		to, err := s.slipTarget(ctx, campaignID, c.HolderEntityID, in.HeroID, v)
+		if err != nil {
+			return nil, err
+		}
+		// It arrives face down whoever has read it, so it pops up for the
+		// other player as a dealt card does.
+		m.To, m.DealtBy, action = Place{Zone: ZoneHand, HolderEntityID: to}, v.UserID, ActSlip
+		m.Log.HolderEntityID = to
 
 	case verbKeep:
 		if err := requireDirector(v); err != nil {
@@ -654,8 +741,9 @@ func (s *service) bulk(ctx context.Context, campaignID, deckID string, v Viewer,
 	}
 	log := LogLine{Action: action, ActorUserID: v.UserID}
 	var before, asked []string
+	everyone := false
 	if action == ActGather {
-		before = s.holdersOf(ctx, campaignID, d)
+		before, everyone = s.holdersOf(ctx, campaignID, d)
 		asked = s.askedCopies(ctx, campaignID, d.ID, "")
 	}
 	if action == ActShuffle {
@@ -669,9 +757,12 @@ func (s *service) bulk(ctx context.Context, campaignID, deckID string, v Viewer,
 		}
 		return nil, apperrorInternal(err)
 	}
-	s.announce(ctx, campaignID, moveNote{Deck: d, Action: action, Before: before,
+	s.announce(ctx, campaignID, moveNote{Deck: d, Action: action, Before: before, Everyone: everyone,
 		Move: Move{CampaignID: campaignID, DeckID: d.ID, From: Place{Zone: ZoneUsed}, To: Place{Zone: ZonePile}, Log: log}})
 	s.poked(campaignID)
+	if action == ActGather {
+		s.endAsks(ctx, campaignID, d.ID)
+	}
 	s.asksGone(ctx, campaignID, d.ID, asked, v, goneWhy[ActGather])
 	return r.result(d, "")
 }

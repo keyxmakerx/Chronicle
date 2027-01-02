@@ -336,6 +336,11 @@ type WidgetDef struct {
 	// LoadsWith lists Chronicle widgets, by data-widget name, that the script
 	// adds to; an on-sight script also loads on pages that show one of them.
 	LoadsWith []string `json:"loads_with,omitempty"`
+
+	// Makes says the widget makes and edits pages of a kind on its own, so an
+	// outside app's window can show it: "creature" for a monster maker. It is
+	// then mounted with data-app-frame.
+	Makes string `json:"makes,omitempty"`
 }
 
 // TextRendererDef describes a JS text renderer provided by a game system.

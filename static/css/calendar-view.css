@@ -2111,7 +2111,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .skyday:hover{background:var(--lift);color:var(--ink);box-shadow:0 0 0 1px var(--edge)}
 .cal-v5 .skyday:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px}
 /* The time bar rises from the sky's bottom edge; its tab rests there while it is down. The sky is always dark, so these keep light ink in both themes. */
-.cal-v5 .timetab{position:absolute;left:16px;bottom:0;z-index:2;display:flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-left:1px solid oklch(1 0 0 / .4);border-top:1px solid oklch(1 0 0 / .4);border-radius:0 6px 0 0;background:oklch(.13 .02 260 / .45);color:#eef2f8;font:650 9.5px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;visibility:hidden}
+.cal-v5 .skytabs{position:absolute;left:16px;bottom:0;z-index:2;display:flex;gap:6px}
+.cal-v5 .timetab{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-left:1px solid oklch(1 0 0 / .4);border-top:1px solid oklch(1 0 0 / .4);border-radius:0 6px 0 0;background:oklch(.13 .02 260 / .45);color:#eef2f8;font:650 9.5px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;visibility:hidden}
 .cal-v5 .skywrap.open .timetab:not([hidden]){visibility:visible}
 .cal-v5 .timetab[hidden], .cal-v5 .timebar[hidden]{display:none}
 .cal-v5 .timetab:hover{background:oklch(.13 .02 260 / .7)}
@@ -2155,6 +2156,14 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .timebar.dragging > .tbr:not(.tbslide), .cal-v5 .timebar.dragging .tbslide > :not(.tbtr){opacity:0;visibility:hidden;transition:opacity .18s var(--ease),visibility 0s linear .18s}
 .cal-v5 .timebar.dragging .tbtk b{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
 .cal-v5 .timebar.dragging .tbtk i{background:oklch(1 0 0 / .8);box-shadow:0 0 2px rgba(0,0,0,.6)}
+/* Show it now: the same bar, with pickers. While everyone is shown a sky its tab stays lit. */
+.cal-v5 .showtab.on{background:#f2c879;border-color:#f2c879;color:#1d1608}
+.cal-v5 .showtab.on:hover{background:#f7d694}
+.cal-v5 .tbf{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cal-v5 .timebar .tbsel{min-width:0;max-width:210px;height:30px;padding:0 8px;border:1px solid oklch(1 0 0 / .3);border-radius:8px;background:oklch(.2 .02 260 / .9);color:#eef2f8;font:600 12.5px/1 var(--sans);text-overflow:ellipsis}
+.cal-v5 .timebar .tbsel:hover{border-color:oklch(1 0 0 / .6)}
+.cal-v5 .timebar .tbsel:focus-visible{outline:1.5px solid #fff;outline-offset:2px}
+.cal-v5 .timebar .tbsel option, .cal-v5 .timebar .tbsel optgroup{background:#1b2030;color:#eef2f8}
 @media (prefers-reduced-motion: reduce){.cal-v5 .tbkb, .cal-v5 .tbbub, .cal-v5 .timebar::before, .cal-v5 .timebar > .tbr, .cal-v5 .tbslide > *{transition:none!important}}
 .cal-v5 .day.tblook{box-shadow:inset 0 0 0 2px var(--ink2)}
 @media (max-width: 640px){
@@ -2165,6 +2174,7 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
   .cal-v5 .tbtr{flex-basis:100%}
   .cal-v5 .tbd{display:none}
   .cal-v5 .tbq{padding:5px 5px}
+  .cal-v5 .timebar .tbsel{height:40px;max-width:100%}
 }
 
 /* The game night editor: the event editor's drawer, for a game night. */
@@ -2387,6 +2397,14 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .cal.picking .day:not(.past){cursor:copy}
 .cal-v5 .day.ppick::before{opacity:1;background:var(--freeBand);box-shadow:inset 0 0 0 1.5px var(--free)}
 .cal-v5 .fvpoll{margin-top:10px}
+
+/* What an event does to the sky, in the full editor. */
+.cal-v5 .erow.sk2{grid-template-columns:44px minmax(0,1.3fr) minmax(0,1fr)}
+.cal-v5 .skdot{width:9px;height:9px;border-radius:50%;background:var(--mut);box-shadow:inset 0 0 0 1px oklch(0 0 0 / .2)}
+.cal-v5 .chips button .fa-eye-slash{font-size:10px;color:var(--mut)}
+.cal-v5 .skcol{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-v5 .skcol input{width:44px;height:30px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--paper2)}
+.cal-v5 .skcol .rlq{align-self:center}
 
 /* Event rolls. The editor's Roll section and the night results are the
    Director's, so they carry the amber edge; a player's told result is plain. */

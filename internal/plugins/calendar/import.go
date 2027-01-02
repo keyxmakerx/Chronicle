@@ -76,6 +76,12 @@ type ImportResult struct {
 	// players. Only the wizard's Generate step fills it (never a parser), and
 	// it round-trips through the Review step with the rest of the import.
 	MoonReveals []ImportMoonReveals `json:"moon_reveals,omitempty"`
+	// FirstYear is the weather the wizard's Generate step made for the
+	// calendar's first year; like MoonReveals, only that step fills it.
+	FirstYear *ImportFirstYear `json:"first_year,omitempty"`
+	// OwnEvents says the events were made by the owner's own Generate step,
+	// so each keeps who may see it. An uploaded file's never do.
+	OwnEvents bool `json:"-"`
 	// MoonRefs and SeasonRefs are each moon's and season's id in the
 	// exporting calendar, in the same order as Moons and Seasons, so the
 	// repeat rules in Events can be pointed at the re-created ones. Only

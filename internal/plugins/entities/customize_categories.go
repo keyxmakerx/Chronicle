@@ -149,12 +149,15 @@ func (s *entityService) CustomizeCategories(ctx context.Context, campaignID stri
 type categoryPlan struct {
 	creates []string // new keys, parents before children
 	updates []string // existing-id keys with a change to make
-	deletes []string // existing-id keys, children before parents
+	// movesFirst are the updates that leave their parent and get a new
+	// sub-category in the same patch.
+	movesFirst []string
+	deletes    []string // existing-id keys, children before parents
 }
 
-// ApplyCustomizeCategories applies a patch: creates first (parents before
-// children), then updates of existing categories, then deletes (children
-// before parents). The whole patch is checked before anything is written, then
+// ApplyCustomizeCategories applies a patch: categories that must leave their
+// parent to hold a new one, then creates (parents before children), then updates of existing
+// categories, then deletes (children before parents). The whole patch is checked before anything is written, then
 // it stops at the first item that fails; what was done stays done and is
 // reported in the result so the caller can keep the rest.
 func (s *entityService) ApplyCustomizeCategories(ctx context.Context, campaignID string, in CustomizeCategoriesPatch) (CustomizeCategoriesResult, error) {
@@ -219,6 +222,16 @@ func (s *entityService) ApplyCustomizeCategories(ctx context.Context, campaignID
 			return 0, apperror.NewBadRequest("the parent category is not created yet")
 		}
 		return id, nil
+	}
+
+	// A category moved out from under its parent, and given a sub-category in
+	// the same Save, moves first: only a top-level one can hold any. Its other
+	// changes follow in their turn.
+	for _, key := range plan.movesFirst {
+		id, _ := strconv.Atoi(key)
+		if _, err := s.UpdateEntityType(ctx, id, UpdateEntityTypeInput{ClearParent: true}); err != nil {
+			return res, err
+		}
 	}
 
 	for _, key := range plan.creates {
@@ -310,6 +323,7 @@ func (s *entityService) ApplyCustomizeCategories(ctx context.Context, campaignID
 			if err := s.pageLayouts.SaveTypeLayouts(ctx, campaignID, id, *item.PageLayouts); err != nil {
 				return res, err
 			}
+			s.layoutSaved(ctx, id)
 		}
 		if item.Description != nil {
 			// The description shares its write with the pinned pages, which
@@ -501,6 +515,16 @@ func planCustomizeCategories(items map[string]CustomizeCategoryItem, byID map[in
 			if parent == k && !deleting[child] {
 				return plan, apperror.NewBadRequest("move or delete a category's sub-categories before deleting it")
 			}
+		}
+	}
+
+	newKids := map[string]bool{}
+	for _, k := range plan.creates {
+		newKids[items[k].Parent] = true
+	}
+	for _, k := range plan.updates {
+		if items[k].ClearParent && newKids[k] {
+			plan.movesFirst = append(plan.movesFirst, k)
 		}
 	}
 

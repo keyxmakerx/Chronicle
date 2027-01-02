@@ -44,6 +44,10 @@ type PlaceDirectory interface {
 	// never taken from a parent. A terrain field kept from players counts
 	// only when director is set.
 	TerrainOf(ctx context.Context, campaignID, entityID string, director bool) string
+	// SkiesOver is the page's own sky and those of the places it lies in,
+	// nearest first. A sky field kept from players counts only when director
+	// is set; whether the viewer may open each page is still to be asked.
+	SkiesOver(ctx context.Context, campaignID, entityID string, director bool) ([]PlaceSkyAt, error)
 }
 
 // ClimatePlace is a page with a climate of its own.
@@ -277,6 +281,9 @@ func (s *calendarService) partyCurrentWeather(ctx context.Context, cal *Calendar
 		Color: w.Color, TemperatureCelsius: w.TemperatureCelsius, Wind: w.Wind,
 		Precipitation: w.Precipitation, Description: w.Description, UpdatedAt: w.UpdatedAt,
 	}
+	if ownKind(w.PresetID) {
+		cal.Weather.Look = s.kindLooks(ctx, cal.ID)[*w.PresetID]
+	}
 }
 
 // partyWeather merges the world's readings with the regions' by where the
@@ -405,7 +412,11 @@ func (s *calendarService) ListPartyDayWeather(ctx context.Context, calendarID, c
 	if err != nil {
 		return nil, err
 	}
-	return s.overlayParty(ctx, cal, world, year, month, v)
+	out, err := s.overlayParty(ctx, cal, world, year, month, v)
+	if err != nil {
+		return nil, err
+	}
+	return s.drawLooks(ctx, cal.ID, out), nil
 }
 
 // PlaceWeatherYear is everything the Director's calendar draws for places.
@@ -446,7 +457,13 @@ func (s *calendarService) PlaceWeatherYear(ctx context.Context, calendarID, camp
 	if err != nil {
 		return nil, fmt.Errorf("list place weather: %w", err)
 	}
+	looks := s.kindLooks(ctx, cal.ID)
 	for id, list := range days {
+		for i := range list {
+			if ownKind(list[i].PresetID) {
+				list[i].Look = looks[*list[i].PresetID]
+			}
+		}
 		out.Days[id] = list
 	}
 	return out, nil
@@ -700,25 +717,25 @@ func markInForce(marks []PartyMark, cal *Calendar) *PartyMark {
 // else the mountains the pane has always shown. It never fails and never
 // carries a name: a terrain on a page v may not open is not used for v, so
 // the land cannot hint at a page they cannot see. Only marks up to today
-// count, as in PartyNow.
-func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissions.Viewer) string {
-	climate := s.worldClimate(ctx, cal.ID).ID
+// count, as in PartyNow. climate is the one in force there.
+func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissions.Viewer) (land, climate string) {
+	climate = s.worldClimate(ctx, cal.ID).ID
 	if !s.placesOn() {
-		return landForClimate(climate)
+		return landForClimate(climate), climate
 	}
 	marks, err := s.placeRepo.ListPartyMarks(ctx, cal.ID)
 	if err != nil {
 		slog.Warn("calendar: sky land falls back to the world climate", slog.String("calendar_id", cal.ID), slog.Any("error", err))
-		return landForClimate(climate)
+		return landForClimate(climate), climate
 	}
 	cur := markInForce(marks, cal)
 	if cur == nil || cur.PlaceID == "" {
-		return landForClimate(climate)
+		return landForClimate(climate), climate
 	}
 	region, err := s.places.RegionOf(ctx, cal.CampaignID, cur.PlaceID)
 	if err != nil {
 		slog.Warn("calendar: sky land falls back to the world climate", slog.String("calendar_id", cal.ID), slog.Any("error", err))
-		return landForClimate(climate)
+		return landForClimate(climate), climate
 	}
 	ids := []string{cur.PlaceID}
 	// The region's climate picks the land even for a viewer who cannot open
@@ -741,10 +758,10 @@ func (s *calendarService) skyLand(ctx context.Context, cal *Calendar, v permissi
 			continue
 		}
 		if t := s.places.TerrainOf(ctx, cal.CampaignID, id, v.SkipsPerUserRules()); validSkyLand(t) {
-			return t
+			return t, climate
 		}
 	}
-	return landForClimate(climate)
+	return landForClimate(climate), climate
 }
 
 // forecastRegion is the region the party is in today, "" for the world.
@@ -886,6 +903,9 @@ func (s *calendarService) PlaceWeatherNow(ctx context.Context, campaignID, entit
 	}
 	if out.Reading != nil && out.Reading.PresetID != nil {
 		out.Reading.Extras = s.kindExtras(ctx, cal.ID, *out.Reading.PresetID)
+		if ownKind(out.Reading.PresetID) {
+			out.Reading.Look = s.kindLooks(ctx, cal.ID)[*out.Reading.PresetID]
+		}
 	}
 	return out, nil
 }

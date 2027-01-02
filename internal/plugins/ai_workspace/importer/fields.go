@@ -200,13 +200,17 @@ func fieldValue(def entities.FieldDefinition, v any, climates []entities.Climate
 			choices[i] = placeChoice{c.ID, c.Name}
 		}
 		return placeValue(s, choices)
-	case entities.FieldTypeTerrain:
+	case entities.FieldTypeTerrain, entities.FieldTypeSky:
+		list, eg := entities.Terrains, "a terrain, such as forest or city."
+		if def.Type == entities.FieldTypeSky {
+			list, eg = entities.Skies, "a sky, such as endless-night or northern-lights."
+		}
 		s, ok := scalarText(v)
 		if !ok {
-			return nil, "needs a terrain, such as forest or city."
+			return nil, "needs " + eg
 		}
-		choices := make([]placeChoice, len(entities.Terrains))
-		for i, t := range entities.Terrains {
+		choices := make([]placeChoice, len(list))
+		for i, t := range list {
 			choices[i] = placeChoice{t.ID, t.Name}
 		}
 		return placeValue(s, choices)

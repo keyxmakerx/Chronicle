@@ -17,6 +17,7 @@ templ PlayerPanel(v *PlayerView) {
 		hx-get={ fmt.Sprintf("/campaigns/%s/player-screen", v.CampaignID) }
 		hx-trigger="pls-refresh from:body"
 		hx-swap="outerHTML"
+		{ worldAttrs(v.CampaignID, v.World)... }
 	>
 		<h2 id="dms-title" class="sr-only">Players' screen</h2>
 		<nav class="dms-rail" aria-label="Players' screen sections">
@@ -46,6 +47,13 @@ templ PlayerPanel(v *PlayerView) {
 			</div>
 			<div class="dms-colhead">
 				<span class="dms-count" data-dms-count></span>
+				@trySizes(v.Framed)
+				if !v.Framed {
+					<button type="button" class="dms-quiet dms-raise" data-hand-raise aria-pressed="false">
+						<i class="fa-solid fa-hand" aria-hidden="true"></i>
+						<span data-hand-words>Raise hand</span>
+					</button>
+				}
 				<button type="button" class="dms-quiet" data-dms-closeall>Close all</button>
 			</div>
 			<p class="dms-empty" data-dms-empty hidden>Pick a section on the bar to open it here.</p>
@@ -153,7 +161,7 @@ templ playerBody(v *PlayerView, id string) {
 // with its numbers, current conditions, and the Power roll when the game has
 // one. The numbers are read-only here; a hero is changed on its own page.
 templ myHero(campaignID string, h HeroView, powerDice string) {
-	<div class="pls-hero">
+	<div class="pls-hero" data-hero={ h.Name } data-portrait={ h.Portrait }>
 		<div class="pls-id">
 			<span class="pls-av" aria-hidden="true">{ h.Initials() }</span>
 			<div>

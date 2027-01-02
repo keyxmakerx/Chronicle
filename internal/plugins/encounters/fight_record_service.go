@@ -3,10 +3,14 @@ package encounters
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // FightRecordService keeps the log of played fights. It takes no viewer: who
@@ -19,14 +23,33 @@ type FightRecordService interface {
 	Put(ctx context.Context, campaignID, key string, body []byte) (*FightPut, error)
 	// SaveRun stores a fight the Fight tab has just ended.
 	SaveRun(ctx context.Context, campaignID string, run *Run, endedAt time.Time) error
+	// OtherReports names the other program's reports of a fight that ended:
+	// ended fights that were going on at the same time and don't name a
+	// different encounter. The fight itself is to be stored first, so of two
+	// reports arriving together at least one names the other.
+	OtherReports(ctx context.Context, campaignID, origin string, in FightInput) []string
 	// Find lists records newest first, up to limit.
 	Find(ctx context.Context, campaignID string, f FightFilter, limit int) ([]FightRecord, error)
+	// SetOutcome keeps how a fight ended, one of FightOutcomes, or "" to take
+	// it back.
+	SetOutcome(ctx context.Context, campaignID, id, outcome string) error
 }
 
 type fightRecordService struct {
 	repo FightRecordRepository
 	now  func() time.Time
+	over OverListener
 }
+
+// staleFight is how long after its end a Foundry fight's first report still
+// counts as the fight ending now. A later one is a world catching up on old
+// fights, and nothing should be set off by it.
+const staleFight = 12 * time.Hour
+
+// SetOverListener sets who hears that a Foundry fight is over; nil for nobody.
+// A fight the Fight tab ran is reported by the run service instead. It is set
+// once while the app is wired, before any request.
+func (s *fightRecordService) SetOverListener(l OverListener) { s.over = l }
 
 // NewFightRecordService builds the fight log service over its repository.
 func NewFightRecordService(repo FightRecordRepository) FightRecordService {
@@ -41,7 +64,26 @@ func (s *fightRecordService) Put(ctx context.Context, campaignID, key string, bo
 	if err != nil {
 		return nil, err
 	}
-	return s.store(ctx, campaignID, FightOriginFoundry, key, in)
+	// Foundry sends a fight's report again and again, so only the report that
+	// takes it from not ended to ended is the fight ending.
+	news := s.over != nil && in.Status == FightEnded
+	if news {
+		was, err := s.repo.StatusOf(ctx, campaignID, FightOriginFoundry, key)
+		if err != nil {
+			return nil, apperrorInternal(err)
+		}
+		news = was != FightEnded
+	}
+	put, err := s.store(ctx, campaignID, FightOriginFoundry, key, in)
+	if err != nil {
+		return nil, err
+	}
+	if news && (in.EndedAt == nil || s.now().Sub(*in.EndedAt) < staleFight) {
+		f := reportedFight(key, in)
+		f.Also = s.OtherReports(ctx, campaignID, FightOriginFoundry, in)
+		s.over.FightOver(campaignID, f)
+	}
+	return put, nil
 }
 
 // store validates a report and writes it.
@@ -72,16 +114,60 @@ func (s *fightRecordService) store(ctx context.Context, campaignID, origin, key 
 	return &FightPut{ID: id, Status: status}, nil
 }
 
+// reportedFight is a Foundry report's fight as EndedFight, a row for each
+// combatant that stands for a page.
+func reportedFight(key string, in FightInput) EndedFight {
+	f := EndedFight{Name: in.Name, EncounterID: in.EncounterID, Key: fightName(FightOriginFoundry, key), Creatures: []EndedCreature{}}
+	for _, c := range in.Combatants {
+		if c.PageID == "" {
+			continue
+		}
+		row := EndedCreature{EntityID: c.PageID, Name: c.Name, Copies: 1}
+		if c.Down {
+			row.Down = 1
+		}
+		f.Creatures = append(f.Creatures, row)
+	}
+	return f
+}
+
 func (s *fightRecordService) SaveRun(ctx context.Context, campaignID string, run *Run, endedAt time.Time) error {
-	in := fightFromRun(run, endedAt)
-	// The key is the encounter plus the end time, so ending the same
-	// encounter again later is a new record.
+	_, err := s.store(ctx, campaignID, FightOriginChronicle, runFightKey(run, endedAt), fightFromRun(run, endedAt))
+	return err
+}
+
+// runFightKey is the encounter plus the end time, so ending the same encounter
+// again later is another fight.
+func runFightKey(run *Run, endedAt time.Time) string {
 	enc := run.EncounterID
 	if enc == "" {
 		enc = "run"
 	}
-	_, err := s.store(ctx, campaignID, FightOriginChronicle, enc+"-"+strconv.FormatInt(endedAt.UnixMilli(), 10), in)
-	return err
+	return enc + "-" + strconv.FormatInt(endedAt.UnixMilli(), 10)
+}
+
+// fightName is a report's name outside the log, where both programs' keys meet.
+func fightName(origin, key string) string { return origin + ":" + key }
+
+// maxOtherReports bounds how many of the other program's fights one report can
+// have run alongside, for a fight left open over a whole evening.
+const maxOtherReports = 50
+
+func (s *fightRecordService) OtherReports(ctx context.Context, campaignID, origin string, in FightInput) []string {
+	to := s.now().UTC()
+	if in.EndedAt != nil {
+		to = *in.EndedAt
+	}
+	keys, err := s.repo.Alongside(ctx, campaignID, origin, in.EncounterID, in.StartedAt, to, maxOtherReports)
+	if err != nil {
+		slog.Warn("encounters: could not tell whether the other program reported the same fight", slog.String("campaign_id", campaignID), slog.Any("error", err))
+		return nil
+	}
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, fightName(k.Origin, k.Key))
+	}
+	return out
 }
 
 func (s *fightRecordService) Find(ctx context.Context, campaignID string, f FightFilter, limit int) ([]FightRecord, error) {
@@ -103,6 +189,20 @@ func (s *fightRecordService) Find(ctx context.Context, campaignID string, f Figh
 		out = append(out, rec)
 	}
 	return out, nil
+}
+
+func (s *fightRecordService) SetOutcome(ctx context.Context, campaignID, id, outcome string) error {
+	if outcome != "" && !slices.Contains(FightOutcomes, outcome) {
+		return errFightInput("that is not one of the ways a fight can end")
+	}
+	found, err := s.repo.SetOutcome(ctx, campaignID, id, outcome)
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	if !found {
+		return apperror.NewNotFound("that fight is no longer in the log")
+	}
+	return nil
 }
 
 // fightFromRun reads a fight the Fight tab ran as a record: the heroes and

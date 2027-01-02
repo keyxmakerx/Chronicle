@@ -44,7 +44,7 @@ window.CraftingRecipes = (function () {
   var MAX = {materials: 12, steps: 24};
 
   function mount(el, app) {
-    var lib = app.lib, R = app.recipes, sel = 0, dragFrom = null, queue = {}, rulesEl = null, rulesFor = null, dead = false;
+    var lib = app.lib, R = app.recipes, sel = 0, dragFrom = null, queue = {}, rulesEl = null, rulesFor = null, rulesMats = null, dead = false;
     function cur() { return R[sel]; }
     function $(s) { return el.querySelector(s); }
 
@@ -66,7 +66,11 @@ window.CraftingRecipes = (function () {
       var send, sentForm = q.form, d = null;
       clearTimeout(q.timer);
       if (q.form) { q.form = false; send = app.api('PUT', '/recipes/' + encodeURIComponent(r.id), L.input(r), keep); }
-      else if (q.rules) { d = q.rules; q.rules = null; send = app.api('PUT', '/recipes/' + encodeURIComponent(r.id) + '/rules', {rules: d.rules, looks: d.looks, extras: d.extras, version: r.version}, keep); }
+      else if (q.rules) {
+        // The form goes first, so the materials stored by now are r's.
+        d = q.rules; q.rules = null;
+        send = app.api('PUT', '/recipes/' + encodeURIComponent(r.id) + '/rules', {rules: d.rules, looks: d.looks, extras: L.followMaterials(d.extras, d.mats, r.materials), version: r.version}, keep);
+      }
       else { app.status('saved'); return; }
       q.busy = true;
       send.then(function (got) {
@@ -84,7 +88,7 @@ window.CraftingRecipes = (function () {
       });
     }
     function touch() { want(cur(), 'form'); renderList(); renderPreview(); renderChecks(); }
-    function changed() { want(cur(), 'form'); renderAll(); }
+    function changed() { want(cur(), 'form'); renderAll(); tellRules(); }
 
     /* ---------- Drawing ---------- */
     function renderList() {
@@ -267,7 +271,7 @@ window.CraftingRecipes = (function () {
     /* ---------- The rules editor, under the form ---------- */
     function closeRules() {
       if (rulesEl) { if (Chronicle.destroyWidget) Chronicle.destroyWidget(rulesEl); rulesEl.remove(); rulesEl = null; }
-      rulesFor = null;
+      rulesFor = rulesMats = null;
       $('.cra-rules').hidden = true;
     }
     function tableRows() {
@@ -275,10 +279,21 @@ window.CraftingRecipes = (function () {
       app.tables.forEach(function (t) { out[t.name] = t.rows || []; });
       return out;
     }
+    function ings(r) { return r.materials.map(function (m) { return [m.qty, L.matName(lib, m, app.items)]; }); }
+    /* The open rules editor holds its own copy of the materials and names
+       them by place, so a changed list goes to it at once. */
+    function tellRules() {
+      var r = cur(), was = rulesMats;
+      if (!rulesEl || !r || rulesFor !== r.id || JSON.stringify(was) === JSON.stringify(r.materials)) return;
+      rulesMats = L.clone(r.materials);
+      var src = rulesEl._craftApp.recipe, follow = function (x) { return L.followMaterials(x, was, rulesMats); };
+      src.ings = ings(r); src.extras = follow(src.extras);
+      if (rulesEl._crr) rulesEl._crr.materials(src.ings, follow);
+    }
     function openRules() {
       var r = cur(), box = $('.cra-rules');
       closeRules();
-      rulesFor = r.id;
+      rulesFor = r.id; rulesMats = L.clone(r.materials);
       box.hidden = false;
       box.innerHTML = '<div class="cra-rules-head"><h3>When… then… · ' + esc(r.name) + '</h3><button type="button" class="cra-ib" data-act="rules-close" aria-label="Close the rules">' + I.x + '</button></div>';
       rulesEl = document.createElement('div');
@@ -286,12 +301,16 @@ window.CraftingRecipes = (function () {
       rulesEl.setAttribute('data-campaign-id', app.cid);
       rulesEl.setAttribute('data-calendar-id', app.calendarId);
       rulesEl._craftApp = {
-        recipe: {id: r.id, name: r.name, ings: r.materials.map(function (m) { return [m.qty, L.matName(lib, m, app.items)]; }), goal: r.goal, roll: L.rollWords(lib, r.stat, r.rollDeck),
+        recipe: {id: r.id, name: r.name, ings: ings(r), goal: r.goal, roll: L.rollWords(lib, r.stat, r.rollDeck),
           liquid: (r.colors && r.colors.final) || BENCH_COLORS.final, rules: r.rules, looks: r.looks, extras: r.extras},
         lists: {benches: app.benches.map(function (b) { return b.name; }), skills: app.skills, items: app.itemList.map(function (it) { return it.name; }), marks: [],
           recipes: R.filter(function (x) { return x !== r; }).map(function (x) { return x.name; }), tags: lib.tags,
           tables: app.tables.map(function (t) { return t.name; }), tableRows: tableRows()},
-        save: function (data) { want(r, 'rules', data); }
+        save: function (data) {
+          // A template puts a new copy of the recipe in the list.
+          data.mats = rulesMats;
+          want(R.filter(function (x) { return x.id === r.id; })[0] || r, 'rules', data);
+        }
       };
       box.appendChild(rulesEl);
       Chronicle.mountWidget(rulesEl);

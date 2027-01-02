@@ -336,7 +336,7 @@ var lookupWhats = []struct{ what, keys, brief string }{
 	{"note", "`name` (its title); optional `page` (for a jot), `by` (the writer), `folder`, `night` and `pick` (newest or oldest) when titles repeat", "one note's full text"},
 	{"house-rules", "optional `name` (one chapter's title)", "the house-rules chapters, whole while they fit in one answer; a longer rulebook lists every title, and `name` reads any one chapter"},
 	{"system-entries", "optional `field` (e.g. ancestry, kit, race) and `name` (part of an entry's name)", "the game system's entries for a character field, narrowed to those whose name holds `name`; without `field`, the fields that have entries"},
-	{"encounters", "optional `page`", "the fights planned on pages, written as encounter blocks, with the version that plays now, any creature Foundry can't place and the EV written on the creature pages added up (owner and co-DM only)"},
+	{"encounters", "optional `page`", "the fights planned on pages, written as encounter blocks, with the version that plays now, any creature Foundry can't place and the creatures' EV added up, from their pages or from Foundry (owner and co-DM only)"},
 	{"tests", "optional `page`", "the montages and other tests on pages, their results and the one recorded, which pick encounter versions (owner and co-DM only)"},
 	{"trackers", "optional `page`", "the counters, steps and clocks kept on pages, hidden ones included: each one's value, what it means now and its latest changes (owner and co-DM only)"},
 	{"foundry-monsters", "optional `name` (part of a name), `level` and `role`", "the monsters Foundry can place: its world's actors and its compendiums', with level, role and EV (owner and co-DM only)"},
@@ -749,7 +749,34 @@ func (run *lookupRun) relationsOf(e *entities.Entity) ([]relations.Relation, err
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	if run.director() {
+		return out, nil
+	}
+	return relations.WithoutKeptItems(run.ctx, run, run.campaignID, run.a.UserID, out)
+}
+
+// KeptItemHolders implements relations.ItemKeeper over the pages the Actor
+// can see.
+func (run *lookupRun) KeptItemHolders(ctx context.Context, _, userID string, ids []string) (map[string]bool, error) {
+	pages, err := run.visiblePages()
+	if err != nil {
+		return nil, err
+	}
+	var holders []*entities.Entity
+	kept := map[string]bool{}
+	for _, id := range ids {
+		kept[id] = true
+	}
+	for i := range pages {
+		if kept[pages[i].ID] {
+			delete(kept, pages[i].ID)
+			holders = append(holders, &pages[i])
+		}
+	}
+	for id := range entities.KeptItemHolders(ctx, run.l.Pages, userID, holders...) {
+		kept[id] = true
+	}
+	return kept, nil
 }
 
 // ---- pages ----

@@ -2,6 +2,7 @@ package encounters
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -152,10 +153,34 @@ func (m *memFightRepo) Upsert(_ context.Context, _ string, row FightRow, keep in
 	return row.ID, row.Status, nil
 }
 
+func (m *memFightRepo) StatusOf(_ context.Context, _, origin, key string) (string, error) {
+	for _, r := range m.rows {
+		if r.Origin == origin && r.OriginKey == key {
+			return r.Status, m.fail
+		}
+	}
+	return "", m.fail
+}
+
+func (m *memFightRepo) Alongside(_ context.Context, _, origin, encounterID string, from, to time.Time, limit int) ([]FightKey, error) {
+	var out []FightKey
+	for _, r := range m.rows {
+		if r.Origin == origin || r.Status != FightEnded || r.EndedAt == nil || !r.StartedAt.Before(to) || !r.EndedAt.After(from) ||
+			(encounterID != "" && r.EncounterID != "" && r.EncounterID != encounterID) || len(out) == limit {
+			continue
+		}
+		out = append(out, FightKey{Origin: r.Origin, Key: r.OriginKey})
+	}
+	return out, m.fail
+}
+
 func (m *memFightRepo) Find(_ context.Context, _ string, f FightFilter, limit int) ([]FightRow, error) {
 	var out []FightRow
 	for _, r := range m.rows {
 		if f.Name != "" && !strings.Contains(strings.ToLower(r.Name), strings.ToLower(f.Name)) {
+			continue
+		}
+		if !f.From.IsZero() && (r.StartedAt.Before(f.From) || !r.StartedAt.Before(f.To)) {
 			continue
 		}
 		if !f.Day.IsZero() && r.StartedAt.Format("2006-01-02") != f.Day.Format("2006-01-02") {
@@ -167,6 +192,23 @@ func (m *memFightRepo) Find(_ context.Context, _ string, f FightFilter, limit in
 		}
 	}
 	return out, nil
+}
+
+func (m *memFightRepo) SetOutcome(_ context.Context, _, id, outcome string) (bool, error) {
+	for i, r := range m.rows {
+		if r.ID != id {
+			continue
+		}
+		var d fightDoc
+		if err := json.Unmarshal(r.Data, &d); err != nil {
+			return false, err
+		}
+		d.Outcome = outcome
+		var err error
+		m.rows[i].Data, err = json.Marshal(d)
+		return true, err
+	}
+	return false, nil
 }
 
 func newFightSvc() (*fightRecordService, *memFightRepo) {
@@ -636,6 +678,89 @@ func TestIsDeadlock(t *testing.T) {
 	for _, tt := range tests {
 		if got := isDeadlock(tt.err); got != tt.want {
 			t.Errorf("%s: %v", tt.name, got)
+		}
+	}
+}
+
+type heardFights []EndedFight
+
+func (h *heardFights) FightOver(_ string, f EndedFight) { *h = append(*h, f) }
+
+// Foundry reports a fight over and over; only the report that ends it says so,
+// and a world catching up on an old fight says nothing.
+func TestFightRecordSaysOnceThatAFightIsOver(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newFightSvc()
+	var heard heardFights
+	s.SetOverListener(&heard)
+	body := func(status, ended string) []byte {
+		if ended != "" {
+			ended = `"endedAt":"` + ended + `",`
+		}
+		return []byte(`{"name":"Den","status":"` + status + `","startedAt":"2026-02-20T19:00:00Z",` + ended + `"round":3,"combatants":[
+			{"key":"a","name":"Wolf","side":"enemies","hidden":false,"pageId":"wolf","down":true},{"key":"b","name":"Elk","side":"enemies","hidden":false,"pageId":"elk"},
+			{"key":"c","name":"Stray","side":"enemies","hidden":false,"down":true}],"events":[]}`)
+	}
+	for _, step := range []struct {
+		key, status, ended string
+		want               int
+	}{
+		{"f1", "running", "", 0}, {"f1", "ended", "", 1}, {"f1", "ended", "", 1}, {"f1", "running", "", 1},
+		{"old", "ended", "2026-02-20T22:00:00Z", 1}, {"f2", "ended", "2026-03-01T21:00:00Z", 2},
+	} {
+		if _, err := s.Put(ctx, "c1", step.key, body(step.status, step.ended)); err != nil {
+			t.Fatal(err)
+		}
+		if len(heard) != step.want {
+			t.Fatalf("after %+v heard %d, want %d", step, len(heard), step.want)
+		}
+	}
+	if f := heard[0]; f.Name != "Den" || len(f.Creatures) != 2 || f.Creatures[0].Down != 1 || f.Creatures[1].Down != 0 {
+		t.Errorf("heard %+v", f)
+	}
+}
+
+// A fight run in the Fight tab and in Foundry at once is over twice; the second
+// report names the first, whichever program it came from. The same encounter
+// fought again later the same evening is another fight.
+func TestFightOverNamesTheOtherProgramsReport(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newFightSvc()
+	var heard heardFights
+	s.SetOverListener(&heard)
+	day := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	at := func(h, m int) time.Time { return day.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute) }
+	chronicle := func(enc string, from, to time.Time) []string {
+		t.Helper()
+		run := &Run{EncounterID: enc, Name: "Den", StartedAt: &from}
+		if err := s.SaveRun(ctx, "c1", run, to); err != nil {
+			t.Fatal(err)
+		}
+		return s.OtherReports(ctx, "c1", FightOriginChronicle, fightFromRun(run, to))
+	}
+	foundry := func(key, enc string, from, to time.Time) []string {
+		t.Helper()
+		body := `{"name":"Den","encounterId":"` + enc + `","status":"ended","startedAt":"` + from.Format(time.RFC3339) + `","endedAt":"` + to.Format(time.RFC3339) + `","round":3,"combatants":[],"events":[]}`
+		if _, err := s.Put(ctx, "c1", key, []byte(body)); err != nil {
+			t.Fatal(err)
+		}
+		return heard[len(heard)-1].Also
+	}
+	first := "chronicle:" + runFightKey(&Run{EncounterID: "den"}, at(15, 0))
+	for _, step := range []struct {
+		name string
+		got  []string
+		want string
+	}{
+		{"the first report names nobody", chronicle("den", at(14, 0), at(15, 0)), ""},
+		{"Foundry's of the same fight, without its encounter", foundry("f1", "", at(14, 5), at(15, 20)), first},
+		{"the encounter fought again", chronicle("den", at(16, 0), at(17, 0)), ""},
+		{"Foundry reports first", foundry("f2", "elk", at(18, 0), at(19, 0)), ""},
+		{"then Chronicle", chronicle("elk", at(17, 55), at(19, 30)), "foundry:f2"},
+		{"a different encounter at the same time", chronicle("bear", at(18, 0), at(19, 0)), ""},
+	} {
+		if got := strings.Join(step.got, " "); got != step.want {
+			t.Errorf("%s: names %q, want %q", step.name, got, step.want)
 		}
 	}
 }

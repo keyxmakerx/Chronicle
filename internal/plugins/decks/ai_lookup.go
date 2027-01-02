@@ -88,6 +88,15 @@ func rulesIn(s Settings) string {
 	if s.Discard {
 		parts = append(parts, "players may discard from their own hand")
 	}
+	if s.Slip {
+		parts = append(parts, "players may slip a card from their hand to another hero (slip yes)")
+	}
+	if s.Peek {
+		parts = append(parts, "players may peek at a face-down card they hold, unless everyone is in the same room (peek yes)")
+	}
+	if s.ShowAll {
+		parts = append(parts, "a card a player shows is seen by every player (show_everyone yes)")
+	}
 	if s.FightDeal > 0 {
 		parts = append(parts, fmt.Sprintf("each hero holds %d %s from it when a fight starts (fight_deal %d)", s.FightDeal, plural(s.FightDeal, "card", "cards"), s.FightDeal))
 	}

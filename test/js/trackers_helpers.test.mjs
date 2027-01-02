@@ -178,3 +178,26 @@ test('player picks: new ticks only look, unticking removes, whoBody sends ids on
   assert.deepEqual(plain(H.whoBody('players', undefined)), { visibility: 'players', players: [] });
   assert.deepEqual(plain(H.whoBody('everyone', list)), { visibility: 'everyone' });
 });
+
+test("a Director reads why players don't see a tracker the page's layout keeps", () => {
+  const { H } = load();
+  assert.equal(H.keptLine({ visibility: 'everyone', layoutKeeps: true }), "Players don't see this: the page's layout keeps it");
+  assert.equal(H.keptLine({ visibility: 'everyone' }), '');
+});
+
+test('a tug of war is made from two named sides and says which one leads', () => {
+  const { H } = load();
+  const body = H.kindBody({ name: 'The gate', shape: 'pull', left: 'Wardens: it stays shut', right: 'Smugglers', pulls: '5' });
+  assert.deepEqual(plain(body.steps), [{ name: 'Wardens', text: 'it stays shut' }, { name: 'Smugglers', text: '' }]);
+  assert.equal(body.max, 5);
+  assert.ok(H.kindBody({ name: 'x', shape: 'pull', left: 'Wardens', right: ' ', pulls: '5' }).error);
+  assert.ok(H.kindBody({ name: 'x', shape: 'pull', left: 'A', right: 'B', pulls: '13' }).error);
+
+  const t = { shape: 'pull', steps: body.steps, min: -5, max: 5, value: -2 };
+  assert.equal(H.valueLabel(t), 'Wardens by 2');
+  assert.equal(H.pullAt(t, 0), 'even');
+  assert.equal(H.change(t, { op: 'add', amount: 1 }), 'Smugglers: 1 pull');
+  assert.equal(H.change(t, { op: 'set', amount: -3 }), 'set to Wardens by 3');
+  assert.equal(H.canStep(t, -1), true);
+  assert.equal(H.canStep({ ...t, value: -5 }, -1), false);
+});

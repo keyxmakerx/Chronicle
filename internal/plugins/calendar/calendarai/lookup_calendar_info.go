@@ -380,6 +380,9 @@ func (run *lookupRun) weatherKinds() (LookupAnswer, error) {
 					if k.Look != nil && k.Look.Effect != "" {
 						line += ", drawn as " + k.Look.Effect
 					}
+					if k.Look != nil && k.Look.Tint != "" {
+						line += ", coloured " + k.Look.Tint
+					}
 					if k.Magic {
 						line += ", magical"
 					}

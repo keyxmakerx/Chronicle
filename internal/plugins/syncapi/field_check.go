@@ -51,7 +51,8 @@ func checkFieldPatch(defs []entities.FieldDefinition, systemKeys map[string]bool
 		}
 		def, declared := byKey[k]
 		if !declared {
-			if !systemKeys[k] {
+			// The mount mark is core, declared by no category.
+			if !systemKeys[k] && k != entities.RideableFieldKey {
 				problems = append(problems, fmt.Sprintf("%q is not one of this category's fields", k))
 			}
 			continue

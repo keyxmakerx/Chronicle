@@ -11,7 +11,8 @@
  * Per person, remembered in this browser: which section each leaf shows and
  * how dice are drawn (quick 2D, rune 3D or numbers only; a new player starts
  * on the table's choice). Kept with their account (GET/PUT my-dice), when the
- * Director allows it: their own rune set, colour and crit animations. Every
+ * Director allows it: a theme or their own rune set, its colour, and a mix of
+ * crit animations each roll plays one of. Every
  * roll carries the dice the server settled for its roller (rollerDice), and
  * every screen throws it in them (roll_dice.js).
  */
@@ -34,6 +35,8 @@
   var SECTION_NAME = { rolls: 'Rolls', hand: 'Hand', tonight: 'Tonight', dice: 'My dice' };
   var LOOKS = [['quick', 'Quick 2D'], ['rune', 'Rune 3D'], ['none', 'Numbers only']];
   var QUICK = [4, 6, 8, 10, 12, 20];
+  // Picture sizes in CSS pixels: a theme card's die and a die tile's.
+  var THEME_PX = 44, DIE_PX = 40;
   // A game with a power roll puts its own dice first; the rest wait behind "Other dice".
   var POWER_QUICK = [10, 6, 3];
   // Rune dice come in these sizes; any other die plays as quick 2D.
@@ -129,6 +132,11 @@
     this.personal = readPicks('');
     this.pickErr = '';
     this.cat = null;
+    // Whether the crit shelves are open; first drawn open when the person has a mix of their own.
+    this.mixOpen = null;
+    // Die pictures by set|colour|px, and the ones asked for.
+    this.pics = {};
+    this.picAsked = {};
     // The game system's power roll and this person's hero (power_roll.js does the math).
     this.power = null;
     this.step = 0;
@@ -282,6 +290,7 @@
     C.apiFetch(this.base + '/my-dice').then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
       if (!m || !self.alive) return;
       self.personal = fromServer(m.pick);
+      self.mixOpen = null;
       var old = readPicks(store(local));
       var hasOld = !!(old.set || old.colour || old.succ || old.fail);
       if (hasOld && !self.hasPicks() && m.mayPick) {
@@ -336,15 +345,27 @@
     return readPicks(JSON.stringify({ set: p.set, colour: p.colour, succ: p.critSucc, fail: p.critFail }));
   }
 
-  // Picks as JSON: only known keys, as strings shaped like a dice key.
+  // Picks as JSON: only known keys, as strings shaped like a dice key. A crit is a mix: keys
+  // joined by commas, as the server stores it.
   function readPicks(raw) {
     var out = { set: '', colour: '', succ: '', fail: '' };
     try {
       var o = JSON.parse(raw || '{}');
-      Object.keys(out).forEach(function (k) { if (typeof o[k] === 'string' && /^[a-z0-9-]{0,24}$/.test(o[k])) out[k] = o[k]; });
+      Object.keys(out).forEach(function (k) {
+        var shape = k === 'succ' || k === 'fail' ? /^[a-z0-9,-]{0,255}$/ : /^[a-z0-9-]{0,24}$/;
+        if (typeof o[k] === 'string' && shape.test(o[k])) out[k] = o[k];
+      });
     } catch (e) { /* nothing remembered */ }
     return out;
   }
+  // A mix's keys, in order, without blanks or repeats.
+  function mixKeys(s) {
+    var out = [];
+    String(s || '').split(',').forEach(function (k) { if (k && out.indexOf(k) < 0) out.push(k); });
+    return out;
+  }
+  // One crit of a mix, at random: a roll plays one.
+  function oneOf(list) { return list.length ? list[Math.floor(Math.random() * list.length)] : ''; }
   Table.prototype.hasPicks = function () {
     var p = this.personal;
     return !!(p.set || p.colour || p.succ || p.fail);
@@ -374,10 +395,53 @@
     });
   };
 
-  // The campaign's own 3D dice. An empty name is the default, which dice.js fills in.
+  // The campaign's own 3D dice. An empty name is the default, which dice.js fills in. A crit is
+  // one of the campaign's mix, or of its theme's own, picked at random as the server does.
   Table.prototype.campDice = function () {
-    var c = this.camp || {};
-    return { set: c.diceSet || '', colour: c.diceColour || '', succ: c.critSucc || '', fail: c.critFail || '', quality: c.quality || '' };
+    var c = this.camp || {}, set = c.diceSet || '';
+    return { set: set, colour: c.diceColour || '', succ: oneOf(this.baseMix('succ', set)), fail: oneOf(this.baseMix('fail', set)), quality: c.quality || '' };
+  };
+
+  // ---------- Themes and crit mixes (the server's rules in themes.go, repeated to draw them) ----------
+
+  // The theme a set belongs to, from the settings answer, or null.
+  Table.prototype.themeOf = function (set) {
+    return ((this.camp && this.camp.themes) || []).filter(function (t) { return t.set === set; })[0] || null;
+  };
+  // Whether a crit may play on set: a crit kept to a theme plays only on that theme's set.
+  Table.prototype.critAllowed = function (key, set) {
+    return !((this.camp && this.camp.themes) || []).some(function (t) {
+      return t.only && t.set !== set && ((t.succ || []).indexOf(key) >= 0 || (t.fail || []).indexOf(key) >= 0);
+    });
+  };
+  // The part of a mix that may play on set.
+  Table.prototype.playable = function (mix, set) {
+    var self = this;
+    return mixKeys(mix).filter(function (k) { return self.critAllowed(k, set); });
+  };
+  // The set this person's rolls are thrown in ('' is the engine's default).
+  Table.prototype.effSet = function () {
+    var c = this.camp || {}, p = this.personal;
+    return c.playersPick && p.set && this.offered(p.set) ? p.set : (c.diceSet || '');
+  };
+  // What plays on set when the person has no mix of their own: the campaign's mix where the set is
+  // unthemed or is the campaign's own, else the theme's own. Empty leaves the engine's default.
+  Table.prototype.baseMix = function (kind, set) {
+    var c = this.camp || {}, th = this.themeOf(set);
+    if (!th || set === (c.diceSet || '')) {
+      var camp = this.playable(kind === 'succ' ? c.critSucc : c.critFail, set);
+      if (camp.length) return camp;
+    }
+    return th ? (th[kind] || []).slice() : [];
+  };
+  // The person's own mix for kind, where it has a crit that may play on their set.
+  Table.prototype.ownMix = function (kind) {
+    return this.camp && this.camp.playersPick ? this.playable(this.personal[kind], this.effSet()) : [];
+  };
+  // The crits one of which plays on each of this person's rolls.
+  Table.prototype.mixOf = function (kind) {
+    var own = this.ownMix(kind);
+    return own.length ? own : this.baseMix(kind, this.effSet());
   };
 
   // Whether the Director has put a set on the shelf for players; none listed means all.
@@ -388,12 +452,12 @@
 
   // The dice for this person's own rolls: their picks where the Director lets players pick
   // (a set that is no longer offered falls back to the campaign's, colour with it), else the campaign's.
+  // Each crit is one of their mix, picked when the look is made.
   Table.prototype.myDice = function () {
     var out = this.campDice(), p = this.personal;
-    if (!this.camp || !this.camp.playersPick) return out;
-    if (p.set && this.offered(p.set)) { out.set = p.set; out.colour = p.colour; }
-    if (p.succ) out.succ = p.succ;
-    if (p.fail) out.fail = p.fail;
+    if (this.camp && this.camp.playersPick && p.set && this.offered(p.set)) { out.set = p.set; out.colour = p.colour; }
+    out.succ = oneOf(this.mixOf('succ'));
+    out.fail = oneOf(this.mixOf('fail'));
     return out;
   };
 
@@ -405,8 +469,12 @@
 
   // The page-wide look for this person's rolls from other places (shop, crafting, hero builder).
   // Only an explicit false turns crit effects off (see dice.js withTable), so the field is left out while they are on.
+  // Its crits are read afresh each time, so each roll from elsewhere plays one of the mix too.
   Table.prototype.applyDice = function () {
-    var t = this.myDice();
+    var self = this, t = this.myDice();
+    ['succ', 'fail'].forEach(function (kind) {
+      Object.defineProperty(t, kind, { enumerable: true, configurable: true, get: function () { return oneOf(self.mixOf(kind)); } });
+    });
     if (!this.crits) t.crits = false;
     C.diceTable = t;
   };
@@ -427,6 +495,7 @@
       if (self.wsSeen) {
         W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
         W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
+        W.dispatchEvent(new CustomEvent('chronicle:hands-stale'));
       }
       self.wsSeen = true;
       // Rolls made while the socket was down are in the log, not replayed.
@@ -446,10 +515,19 @@
       // their own view.
       if (msg && msg.type === 'fight.changed') W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
       if (msg && (msg.type === 'trackers.stale' || msg.type === 'trackers.changed')) W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
+      // A player's raised hand went up or came down (raised_hand.js).
+      if (msg && msg.type === 'hand.changed') W.dispatchEvent(new CustomEvent('chronicle:hand-changed', { detail: msg.payload || null }));
       // Carries nothing: the hand and the hero strips fetch their own view.
       if (msg && msg.type === 'decks.changed') W.dispatchEvent(new CustomEvent('chronicle:decks-changed'));
       // Directors only; carries nothing, the moments panel fetches its own list.
       if (msg && msg.type === 'decks.moment') W.dispatchEvent(new CustomEvent('chronicle:decks-moment'));
+      // Carry nothing: the slip on a hero's page and the Director's list of
+      // benches read their own view. A slip showing a result waits for Done.
+      if (msg && msg.type === 'crafting.turn' && W.htmx) {
+        var slot = document.querySelector('[data-craft-turn]');
+        if (slot && !slot.querySelector('[data-crt-busy]')) W.htmx.trigger(slot, 'craft-turn');
+      }
+      if (msg && msg.type === 'crafting.benches' && W.htmx) W.htmx.trigger(document.body, 'crafting-benches');
       // The DM team only; carries nothing, above all not who asked.
       if (msg && msg.type === 'table.pause' && self.pauseTeam) self.loadPause();
       // An ask to the Director was made, answered or taken back; carries only
@@ -1209,33 +1287,220 @@
     return out;
   };
 
-  // The person's own rune dice: a die, its colour and the two crit animations, each starting on
-  // "the campaign's". Needs the catalogue, which the first draw asks for.
+  // The person's own rune dice: a theme or no theme, the die's colour, and the mix of 20s and 1s
+  // each roll plays one of. Needs the catalogue, which the first draw asks for.
   Table.prototype.pickHTML = function () {
-    var self = this;
     if (!this.camp) return '';
     if (!this.camp.playersPick) return '<p class="tt-from">Your ' + esc(this.gm) + ' has set everyone’s dice.</p>';
     if (!this.cat) { this.loadCatalogue(); return '<p class="tt-from">Reading the dice…</p>'; }
-    var p = this.personal, cat = this.cat;
-    var sets = cat.sets.filter(function (x) { return self.offered(x.key); });
-    var set = sets.filter(function (x) { return x.key === p.set; })[0];
-    var opt = function (v, name, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(name) + '</option>'; };
-    var sel = function (id, label, body) {
-      return '<label class="tt-pick"><span class="tt-from">' + label + '</span><select class="tt-mode" data-tt-dpick="' + id + '">' + body + '</select></label>';
-    };
+    var set = this.curSet(), th = this.themeOf(set);
+    var own = this.ownMix('succ').length > 0 || this.ownMix('fail').length > 0;
+    // A mix of their own opens the shelves, so the line above them is never wrong.
+    if (this.mixOpen === null) this.mixOpen = own;
     var out = '<div class="tt-picks"><div><p class="tt-k">Your rune dice</p><p class="tt-from">Your rolls are thrown in these on everyone’s screen. Saved with your account.</p></div>';
     if (this.pickErr) out += '<p class="tt-ferr" role="alert">' + esc(this.pickErr) + '</p>';
-    out += sel('set', 'Die', opt('', 'The campaign’s die', set ? p.set : '') + sets.map(function (x) { return opt(x.key, x.name, p.set); }).join(''));
-    if (set) {
-      var col = set.colours.some(function (c) { return c.key === p.colour; }) ? p.colour : set.colours[0].key;
-      out += sel('colour', 'Colour', set.colours.map(function (c) { return opt(c.key, c.name, col); }).join(''));
+    out += this.themesHTML(set, th);
+    if (!th) out += this.diesHTML(set);
+    out += this.coloursHTML(set);
+    if (!this.mixOpen) {
+      out += '<p class="tt-from">' + (own ? 'A different 20 or 1 from your own mix plays on each roll.' : th ? 'A different 20 or 1 from the theme plays on each roll.' : 'Plays the campaign’s 20s and 1s.') + '</p>';
     }
-    var crit = function (id, label, list) {
-      return sel(id, label, opt('', 'The campaign’s', p[id]) + list.map(function (c) { return opt(c.key, c.name, p[id]); }).join(''));
-    };
-    out += crit('succ', 'Crit success', cat.crits.succ) + crit('fail', 'Crit fail', cat.crits.fail);
-    if (this.hasPicks()) out += '<button type="button" class="tt-quiet" data-tt-picks-reset>Use the campaign’s dice</button>';
+    out += '<div class="tt-try"><button type="button" class="tt-quiet" data-tt-trycrit="succ">Try a 20</button><button type="button" class="tt-quiet" data-tt-trycrit="fail">Try a 1</button></div>' +
+      '<button type="button" class="tt-quiet tt-mix" data-tt-mix data-tt-fk="mix" aria-expanded="' + !!this.mixOpen + '" aria-controls="tt-mixbox">Mix and match <span aria-hidden="true">›</span></button>';
+    if (this.mixOpen) out += this.mixHTML(set, th, own);
     return out + '</div>';
+  };
+
+  // Number words for what a theme brings: "two 20s, three 1s".
+  var NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  function countOf(n, what) { return (NUMBER[n] || String(n)) + ' ' + what + (n === 1 ? '' : 's'); }
+
+  // Catalogue entries, and the set the picker shows (the engine's default for an empty one).
+  Table.prototype.setInfo = function (key) {
+    return this.cat.sets.filter(function (x) { return x.key === key; })[0] || this.cat.sets[0];
+  };
+  Table.prototype.curSet = function () { return this.effSet() || (this.cat.defaults && this.cat.defaults.set) || this.cat.sets[0].key; };
+  // The colour a set is drawn in for this person: on their set, the one they or the campaign
+  // chose; on any other, the one picking that set would give.
+  Table.prototype.colourOf = function (key) {
+    var x = this.setInfo(key), c = this.camp || {}, p = this.personal, want = '';
+    if (key === this.curSet()) want = c.playersPick && p.set && this.offered(p.set) ? p.colour : c.diceColour;
+    var def = this.cat.defaults && this.cat.defaults.colour;
+    return x.colours.filter(function (o) { return o.key === want; })[0] || x.colours.filter(function (o) { return o.key === def; })[0] || x.colours[0];
+  };
+  // The unthemed sets on offer, and the one "No theme" leads to: the campaign's die where it
+  // has no theme, else the first of them.
+  Table.prototype.plainSets = function () {
+    var self = this;
+    return this.cat.sets.filter(function (x) { return !self.themeOf(x.key) && self.offered(x.key); });
+  };
+  Table.prototype.plainTarget = function () {
+    var camp = (this.camp && this.camp.diceSet) || (this.cat.defaults && this.cat.defaults.set) || '', plain = this.plainSets();
+    return plain.some(function (x) { return x.key === camp; }) ? camp : (plain[0] ? plain[0].key : '');
+  };
+
+  // A die's picture, drawn once by the engine and kept for the page. '' until it arrives, when
+  // every picture waiting on it is filled; without WebGL the tile keeps its name alone.
+  Table.prototype.pic = function (set, colour, px) {
+    var key = set + '|' + colour + '|' + px, self = this, d = C.dice;
+    if (this.pics[key]) return this.pics[key];
+    if (!this.picAsked[key] && d && typeof d.portrait === 'function') {
+      this.picAsked[key] = true;
+      d.portrait({ set: set, colour: colour, value: 20, px: px }).then(function (url) {
+        self.pics[key] = url;
+        $$('img[data-tt-pic]').forEach(function (im) { if (im.getAttribute('data-tt-pic') === key) { im.src = url; im.classList.add('tt-in'); } });
+      }, function () { /* the name stands alone */ });
+    }
+    return '';
+  };
+  function picImg(key, url) {
+    return '<img alt="" draggable="false" data-tt-pic="' + esc(key) + '"' + (url ? ' class="tt-in" src="' + esc(url) + '"' : '') + '>';
+  }
+  Table.prototype.picFor = function (set, px) {
+    var col = this.colourOf(set).key;
+    return picImg(set + '|' + col + '|' + px, this.pic(set, col, px));
+  };
+
+  // One choice in a radiogroup: a button that reads as a radio, reached by arrows, one tab stop.
+  function radio(cls, on, attrs, body) {
+    return '<button type="button" class="' + cls + '" role="radio" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '" ' + attrs + '>' + body + '</button>';
+  }
+
+  // The themes as cards: "No theme" first, then each themed set on offer, with what it brings.
+  Table.prototype.themesHTML = function (set, th) {
+    var self = this, cards = '';
+    if (this.plainSets().length) {
+      var to = th ? this.plainTarget() : set;
+      cards += radio('tt-theme', !th, 'data-tt-theme="" data-tt-fk="theme:"', this.picFor(to, THEME_PX) +
+        '<span><b>No theme</b><small>Any die, with the campaign’s 20s and 1s</small></span>');
+    }
+    ((this.camp && this.camp.themes) || []).forEach(function (t) {
+      if (!self.offered(t.set) || !self.cat.sets.some(function (x) { return x.key === t.set; })) return;
+      var brings = (t.note ? t.note + ' · ' : '') + countOf((t.succ || []).length, '20') + ', ' + countOf((t.fail || []).length, '1');
+      cards += radio('tt-theme', !!th && th.set === t.set, 'data-tt-theme="' + esc(t.set) + '" data-tt-fk="theme:' + esc(t.set) + '"', self.picFor(t.set, THEME_PX) +
+        '<span><b>' + esc(self.setInfo(t.set).name) + '</b><small>' + esc(brings) + '</small></span>');
+    });
+    return '<div class="tt-themes" role="radiogroup" aria-label="Theme">' + cards + '</div>';
+  };
+
+  // With no theme, the die itself: every unthemed set on offer.
+  Table.prototype.diesHTML = function (set) {
+    var self = this, plain = this.plainSets();
+    var tiles = plain.map(function (x) {
+      return radio('tt-dtile', x.key === set, 'data-tt-die="' + esc(x.key) + '" data-tt-fk="die:' + esc(x.key) + '"', self.picFor(x.key, DIE_PX) + '<span>' + esc(x.name) + '</span>');
+    }).join('');
+    return '<div class="tt-dies"><p class="tt-shelf-h" aria-hidden="true">Die <span>' + plain.length + (plain.length === 1 ? ' die' : ' dice') + '</span></p>' +
+      '<div class="tt-dgrid" role="radiogroup" aria-label="Die">' + tiles + '</div></div>';
+  };
+
+  // A colour dot wears the colourway's own swatch; only hex colours reach the style.
+  function hexOr(c, d) { return /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : d; }
+  Table.prototype.coloursHTML = function (set) {
+    var x = this.setInfo(set), cur = this.colourOf(set).key;
+    var dots = x.colours.map(function (c) {
+      var g = c.swatch || [], a = hexOr(g[0], '#9ca3af'), b = hexOr(g[g.length - 1], a);
+      return '<button type="button" data-tt-colour="' + esc(c.key) + '" data-tt-fk="colour:' + esc(c.key) + '" aria-pressed="' + (c.key === cur) + '" aria-label="' + esc(c.name) + '" title="' + esc(c.name) + '" style="--c:linear-gradient(135deg,' + a + ',' + b + ')"></button>';
+    }).join('');
+    return '<div class="tt-cols"><span class="tt-from" id="tt-cols-h">Colour</span><span class="tt-dots" role="group" aria-labelledby="tt-cols-h">' + dots + '</span></div>';
+  };
+
+  // The two shelves, opened by Mix and match.
+  Table.prototype.mixHTML = function (set, th, own) {
+    return '<div class="tt-mixbox" id="tt-mixbox"><p class="tt-from"><b class="tt-own">Your own mix.</b> Each roll plays one of the ticked ones at random. Tick one to always see it.</p>' +
+      this.shelfHTML('succ', 'Your 20s', set, th) + this.shelfHTML('fail', 'Your 1s', set, th) +
+      '<button type="button" class="tt-quiet" data-tt-mixreset' + (own ? '' : ' disabled') + '>' + (th ? 'Back to the theme’s own' : 'Back to the campaign’s own') + '</button></div>';
+  };
+
+  // The ticked crits as shown: the mix that plays, or the engine's default when none is set.
+  Table.prototype.shownMix = function (kind) {
+    var mix = this.mixOf(kind), def = this.cat.defaults && this.cat.defaults[kind];
+    return mix.length ? mix : (def ? [def] : []);
+  };
+
+  // A shelf of still pictures, each ticked or not. Only crits that may play on the set are
+  // offered; the theme's own come first, named by the theme.
+  Table.prototype.shelfHTML = function (kind, label, set, th) {
+    var self = this, shown = this.shownMix(kind), mine = th ? th[kind] || [] : [];
+    var list = this.cat.crits[kind].filter(function (c) { return self.critAllowed(c.key, set); });
+    list = list.filter(function (c) { return mine.indexOf(c.key) >= 0; }).concat(list.filter(function (c) { return mine.indexOf(c.key) < 0; }));
+    var ticked = list.filter(function (c) { return shown.indexOf(c.key) >= 0; }).length;
+    var tag = th ? '<small>' + esc(this.setInfo(th.set).name) + '</small>' : '';
+    var tiles = list.map(function (c) {
+      var on = shown.indexOf(c.key) >= 0, last = on && ticked === 1;
+      return '<button type="button" class="tt-ctile" data-tt-crit="' + kind + '" data-tt-key="' + esc(c.key) + '" data-tt-fk="crit:' + kind + ':' + esc(c.key) + '" aria-pressed="' + on + '"' +
+        (last ? ' aria-disabled="true" title="' + esc(c.name) + ' (keep one ticked)"' : ' title="' + esc(c.name) + '"') + '>' +
+        (c.still ? '<img alt="" loading="lazy" draggable="false" src="' + esc(c.still) + '">' : '<span class="tt-ctile-pic"></span>') +
+        '<span class="tt-ctile-n">' + esc(c.name) + (mine.indexOf(c.key) >= 0 ? tag : '') + '</span></button>';
+    }).join('');
+    return '<div class="tt-shelf"><p class="tt-shelf-h" id="tt-sh-' + kind + '">' + label + ' <span>shuffle ' + ticked + ' of ' + list.length + '</span></p>' +
+      '<div class="tt-cgrid" role="group" aria-labelledby="tt-sh-' + kind + '">' + tiles + '</div></div>';
+  };
+
+  // ---------- Picking ----------
+
+  // A pick starts from what is saved, is drawn at once, and goes back with the server's reason if
+  // refused (savePicks).
+  Table.prototype.repick = function (next) {
+    var was = readPicks(JSON.stringify(this.personal));
+    this.personal = next;
+    this.savePicks(null, was);
+    this.renderSection('dice');
+  };
+  // A theme brings its own 20s and 1s, so choosing one starts the mix afresh.
+  Table.prototype.pickTheme = function (key) {
+    var th = this.themeOf(this.curSet());
+    if (key ? th && th.set === key : !th) return;
+    var to = key;
+    if (!key) {
+      // No theme on the campaign's own die follows it.
+      to = this.plainTarget();
+      if (to === ((this.camp && this.camp.diceSet) || (this.cat.defaults && this.cat.defaults.set))) to = '';
+    }
+    this.repick({ set: to, colour: '', succ: '', fail: '' });
+  };
+  Table.prototype.pickDie = function (key) {
+    if (key === this.curSet()) return;
+    var camp = (this.camp && this.camp.diceSet) || (this.cat.defaults && this.cat.defaults.set);
+    var p = readPicks(JSON.stringify(this.personal));
+    p.set = key === camp ? '' : key;
+    p.colour = '';
+    this.repick(p);
+  };
+  // A colour belongs to its die, so the die is saved with it.
+  Table.prototype.pickColour = function (key) {
+    var p = readPicks(JSON.stringify(this.personal));
+    p.set = this.curSet();
+    p.colour = key;
+    this.repick(p);
+  };
+  // Ticking or unticking one crit of the mix. The mix starts from what plays now; at least one
+  // stays ticked, and a mix that is just what plays without one is saved as none.
+  Table.prototype.toggleCrit = function (kind, key) {
+    var set = this.curSet(), cur = this.shownMix(kind);
+    var next = cur.indexOf(key) >= 0 ? cur.filter(function (k) { return k !== key; }) : cur.concat([key]);
+    if (!next.length || !this.critAllowed(key, set)) return;
+    var base = this.baseMix(kind, set), def = this.cat.defaults && this.cat.defaults[kind];
+    if (!base.length && def) base = [def];
+    var same = next.length === base.length && next.every(function (k) { return base.indexOf(k) >= 0; });
+    var p = readPicks(JSON.stringify(this.personal));
+    p[kind] = same ? '' : this.cat.crits[kind].map(function (c) { return c.key; }).filter(function (k) { return next.indexOf(k) >= 0; }).join(',');
+    this.repick(p);
+  };
+  Table.prototype.resetMix = function () {
+    var p = readPicks(JSON.stringify(this.personal));
+    p.succ = ''; p.fail = '';
+    this.repick(p);
+    var m = $('[data-tt-mix]');
+    if (m) m.focus({ preventScroll: true });
+  };
+  // A 20 or a 1 thrown in the card's tray, playing one crit of the mix that would play now.
+  Table.prototype.tryCrit = function (kind) {
+    var tray = document.getElementById('tt-ptray');
+    if (!tray || !C.dice || typeof C.dice.roll !== 'function') return;
+    var label = kind === 'succ' ? 'Try a 20' : 'Try a 1';
+    C.dice.roll([{ label: label, dice: [{ sides: 20, value: kind === 'succ' ? 20 : 1, crit: this.crits ? kind : 'none' }] }], {
+      host: tray, table: this.myDice(), describe: function () { return label + '.'; }
+    }).catch(function () { /* nothing was thrown */ });
   };
 
   Table.prototype.loadCatalogue = function () {
@@ -1348,7 +1613,9 @@
   Table.prototype.grabHTML = function () {
     return '<button type="button" class="tt-grab" data-tt-grab aria-expanded="' + (this.h !== 'rest') + '" aria-controls="tt-sheetbody" aria-label="The table: rolls and dice">' +
       '<span class="tt-grip" aria-hidden="true"></span><span class="tt-last" data-tt-last>' + esc(this.lastRollText()) + '</span>' +
-      '<span class="tt-gn" data-tt-gcount hidden></span></button>';
+      '<span class="tt-gn" data-tt-gcount hidden></span></button>' +
+      // A phone has no players' screen, so its raise-hand button rests here.
+      (C.raisedHand ? C.raisedHand.html('tt-raise') : '');
   };
 
   // The resting line: who rolled last and what came up.
@@ -1587,6 +1854,7 @@
     if (this.sheet) { el.innerHTML = '<p class="tt-empty">On a phone this is on the Table at the foot of the screen.</p>'; return; }
     el.innerHTML = this.sectionHTML(sec);
     if (sec === 'rolls') this.scrollLog();
+    if (sec === 'dice') this.showChosenDie();
   };
 
   Table.prototype.paintMounts = function () {
@@ -1704,18 +1972,33 @@
     var keep = this.keepForm();
     b.innerHTML = this.sectionHTML(sec);
     this.restoreForm(keep);
+    if (sec === 'dice') this.showChosenDie();
+  };
+
+  // The die grid scrolls inside itself, so the chosen die is brought into its view.
+  Table.prototype.showChosenDie = function () {
+    $$('.tt-dgrid').forEach(function (g) {
+      var on = g.querySelector('[aria-checked="true"]');
+      // A grid on a leaf that isn't showing has no size; it is placed when its leaf shows.
+      if (!on || !g.clientHeight) return;
+      var top = on.offsetTop - g.offsetTop, h = g.clientHeight;
+      if (top < g.scrollTop || top + on.offsetHeight > g.scrollTop + h) g.scrollTop = Math.max(0, top - 1);
+    });
   };
 
   // keepForm and restoreForm carry a half-typed roll across a redraw.
   Table.prototype.keepForm = function () {
-    var fx = document.getElementById('tt-fx'), mode = document.getElementById('tt-mode');
-    return { fx: fx ? fx.value : '', mode: mode ? mode.value : '', focus: document.activeElement && document.activeElement.id };
+    var fx = document.getElementById('tt-fx'), mode = document.getElementById('tt-mode'), a = document.activeElement;
+    return { fx: fx ? fx.value : '', mode: mode ? mode.value : '', focus: a && a.id, fk: a && a.getAttribute ? a.getAttribute('data-tt-fk') : null };
   };
   Table.prototype.restoreForm = function (k) {
     var fx = document.getElementById('tt-fx'), mode = document.getElementById('tt-mode');
     if (fx) fx.value = k.fx || '';
     if (mode && k.mode && mode.querySelector('option[value="' + k.mode + '"]')) mode.value = k.mode;
-    if (k.focus === 'tt-fx' && fx) fx.focus();
+    // A dice pick keeps its place under the keyboard after the section is redrawn.
+    var back = k.fk && $$('[data-tt-fk]').filter(function (el) { return el.getAttribute('data-tt-fk') === k.fk; })[0];
+    if (back) back.focus({ preventScroll: true });
+    else if (k.focus === 'tt-fx' && fx) fx.focus();
     else if (this.nl && k.focus === 'tt-nl-in') this.nl.refocus('[data-nl-in]');
     else if (this.nl && k.focus === 'tt-nl-edit') this.nl.refocus('[data-nl-edit-in]');
     else if (this.nl && k.focus === 'tt-nl-aud') this.nl.refocus('[data-nl-aud]');
@@ -1807,12 +2090,14 @@
     // quick 2D. Every roll wears the dice the server settled for its roller (rollDice.forRoll).
     if (rune) {
       // The server decides which dice crit under the campaign's game system. With animations off
-      // every die says 'none', which dice.js treats as a die's own word, so nothing plays.
-      var crits = this.crits, rest = [];
+      // every die says 'none', which dice.js treats as a die's own word, so nothing plays, and the
+      // table says crits: false, which also stops a d10's small show on a 10 or a 1.
+      var crits = this.crits, rest = [], table = Object.assign({}, this.diceFor(r));
+      if (!crits) table.crits = false;
       return C.dice.roll([{ label: r.label || r.formula, dice: dice.map(function (d) {
         return { sides: d.sides, value: d.value, crit: crits && (d.crit === 'succ' || d.crit === 'fail') ? d.crit : 'none' };
       }) }], {
-        table: this.diceFor(r),
+        table: table,
         describe: function () { return ''; },
         onSettle: function (points) { rest = points || []; }
       }).then(function () { return rest; }, function () { return rest; });
@@ -2607,6 +2892,7 @@
         // raises the sheet to full height on that leaf.
         if (self.sheet && self.h === 'lift') self.setHeight('full');
         self.scrollLog();
+        self.showChosenDie();
         self.seen();
         self.nlCheck();
         if (!ev.detail) {
@@ -2658,13 +2944,13 @@
         return;
       }
       if (d.ttLook) { self.look = d.ttLook; store('look.' + self.key, self.look); self.renderSection('dice'); return; }
-      if (b.hasAttribute('data-tt-picks-reset')) {
-        var before = readPicks(JSON.stringify(self.personal));
-        self.personal = readPicks('');
-        self.savePicks(null, before);
-        self.renderSection('dice');
-        return;
-      }
+      if (d.ttTheme !== undefined) { self.pickTheme(d.ttTheme); return; }
+      if (d.ttDie) { self.pickDie(d.ttDie); return; }
+      if (d.ttColour) { self.pickColour(d.ttColour); return; }
+      if (d.ttCrit) { if (b.getAttribute('aria-disabled') !== 'true') self.toggleCrit(d.ttCrit, d.ttKey); return; }
+      if (b.hasAttribute('data-tt-mix')) { self.mixOpen = !self.mixOpen; self.renderSection('dice'); return; }
+      if (b.hasAttribute('data-tt-mixreset')) { self.resetMix(); return; }
+      if (d.ttTrycrit) { self.tryCrit(d.ttTrycrit); return; }
       if (b.hasAttribute('data-tt-look-reset')) { self.look = ''; store('look.' + self.key, ''); self.renderSection('dice'); return; }
       if (d.ttTablelook) { self.setTableLook(d.ttTablelook); return; }
       if (b.hasAttribute('data-tt-try')) {
@@ -2706,18 +2992,6 @@
       if (self.open && !t.closest('#tt-drawer, [data-tt-tab], .tt-island, #tt-isl-detail, [data-dkh-over], [data-dkd-ov]')) self.closeTable(false);
     }, true);
 
-    // A pick of your own rune dice: the die, its colour, or a crit animation.
-    this.on(document, 'change', function (ev) {
-      var t = ev.target, id = t && t.getAttribute && t.getAttribute('data-tt-dpick');
-      if (!id || !(id in self.personal)) return;
-      var was = readPicks(JSON.stringify(self.personal));
-      self.personal[id] = /^[a-z0-9-]{0,24}$/.test(t.value) ? t.value : '';
-      // A colour belongs to its die.
-      if (id === 'set') self.personal.colour = '';
-      self.savePicks(null, was);
-      self.renderSection('dice');
-    });
-
     this.on(document, 'submit', function (ev) {
       if (!ev.target.matches || !ev.target.matches('[data-tt-form]')) return;
       ev.preventDefault();
@@ -2737,6 +3011,18 @@
 
     this.on(document, 'keydown', function (ev) {
       if (self.nl && self.nl.key(ev)) return;
+      // The theme cards and the die tiles are radio groups: arrows move along and choose.
+      var rg = ev.target && ev.target.closest && ev.target.closest('.tt-themes, .tt-dgrid');
+      if (rg && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
+        var opts = $$('[role="radio"]', rg), at2 = opts.indexOf(ev.target);
+        if (at2 >= 0) {
+          ev.preventDefault();
+          var go = opts[(at2 + (ev.key === 'ArrowDown' || ev.key === 'ArrowRight' ? 1 : -1) + opts.length) % opts.length];
+          go.focus();
+          go.click();
+        }
+        return;
+      }
       var open = $('.tt-lmenu:not([hidden])');
       if (open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End')) {
         var items = $$('button', open), at = items.indexOf(document.activeElement);

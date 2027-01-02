@@ -18,6 +18,31 @@ type fakeRuns struct {
 	runs          map[string]Run
 	order         []string
 	pruned        int
+	occasions     map[string]time.Time
+}
+
+func (f *fakeRuns) ClaimOccasions(_ context.Context, c, recipe, rule string, keys []string, now time.Time) (int, error) {
+	n := 0
+	if f.occasions == nil {
+		f.occasions = map[string]time.Time{}
+	}
+	for _, k := range keys {
+		k = strings.Join([]string{c, recipe, rule, k}, "|")
+		if _, used := f.occasions[k]; !used {
+			f.occasions[k] = now
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeRuns) ForgetOccasions(_ context.Context, c, recipe string) error {
+	for k := range f.occasions {
+		if strings.HasPrefix(k, c+"|"+recipe+"|") {
+			delete(f.occasions, k)
+		}
+	}
+	return nil
 }
 
 func (f *fakeRuns) CreateRun(_ context.Context, r Run) error {
@@ -310,7 +335,7 @@ func TestFire(t *testing.T) {
 		}
 		sort.Strings(waits)
 		want := []string{"Only if: only if the hero is winded", "Part of it is yours to run.", "Part of it is yours to run.",
-			"Set to wait for the end of the encounter.", "Set to wait for you."}
+			"Set to wait for you.", "Waits for the encounter to end."}
 		if strings.Join(waits, "|") != strings.Join(want, "|") {
 			t.Errorf("waits = %v", waits)
 		}
@@ -684,5 +709,240 @@ func TestWaitsRunFailureIsPlain(t *testing.T) {
 	v, err := rg.svc.RunHeld(ctx, camp, d.Waiting[0].ID, dm)
 	if err != nil || v.Status != RunFailed || strings.Join(v.Lines, "|") != "Do the big thing did not run: There is no deck called Omens." {
 		t.Fatalf("ran %+v, %v", v, err)
+	}
+}
+
+// EncounterEnded runs what waited for the fight, in the order it came up,
+// leaves the Director's part to them, and touches nothing else that waits.
+func TestEncounterEnded(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	rest := func(timing string, then ...Do) Rule {
+		return Rule{When: When{Event: "rest"}, Timing: timing, Then: then}
+	}
+	rg.save(t, "Aftermath", []Part{counter("a"), counter("b")},
+		rest(TimingEncounterEnd, Do{Action: "add", Part: "a"}),
+		rest(TimingEncounterEnd, Do{Action: "add", Part: "b"}),
+		rest(TimingEncounterEnd, Do{Action: "browser"}),
+		rest(TimingHeld, Do{Action: "add", Part: "a"}))
+	if err := rg.svc.Fire(ctx, camp, dm, Fired{Event: "rest", Scope: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rg.svc.EncounterEnded(ctx, camp, Occasion{Key: "f1"}, Viewer{UserID: "someone"}); err == nil {
+		t.Error("a player ended the wait")
+	}
+	if err := rg.svc.EncounterEnded(ctx, camp, Occasion{Key: "f1"}, dm); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rg.statuses(), ","); got != "done,done,held,held" || rg.values["a"] != 1 || rg.values["b"] != 1 {
+		t.Fatalf("runs = %s, values = %v", got, rg.values)
+	}
+	if rg.acts[0].Part.Key != "a" || rg.acts[1].Part.Key != "b" {
+		t.Errorf("ran out of order: %+v", rg.acts)
+	}
+	d, err := rg.svc.Drawer(ctx, camp, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Held != 2 || d.Full || d.Waiting[1].Waits != "Part of it is yours to run." || d.Waiting[0].Waits != "Set to wait for you." {
+		t.Errorf("drawer = %+v", d)
+	}
+	if err := rg.svc.EncounterEnded(ctx, camp, Occasion{Key: "f2"}, dm); err != nil || rg.values["a"] != 1 {
+		t.Errorf("a second fight's end ran them again: %v %v", rg.values, err)
+	}
+}
+
+// A rule held before fights let go of them is shown as waiting and stays so.
+func TestEncounterEndedLeavesOldWaits(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	rule := Rule{When: When{Event: "rest"}, Timing: TimingEncounterEnd, Then: []Do{{Action: "add", Part: "a"}}}
+	r := rg.save(t, "Old", []Part{counter("a")}, rule)
+	rg.runs.runs["old"] = Run{ID: "old", CampaignID: camp, RecipeID: r.ID, Rule: rule, Status: RunHeld}
+	rg.runs.order = append(rg.runs.order, "old")
+	if err := rg.svc.EncounterEnded(ctx, camp, Occasion{Key: "f1"}, dm); err != nil {
+		t.Fatal(err)
+	}
+	d, err := rg.svc.Drawer(ctx, camp, dm)
+	if err != nil || len(d.Waiting) != 1 || rg.values["a"] != 0 || !strings.Contains(d.Waiting[0].Waits, "Has waited since") {
+		t.Fatalf("drawer = %+v, values = %v, %v", d, rg.values, err)
+	}
+}
+
+// A rule runs once for a firing and once per occasion, whatever order the
+// reports come in, until the rule is a new one.
+func TestFireUsesAnOccasionOnce(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	rg.save(t, "Days", []Part{counter("a"), counter("b")},
+		Rule{When: When{Event: "rest"}, Timing: TimingNow, Then: []Do{{Action: "add", Part: "a"}}},
+		Rule{When: When{Event: "rest"}, Timing: TimingNow, Then: []Do{{Action: "add", Part: "a"}}},
+		Rule{When: When{Event: "rest"}, Timing: TimingNow, Then: []Do{{Action: "add", Part: "b"}}})
+	fire := func(keys ...string) {
+		t.Helper()
+		f := Fired{Event: "rest"}
+		for _, k := range keys {
+			f.Occasions = append(f.Occasions, Occasion{Key: k, Payload: raw(`{}`)})
+		}
+		if err := rg.svc.Fire(ctx, camp, dm, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct {
+		keys []string
+		want int
+	}{
+		{[]string{"d1", "d2", "d3"}, 1}, // a jump of days runs a rule once
+		{[]string{"d1", "d2"}, 1},       // moved back and forward again
+		{[]string{"d3", "d4"}, 2},       // one new day among the old
+		{[]string{"d4", "d4"}, 2},
+	} {
+		fire(step.keys...)
+		if rg.values["b"] != step.want || rg.values["a"] != 2*step.want {
+			t.Fatalf("after %v: %v, want %d", step.keys, rg.values, step.want)
+		}
+	}
+	if what := rg.runs.runs[rg.runs.order[0]].What; !strings.Contains(what, "came up 3 times in the days that passed; runs once") {
+		t.Errorf("the jump doesn't say so: %q", what)
+	}
+}
+
+// Two programs each name a fight their own way; whichever reports second names
+// the first one's too, and a fight known by either name is not new.
+func TestFireKnowsAnOccasionByItsOtherNames(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	rg.save(t, "Deaths", []Part{counter("a")}, Rule{When: When{Event: "rest"}, Timing: TimingNow, Then: []Do{{Action: "add", Part: "a"}}})
+	for _, step := range []struct {
+		name string
+		o    Occasion
+		want int
+	}{
+		{"Chronicle's report", Occasion{Key: "c1"}, 1},
+		{"Foundry's, of the same fight", Occasion{Key: "f1", Also: []string{"c1"}}, 1},
+		{"Foundry's again", Occasion{Key: "f1"}, 1},
+		{"the encounter fought again", Occasion{Key: "c2"}, 2},
+		{"both stored before either was told", Occasion{Key: "c3", Also: []string{"f3"}}, 3},
+		{"the other of those", Occasion{Key: "f3", Also: []string{"c3"}}, 3},
+	} {
+		step.o.Payload = raw(`{}`)
+		if err := rg.svc.Fire(ctx, camp, dm, Fired{Event: "rest", Occasions: []Occasion{step.o}}); err != nil {
+			t.Fatal(err)
+		}
+		if rg.values["a"] != step.want {
+			t.Errorf("%s: ran %d times, want %d", step.name, rg.values["a"], step.want)
+		}
+	}
+}
+
+// What a deleted or switched-off recipe left waiting stays the Director's call.
+func TestEncounterEndedLeavesAGoneRecipesRules(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	rule := Rule{When: When{Event: "rest"}, Timing: TimingEncounterEnd, Then: []Do{{Action: "add", Part: "a"}}}
+	gone := rg.save(t, "Gone", []Part{counter("a")}, rule)
+	if err := rg.svc.Fire(ctx, camp, dm, Fired{Event: "rest"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rg.svc.Delete(ctx, camp, gone.ID, dm); err != nil {
+		t.Fatal(err)
+	}
+	if err := rg.svc.EncounterEnded(ctx, camp, Occasion{Key: "f1"}, dm); err != nil {
+		t.Fatal(err)
+	}
+	d, err := rg.svc.Drawer(ctx, camp, dm)
+	if err != nil || rg.values["a"] != 0 || len(d.Waiting) != 1 || d.Waiting[0].Waits != "Set to wait for you." {
+		t.Fatalf("drawer = %+v, values = %v, %v", d, rg.values, err)
+	}
+}
+
+// A recipe whose owners refuse it after it is stored is not left behind under
+// an id its maker never learned.
+func TestCreateTakesBackARecipeThatDidNotSync(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	if err := rg.svc.reg.RegisterPart(PartKind{Name: "stuck", Label: "Stuck", Check: okCheck, Sync: &PartSync{
+		Check: func(context.Context, string, string, []Part) error { return nil },
+		Apply: func(_ context.Context, _, _ string, ps []Part) error {
+			if len(ps) > 0 {
+				return errInvalid("no room")
+			}
+			return nil
+		}}}); err != nil {
+		t.Fatal(err)
+	}
+	in := RecipeInput{Name: "Stuck", Doc: Doc{Parts: []Part{{Key: "s", Kind: "stuck", Label: "S", See: SeeParty, Data: raw(`{}`)}}}}
+	if _, err := rg.svc.Create(ctx, camp, dm, in); err == nil {
+		t.Fatal("it was saved")
+	}
+	if got, _ := rg.svc.List(ctx, camp, dm); len(got) != 0 {
+		t.Errorf("left behind: %+v", got)
+	}
+}
+
+// One rule whose When can't be matched must not keep the next from starting.
+func TestFireSkipsARuleItCannotMatch(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	r := rg.save(t, "Odd", []Part{counter("a"), counter("b")},
+		reached("a", 1, TimingNow, Do{Action: "boom"}),
+		reached("a", 1, TimingNow, Do{Action: "add", Part: "b"}))
+	repo := rg.svc.repo.(*fakeRepo)
+	rec := repo.recipes[r.ID]
+	rec.Doc.Rules[0].When.Args = raw(`{"value":"three"}`)
+	repo.recipes[r.ID] = rec
+	if err := rg.svc.Fire(ctx, camp, dm, Fired{Event: "counter.reached", RecipeID: r.ID, Part: "a", Payload: raw(`{"from":0,"to":1}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if rg.values["b"] != 1 {
+		t.Errorf("the readable rule did not run: %v", rg.values)
+	}
+}
+
+type fakePages map[string]string
+
+func (f fakePages) PageName(_ context.Context, _, id string) (string, bool) {
+	n, ok := f[id]
+	return n, ok
+}
+
+func TestDrawerNamesThePage(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	rg.svc.pages = fakePages{"p1": "Orla Fenn"}
+	rg.save(t, "Held", []Part{counter("a")}, Rule{When: When{Event: "rest"}, Timing: TimingHeld, Then: []Do{{Action: "add", Part: "a"}}})
+	for _, scope := range []string{"p1", "gone", ""} {
+		if err := rg.svc.Fire(ctx, camp, dm, Fired{Event: "rest", Scope: scope}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := rg.svc.Drawer(ctx, camp, dm)
+	if err != nil || len(d.Waiting) != 3 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	if got := d.Waiting[2].Page + "|" + d.Waiting[1].Page + "|" + d.Waiting[0].Page; got != "Orla Fenn||" {
+		t.Errorf("pages = %q", got)
+	}
+}
+
+func TestChoices(t *testing.T) {
+	ctx := context.Background()
+	rg := newRunRig(t)
+	if err := rg.svc.reg.RegisterChoices("decks", func(_ context.Context, c string) ([]Choice, error) {
+		return []Choice{{Value: "d1", Label: c + " fate"}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rg.svc.reg.RegisterChoices("decks", nil); err == nil {
+		t.Error("a list with no source was registered")
+	}
+	if got, err := rg.svc.Choices(ctx, camp, "decks", dm); err != nil || len(got) != 1 || got[0].Label != camp+" fate" {
+		t.Errorf("choices = %+v %v", got, err)
+	}
+	if _, err := rg.svc.Choices(ctx, camp, "decks", Viewer{UserID: "player"}); err == nil {
+		t.Error("a player read a Director's list")
+	}
+	if _, err := rg.svc.Choices(ctx, camp, "nope", dm); err == nil {
+		t.Error("an unknown list answered")
 	}
 }

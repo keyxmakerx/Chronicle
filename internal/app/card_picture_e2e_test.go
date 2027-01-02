@@ -379,7 +379,11 @@ func TestCardPictureOfAnotherHerosCardThroughTheMediaServer(t *testing.T) {
 			copyID := w.deal(deck, card, w.heroTam)
 			w.act(deck, copyID, "turn", w.tamV)
 			w.expect(w.ilse, pic, http.StatusNotFound, "turned but not shown")
-			w.act(deck, copyID, "show", w.tamV)
+			if tt.others == "face" {
+				w.act(deck, copyID, "show", w.tamV)
+			} else if _, err := w.decks.Act(context.Background(), w.camp, deck, copyID, "show", w.tamV, decks.ActInput{}); err == nil {
+				t.Error("a player showed a card of a deck whose faces stay with their holder")
+			}
 			w.expect(w.ilse, pic, tt.want, "after show")
 			w.expect(w.tam, pic, http.StatusOK, "the holder")
 		})

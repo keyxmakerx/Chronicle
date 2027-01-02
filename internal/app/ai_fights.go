@@ -71,8 +71,9 @@ func (a aiFoundryMonstersAdapter) Monsters(ctx context.Context, campaignID strin
 	at := list.ReportedAt
 	out := records.FoundryMonsterReport{ReportedAt: &at, Truncated: list.Truncated, Monsters: make([]records.FoundryMonster, 0, len(list.Monsters))}
 	for _, m := range list.Monsters {
+		ev, onPage := monsterEV(m)
 		out.Monsters = append(out.Monsters, records.FoundryMonster{
-			Name: m.Name, Pack: m.Pack, Level: m.Level, Role: m.Role, Organization: m.Organization, EV: m.EV, Linked: m.Linked,
+			Name: m.Name, Pack: m.Pack, Level: m.Level, Role: m.Role, Organization: m.Organization, EV: ev, EVOnPage: onPage, Linked: m.Linked,
 		})
 	}
 	if a.matcher == nil {
@@ -87,9 +88,20 @@ func (a aiFoundryMonstersAdapter) Monsters(ctx context.Context, campaignID strin
 			continue
 		}
 		out.Matches = append(out.Matches, records.CreatureMatch{
-			PageName: c.EntityName, MonsterName: c.Monster.Name, MonsterPack: c.Monster.Pack,
+			PageID: c.EntityID, PageName: c.EntityName, MonsterName: c.Monster.Name, MonsterPack: c.Monster.Pack,
 			Suggested: c.State == syncapi.MatchSuggested, FoundryNumbers: c.Use == syncapi.MatchUseFoundry,
 		})
 	}
 	return out, nil
+}
+
+// monsterEV is the EV to read off a reported monster. Foundry fills in a
+// starting number on an actor made from a page with no EV, and the report
+// can't tell it from a real one, so for those onPage is true and ev is empty:
+// the page is the one to ask.
+func monsterEV(m syncapi.FoundryMonster) (ev string, onPage bool) {
+	if m.Linked && m.EV != "" {
+		return "", true
+	}
+	return m.EV, false
 }

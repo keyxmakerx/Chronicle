@@ -116,7 +116,7 @@ func (a *worldTurnClocks) On(ctx context.Context, campaignID, entityID string, v
 }
 
 func clockFrom(t trackers.TrackerView) worldturn.Clock {
-	c := worldturn.Clock{Ref: t.ID, Name: t.Name, Value: t.Value, Shown: t.Visibility != trackers.SeeDirectors}
+	c := worldturn.Clock{Ref: t.ID, Name: t.Name, Value: t.Value, Shown: t.Visibility != trackers.SeeDirectors && !t.LayoutKeeps}
 	if t.KindID != "" {
 		c.Was = kindRef + t.KindID
 	}

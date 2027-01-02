@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // recEvents records what a stored roll told the Workshop.
@@ -14,7 +15,7 @@ type recEvents struct {
 	by   []Viewer
 }
 
-func (r *recEvents) Rolled(_ context.Context, campaignID string, v Viewer, e ProjectEvent) {
+func (r *recEvents) Rolled(_ context.Context, campaignID string, v Viewer, e ProjectEvent) <-chan struct{} {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if campaignID != "c" {
@@ -22,6 +23,7 @@ func (r *recEvents) Rolled(_ context.Context, campaignID string, v Viewer, e Pro
 	}
 	r.seen = append(r.seen, e)
 	r.by = append(r.by, v)
+	return nil
 }
 
 func withEvents(fx *projectFx) *recEvents {
@@ -339,5 +341,142 @@ func TestSetOffMishap(t *testing.T) {
 	fx.repo.recipes["heal"] = rec
 	if _, err := fx.s.SetOffMishap(ctx, "c", id, director); code(err) != 409 {
 		t.Fatalf("a missing table: %v, want 409", err)
+	}
+}
+
+// ruleEvents stands in for the Workshop: a roll sets off one rule that adds
+// points, on another goroutine, on a context that outlives the request.
+type ruleEvents struct {
+	s       *service
+	amount  int
+	another string // a rule may also touch some other project
+	hold    chan struct{}
+}
+
+func (r *ruleEvents) Rolled(ctx context.Context, campaignID string, _ Viewer, e ProjectEvent) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if r.hold != nil {
+			<-r.hold
+		}
+		rules := CarryRuleMoves(context.Background(), ctx)
+		if r.another != "" {
+			_, _ = r.s.AddProjectPoints(rules, campaignID, r.another, director, 3)
+		}
+		_, _ = r.s.AddProjectPoints(rules, campaignID, e.ProjectID, director, r.amount)
+	}()
+	return done
+}
+
+func TestRollSaysWhatARuleAdded(t *testing.T) {
+	tests := []struct {
+		name     string
+		amount   int
+		to       int
+		finished bool
+	}{
+		{"adds", 5, 14, false},
+		{"takes away", -4, 5, false},
+		{"finishes it", 500, 30, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx, _ := deckFx(DrawnCard{Name: "Ace of Embers", Kind: "Embers", Corner: "7", Deck: "Fate deck"})
+			pv := fx.start(t)
+			fx.ready(pv.ID, 1)
+			fx.s.projects.Events = &ruleEvents{s: fx.s, amount: tt.amount}
+			res, err := fx.roll(t, pv.ID, WorkSteady)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := res.Terms[len(res.Terms)-1]
+			if last.Text != ruleMoveText || last.N != tt.to-9 {
+				t.Errorf("last term = %+v, want the rule's %d", last, tt.to-9)
+			}
+			sum := 0
+			for _, x := range res.Terms {
+				sum += x.N
+			}
+			if res.Total != sum || res.To != tt.to || res.From+res.Total != res.To {
+				t.Errorf("total %d, terms %d, from %d to %d, want to %d", res.Total, sum, res.From, res.To, tt.to)
+			}
+			p := fx.store.projects[pv.ID]
+			if res.Project.Points != p.Points || res.Project.Version != p.Version || res.Project.Status != p.Status {
+				t.Errorf("answered %+v, stored %+v", res.Project, p)
+			}
+			if res.Finished != tt.finished || (res.Made != "") != tt.finished || (res.Moment == "success") != tt.finished {
+				t.Errorf("finished %v, made %q, moment %q", res.Finished, res.Made, res.Moment)
+			}
+		})
+	}
+}
+
+func TestRollLeavesOutARuleOnAnotherProject(t *testing.T) {
+	fx, _ := deckFx(DrawnCard{Name: "Ace of Embers", Kind: "Embers", Corner: "7", Deck: "Fate deck"})
+	pv := fx.start(t)
+	other := fx.store.projects[pv.ID]
+	other.ID = "other"
+	fx.store.projects[other.ID] = other
+	fx.ready(pv.ID, 1)
+	fx.s.projects.Events = &ruleEvents{s: fx.s, amount: 0, another: other.ID}
+	res, err := fx.roll(t, pv.ID, WorkSteady)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.To != 9 || res.Terms[len(res.Terms)-1].Text == ruleMoveText {
+		t.Errorf("another project's points reached this roll: %+v", res)
+	}
+}
+
+// A rule too slow to wait for never holds the roll's answer.
+func TestRollDoesNotWaitForASlowRule(t *testing.T) {
+	fx, _ := deckFx(DrawnCard{Name: "Ace of Embers", Kind: "Embers", Corner: "7", Deck: "Fate deck"})
+	pv := fx.start(t)
+	fx.ready(pv.ID, 1)
+	hold := make(chan struct{})
+	fx.s.projects.Events = &ruleEvents{s: fx.s, amount: 5, hold: hold}
+	begin := time.Now()
+	res, err := fx.roll(t, pv.ID, WorkSteady)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(begin); d > ruleMovesWait+2*time.Second {
+		t.Errorf("waited %v", d)
+	}
+	if res.To != 9 || res.Terms[len(res.Terms)-1].Text == ruleMoveText {
+		t.Errorf("answer = %+v, want the roll alone", res)
+	}
+}
+
+func TestRespiteLeavesAnAbsentHerosProjects(t *testing.T) {
+	fx, _ := deckFx(DrawnCard{Name: "Ace of Embers", Kind: "Embers", Corner: "7", Deck: "Fate deck"})
+	pv := fx.start(t)
+	ready := fx.store.projects[pv.ID].RollsReady
+	res, err := fx.s.LogRespite(context.Background(), "c", director, "mira")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fx.store.projects[pv.ID].RollsReady; res.Projects != 0 || got != ready {
+		t.Errorf("rolled %d, ready %d, want 0 and %d", res.Projects, got, ready)
+	}
+}
+
+// The table's roll log shows the roll as rolled, and the project where it
+// stands after the rule.
+func TestRollLogCountsWhatARuleAdded(t *testing.T) {
+	fx := newProjectFx()
+	log := &fakeRollLog{}
+	fx.s.projects.Rolls = log
+	pv := fx.start(t)
+	fx.ready(pv.ID, 1)
+	fx.dice = []int{3, 4}
+	fx.s.projects.Events = &ruleEvents{s: fx.s, amount: 5}
+	res, err := fx.roll(t, pv.ID, WorkSteady)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(log.got) != 1 || log.got[0].To != res.To || log.got[0].Total != res.Total-5 {
+		t.Errorf("log = %+v, answer %d to %d", log.got, res.Total, res.To)
 	}
 }

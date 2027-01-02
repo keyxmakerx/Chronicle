@@ -409,7 +409,7 @@ var hideFlags = map[string]bool{
 }
 var showFlags = map[string]bool{
 	"explored": true, "is_explored": true,
-	"is_visible": true, "link_on": true, "players_see": true, "shown": true, "shared": true,
+	"is_visible": true, "link_on": true, "players_see": true, "shown": true, "shown_all": true, "shared": true,
 }
 
 // visibilityRank orders visibility values from open (0) to closed (3). A

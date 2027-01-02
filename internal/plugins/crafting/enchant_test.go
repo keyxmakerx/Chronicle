@@ -132,6 +132,40 @@ func TestEnchant_CancelGivesItBack(t *testing.T) {
 	}
 }
 
+// A botch that ruins the ingredients ends the project, but the item being
+// enchanted is the hero's own and comes back as it was.
+func TestEnchant_ARuinedBatchGivesItBack(t *testing.T) {
+	fx := newEnchantFx("Frostbite")
+	pv, err := fx.startEnchant(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := fx.repo.recipes["frost"]
+	r.Extras.Botch = Botch{Costs: BotchIngredients}
+	fx.repo.recipes["frost"] = r
+	p := fx.store.projects[pv.ID]
+	p.Goal = 30
+	fx.store.projects[pv.ID] = p
+	fx.ready(pv.ID, 1)
+	fx.dice = []int{3, 4}
+	res, err := fx.roll(t, pv.ID, WorkBotched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Lost || fx.store.projects[pv.ID].Status != ProjectCancelled {
+		t.Fatalf("the batch wasn't ruined: %+v", res)
+	}
+	if fx.arm.given["potion"] != 1 || fx.arm.given["moss"] != 0 || len(fx.arm.made) != 1 || !fx.arm.made[0].Empty() {
+		t.Fatalf("gave back %v, %+v", fx.arm.given, fx.arm.made)
+	}
+	if fx.arm.gaveFor[0] != "mira>mira: Given back: Frostbite was lost to a botched roll" || !strings.Contains(strings.Join(res.Notes, " "), "as it was") {
+		t.Fatalf("history = %q, notes = %q", fx.arm.gaveFor, res.Notes)
+	}
+	if err := fx.s.CancelProject(context.Background(), "c", pv.ID, player); code(err) != 409 || fx.arm.given["potion"] != 1 {
+		t.Fatalf("cancelling afterwards: %v, gave %d", err, fx.arm.given["potion"])
+	}
+}
+
 // The enchanted line follows its material when the list changes, and goes
 // when the material does.
 func TestFollowMaterials_Enchant(t *testing.T) {

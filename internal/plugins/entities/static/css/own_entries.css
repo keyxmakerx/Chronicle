@@ -37,6 +37,8 @@
 .hc-foot { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px dashed var(--paper-edge); padding-top: 12px;
   font: 500 12.5px var(--paper-ui-font); color: var(--hc-mute); }
 .hc-foot__sp { flex: 1; }
+/* The system's own list can be a hundred rows; Add stays in reach under it. */
+.oe-foot { position: sticky; bottom: -16px; z-index: 1; margin: auto -28px -24px; padding: 12px 28px 14px; border-radius: 0 0 11px 11px; background: var(--paper, var(--color-card-bg)); }
 .hc-chosen { font: 600 13px var(--paper-ui-font); color: var(--paper-ink); }
 .hc-chosen b { font: 700 16px var(--paper-font); }
 .hc-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--paper-accent); background: var(--paper-accent); color: var(--paper-cut);
@@ -412,6 +414,7 @@ html[data-view-motion="calm"] .hc-leaf:not(.is-open), html[data-cz-reduce] .hc-l
   .hc-list { grid-template-columns: 1fr; }
   .oe-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 4px 8px; }
   .hc-page { padding: 18px 16px 20px; }
+  .oe-foot { bottom: 0; margin: auto -16px -20px; padding-inline: 16px; }
   .hc-head h1 { font-size: 27px; }
   .hc-sum { grid-template-columns: 1fr auto; }
   .hc-sum dt { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }

@@ -269,6 +269,14 @@ func registerCalendarJSONRoutes(g *echo.Group, h *Handler) {
 	g.POST("/calendars/:calid/weather/days/lock", h.LockDayWeatherAPI,
 		campaigns.RequireCapability(func(cc *campaigns.CampaignContext) bool { return cc.CanAuthorDmOnly() },
 			"only the campaign owner or a granted co-DM may lock a day's weather"))
+	// "Show it now": another sky for everyone, for a while. Nothing is saved;
+	// it is the Director's side alone, like the weather it stands in for.
+	showSky := campaigns.RequireCapability(func(cc *campaigns.CampaignContext) bool { return cc.CanAuthorDmOnly() },
+		"only the campaign owner or a granted co-DM may show everyone another sky")
+	g.GET("/calendars/:calid/sky/show", h.SkyShowChoicesAPI, showSky)
+	g.POST("/calendars/:calid/sky/show", h.StartSkyShowAPI, showSky)
+	g.POST("/calendars/:calid/sky/show/keep", h.KeepSkyShowAPI, showSky)
+	g.POST("/calendars/:calid/sky/show/stop", h.StopSkyShowAPI, showSky)
 	// The forecast is the one future weather a player may read, blurred by
 	// the service; it has the same gate as the day readings it is built from.
 	g.GET("/calendars/:calid/weather/forecast", h.ListWeatherForecastAPI, campaigns.RequireRole(campaigns.RolePlayer))

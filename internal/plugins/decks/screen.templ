@@ -1,89 +1,295 @@
 package decks
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
 
-// ScreenBody is the Card decks section: a row per chosen deck that unfolds to
-// Draw and Quick draw, the cards a Director has drawn and not dealt, the rest
-// of the decks behind "All decks", the picker, and the heroes a card may be
-// dealt to. It is drawn from ScreenView, a Director's read. The browser side
-// (deck_draw.js) wires it by the data-dkd-* attributes.
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// ScreenBody is the Card decks section: pick a deck, say who draws and which
+// card, then one button does it. Above it lie the cards the Director holds,
+// below it every card that is out. It is drawn from ScreenView, a Director's
+// read. What is picked lives in the browser (deck_draw.js), which reads the
+// section again after every move and wires it by the data-dkd-* attributes.
 templ ScreenBody(v *ScreenView) {
 	@CardSheet()
 	<div class="dkd" data-dkd-screen data-campaign={ v.CampaignID }>
 		if v.Total == 0 {
 			<p class="dkd-quiet">No card decks yet.</p>
 			<a class="dkd-link" href={ templ.SafeURL("/campaigns/" + v.CampaignID + "/decks/workshop/new") }>Make a deck</a>
-		}
-		for _, d := range v.Shown {
-			@screenDeck(d)
-		}
-		if len(v.Rest) > 0 {
-			<button type="button" class="dkd-more" data-dkd-more aria-expanded="false" aria-controls="dkd-rest">{ fmt.Sprintf("All decks · %d", v.Total) }</button>
-			<div class="dkd-rest" id="dkd-rest" data-dkd-rest hidden>
+		} else {
+			<div class="dkd-decks" role="group" aria-label="Deck">
+				for _, d := range v.Shown {
+					@screenDeck(d, false)
+				}
 				for _, d := range v.Rest {
-					@screenDeck(d)
+					@screenDeck(d, true)
 				}
 			</div>
-		}
-		if v.Total > 0 {
-			<button type="button" class="dkd-choose" data-dkd-choose aria-expanded="false" aria-controls="dkd-picker">Choose decks</button>
+			<div class="dkd-words">
+				if len(v.Rest) > 0 {
+					<button type="button" class="dkd-word" data-dkd-more aria-expanded="false">{ fmt.Sprintf("All decks · %d", v.Total) }</button>
+				}
+				<button type="button" class="dkd-word" data-dkd-gather>Take them all back and shuffle</button>
+				<a class="dkd-word" data-dkd-edit href={ templ.SafeURL("/campaigns/" + v.CampaignID + "/decks/workshop") }>Edit this deck</a>
+				<button type="button" class="dkd-word" data-dkd-choose aria-expanded="false" aria-controls="dkd-picker">Choose decks</button>
+			</div>
 			<div class="dkd-picker" id="dkd-picker" data-dkd-picker hidden>
+				<p class="dkd-quiet">The decks listed here first.</p>
 				for _, c := range v.Choices {
 					<label class="dkd-pick"><input type="checkbox" value={ c.ID } checked?={ c.Checked }/> { c.Name }</label>
 				}
-				<button type="button" class="dkd-save" data-dkd-picks-save>Save</button>
+				<button type="button" class="btn-primary dkd-btn" data-dkd-picks-save>Save</button>
 			</div>
-		}
-		<template data-dkd-heroes>
-			for _, h := range v.Heroes {
-				<button type="button" class="dkd-hero" data-hero={ h.ID }>{ h.Name }</button>
+			<div class="dkd-sure" data-dkd-sure role="group" aria-label="Take every card back" hidden>
+				<p>Every card that is out comes back, and anyone asked to draw no longer is.</p>
+				<button type="button" class="btn-primary dkd-btn" data-dkd-gathergo>Take them back</button>
+				<button type="button" class="dkd-word" data-dkd-gatherno>Leave them out</button>
+			</div>
+			if v.Peeks {
+				<label class="dkd-pick"><input type="checkbox" data-dkd-room checked?={ v.SameRoom }/> We're in the same room</label>
+				<p class="dkd-quiet">
+					if v.SameRoom {
+						Nobody is offered a peek at a face-down card.
+					} else {
+						Players may peek at a face-down card where the deck lets them, and you see who did.
+					}
+				</p>
 			}
-		</template>
+			<p class="dkd-news" data-dkd-news role="status" aria-live="polite"></p>
+			if len(v.Mine) > 0 {
+				@screenMine(v)
+			}
+			@screenDealer(v)
+			if len(v.Asks) > 0 || len(v.Out) > 0 {
+				@screenOut(v)
+			}
+		}
 	</div>
 }
 
-// screenDeck is one deck row. The thumbnail is the deck's own back at the
-// smallest size, so it names no card.
-templ screenDeck(d ScreenDeck) {
-	<div class="dkd-deck" data-dkd-deck={ d.ID } data-name={ d.Name }>
-		<button type="button" class="dkd-row" data-dkd-row aria-expanded="false" aria-controls={ "dkd-acts-" + d.ID }>
-			<span class="dkd-back" aria-hidden="true">
-				@CardBack(d.Look, SizeRow)
-			</span>
-			<span class="dkd-txt">
-				<span class="dkd-name">{ d.Name }</span>
-				<span class="dkd-sub" data-dkd-sub>{ d.Sub() }</span>
-			</span>
-			<svg class="dkd-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-		</button>
-		<div class="dkd-acts" id={ "dkd-acts-" + d.ID } data-dkd-acts hidden>
-			<button type="button" class="btn-primary dkd-btn" data-dkd-draw>Draw</button>
-			<button type="button" class="dkd-btn dkd-btn-quiet" data-dkd-quick>Quick draw</button>
-			if len(d.Asked) == 0 && len(d.Ask) == 1 && d.Kind == KindHero {
-				<button type="button" class="dkd-word" data-dkd-ask={ d.Ask[0].HeroID }>Ask { d.Ask[0].Who } to draw</button>
-			} else if d.Kind != KindHero && len(d.Ask) > 0 {
-				<select class="dkd-askpick" data-dkd-askpick aria-label={ "Ask a player to draw from " + d.Name }>
-					<option value="">Ask a player to draw…</option>
-					for _, c := range d.Ask {
-						<option value={ c.HeroID }>{ c.Who } ({ c.Hero })</option>
-					}
-				</select>
-			}
-		</div>
-		for _, a := range d.Asked {
-			<p class="dkd-line dkd-asked">
-				{ a.Who } is asked to draw one card.
-				<button type="button" class="dkd-word" data-dkd-takeback={ a.UserID } aria-label={ "Take back the ask to " + a.Who }>Take it back</button>
-			</p>
+// screenDeck is one deck to pick. Its back names no card.
+templ screenDeck(d ScreenDeck, rest bool) {
+	<button
+		type="button"
+		class="dkd-deck"
+		aria-pressed="false"
+		data-dkd-deck={ d.ID }
+		data-name={ d.Name }
+		data-pile={ strconv.Itoa(d.Pile) }
+		data-out={ strconv.Itoa(d.Out) }
+		if d.Hero != "" {
+			data-only={ d.Hero }
 		}
-		<div class="dkd-shown" data-dkd-shown>
-			for _, c := range d.Drawn {
-				<button type="button" class="dkd-copy" data-dkd-copy={ c.CopyID } aria-label={ accessibleName(d.Look, c.Face) + ", drawn" }>
-					@CardView(d.Look, FaceUp(c.Face, pictureURL(c.Face.Picture, SizeRow)), CardOpts{Size: SizeRow})
+		if rest {
+			data-dkd-rest
+			hidden
+		}
+	>
+		<span class="dkd-back" aria-hidden="true">
+			@CardBack(d.Look, SizeHand)
+		</span>
+		<span class="dkd-txt">
+			<span class="dkd-name">{ d.Name }</span>
+			<span class="dkd-sub">{ strconv.Itoa(d.Pile) } left</span>
+		</span>
+	</button>
+}
+
+// heroFace is a hero's picture in a ring, or their first letter.
+templ heroFace(h *ScreenHero) {
+	<span class="dkd-face" aria-hidden="true">
+		if h.Picture != "" {
+			<img src={ layouts.MediaThumbURL(ctx, h.Picture, "300") } alt="" draggable="false"/>
+		} else {
+			{ firstLetter(h.Name) }
+		}
+	</span>
+}
+
+func firstLetter(s string) string {
+	for _, r := range s {
+		return string(r)
+	}
+	return "?"
+}
+
+// screenMine is the cards the Director drew: one large with its words, the
+// others beside it. Every card's words are here, and the browser shows one.
+templ screenMine(v *ScreenView) {
+	<section class="dkd-mine" data-dkd-mine aria-label="With you">
+		<h3 class="dkd-h">With you. Nobody else sees it.</h3>
+		<div class="dkd-mrow" data-dkd-mrow>
+			for _, m := range v.Mine {
+				<button
+					type="button"
+					class="dkd-copy"
+					aria-pressed="false"
+					data-dkd-copy={ m.CopyID }
+					data-deck={ m.Deck.ID }
+					data-name={ m.Face.Name }
+					if m.Deck.Hero != "" {
+						data-only={ m.Deck.Hero }
+					}
+					aria-label={ accessibleName(m.Deck.Look, m.Face) + ", " + m.Deck.Name }
+				>
+					@CardView(m.Deck.Look, FaceUp(m.Face, pictureURL(m.Face.Picture, SizeHand)), CardOpts{Size: SizeHand})
 				</button>
 			}
 		</div>
+		for _, m := range v.Mine {
+			<div class="dkd-mtxt" data-dkd-words={ m.CopyID } hidden>
+				<b>{ m.Face.Name }</b>
+				if m.Face.Words != "" {
+					<p>{ m.Face.Words }</p>
+				}
+			</div>
+		}
+		if len(v.Heroes) > 0 {
+			<div class="dkd-line2">
+				<span class="dkd-lab">Give to</span>
+				<span class="dkd-faces" data-dkd-givefaces>
+					for i := range v.Heroes {
+						<button type="button" class="dkd-who" data-dkd-give={ v.Heroes[i].ID } data-name={ v.Heroes[i].Name } aria-label={ "Give it to " + v.Heroes[i].Name }>
+							@heroFace(&v.Heroes[i])
+							<span>{ v.Heroes[i].Name }</span>
+						</button>
+					}
+				</span>
+			</div>
+		}
+		<div class="dkd-words">
+			<button type="button" class="dkd-word" data-dkd-mineact="show">Show everyone</button>
+			<button type="button" class="dkd-word" data-dkd-mineact="open">Open it</button>
+			<button type="button" class="dkd-word" data-dkd-mineact="put-back">Put it back</button>
+			<small class="dkd-full">Show everyone puts it in front of every player in the campaign.</small>
+		</div>
+		<p class="dkd-err" data-dkd-mineerr role="alert" hidden></p>
+	</section>
+}
+
+// screenDealer is who draws, which card, and the one button that does it. The
+// words on the button and the line under it are the browser's, since they
+// follow what is picked.
+templ screenDealer(v *ScreenView) {
+	<section class="dkd-dealer" data-dkd-dealer aria-label="Draw or ask">
+		<div class="dkd-line2">
+			<span class="dkd-lab" id="dkd-wholab">Who draws</span>
+			<span class="dkd-faces" role="radiogroup" aria-labelledby="dkd-wholab" data-dkd-whos>
+				<button type="button" class="dkd-who dkd-who-me" role="radio" aria-checked="true" data-dkd-who="me">
+					<span class="dkd-face" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"></path></svg></span>
+					<span>Me</span>
+				</button>
+				for i := range v.Heroes {
+					<button type="button" class="dkd-who" role="radio" aria-checked="false" data-dkd-who={ v.Heroes[i].ID } data-name={ v.Heroes[i].Name } data-player?={ v.Heroes[i].Player }>
+						@heroFace(&v.Heroes[i])
+						<span>{ v.Heroes[i].Name }</span>
+					</button>
+				}
+				if len(v.Heroes) > 1 {
+					<button type="button" class="dkd-who" role="radio" aria-checked="false" data-dkd-who="all">
+						<span class="dkd-face" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4ZM3.5 18.5c.5-3 2.7-4.5 5.5-4.5s5 1.5 5.5 4.5M15.5 5.4a3.100 3.100 0 0 1 0 6M17 14.2c2 .5 3.2 1.9 3.5 4.300"></path></svg></span>
+						<span>All</span>
+					</button>
+				}
+			</span>
+		</div>
+		<div class="dkd-line2">
+			<span class="dkd-lab" id="dkd-howlab">Which card</span>
+			<span class="dkd-hows" role="radiogroup" aria-labelledby="dkd-howlab">
+				<button type="button" class="dkd-how" role="radio" aria-checked="true" data-dkd-how="any">Any card</button>
+				<button type="button" class="dkd-how" role="radio" aria-checked="false" data-dkd-how="one">A card I choose</button>
+				<button type="button" class="dkd-how" role="radio" aria-checked="false" data-dkd-how="three">They pick one of three</button>
+			</span>
+		</div>
+		<div class="dkd-chooser" data-dkd-chooser hidden></div>
+		<div class="dkd-goes">
+			<button type="button" class="btn-primary dkd-btn" data-dkd-go>Draw</button>
+			<button type="button" class="dkd-word" data-dkd-justgive hidden></button>
+			<button type="button" class="dkd-word" data-dkd-fan>Pull from a fan</button>
+			<span class="dkd-hint" data-dkd-hint></span>
+		</div>
 		<p class="dkd-err" data-dkd-err role="alert" hidden></p>
+	</section>
+}
+
+// screenOut is everything that is out: who is asked, and who holds what.
+templ screenOut(v *ScreenView) {
+	<section class="dkd-out" data-dkd-outs aria-label="Out now">
+		<h3 class="dkd-h">
+			Out now
+			if v.Hidden() > 1 {
+				<button type="button" class="dkd-word" data-dkd-revealall>Turn them all over for every player</button>
+			}
+		</h3>
+		for _, a := range v.Asks {
+			<div class="dkd-held">
+				@heroFace(a.Hero)
+				<span class="dkd-htxt">
+					<span>{ a.Words }</span>
+					<small>{ a.Deck.Name }</small>
+				</span>
+				if len(a.Cards) > 0 {
+					<span class="dkd-tri" aria-hidden="true">
+						for _, f := range a.Cards {
+							<span class="dkd-mini">
+								@CardView(a.Deck.Look, FaceUp(f, pictureURL(f.Picture, SizeHand)), CardOpts{Size: SizeHand})
+							</span>
+						}
+					</span>
+				}
+				<button type="button" class="dkd-word" data-dkd-takeback={ a.UserID } data-deck={ a.Deck.ID } aria-label={ "Take back the ask to " + a.Hero.Name }>Take it back</button>
+			</div>
+		}
+		for _, o := range v.Out {
+			<div class="dkd-held">
+				if o.Hero != nil {
+					@heroFace(o.Hero)
+				}
+				<ul class="dkd-hlist">
+					for _, c := range o.Cards {
+						<li>
+							<button type="button" class="dkd-hcard" aria-expanded="false" data-dkd-held={ c.CopyID } data-deck={ c.Deck.ID } data-name={ c.Face.Name } data-hidden?={ c.CanReveal }>
+								<span class="dkd-mini" aria-hidden="true">
+									@CardView(c.Deck.Look, FaceUp(c.Face, pictureURL(c.Face.Picture, SizeHand)), CardOpts{Size: SizeHand})
+								</span>
+								<span class="dkd-htxt"><span>{ c.Face.Name }</span><small>{ c.Status }</small></span>
+							</button>
+							<span class="dkd-words" data-dkd-heldacts={ c.CopyID } hidden>
+								<button type="button" class="dkd-word" data-dkd-heldact="open">Open it</button>
+								if c.CanReveal {
+									<button type="button" class="dkd-word" data-dkd-heldact="reveal">Turn over for everyone</button>
+								}
+								<button type="button" class="dkd-word" data-dkd-heldact="take-back">Take it back</button>
+								if c.CanReveal {
+									<small class="dkd-full">Turned over, every player in the campaign sees it.</small>
+								}
+							</span>
+						</li>
+					}
+				</ul>
+			</div>
+		}
+		<p class="dkd-err" data-dkd-outerr role="alert" hidden></p>
+	</section>
+}
+
+// DeckChooser is a whole deck face up, for "A card I choose". A card with no
+// copy left says where it is and cannot be pressed.
+templ DeckChooser(v *ChooserView) {
+	<div class="dkd-grid" role="radiogroup" aria-label="Cards" data-dkd-grid={ v.DeckID }>
+		for _, c := range v.Cards {
+			<button type="button" class="dkd-pickc" role="radio" aria-checked="false" data-dkd-card={ c.ID } data-name={ c.Face.Name } disabled?={ c.Left == 0 }>
+				@CardView(v.Look, FaceUp(c.Face, pictureURL(c.Face.Picture, SizeHand)), CardOpts{Size: SizeHand})
+				<span class="dkd-cname">{ c.Face.Name }</span>
+				if c.Where != "" {
+					<small>{ c.Where }</small>
+				} else if c.Left > 1 {
+					<small>{ strconv.Itoa(c.Left) } left</small>
+				}
+			</button>
+		}
 	</div>
 }
 

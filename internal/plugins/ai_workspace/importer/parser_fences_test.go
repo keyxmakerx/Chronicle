@@ -152,3 +152,24 @@ func TestParse_DropsHeadingThatRepeatsTheName(t *testing.T) {
 		})
 	}
 }
+
+// A closing `---` is the AI ending its block. Kept, it turns the paragraph
+// above it into a heading.
+func TestParse_TrailingFenceIsDropped(t *testing.T) {
+	tests := []struct{ name, body, want string }{
+		{"one", "The goat is gone.\n---", "The goat is gone."},
+		{"after a blank line", "The goat is gone.\n\n---\n", "The goat is gone."},
+		{"two", "The goat is gone.\n---\n---", "The goat is gone."},
+		{"a divider inside stays", "Before.\n\n---\n\nAfter.", "Before.\n\n---\n\nAfter."},
+		{"a dash in the words stays", "He said no ---", "He said no ---"},
+		{"a table's rule stays", "| a |\n| --- |", "| a |\n| --- |"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := parseOnePage("---\nname: Goat\n---\n" + tt.body)
+			if p.ParseError != "" || p.Body != tt.want {
+				t.Errorf("body %q, error %q", p.Body, p.ParseError)
+			}
+		})
+	}
+}

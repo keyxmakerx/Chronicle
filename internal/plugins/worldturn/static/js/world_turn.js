@@ -20,6 +20,7 @@
     var queue = Promise.resolve();
     var findTimer = 0, findSeq = 0;
     var typing = null; // the field with words not saved yet
+    var known = {};    // each step as this card last knew it to be saved
 
     function $(sel, root) { return (root || el).querySelector(sel); }
     function $$(sel, root) { return Array.prototype.slice.call((root || el).querySelectorAll(sel)); }
@@ -35,7 +36,11 @@
       var run = function () {
         return Chronicle.apiFetch(base + path, { method: method, body: body }).then(function (r) {
           if (r.ok) { $('[data-wt-err]').hidden = true; return r.status === 204 ? null : r.json(); }
-          return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.message || j.error || ''); });
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            var e = new Error(j.message || j.error || '');
+            e.status = r.status;
+            throw e;
+          });
         });
       };
       var p = queue.then(run);
@@ -51,7 +56,12 @@
       return send(method, path, body).then(function (out) {
         if (then) then(out);
         redraw();
-      }).catch(function (e) { b.disabled = false; fail(e.message); });
+      }).catch(function (e) {
+        b.disabled = false;
+        // Changed or settled on another screen: this card is out of date.
+        if (e.status === 409) { Chronicle.notify(e.message, 'error'); redraw(); return; }
+        fail(e.message);
+      });
     }
 
     function stepOf(li) {
@@ -59,6 +69,12 @@
       var out = { id: Number(li.getAttribute('data-wt-step')) };
       if (body) { out.body = body.value; out.news = tell.value; out.keep = k.getAttribute('aria-pressed') === 'true'; }
       return out;
+    }
+
+    function saveStep(body) {
+      return send('PUT', '/steps', body).then(function () {
+        ['keep', 'body', 'news'].forEach(function (k) { if (k in body && known[body.id]) known[body.id][k] = body[k]; });
+      });
     }
 
     function choose(li, on) {
@@ -97,7 +113,7 @@
 
     function settle(b) {
       var id = $('[data-wt-turn]').getAttribute('data-wt-turn');
-      press(b, 'POST', '/turns/' + id + '/keep', { steps: $$('[data-wt-step]').map(stepOf) }, function (out) {
+      press(b, 'POST', '/turns/' + id + '/keep', { steps: $$('[data-wt-step]').map(function (li) { var s = stepOf(li); s.was = known[s.id]; return s; }) }, function (out) {
         Chronicle.notify('The world has moved.', 'success', { undo: function () { undo(id); } });
         missedNote(out, 'The clock could not be ticked');
       });
@@ -176,7 +192,7 @@
         var li = b.closest('[data-wt-step]');
         choose(li, b.getAttribute('data-wt-pick') === 'keep');
         li.setAttribute('data-chosen', '');
-        send('PUT', '/steps', { id: stepOf(li).id, keep: stepOf(li).keep }).catch(function (err) { fail(err.message); });
+        saveStep({ id: stepOf(li).id, keep: stepOf(li).keep }).catch(function (err) { fail(err.message); });
       } else if (has('data-wt-anyway')) {
         press(b, 'PUT', '/steps', { id: Number(b.closest('[data-wt-step]').getAttribute('data-wt-step')), move: true });
       } else if (has('data-wt-keep')) { settle(b);
@@ -227,7 +243,7 @@
         path = mv ? '/moves/' + mv.getAttribute('data-wt-move') : nw ? '/news/' + nw.getAttribute('data-wt-news')
           : '/factions/' + encodeURIComponent(t.closest('[data-wt-faction]').getAttribute('data-wt-faction'));
       } else return;
-      send('PUT', path, body).then(function () {
+      (li ? saveStep(body) : send('PUT', path, body)).then(function () {
         if (t.tagName === 'SELECT') redraw();
       }).catch(function (err) { fail(err.message); });
     }
@@ -267,6 +283,10 @@
     el.addEventListener('change', onChange);
     el.addEventListener('input', onInput);
     el.addEventListener('keydown', onKey);
+    $$('[data-wt-step]').forEach(function (li) {
+      var s = stepOf(li);
+      if ('body' in s) known[s.id] = { keep: s.keep, body: s.body, news: s.news };
+    });
     if (st.plan) plan(st.plan, true, false);
     if (st.form) {
       form(st.form, true, !st.focus);

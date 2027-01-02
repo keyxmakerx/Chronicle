@@ -12,6 +12,10 @@ const (
 	ShapeSteps = "steps"
 	// ShapeClock is a countdown drawn as a circle of segments.
 	ShapeClock = "clock"
+	// ShapePull is a tug of war between two sides: its two Steps name them,
+	// left then right, and say what each gets by winning. The value runs from
+	// -Max, where the left side wins, to Max, where the right one does.
+	ShapePull = "pull"
 )
 
 // Who sees a tracker. A kind's default and a newly placed tracker use only
@@ -100,7 +104,7 @@ type Tracker struct {
 	Visibility string
 	SortOrder  int
 	// Players is who a SeePlayers tracker is shown to. The repository fills
-	// it on every read, so sees() cannot be asked without it.
+	// it on every read, so shownTo cannot be asked without it.
 	Players []Player
 }
 
@@ -184,6 +188,9 @@ type TrackerView struct {
 	// AlsoSeenBy names the other chosen players, for a chosen player's own
 	// copy, so it can say who else sees it.
 	AlsoSeenBy []string `json:"alsoSeenBy,omitempty"`
+	// LayoutKeeps tells a Director that players don't see this tracker,
+	// whatever Visibility says, because the page's layout keeps it.
+	LayoutKeeps bool `json:"layoutKeeps,omitempty"`
 }
 
 // PlayerView is a chosen player as a Director sees them.

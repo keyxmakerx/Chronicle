@@ -225,6 +225,15 @@ func TestDB_WorldTurn(t *testing.T) {
 		t.Errorf("a waiting turn was replaced: %d, want %d", got.ID, id)
 	}
 
+	// Two cards: the second still shows the words the first has replaced.
+	drawn := &StepWas{Keep: true, Body: a.Body, News: a.News}
+	ok(svc.SaveStep(ctx, camp, dir, StepInput{ID: a.ID, News: ptr("The gate stood open at dawn.")}))
+	_, err := svc.Keep(ctx, camp, dir, id, []StepInput{{ID: a.ID, Keep: ptr(true), Body: ptr(a.Body), News: ptr(a.News), Was: drawn}})
+	if apperror.SafeCode(err) != 409 || len(news()) != 0 || screen().Turn.Steps[0].News != "The gate stood open at dawn." {
+		t.Errorf("a card with old words: %v, told %+v", err, news())
+	}
+	ok(svc.SaveStep(ctx, camp, dir, StepInput{ID: a.ID, News: ptr(a.News)}))
+
 	if _, err := svc.Keep(ctx, camp2, dir, id, nil); err == nil {
 		t.Error("another campaign settled this turn")
 	}

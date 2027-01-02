@@ -2,16 +2,25 @@
  * notes.js -- Jot notes: the floating panel of notes on a page.
  *
  * One entry point, a small "Jot notes" tab bottom-right with this page's
- * count, opens the panel: This page / All my jots, how many Journal notes
- * reference the page (when any do), flat jot cards (no folders: those live in the Journal),
- * and a button to add a jot. A jot can be sent to the Journal, which makes a
- * private Journal note linked to the page and remembers it on the jot.
+ * count, opens the panel: This page / All my notes, how many Journal notes
+ * reference the page (when any do), one flat list, and a line to write a note
+ * in. A jot can be sent to the Journal, which makes a private Journal note
+ * linked to the page and remembers it on the jot.
+ *
+ * The list holds two kinds of note side by side: jots (the notes API) and
+ * Player Notes (the entity_notes API, when data-player-notes says the campaign
+ * has them). Each stays in its own store: it is read, saved, shared and
+ * deleted through that store's own routes, and that store decides who reads
+ * it. fromPlayerNote gives a Player Note the shape of a jot, marked
+ * store: 'player'. Only its writer may change one, and it has no history,
+ * lock, pictures or Journal copy.
  *
  * Shared jots use pessimistic locking (2-min heartbeat, 5-min server expiry)
  * and keep version history. entryHtml is server-sanitized and rendered as-is;
  * [[note]] links in it are labelled per viewer (editor_notelink.js).
  *
- * Mount: <div data-widget="notes" data-campaign-id="..." data-entity-id="..." data-user-id="...">
+ * Mount: <div data-widget="notes" data-campaign-id="..." data-entity-id="..." data-user-id="..."
+ *             data-player-notes="true">
  */
 Chronicle.register('notes', {
   /**
@@ -23,6 +32,7 @@ Chronicle.register('notes', {
     var campaignId = config.campaignId || '';
     var entityId = config.entityId || '';
     var currentUserId = config.userId || '';
+    var playerNotes = config.playerNotes === 'true' || config.playerNotes === true;
     // In an outside app's frame (the Foundry jot window) the frame is the
     // panel: always open, filling it, with no tab, close, pin or resize.
     var embedded = config.embed === 'true' || config.embed === true;
@@ -38,9 +48,11 @@ Chronicle.register('notes', {
     var state = {
       open: false,
       tab: entityId ? 'page' : 'mine', // 'page' (this page's jots) or 'mine' (all of mine)
-      jots: [],       // the viewer's own jots, on every page
-      pageJots: [],   // the jots on this page the viewer can see
-      pageNames: {},  // page id -> name, for jots listed away from their page
+      jots: [],       // the viewer's own notes, on every page
+      pageJots: [],   // the notes on this page the viewer can see
+      pageNames: {},  // page id -> name
+      showId: '',     // a note to bring into view once the list is drawn
+      draft: readDraft(), // the line being written: text, visibility, sharedWith
       refs: [],       // Journal notes that link to this page
       editingId: null,
       loading: true,
@@ -55,10 +67,30 @@ Chronicle.register('notes', {
       versionsLoading: false,
       // Cached campaign members for share picker.
       members: null,
-      membersLoading: false,
+      membersLoading: null, // the request while it is out
       // The viewer's Journal notes, for the [[ picker; loaded on first edit.
       journal: null
     };
+
+    // What is being written in the line at the foot stays in this tab until it
+    // is saved, so a page change or a reload never loses it. The key names the
+    // writer, so the next person to sign in here never meets it. Signing out
+    // clears every key with this prefix (boot.js).
+    function emptyDraft() { return { id: 'new', text: '', visibility: 'private', sharedWith: [] }; }
+    function draftKey() { return 'chronicle-draft:jot:' + campaignId + ':' + entityId + ':' + currentUserId; }
+    function readDraft() {
+      var d = null;
+      try { d = JSON.parse(sessionStorage.getItem(draftKey())); } catch (e) { /* none kept */ }
+      return d && typeof d.text === 'string'
+        ? { id: 'new', text: d.text, visibility: d.visibility || 'private', sharedWith: Array.isArray(d.sharedWith) ? d.sharedWith : [] }
+        : emptyDraft();
+    }
+    function keepDraft() {
+      try {
+        if (state.draft.text) sessionStorage.setItem(draftKey(), JSON.stringify(state.draft));
+        else sessionStorage.removeItem(draftKey());
+      } catch (e) { /* not kept */ }
+    }
 
     // Track mini TipTap editor instances per note ID for cleanup.
     var miniEditors = {};
@@ -444,8 +476,10 @@ Chronicle.register('notes', {
     var closeBtn = panel.querySelector('.notes-close');
     var pinPanelBtn = panel.querySelector('.notes-pin-panel');
     var tabBtns = panel.querySelectorAll('.notes-tab');
-    var addBtn = panel.querySelector('.jot-add-btn');
+    var compose = panel.querySelector('.jot-compose');
+    var composeInput = panel.querySelector('.jot-compose-input');
     var notesList = panel.querySelector('.notes-list');
+    var searchBox = panel.querySelector('.notes-search');
     var searchInput = panel.querySelector('.notes-search-input');
     var refsBox = panel.querySelector('.jot-refs');
     var tabCount = fab.querySelector('.jot-tab-count');
@@ -498,7 +532,7 @@ Chronicle.register('notes', {
         sock.addEventListener('message', function (ev) {
           var msg;
           try { msg = JSON.parse(ev.data); } catch (e) { return; }
-          if (!msg || msg.campaignId !== campaignId || typeof msg.type !== 'string' || msg.type.indexOf('note.') !== 0) return;
+          if (!msg || msg.campaignId !== campaignId || typeof msg.type !== 'string' || !/^(entity_)?note\./.test(msg.type)) return;
           refresh(400);
         });
         sock.addEventListener('error', function (e) { if (e.preventDefault) e.preventDefault(); });
@@ -572,9 +606,18 @@ Chronicle.register('notes', {
     fab.addEventListener('click', function () {
       openPanel();
       setTimeout(function () {
-        var first = panel.querySelector('.notes-tab-active') || addBtn;
+        var first = panel.querySelector('.notes-tab-active') || composeInput;
         if (first) first.focus({ preventScroll: true });
       }, 100);
+    });
+
+    // A note on the page already open needs no page load to show it there.
+    notesList.addEventListener('click', function (e) {
+      var link = e.target.closest('.jot-page[data-here]');
+      if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      setTab('page');
+      showNote(link.closest('.note-card').getAttribute('data-id'));
     });
 
     closeBtn.addEventListener('click', closePanel);
@@ -639,8 +682,34 @@ Chronicle.register('notes', {
       window.visualViewport.addEventListener('resize', onViewport);
     }
 
-    // New jot on this page: made at once and opened for writing.
-    if (addBtn) addBtn.addEventListener('click', createNote);
+    // The writing line: Enter saves, Shift+Enter starts a new line.
+    if (compose) {
+      composeInput.value = state.draft.text;
+      composeInput.addEventListener('input', function () {
+        state.draft.text = composeInput.value;
+        keepDraft();
+        paintCompose();
+      });
+      composeInput.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        createNote(false);
+      });
+      compose.querySelector('.jot-compose-save').addEventListener('click', function () { createNote(false); });
+      compose.querySelector('.jot-compose-full').addEventListener('click', function () { createNote(true); });
+      paintCompose();
+    }
+
+    /** Draws the writing line for what is in it and who it is for. */
+    function paintCompose() {
+      if (!compose) return;
+      compose.classList.toggle('has-text', !!composeInput.value.trim());
+      composeInput.style.height = 'auto';
+      composeInput.style.height = Math.min(composeInput.scrollHeight, 140) + 'px';
+      var slot = compose.querySelector('.jot-compose-who');
+      slot.innerHTML = shareHtml(state.draft, 'draft', whoReads(state.draft), true);
+      bindShare(slot);
+    }
 
     // The frame's writing line is its own widget, loaded on sight; it says
     // when it saved a jot.
@@ -652,7 +721,7 @@ Chronicle.register('notes', {
 
     /**
      * A jot written in the line joins the lists it belongs in. One filed on
-     * another page than the one in view is listed under All my jots; while
+     * another page than the one in view is listed under All my notes; while
      * This page is open it would not show, so a toast says where it went.
      */
     function onCaptured(note, page) {
@@ -664,7 +733,7 @@ Chronicle.register('notes', {
       updateTabCount();
       renderNotes();
       if (state.tab === 'page' && note.entityId !== entityId) {
-        Chronicle.notify('Jot saved on ' + page.name + '. It is under All my jots.', 'success');
+        Chronicle.notify('Note saved on ' + page.name + '. It is under All my notes.', 'success');
       }
     }
 
@@ -692,12 +761,7 @@ Chronicle.register('notes', {
           setTimeout(loadNotes, 300);
           return;
         }
-        state.tab = btn.getAttribute('data-tab');
-        tabBtns.forEach(function (b) {
-          var on = b === btn;
-          b.classList.toggle('notes-tab-active', on);
-          b.setAttribute('aria-selected', String(on));
-        });
+        setTab(btn.getAttribute('data-tab'));
         renderNotes();
       });
     });
@@ -750,23 +814,42 @@ Chronicle.register('notes', {
           Chronicle.go(journalUrl(note.id));
           return;
         }
-        if (!state.open) openPanel();
-        state.tab = note.entityId === entityId ? 'page' : 'mine';
-        tabBtns.forEach(function (b) {
-          var on = b.getAttribute('data-tab') === state.tab;
-          b.classList.toggle('notes-tab-active', on);
-          b.setAttribute('aria-selected', String(on));
-        });
-        loadNotes().then(function () {
-          var noteEl = panel.querySelector('.note-card[data-id="' + noteId + '"]');
-          if (!noteEl) return;
-          noteEl.scrollIntoView({ block: 'nearest' });
-          noteEl.classList.add('note-highlight');
-          setTimeout(function () { noteEl.classList.remove('note-highlight'); }, 2000);
-        });
+        showNote(noteId);
       });
     };
     window.addEventListener('chronicle:open-note', _onOpenNote);
+
+    /** Opens the panel at a note, in whichever tab lists it. */
+    function showNote(id) {
+      state.showId = id;
+      if (state.open) loadNotes(); else openPanel();
+    }
+
+    /** Brings the note asked for into view, once the list it is in is drawn. */
+    function pickTabFor(id) {
+      var has = function (list) { return list.some(function (n) { return n.id === id; }); };
+      if (has(state.pageJots)) setTab('page');
+      else if (has(state.jots)) setTab('mine');
+    }
+    function revealAsked() {
+      var id = state.showId;
+      if (!id) return;
+      state.showId = '';
+      var noteEl = notesList.querySelector('.note-card[data-id="' + CSS.escape(id) + '"]');
+      if (!noteEl) { Chronicle.notify('That note isn’t here any more.', 'info'); return; }
+      noteEl.scrollIntoView({ block: 'nearest' });
+      noteEl.classList.add('note-highlight');
+      setTimeout(function () { noteEl.classList.remove('note-highlight'); }, 2000);
+    }
+
+    function setTab(name) {
+      state.tab = name;
+      tabBtns.forEach(function (b) {
+        var on = b.getAttribute('data-tab') === name;
+        b.classList.toggle('notes-tab-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+    }
 
     // --- API Functions ---
 
@@ -791,6 +874,60 @@ Chronicle.register('notes', {
       return (list || []).filter(function (n) { return n.entityId && !n.isFolder && !heldIds[n.id]; });
     }
 
+    // --- The Player Notes store ---
+
+    // Who can read a Player Note, in a jot's words and back. 'gm_scribe' has
+    // no jot twin: it is offered only on a note that already has it.
+    var AUDIENCE = { private: 'private', party: 'everyone', gm: 'dm_only', gm_scribe: 'dm_scribe', custom: 'custom' };
+
+    function isPlayerNote(note) { return !!note && note.store === 'player'; }
+
+    /** The plain text of a Player Note kept only as editor JSON. */
+    function jsonText(node) {
+      if (!node || typeof node !== 'object') return '';
+      if (typeof node.text === 'string') return node.text;
+      return (node.content || []).map(jsonText).join(node.type === 'doc' ? '\n' : '');
+    }
+
+    function fromPlayerNote(n) {
+      // An audience not known here must never read as "Only you".
+      var vis = Object.keys(AUDIENCE).filter(function (k) { return AUDIENCE[k] === n.audience; })[0] || 'unknown';
+      var text = n.bodyHtml ? '' : jsonText(n.body);
+      return {
+        id: n.id, store: 'player', entityId: n.entityId, userId: n.authorUserId,
+        title: n.title || '', entryHtml: n.bodyHtml || (text ? '<p>' + Chronicle.escapeHtml(text) + '</p>' : ''),
+        content: [], visibility: vis, sharedWith: n.sharedWith || [], pinned: !!n.pinned,
+        createdAt: n.createdAt, updatedAt: n.updatedAt
+      };
+    }
+
+    /** A change in a jot's words, as the Player Notes API takes it. */
+    function toPlayerNote(data) {
+      var out = {};
+      if ('title' in data) out.title = data.title;
+      if ('entryHtml' in data) out.bodyHtml = data.entryHtml;
+      if ('pinned' in data) out.pinned = data.pinned;
+      if ('visibility' in data) {
+        out.audience = AUDIENCE[data.visibility];
+        if (data.visibility === 'custom') out.sharedWith = data.sharedWith;
+      }
+      return out;
+    }
+
+    /** Where a note is saved and deleted: its own store's address. */
+    function noteUrl(note, id) {
+      return isPlayerNote(note)
+        ? '/campaigns/' + campaignId + '/entities/' + encodeURIComponent(note.entityId) + '/notes/' + encodeURIComponent(id)
+        : apiUrl('/' + id);
+    }
+
+    /** A page's Player Notes, or the viewer's own on every page. */
+    function fetchPlayerNotes(pageId, read) {
+      if (!playerNotes) return Promise.resolve([]);
+      return Chronicle.apiFetch('/campaigns/' + campaignId + (pageId ? '/entities/' + encodeURIComponent(pageId) + '/notes' : '/player-notes/own'))
+        .then(read).then(function (list) { return (list || []).map(fromPlayerNote); });
+    }
+
     /**
      * @param {boolean} [quiet] keep the list on screen while it reloads
      *   (a live update), instead of showing the loading line.
@@ -804,34 +941,35 @@ Chronicle.register('notes', {
         renderNotes();
       }
 
-      // A live reload that fails keeps the list rather than emptying it.
+      // One store failing fails the load: half a list would pass for all of it.
+      // A page or store that isn't the viewer's has nothing for them.
       var read = function (r) {
-        if (!r.ok && quiet) throw new Error('HTTP ' + r.status);
-        return r.ok ? r.json() : [];
+        if (r.status === 403 || r.status === 404) return [];
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
       };
-      var promises = [
-        Chronicle.apiFetch(apiUrl('?scope=jots')).then(read)
-      ];
-      if (entityId) {
-        promises.push(
-          Chronicle.apiFetch(apiUrl('?scope=entity&entity_id=' + encodeURIComponent(entityId))).then(read)
-        );
-      }
 
-      return Promise.all(promises).then(function (results) {
+      return Promise.all([
+        Chronicle.apiFetch(apiUrl('?scope=jots')).then(read),
+        entityId ? Chronicle.apiFetch(apiUrl('?scope=entity&entity_id=' + encodeURIComponent(entityId))).then(read) : [],
+        fetchPlayerNotes('', read),
+        entityId ? fetchPlayerNotes(entityId, read) : []
+      ]).then(function (results) {
         // Someone started editing while a live reload was out: drawing now
         // would replace the editor under them, so try again later.
         if (quiet && state.editingId !== (editing ? editing.id : null)) {
           live.refresh(2000);
           return;
         }
-        state.jots = jotsOnly(results[0]).filter(function (n) { return n.userId === currentUserId; });
-        state.pageJots = jotsOnly(results[1]);
+        state.jots = jotsOnly(results[0]).concat(jotsOnly(results[2])).filter(function (n) { return n.userId === currentUserId; });
+        state.pageJots = jotsOnly(results[1]).concat(jotsOnly(results[3]));
         if (editing) replaceNoteInState(editing);
         state.loading = false;
         state.loadFailed = false;
         updateTabCount();
+        if (state.showId) pickTabFor(state.showId);
         renderNotes();
+        revealAsked();
         loadPageNames();
         loadRefs();
       }).catch(function () {
@@ -844,11 +982,11 @@ Chronicle.register('notes', {
       });
     }
 
-    /** Names the pages of the viewer's jots, for the All my jots tab. */
+    /** Names this page, for the title, and the pages of the viewer's notes. */
     function loadPageNames() {
-      var want = [];
+      var want = entityId && !(entityId in state.pageNames) ? [entityId] : [];
       state.jots.forEach(function (n) {
-        if (n.entityId !== entityId && !(n.entityId in state.pageNames) && want.indexOf(n.entityId) === -1) want.push(n.entityId);
+        if (!(n.entityId in state.pageNames) && want.indexOf(n.entityId) === -1) want.push(n.entityId);
       });
       // The server names up to 200 pages per request.
       for (var i = 0; i < want.length; i += 200) askPageNames(want.slice(i, i + 200));
@@ -860,9 +998,16 @@ Chronicle.register('notes', {
         .then(function (names) {
           // A page the viewer cannot see stays unnamed ("" marks it asked).
           ids.forEach(function (id) { state.pageNames[id] = (names && names[id]) || ''; });
+          paintTitle();
           if (state.tab === 'mine') renderNotes();
         })
         .catch(function () { /* the cards say "on a page" */ });
+    }
+
+    function paintTitle() {
+      var name = entityId && state.pageNames[entityId];
+      headerTitle.textContent = name ? 'Notes on ' + name : 'Notes';
+      headerTitle.title = headerTitle.textContent;
     }
 
     /** How many Journal notes the viewer can see link to this page. */
@@ -884,23 +1029,21 @@ Chronicle.register('notes', {
      * invite a note it can't take.
      */
     function loadCount() {
+      var read = function (r) { return r.ok ? r.json() : []; };
       if (!entityId) {
         if (embedded) return;
         fab.hidden = true;
-        Chronicle.apiFetch(apiUrl('?scope=jots'))
-          .then(function (r) { return r.ok ? r.json() : []; })
-          .then(function (list) {
-            var mine = jotsOnly(list).filter(function (n) { return n.userId === currentUserId; });
-            fab.hidden = mine.length === 0;
+        Promise.all([Chronicle.apiFetch(apiUrl('?scope=jots')).then(read), fetchPlayerNotes('', read)])
+          .then(function (lists) {
+            fab.hidden = !jotsOnly(lists[0].concat(lists[1])).some(function (n) { return n.userId === currentUserId; });
           })
           .catch(function () { /* no list, no tab: nothing to read here */ });
         return;
       }
-      Chronicle.apiFetch(apiUrl('?scope=entity&entity_id=' + encodeURIComponent(entityId)))
-        .then(function (r) { return r.ok ? r.json() : []; })
-        .then(function (list) {
+      Promise.all([Chronicle.apiFetch(apiUrl('?scope=entity&entity_id=' + encodeURIComponent(entityId))).then(read), fetchPlayerNotes(entityId, read)])
+        .then(function (lists) {
           if (state.open) return;
-          state.pageJots = jotsOnly(list);
+          state.pageJots = jotsOnly(lists[0].concat(lists[1]));
           updateTabCount();
         })
         .catch(function () { /* the tab just shows no count */ });
@@ -923,60 +1066,65 @@ Chronicle.register('notes', {
     }
 
     /**
-     * A new, empty jot on this page, opened for writing with the cursor in
-     * its body: a jot starts as a thought, and typed into the one-line title
-     * a sentence scrolled out of sight. The title stays a click away.
+     * Saves what is in the writing line as a jot on this page. With edit, the
+     * new jot (empty or not) opens in the full editor, the cursor in its body.
      */
-    function createNote() {
-      if (!entityId) return;
-      leaveEditing(null);
-      Chronicle.apiFetch(apiUrl(), {
-        method: 'POST',
-        body: { title: '', entityId: entityId, content: [{ type: 'text', value: '' }] }
-      }).then(function (r) {
+    var creating = false;
+    function createNote(edit) {
+      var text = state.draft.text.trim();
+      if (!entityId || creating || (!text && !edit)) return;
+      if (edit) leaveEditing(null);
+      creating = true;
+      var sent = state.draft.text;
+      var body = { title: '', entityId: entityId, content: [{ type: 'text', value: text }], visibility: state.draft.visibility };
+      if (body.visibility === 'custom') body.sharedWith = state.draft.sharedWith;
+      Chronicle.apiFetch(apiUrl(), { method: 'POST', body: body }).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (note) {
+        creating = false;
+        // The next note starts private again, so one shared note never
+        // shares the ones after it.
+        // Words typed while this one was on its way begin the next note.
+        var typed = state.draft.text;
+        state.draft = emptyDraft();
+        if (typed !== sent) state.draft.text = typed.indexOf(sent) === 0 ? typed.slice(sent.length).replace(/^\s+/, '') : typed;
+        keepDraft();
+        composeInput.value = state.draft.text;
+        paintCompose();
+        addNoteToState(note);
+        if (!edit) { renderNotes(); notesList.scrollTop = 0; return; }
         withEditor(function () {
-          addNoteToState(note);
           state.editingId = note.id;
           renderNotes();
-          var body = miniEditors[note.id];
-          if (body && body.commands) {
-            body.commands.focus('end');
-          } else {
-            var titleInput = notesList.querySelector('.note-card[data-id="' + note.id + '"] .note-title-input');
-            if (titleInput) titleInput.focus();
-          }
+          var ed = miniEditors[note.id];
+          if (ed && ed.commands) ed.commands.focus('end');
         });
       }).catch(function () {
-        Chronicle.notify('Failed to save note', 'error');
+        // The words stay in the line, so Enter tries again.
+        creating = false;
+        Chronicle.notify('That note didn’t save. Your words are still there; press Enter to try again.', 'error');
       });
     }
 
     function addNoteToState(note) {
-      if (state.tab !== 'page' && entityId) {
-        state.tab = 'page';
-        tabBtns.forEach(function (b) {
-          var on = b.getAttribute('data-tab') === 'page';
-          b.classList.toggle('notes-tab-active', on);
-          b.setAttribute('aria-selected', String(on));
-        });
-      }
+      if (entityId) setTab('page');
       state.pageJots.unshift(note);
       if (note.userId === currentUserId) state.jots.unshift(note);
       updateTabCount();
     }
 
     function updateNote(id, data, keepalive) {
-      return Chronicle.apiFetch(apiUrl('/' + id), {
+      var player = isPlayerNote(findNote(id));
+      return Chronicle.apiFetch(noteUrl(findNote(id), id), {
         method: 'PUT',
-        body: data,
+        body: player ? toPlayerNote(data) : data,
         keepalive: !!keepalive
       }).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (updated) {
+        if (player) updated = fromPlayerNote(updated);
         replaceNoteInState(updated);
         return updated;
       });
@@ -986,6 +1134,7 @@ Chronicle.register('notes', {
     // nothing brings it back in the undo window; the request waits until
     // the window closes.
     function deleteNote(id) {
+      var url = noteUrl(findNote(id), id);
       var was = { jots: state.jots.slice(), pageJots: state.pageJots.slice() };
       var drop = function () {
         heldIds[id] = true;
@@ -1011,7 +1160,7 @@ Chronicle.register('notes', {
         renderNotes();
       };
       Chronicle.holdForUndo({
-        message: 'Jot deleted',
+        message: 'Note deleted',
         hide: drop,
         restore: putBack,
         commit: function (leaving) {
@@ -1019,7 +1168,7 @@ Chronicle.register('notes', {
           if (state.lockedNoteId === id) {
             releaseLockIfHeld();
           }
-          Chronicle.apiFetch(apiUrl('/' + id), {
+          Chronicle.apiFetch(url, {
             method: 'DELETE',
             keepalive: !!leaving
           }).then(function (r) {
@@ -1027,7 +1176,7 @@ Chronicle.register('notes', {
             delete heldIds[id];
           }).catch(function () {
             putBack();
-            Chronicle.notify('Could not delete the jot.', 'error');
+            Chronicle.notify('Could not delete the note.', 'error');
           });
         }
       });
@@ -1066,7 +1215,7 @@ Chronicle.register('notes', {
           openInJournal(res.note.id);
         })
         .catch(function () {
-          Chronicle.notify('Could not send the jot to the Journal.', 'error');
+          Chronicle.notify('Could not send the note to the Journal.', 'error');
         });
     }
 
@@ -1169,9 +1318,8 @@ Chronicle.register('notes', {
     /** Fetch campaign members for the share picker. Caches the result. */
     function fetchMembers() {
       if (state.members) return Promise.resolve(state.members);
-      if (state.membersLoading) return Promise.resolve([]);
-      state.membersLoading = true;
-      return Chronicle.apiFetch(apiUrl('/members'))
+      if (state.membersLoading) return state.membersLoading;
+      state.membersLoading = Chronicle.apiFetch(apiUrl('/members'))
         .then(function (r) { return r.ok ? r.json() : []; })
         .then(function (members) {
           // Exclude the current user from the picker. The wire shape is the
@@ -1180,14 +1328,15 @@ Chronicle.register('notes', {
           state.members = (members || []).filter(function (m) {
             return m && m.user_id && m.user_id !== currentUserId;
           });
-          state.membersLoading = false;
+          state.membersLoading = null;
           return state.members;
         })
         .catch(function () {
-          state.membersLoading = false;
+          state.membersLoading = null;
           state.members = [];
           return [];
         });
+      return state.membersLoading;
     }
 
     /** The viewer's Journal notes, for the [[ picker. Loaded once, on first edit. */
@@ -1248,7 +1397,7 @@ Chronicle.register('notes', {
         renderVersionsPanel();
         return;
       }
-      headerTitle.textContent = 'Jot notes';
+      paintTitle();
 
       if (state.loading) {
         notesList.innerHTML = '<div class="notes-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</div>';
@@ -1256,27 +1405,30 @@ Chronicle.register('notes', {
       }
 
       var list = state.tab === 'page' ? state.pageJots : state.jots;
+      // A short list needs no filter; one in use stays.
+      searchBox.hidden = list.length < 8 && !state.searchFilter;
       if (state.searchFilter) {
         var q = state.searchFilter;
-        list = list.filter(function (n) { return n.title && n.title.toLowerCase().indexOf(q) !== -1; });
+        list = list.filter(function (n) { return searchText(n).indexOf(q) !== -1; });
       }
       if (!list.length) {
         if (state.loadFailed) {
-          notesList.innerHTML = '<div class="notes-empty">Couldn\'t load your jots.<br><button type="button" class="notes-retry" data-jot-retry>Try again</button></div>';
+          notesList.innerHTML = '<div class="notes-empty">Couldn\'t load your notes.<br><button type="button" class="notes-retry" data-jot-retry>Try again</button></div>';
           notesList.querySelector('[data-jot-retry]').addEventListener('click', function () { loadNotes(); });
           return;
         }
-        var emptyMsg = state.searchFilter ? 'No matching jots'
-          : state.tab === 'page' ? 'No jots here yet — add one below.'
-            : 'No jots yet. Jots live on pages: open one to add a jot.';
+        var emptyMsg = state.searchFilter ? 'No notes match'
+          : state.tab === 'page' ? 'No notes on this page yet.'
+            : 'No notes yet. Notes live on pages: open one to write a note.';
         notesList.innerHTML = '<div class="notes-empty">' + Chronicle.escapeHtml(emptyMsg) + '</div>';
         return;
       }
 
       notesList.innerHTML = sortJots(list).map(renderNoteCard).join('');
-      // Someone else's jot names its writer; names load once, then redraw.
-      if (!state.members && !state.membersLoading && list.some(function (n) { return n.userId && n.userId !== currentUserId; })) {
-        fetchMembers().then(function (m) { if (m && m.length) renderNotes(); });
+      // Writers and the people a note is for are named; names load once, then
+      // the lines that use them are filled in where they stand.
+      if (!state.members && !state.membersLoading && list.some(function (n) { return n.userId !== currentUserId || n.visibility === 'custom'; })) {
+        fetchMembers().then(paintWho);
       }
 
       // [[links]] to notes are stored without titles; label them for this viewer.
@@ -1299,7 +1451,7 @@ Chronicle.register('notes', {
       var note = findNote(state.editingId);
       if (!card || !note) return;
       var titleInput = card.querySelector('.note-title-input');
-      if (titleInput) note.title = titleInput.value.trim() || 'Untitled';
+      if (titleInput) note.title = titleInput.value.trim() || (isPlayerNote(note) ? '' : 'Untitled');
       card.querySelectorAll('.note-check-text-input').forEach(function (inp) {
         var b = note.content && note.content[parseInt(inp.getAttribute('data-block'), 10)];
         var it = b && b.items && b.items[parseInt(inp.getAttribute('data-item'), 10)];
@@ -1313,91 +1465,98 @@ Chronicle.register('notes', {
       return m ? (m.username || '') : '';
     }
 
-    /** Who can see a jot, as the share button's label. */
-    function shareLabel(note) {
-      switch (note.visibility) {
-        case 'party': return 'Shared with party';
-        case 'gm': return 'Shared with the ' + Chronicle.gmTerm();
-        case 'custom': return 'Shared with ' + (note.sharedWith || []).length + ' people';
-        default: return 'Private';
+    /** Who can read a note, as the line under it says it. */
+    function whoReads(note) {
+      var gm = 'the ' + Chronicle.gmTerm();
+      var mine = !note.userId || note.userId === currentUserId;
+      var writer = authorName(note.userId) || 'Someone';
+      switch (visOf(note)) {
+        case 'party': return mine ? 'You and the party' : writer + ', for the party';
+        case 'gm': return mine ? 'You and ' + gm : writer + ', for ' + gm;
+        case 'gm_scribe': return mine ? 'You, ' + gm + ' and Scribes' : writer + ', for ' + gm + ' and Scribes';
+        case 'custom': return mine ? 'You and ' + peopleWords(note.sharedWith || []) : writer + ', shared with you';
+        case 'private': return mine ? 'Only you' : writer;
+        default: return mine ? 'Shared' : writer + ', shared';
       }
+    }
+
+    /** "Mara", "Mara and Priya", "3 others". */
+    function peopleWords(ids) {
+      var names = ids.map(authorName);
+      if (ids.length === 1) return names[0] || '1 other';
+      if (ids.length === 2 && names[0] && names[1]) return names.join(' and ');
+      return ids.length + ' others';
+    }
+
+    function paintWho() {
+      notesList.querySelectorAll('.note-who').forEach(function (el) {
+        var note = findNote(el.closest('.note-card').getAttribute('data-id'));
+        if (note) el.textContent = el.title = whoReads(note);
+      });
+      var word = compose && compose.querySelector('.note-share-word');
+      if (word) word.textContent = whoReads(state.draft);
+    }
+
+    function visOf(note) {
+      return note.visibility || (note.isShared ? 'party' : (note.sharedWith && note.sharedWith.length ? 'custom' : 'private'));
+    }
+
+    /** A note's title, or '' for one without: its words speak for it. */
+    function titleOf(note) { return note.title && note.title !== 'Untitled' ? note.title : ''; }
+
+    /** Everything the filter looks in: title, page and words. */
+    function searchText(note) {
+      var words = [titleOf(note), state.pageNames[note.entityId] || ''];
+      if (note.entryHtml) words.push(new DOMParser().parseFromString(note.entryHtml, 'text/html').body.textContent);
+      (note.content || []).forEach(function (b) {
+        if (b.value && !note.entryHtml) words.push(b.value);
+        (b.items || []).forEach(function (it) { words.push(it.text || ''); });
+      });
+      return words.join(' ').toLowerCase();
+    }
+
+    /** The Share word and its who-can-see-it list, for a note or the draft. */
+    function shareHtml(note, kind, word, caret) {
+      var nid = Chronicle.escapeAttr(note.id);
+      var vis = visOf(note);
+      var gm = Chronicle.gmTerm();
+      var opt = function (value, label) {
+        return '<label class="note-share-opt"><input type="radio" name="share-' + nid + '" value="' + (value === 'custom' ? 'specific' : value) + '"' +
+          (vis === value ? ' checked' : '') + '> ' + Chronicle.escapeHtml(label) + '</label>';
+      };
+      return '<div class="note-share-wrap">' +
+        '<button type="button" class="note-share-btn" title="Who can read this note" aria-haspopup="true" aria-expanded="false"><span class="note-share-word">' + Chronicle.escapeHtml(word) + '</span>' +
+        (caret ? ' <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>' : '') + '</button>' +
+        '<div class="note-share-popover note-share-hidden" data-note-id="' + nid + '" data-kind="' + kind + '">' +
+        '<div class="note-share-opts" role="radiogroup" aria-label="Who can read this note">' +
+        opt('private', 'Only you') + opt('party', 'The party') + opt('gm', 'The ' + gm) +
+        (vis === 'gm_scribe' ? opt('gm_scribe', 'The ' + gm + ' and Scribes') : '') +
+        opt('custom', 'Specific people') +
+        '</div>' +
+        '<div class="note-share-members' + (vis === 'custom' ? '' : ' note-share-hidden') + '" data-note-id="' + nid + '">' +
+        '<div class="note-share-members-loading">Loading…</div>' +
+        '</div></div></div>';
+    }
+
+    function toolBtn(cls, icon, label, attrs) {
+      return '<button type="button" class="note-btn ' + cls + '" title="' + label + '" aria-label="' + label + '"' + (attrs || '') + '><i class="fa-solid ' + icon + '" aria-hidden="true"></i></button>';
     }
 
     function renderNoteCard(note) {
       var isEditing = state.editingId === note.id;
       var isOwner = note.userId === currentUserId;
-      var vis = note.visibility || (note.isShared ? 'party' : (note.sharedWith && note.sharedWith.length ? 'custom' : 'private'));
-      var isSharedAny = vis !== 'private';
-      var isLockedByOther = isSharedAny && note.lockedBy && note.lockedBy !== currentUserId && note.lockedAt;
-      var accent = /^#[0-9a-fA-F]{3,8}$/.test(note.color || '') && note.color !== '#374151' ? ' style="border-left-color:' + note.color + '"' : '';
-      var html = '<div class="note-card"' + accent + ' data-id="' + Chronicle.escapeAttr(note.id) + '">';
+      var player = isPlayerNote(note);
+      var isLockedByOther = visOf(note) !== 'private' && note.lockedBy && note.lockedBy !== currentUserId && note.lockedAt;
+      var title = titleOf(note);
+      var accent = /^#[0-9a-fA-F]{3,8}$/.test(note.color || '') && note.color !== '#374151' ? ' style="--note-edge:' + note.color + '"' : '';
+      var html = '<div class="note-card' + (accent ? ' has-edge' : '') + (isEditing ? ' is-editing' : '') + '"' + accent + ' data-id="' + Chronicle.escapeAttr(note.id) + '">';
 
-      // Header row.
-      html += '<div class="note-card-header">';
       if (isEditing) {
-        html += '<input type="text" class="note-title-input" value="' + Chronicle.escapeAttr(note.title === 'Untitled' ? '' : note.title) + '" placeholder="Jot title..." maxlength="200">';
-      } else {
-        html += '<span class="note-title">' + Chronicle.escapeHtml(note.title) + '</span>';
-      }
-      html += '<div class="note-actions">';
-
-      // Share button (owner only) — opens the who-can-see-it popover.
-      if (isOwner) {
-        var shareIcon = isSharedAny ? 'fa-lock-open' : 'fa-share-nodes';
-        var nid = Chronicle.escapeAttr(note.id);
-        html += '<div class="note-share-wrap">';
-        html += '<button class="note-btn note-share-btn" title="' + Chronicle.escapeAttr(shareLabel(note)) + '" aria-haspopup="true">' +
-          '<i class="fa-solid ' + shareIcon + ' text-[10px]"></i></button>';
-        html += '<div class="note-share-popover note-share-hidden" data-note-id="' + nid + '">';
-        html += '<div class="note-share-opts">';
-        html += '<label class="note-share-opt"><input type="radio" name="share-' + nid + '" value="private"' + (vis === 'private' ? ' checked' : '') + '> Private</label>';
-        html += '<label class="note-share-opt"><input type="radio" name="share-' + nid + '" value="party"' + (vis === 'party' ? ' checked' : '') + '> Shared with party</label>';
-        html += '<label class="note-share-opt"><input type="radio" name="share-' + nid + '" value="gm"' + (vis === 'gm' ? ' checked' : '') + '> Shared with the ' + Chronicle.gmTerm() + '</label>';
-        html += '<label class="note-share-opt"><input type="radio" name="share-' + nid + '" value="specific"' + (vis === 'custom' ? ' checked' : '') + '> Specific people</label>';
-        html += '</div>';
-        html += '<div class="note-share-members' + (vis === 'custom' ? '' : ' note-share-hidden') + '" data-note-id="' + nid + '">';
-        html += '<div class="note-share-members-loading"><i class="fa-solid fa-spinner fa-spin text-[10px]"></i> Loading...</div>';
-        html += '</div>';
-        html += '</div>';
-        html += '</div>';
-      }
-
-      // Version history button.
-      html += '<button class="note-btn note-history-btn" title="Version history"><i class="fa-solid fa-clock-rotate-left text-[10px]"></i></button>';
-
-      // Edit / Done button.
-      if (isEditing) {
-        html += '<button class="note-btn note-done-btn" title="Done"><i class="fa-solid fa-check"></i></button>';
-      } else if (!isLockedByOther) {
-        html += '<button class="note-btn note-edit-btn" title="Edit"><i class="fa-solid fa-pen text-[10px]"></i></button>';
-      }
-
-      // Delete button (owner only).
-      if (isOwner) {
-        html += '<button class="note-btn note-delete-btn" title="Delete"><i class="fa-solid fa-trash-can text-[10px]"></i></button>';
-      }
-
-      // Marks last, so at rest (tools hidden) they sit at the card's edge.
-      if (isLockedByOther) {
-        html += '<span class="note-lock-badge" title="Being edited by another user"><i class="fa-solid fa-lock text-[9px]"></i></span>';
-      }
-      if (isSharedAny && !isOwner) {
-        var writer = authorName(note.userId);
-        var audIcon = note.visibility === 'gm' ? 'fa-shield-halved' : note.visibility === 'custom' ? 'fa-user-group' : 'fa-users';
-        html += '<span class="note-shared-badge" title="' + Chronicle.escapeAttr(shareLabel(note) + (writer ? ', by ' + writer : '')) + '"><i class="fa-solid ' + audIcon + ' text-[9px]" aria-hidden="true"></i>' +
-          (writer ? '<span class="note-author">' + Chronicle.escapeHtml(writer) + '</span>' : '') + '</span>';
-      }
-      if (note.pinned) {
-        html += '<span class="note-pin-mark" title="Pinned"><i class="fa-solid fa-thumbtack text-[9px]"></i></span>';
-      }
-
-      html += '</div></div>';
-
-      // In All my jots, each card says which page it sits on.
-      if (state.tab === 'mine' && note.entityId) {
-        var pageName = note.entityId === entityId ? 'this page' : state.pageNames[note.entityId];
-        html += '<a class="jot-page" href="/campaigns/' + Chronicle.escapeAttr(encodeURIComponent(campaignId)) + '/entities/' + Chronicle.escapeAttr(encodeURIComponent(note.entityId)) + '">on ' +
-          Chronicle.escapeHtml(pageName || 'a page') + '</a>';
+        html += '<input type="text" class="note-title-input" value="' + Chronicle.escapeAttr(title) + '" placeholder="Title, if it needs one" aria-label="Title" maxlength="200">';
+      } else if (title || note.pinned || isLockedByOther) {
+        html += '<div class="note-card-header"><span class="note-title">' + Chronicle.escapeHtml(title) + '</span>' +
+          (isLockedByOther ? '<span class="note-lock-badge" title="Being edited by someone else"><i class="fa-solid fa-lock" aria-hidden="true"></i></span>' : '') +
+          (note.pinned ? '<span class="note-pin-mark" title="Pinned"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></span>' : '') + '</div>';
       }
 
       // Content blocks.
@@ -1422,7 +1581,8 @@ Chronicle.register('notes', {
           html += '<button class="note-add-check-item" data-block="' + bIdx + '"><i class="fa-solid fa-plus word-ic text-[9px]"></i> Add item</button>';
           html += '</div>';
         });
-        html += '<div class="note-add-block"><button class="note-add-tasks" type="button" title="Checklist" aria-label="Checklist"><i class="fa-solid fa-list-check"></i></button>' +
+        // A Player Note's page editor writes none of these.
+        if (!player) html += '<div class="note-add-block"><button class="note-add-tasks" type="button" title="Checklist" aria-label="Checklist"><i class="fa-solid fa-list-check"></i></button>' +
           (Chronicle.EditorImage ? '<button class="note-add-picture" type="button" title="Picture" aria-label="Picture"><i class="fa-solid fa-image"></i></button>' : '') +
           (Chronicle.EditorDiagram && Chronicle.EditorDiagram.insert ? '<button class="note-add-diagram" type="button" title="Diagram" aria-label="Diagram"><i class="fa-solid fa-diagram-project"></i></button>' : '') + '</div>';
       } else {
@@ -1452,17 +1612,31 @@ Chronicle.register('notes', {
       }
       html += '</div>';
 
-      // Card foot: pin, and the link to the Journal (owner only).
-      if (isOwner && !isEditing) {
-        html += '<div class="jot-card-foot">';
-        html += '<button type="button" class="jot-mini-btn note-pin-btn"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i>' + (note.pinned ? 'Unpin' : 'Pin') + '</button>';
-        if (note.linkedNoteId) {
-          html += '<button type="button" class="jot-mini-btn linked" data-open-journal="' + Chronicle.escapeAttr(note.linkedNoteId) + '"><i class="fa-solid fa-link word-ic" aria-hidden="true"></i>Open in Journal</button>';
-        } else {
-          html += '<button type="button" class="jot-mini-btn linked" data-send-journal><i class="fa-solid fa-paper-plane word-ic" aria-hidden="true"></i>Send to Journal</button>';
-        }
-        html += '</div>';
+      // Under the words: who can read it, and on the other tab where it is.
+      html += '<div class="note-foot"><span class="note-foot-words">';
+      if (state.tab === 'mine') {
+        var pageName = note.entityId === entityId ? 'this page' : state.pageNames[note.entityId];
+        html += '<a class="jot-page"' + (note.entityId === entityId ? ' data-here' : '') + ' href="/campaigns/' + Chronicle.escapeAttr(encodeURIComponent(campaignId)) + '/entities/' + Chronicle.escapeAttr(encodeURIComponent(note.entityId)) +
+          '#note=' + Chronicle.escapeAttr(encodeURIComponent(note.id)) + '">On ' + Chronicle.escapeHtml(pageName || 'a page') + '</a> · ';
       }
+      html += '<span class="note-who" title="' + Chronicle.escapeAttr(whoReads(note)) + '">' + Chronicle.escapeHtml(whoReads(note)) + '</span></span>';
+      if (!isEditing) {
+        var tools = '';
+        if (isOwner) {
+          tools += toolBtn('note-pin-btn', 'fa-thumbtack', note.pinned ? 'Unpin' : 'Pin');
+          if (!player) tools += note.linkedNoteId
+            ? toolBtn('', 'fa-link', 'Open in Journal', ' data-open-journal="' + Chronicle.escapeAttr(note.linkedNoteId) + '"')
+            : toolBtn('', 'fa-paper-plane', 'Send to Journal', ' data-send-journal');
+        }
+        if (!player) tools += toolBtn('note-history-btn', 'fa-clock-rotate-left', 'Version history');
+        if (!isLockedByOther && (isOwner || !player)) tools += toolBtn('note-edit-btn', 'fa-pen', 'Edit');
+        if (isOwner) tools += toolBtn('note-delete-btn', 'fa-trash-can', 'Delete');
+        // On touch the tools wait behind one button, so they never crowd the list.
+        if (tools) html += '<div class="note-actions">' + tools + '</div>' + toolBtn('note-more-btn', 'fa-ellipsis', 'More', ' aria-expanded="false"');
+      }
+      if (isOwner) html += shareHtml(note, 'note', 'Share');
+      if (isEditing) html += '<button type="button" class="note-done-btn">Done</button>';
+      html += '</div>';
 
       html += '</div>';
       return html;
@@ -1471,9 +1645,9 @@ Chronicle.register('notes', {
     /** Render the version history sub-panel. */
     function renderVersionsPanel() {
       var note = findNote(state.versionsNoteId);
-      var title = note ? Chronicle.escapeHtml(note.title) : 'Note';
+      var title = Chronicle.escapeHtml(note && titleOf(note) || 'Note');
 
-      headerTitle.textContent = 'History: ' + (note ? note.title : '');
+      headerTitle.textContent = 'History';
 
       if (state.versionsLoading) {
         notesList.innerHTML = '<div class="notes-versions-header">' +
@@ -1545,7 +1719,7 @@ Chronicle.register('notes', {
           var noteId = card.getAttribute('data-id');
           var note = findNote(noteId);
           leaveEditing(noteId);
-          if (note && note.visibility && note.visibility !== 'private') {
+          if (note && !isPlayerNote(note) && note.visibility && note.visibility !== 'private') {
             acquireLock(noteId).then(function (locked) {
               if (locked) {
                 withEditor(function () { state.editingId = noteId; renderNotes(); });
@@ -1599,7 +1773,7 @@ Chronicle.register('notes', {
           if (note) {
             updateNote(noteId, { pinned: !note.pinned }).then(function () {
               renderNotes();
-            }).catch(function () { Chronicle.notify('Could not pin the jot.', 'error'); });
+            }).catch(function () { Chronicle.notify('Could not pin the note.', 'error'); });
           }
         });
       });
@@ -1618,19 +1792,13 @@ Chronicle.register('notes', {
         });
       });
 
-      // Share button — toggle share popover.
-      notesList.querySelectorAll('.note-share-btn').forEach(function (btn) {
+      bindShare(notesList);
+
+      notesList.querySelectorAll('.note-more-btn').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
           e.stopPropagation();
-          var popover = btn.nextElementSibling;
-          if (!popover) return;
-          notesList.querySelectorAll('.note-share-popover').forEach(function (p) {
-            if (p !== popover) p.classList.add('note-share-hidden');
-          });
-          popover.classList.toggle('note-share-hidden');
-          if (!popover.classList.contains('note-share-hidden')) {
-            initSharePopover(popover);
-          }
+          var on = btn.closest('.note-card').classList.toggle('tools-open');
+          btn.setAttribute('aria-expanded', String(on));
         });
       });
 
@@ -1720,12 +1888,47 @@ Chronicle.register('notes', {
       });
     }
 
+    /** The Share words inside root open and close their lists. */
+    function bindShare(root) {
+      root.querySelectorAll('.note-share-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var popover = btn.nextElementSibling;
+          panel.querySelectorAll('.note-share-popover').forEach(function (p) {
+            if (p !== popover) p.classList.add('note-share-hidden');
+          });
+          var open = !popover.classList.toggle('note-share-hidden');
+          btn.setAttribute('aria-expanded', String(open));
+          if (!open) return;
+          initSharePopover(popover);
+          popover.scrollIntoView({ block: 'nearest' });
+        });
+      });
+    }
+
+    /** What a share list speaks for: a note in the list, or the one being written. */
+    function shareTarget(popover) {
+      if (popover.getAttribute('data-kind') === 'draft') {
+        return {
+          note: state.draft,
+          set: function (data) {
+            state.draft.visibility = data.visibility;
+            state.draft.sharedWith = data.sharedWith || [];
+            keepDraft();
+            paintWho();
+            return Promise.resolve();
+          }
+        };
+      }
+      var id = popover.getAttribute('data-note-id');
+      return { note: findNote(id), set: function (data) { return updateNote(id, data); } };
+    }
+
     /** Initialize a share popover: wire the four audiences and load members. */
     function initSharePopover(popover) {
-      var noteId = popover.getAttribute('data-note-id');
-      var note = findNote(noteId);
-      if (!note || popover._wired) {
-        if (note && popover.querySelector('input[value="specific"]:checked')) loadShareMembers(popover, noteId);
+      var target = shareTarget(popover);
+      if (!target.note || popover._wired) {
+        if (target.note && popover.querySelector('input[value="specific"]:checked')) loadShareMembers(popover);
         return;
       }
       popover._wired = true;
@@ -1736,35 +1939,43 @@ Chronicle.register('notes', {
           var membersDiv = popover.querySelector('.note-share-members');
           if (val === 'specific') {
             if (membersDiv) membersDiv.classList.remove('note-share-hidden');
-            loadShareMembers(popover, noteId);
+            // Nobody is picked yet, so the line must not keep a wider audience.
+            if (target.note === state.draft && state.draft.visibility !== 'custom') target.set({ visibility: 'private' });
+            loadShareMembers(popover);
             return;
           }
           if (membersDiv) membersDiv.classList.add('note-share-hidden');
-          updateNote(noteId, { visibility: val }).then(function () {
-            renderNotes();
-          }).catch(function () { Chronicle.notify('Could not change who sees the jot.', 'error'); });
+          target.set({ visibility: val }).then(function () {
+            if (popover.getAttribute('data-kind') === 'note') renderNotes();
+          }).catch(shareFailed);
         });
       });
 
       // If "specific" is already selected, load members now.
       var specificRadio = popover.querySelector('input[value="specific"]');
       if (specificRadio && specificRadio.checked) {
-        loadShareMembers(popover, noteId);
+        loadShareMembers(popover);
       }
     }
 
+    // The list is drawn again, so it never shows a choice that wasn't kept.
+    function shareFailed() {
+      Chronicle.notify('Could not change who sees the note.', 'error');
+      renderNotes();
+    }
+
     /** Load and render member checkboxes in a share popover. */
-    function loadShareMembers(popover, noteId) {
+    function loadShareMembers(popover) {
       var membersDiv = popover.querySelector('.note-share-members');
       if (!membersDiv) return;
-      var note = findNote(noteId);
+      var target = shareTarget(popover);
 
       fetchMembers().then(function (members) {
         if (!members || members.length === 0) {
           membersDiv.innerHTML = '<div class="note-share-no-members">No other members</div>';
           return;
         }
-        var currentShared = (note && note.visibility === 'custom' && note.sharedWith) || [];
+        var currentShared = (target.note && target.note.visibility === 'custom' && target.note.sharedWith) || [];
         var html = '';
         members.forEach(function (m) {
           // memberRef fields (handler.go): user_id / username / role.
@@ -1775,6 +1986,7 @@ Chronicle.register('notes', {
           html += '</label>';
         });
         membersDiv.innerHTML = html;
+        popover.scrollIntoView({ block: 'nearest' });
 
         // Each tick shares with the ticked people; none ticked is private.
         membersDiv.querySelectorAll('.note-share-member-cb').forEach(function (cb) {
@@ -1784,9 +1996,7 @@ Chronicle.register('notes', {
               selected.push(c.value);
             });
             var data = selected.length ? { visibility: 'custom', sharedWith: selected } : { visibility: 'private' };
-            updateNote(noteId, data).catch(function () {
-              Chronicle.notify('Could not change who sees the jot.', 'error');
-            });
+            target.set(data).then(paintWho).catch(shareFailed);
           });
         });
       });
@@ -1794,7 +2004,7 @@ Chronicle.register('notes', {
 
     /** Say that someone else holds the jot. */
     function showLockError() {
-      Chronicle.notify('This jot is being edited by someone else', 'warning');
+      Chronicle.notify('This note is being edited by someone else', 'warning');
     }
 
     /**
@@ -1829,11 +2039,11 @@ Chronicle.register('notes', {
         // is only hidden, so the text is not lost to the cap.
         if (keepalive && err instanceof TypeError) {
           return updateNote(noteId, updateData, false).catch(function () {
-            Chronicle.notify('Could not save the jot.', 'error');
+            Chronicle.notify('Could not save the note.', 'error');
             return null;
           });
         }
-        Chronicle.notify('Could not save the jot.', 'error');
+        Chronicle.notify('Could not save the note.', 'error');
         return null;
       });
     }
@@ -1932,21 +2142,23 @@ Chronicle.register('notes', {
         initialContent = legacyBlocksToHTML(note);
       }
 
-      loadJournalForLinks();
+      // A Player Note takes what its page editor takes: words, links, mentions.
+      var jot = !isPlayerNote(note);
+      if (jot) loadJournalForLinks();
       var extensions = [
         TipTap.StarterKit.configure({ link: false, underline: false }),
         TipTap.Underline,
-        TipTap.Placeholder.configure({ placeholder: 'Write something… type [[ to link a note or a page.' }),
+        TipTap.Placeholder.configure({ placeholder: jot ? 'Write something… type [[ to link a note or a page.' : 'Write your note…' }),
         (Chronicle.MentionLink || TipTap.Link).configure({ openOnClick: false, autolink: true })
       ];
-      if (Chronicle.NoteLink) extensions.push(Chronicle.NoteLink.configure({ campaignId: campaignId, onOpen: openInJournal }));
-      if (TipTap.TaskList && TipTap.TaskItem) extensions.push(TipTap.TaskList, TipTap.TaskItem.configure({ nested: true }));
+      if (jot && Chronicle.NoteLink) extensions.push(Chronicle.NoteLink.configure({ campaignId: campaignId, onOpen: openInJournal }));
+      if (jot && TipTap.TaskList && TipTap.TaskItem) extensions.push(TipTap.TaskList, TipTap.TaskItem.configure({ nested: true }));
       // Pictures are in the schema for everyone, so a note holding one loads.
-      if (Chronicle.EditorImage) extensions.push(Chronicle.EditorImage.extension);
-      if (Chronicle.EditorDiagram && Chronicle.EditorDiagram.extension) extensions.push(Chronicle.EditorDiagram.extension);
-      var pictureProps = Chronicle.EditorImage ? Chronicle.EditorImage.pasteDropProps(function () { return editor; }, campaignId) : {};
+      if (jot && Chronicle.EditorImage) extensions.push(Chronicle.EditorImage.extension);
+      if (jot && Chronicle.EditorDiagram && Chronicle.EditorDiagram.extension) extensions.push(Chronicle.EditorDiagram.extension);
+      var pictureProps = jot && Chronicle.EditorImage ? Chronicle.EditorImage.pasteDropProps(function () { return editor; }, campaignId) : {};
 
-      wikiExt = Chronicle.WikiLinkExtension ? Chronicle.WikiLinkExtension({ campaignId: campaignId, notes: linkCandidates }) : null;
+      wikiExt = jot && Chronicle.WikiLinkExtension ? Chronicle.WikiLinkExtension({ campaignId: campaignId, notes: linkCandidates }) : null;
       mentionExt = Chronicle.MentionExtension ? Chronicle.MentionExtension({ campaignId: campaignId }) : null;
 
       var editor = new TipTap.Editor({
@@ -1974,7 +2186,7 @@ Chronicle.register('notes', {
       });
 
       miniEditors[state.editingId] = editor;
-      if (Chronicle.EditorImage) Chronicle.EditorImage.useNotePictures(editor, campaignId);
+      if (jot && Chronicle.EditorImage) Chronicle.EditorImage.useNotePictures(editor, campaignId);
       if (wikiExt) wikiExt.onCreate(editor);
       if (mentionExt) mentionExt.onCreate(editor);
       // New edit session: start clean so a stale flag from a prior note
@@ -2023,7 +2235,7 @@ Chronicle.register('notes', {
     function buildPanelHTML(eid) {
       var tabsHtml = '<div class="notes-tabs" role="tablist">' +
         (eid ? '<button class="notes-tab notes-tab-active" data-tab="page" role="tab" aria-selected="true">This page</button>' : '') +
-        '<button class="notes-tab' + (eid ? '' : ' notes-tab-active') + '" data-tab="mine" role="tab" aria-selected="' + (eid ? 'false' : 'true') + '">All my jots</button>' +
+        '<button class="notes-tab' + (eid ? '' : ' notes-tab-active') + '" data-tab="mine" role="tab" aria-selected="' + (eid ? 'false' : 'true') + '">All my notes</button>' +
         '</div>';
 
       var refsHtml = eid
@@ -2037,18 +2249,20 @@ Chronicle.register('notes', {
         ? '<div class="jot-capture-foot" data-widget="jot-capture" data-campaign-id="' + Chronicle.escapeAttr(campaignId) +
           '" data-entity-id="' + Chronicle.escapeAttr(eid || '') + '"></div>'
         : eid
-        ? '<div class="jot-foot"><button class="jot-add-btn" type="button"><i class="fa-solid fa-plus word-ic" aria-hidden="true"></i> New jot on this page</button></div>'
-        : '<div class="notes-foot-hint">Jots live on pages: open one to add a jot there.</div>';
+        ? '<div class="jot-compose"><textarea class="jot-compose-input" rows="1" placeholder="Write a note…" aria-label="Write a note on this page. Enter saves it."></textarea>' +
+          '<button type="button" class="note-btn jot-compose-full" title="Write in the full editor" aria-label="Write in the full editor"><i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button>' +
+          '<div class="jot-compose-who"></div><button type="button" class="jot-compose-save">Save</button></div>'
+        : '<div class="notes-foot-hint">Notes live on pages: open one to write a note there.</div>';
 
       // The title bar is the handle: drag it, or focus it and use the arrow keys.
-      return '<div class="notes-header" role="group" tabindex="0" aria-label="Jot notes title bar. Arrow keys move the panel.">' +
-        '<i class="fa-solid fa-grip-vertical notes-header-icon" aria-hidden="true"></i>' +
-        '<span class="notes-header-title">Jot notes</span>' +
-        '<div class="notes-header-actions">' +
+      return '<div class="notes-header" role="group" tabindex="0" aria-label="Notes title bar. Arrow keys move the panel.">' +
+        '<span class="notes-header-title">Notes</span>' +
+        '<div class="notes-header-actions"><div class="notes-header-tools">' +
         '<button class="note-btn notes-dock-btn" type="button" data-dock="l" title="Pin to the left" aria-label="Pin to the left side" aria-pressed="false"><i class="fa-solid fa-angles-left" aria-hidden="true"></i></button>' +
         '<button class="note-btn notes-dock-btn" type="button" data-dock="r" title="Pin to the right" aria-label="Pin to the right side" aria-pressed="false"><i class="fa-solid fa-angles-right" aria-hidden="true"></i></button>' +
         '<button class="note-btn notes-collapse-btn" type="button" title="Fold to the title bar" aria-label="Fold jot notes" aria-expanded="true"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>' +
         '<button class="note-btn notes-settings-btn" type="button" title="Settings" aria-label="Jot notes settings" aria-haspopup="true" aria-expanded="false"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>' +
+        '</div>' +
         '<button class="note-btn notes-close" type="button" title="Close" aria-label="Close jot notes"><i class="fa-solid fa-xmark"></i></button>' +
         '</div>' +
         '<div class="notes-settings-popover notes-settings-hidden">' +
@@ -2064,7 +2278,7 @@ Chronicle.register('notes', {
         '<div class="notes-body">' +
         tabsHtml +
         refsHtml +
-        '<div class="notes-search"><input type="text" class="notes-search-input" placeholder="Filter jots…" aria-label="Filter jots" autocomplete="off"></div>' +
+        '<div class="notes-search" hidden><input type="text" class="notes-search-input" placeholder="Find in these notes…" aria-label="Find in these notes" autocomplete="off"></div>' +
         '<div class="notes-list"></div>' +
         footHtml +
         '</div>' +
@@ -2117,7 +2331,13 @@ Chronicle.register('notes', {
     document.addEventListener('visibilitychange', el._notesOnVisibility);
 
     // A panel kept open reopens on the next page; otherwise just count this page.
-    if (embedded || isPinnedOpen()) openPanel(); else loadCount();
+    // An address ending #note=<id> (the Journal's rows, a note's page link)
+    // opens it at that note, once: the address is then the page's own again.
+    var asked = embedded ? null : /^#note=([0-9a-f-]{36})$/i.exec(window.location.hash);
+    if (asked) {
+      try { window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); } catch (e) { /* stays */ }
+      showNote(asked[1]);
+    } else if (embedded || isPinnedOpen()) openPanel(); else loadCount();
 
     // Store references for cleanup.
     el._notesState = state;

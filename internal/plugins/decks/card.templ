@@ -11,7 +11,7 @@ templ CardView(l Look, s CardState, o CardOpts) {
 	{{ size := sizeOf(o.Size) }}
 	<div
 		class={ "dk-wrap", sizeClassOf(size), classOf(shapeClass, shapeValues, l.Shape), classOf(turnClass, turnValues, l.Turn),
-			templ.KV("dk-open", s.up && size == SizeOpen && l.Shape == "tall") }
+			templ.KV("dk-open", s.up && size == SizeOpen && l.Shape == "tall" && !o.NoLeaf) }
 		data-dk-card
 		data-widget="deck-cards"
 		data-turn={ l.Turn }
@@ -22,7 +22,9 @@ templ CardView(l Look, s CardState, o CardOpts) {
 			data-state="down"
 		}
 	>
-		if s.up {
+		if s.up && o.NoLeaf && l.Shape == "tall" {
+			@CardPlate(l, s, size)
+		} else if s.up {
 			@cardFace(l, s, size, o.Foot)
 		} else {
 			<span class="dk-turner">

@@ -39,6 +39,7 @@ func navAppsFor(campaignID string, enabled map[string]bool, sys layouts.EnabledS
 			}
 		} else {
 			app.URL = base + d.path
+			app.Enabled = d.always
 			for _, a := range d.addons {
 				if enabled[a] {
 					app.Enabled = true

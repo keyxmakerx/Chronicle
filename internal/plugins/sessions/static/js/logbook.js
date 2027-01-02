@@ -100,6 +100,14 @@
     return new DOMParser().parseFromString('<body>' + spaced + '</body>', 'text/html').body.textContent || '';
   }
 
+  /** wordsOf: a line's own markup, without the marks on hidden pages' names. */
+  function wordsOf(say) {
+    var copy = say.querySelector('[data-lb-words]').cloneNode(true);
+    [].forEach.call(copy.querySelectorAll('[data-lb-known]'), function (m) { m.replaceWith(m.textContent); });
+    copy.normalize();
+    return copy.innerHTML;
+  }
+
   /** editableText: a line's words as typed, a link written as its @name. */
   function editableText(html) {
     var doc = new DOMParser().parseFromString('<body>' + String(html || '') + '</body>', 'text/html');
@@ -227,6 +235,11 @@
     }
 
     function onKey(e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('span[data-lb-known]')) {
+        e.preventDefault();
+        reveal(e.target);
+        return;
+      }
       if (e.key === 'Enter' && e.target.classList.contains('lb-add-in') && !e.isComposing) {
         e.preventDefault();
         addLine(e.target.closest('[data-lb-add]'));
@@ -570,7 +583,7 @@
       var input = make('textarea', 'lb-edit-in');
       input.rows = 2;
       input.maxLength = 500;
-      input.defaultValue = editableText(words.innerHTML);
+      input.defaultValue = editableText(wordsOf(say));
       input.setAttribute('aria-label', 'Edit this line');
       form.appendChild(input);
       form.appendChild(quiet('Save', 'data-lb-save'));
@@ -607,7 +620,7 @@
       var say = button.closest('[data-lb-say]');
       var editor = recapEditor(button.closest('section[data-lb-night]'));
       if (button.getAttribute('aria-disabled') === 'true' || !editor || !Chronicle.EditorInsertParagraph) return;
-      if (!Chronicle.EditorInsertParagraph(editor, say.querySelector('[data-lb-words]').innerHTML)) {
+      if (!Chronicle.EditorInsertParagraph(editor, wordsOf(say))) {
         notify('The recap is not ready yet. Try again in a moment.');
         return;
       }
@@ -735,7 +748,43 @@
       show(el.closest('section[data-lb-night]'), el.hasAttribute('data-lb-write'));
     }
 
+    // ---- A hidden page's name in what a player wrote ----
+
+    // reveal asks, naming who will see the page, then saves through the page's
+    // own sharing route. The name becomes its link wherever it was marked.
+    function reveal(mark) {
+      var id = mark.getAttribute('data-lb-known');
+      var page = '/campaigns/' + encodeURIComponent(campaign) + '/entities/' + encodeURIComponent(id);
+      if (mark.hasAttribute('data-sending')) return;
+      Chronicle.askHere(mark, {
+        ask: 'Show ' + mark.textContent + ' to your players?',
+        detail: mark.closest('[data-lb-margin]').getAttribute('data-lb-sees') + ' Parts marked for the ' + Chronicle.gmTerm() + ' stay hidden.',
+        yes: 'Reveal the page',
+        keep: 'Not yet',
+        danger: false,
+        onYes: function () {
+          mark.setAttribute('data-sending', '');
+          ask(page + '/permissions', { method: 'PUT', body: { visibility: 'default', is_private: false } },
+            'The page could not be revealed. It is still hidden.').then(function () {
+            [].forEach.call(root.querySelectorAll('[data-lb-known]'), function (m) {
+              if (m.getAttribute('data-lb-known') !== id) return;
+              var link = make('a', '', m.textContent);
+              link.href = page;
+              link.setAttribute('data-lb-known', id);
+              m.replaceWith(link);
+              if (m === mark) link.focus({ preventScroll: true });
+            });
+          }).catch(function (err) {
+            mark.removeAttribute('data-sending');
+            notify(err.message);
+          });
+        }
+      });
+    }
+
     function onClick(e) {
+      var known = e.target.closest('span[data-lb-known]');
+      if (known) return reveal(known);
       var b = e.target.closest('button');
       var section = b && b.closest('section[data-lb-night]');
       if (!section) return;

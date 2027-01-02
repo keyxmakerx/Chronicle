@@ -47,6 +47,8 @@ type workshopDeps struct {
 	Skills     testSkills
 	Tries      homebrew.TryStore
 	RespiteLog testRespites
+	// Party tells heroes' players of an effect; nil tells nobody.
+	Party partyTeller
 }
 
 // respiteListener is told of a respite the Director pressed.

@@ -369,3 +369,88 @@ func TestCategoriesKeepingText_Fields(t *testing.T) {
 		t.Errorf("closed: %v, %v; want [1]", got, err)
 	}
 }
+
+func recipeBlock(id string, dm bool) string {
+	vis := ""
+	if dm {
+		vis = `,"visibility":"dm_only"`
+	}
+	return `{"id":"r-` + id + `","type":"` + RecipeBlock + `","config":{"recipe_id":"` + id + `"` + vis + `}}`
+}
+
+// Trackers and carried items follow their own blocks. A recipe's trackers
+// follow the recipe's block where there is one, and the Trackers block if not.
+func TestBlockKeptFromPlayers_TrackersAndItems(t *testing.T) {
+	for _, tt := range []struct {
+		name, block, layout string
+		want                bool
+	}{
+		{"trackers kept", TrackersBlock, forDM(TrackersBlock), true},
+		{"trackers shown", TrackersBlock, forAll(TrackersBlock), false},
+		{"no Trackers block", TrackersBlock, forAll("entry"), false},
+		{"trackers kept beside a recipe", TrackersBlock, forDM(TrackersBlock) + "," + recipeBlock("r1", false), true},
+		{"recipe kept", RecipeTrackers("r1"), recipeBlock("r1", true) + "," + forAll(TrackersBlock), true},
+		{"recipe shown though trackers are kept", RecipeTrackers("r1"), recipeBlock("r1", false) + "," + forDM(TrackersBlock), false},
+		{"another recipe's block", RecipeTrackers("r2"), recipeBlock("r1", false) + "," + forDM(TrackersBlock), true},
+		{"items kept", BlockCharacterItems, forDM(BlockCharacterItems), true},
+		{"items shown in the older block", BlockCharacterItems, forDM(BlockCharacterItems) + "," + forAll("inventory"), false},
+		{"the older block kept", BlockCharacterItems, forDM("inventory"), true},
+	} {
+		if got := blockKeptFromPlayers(nil, keptLayout(t, tt.layout), tt.block); got != tt.want {
+			t.Errorf("%s: kept = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestKeptItemHolders(t *testing.T) {
+	layout := keptLayout(t, forDM(BlockCharacterItems))
+	svc := newTestService(&mockEntityRepo{}, &mockEntityTypeRepo{findByIDFn: func(_ context.Context, id int) (*EntityType, error) {
+		return &EntityType{ID: id, CampaignID: "c1", Layout: layout}, nil
+	}})
+	sam := "sam"
+	hero, other := &Entity{ID: "hero", EntityTypeID: 7, OwnerUserID: &sam}, &Entity{ID: "other", EntityTypeID: 7}
+	for user, want := range map[string][2]bool{"": {true, true}, "sam": {false, true}, "ilse": {true, true}} {
+		got := KeptItemHolders(context.Background(), svc, user, hero, other, nil)
+		if [2]bool{got["hero"], got["other"]} != want {
+			t.Errorf("%q: kept %v, want hero, other = %v", user, got, want)
+		}
+	}
+}
+
+// Every name a Director's answer can carry, and never nil, so a client can
+// tell "nothing kept" from an older Chronicle that doesn't say.
+func TestKeptParts_Names(t *testing.T) {
+	e := &Entity{ID: "e"}
+	on := map[string]bool{"e": true}
+	if got := (KeptParts{}).Names(e); got == nil || len(got) != 0 {
+		t.Errorf("nothing kept = %#v", got)
+	}
+	got := KeptParts{text: on, notes: on, fields: on, image: on, cover: on}.Names(e)
+	if want := "picture words notes fields"; strings.Join(got, " ") != want {
+		t.Errorf("names = %v, want %s", got, want)
+	}
+}
+
+// The campaign's list of pages that keep a part: only those, each with its
+// parts, and a saved or chosen layout is told to open clients.
+func TestKeptPages(t *testing.T) {
+	kept, open := keptLayout(t, forDM(entryBlock)+","+forDM(imageBlock)), keptLayout(t, forAll(entryBlock))
+	types := &mockEntityTypeRepo{
+		findByIDFn: func(_ context.Context, id int) (*EntityType, error) {
+			return &EntityType{ID: id, CampaignID: "c1", Layout: map[int]EntityTypeLayout{7: kept, 8: open}[id]}, nil
+		},
+		listByCampaignFn: func(context.Context, string) ([]EntityType, error) {
+			return []EntityType{{ID: 7, CampaignID: "c1", Layout: kept}, {ID: 8, CampaignID: "c1", Layout: open}}, nil
+		},
+	}
+	repo := &mockEntityRepo{listByCampaignFn: func(_ context.Context, _ string, ids []int, role int, _ string, _ ListOptions) ([]Entity, int, error) {
+		if len(ids) != 1 || ids[0] != 7 || role != permissions.RoleOwner {
+			t.Errorf("read categories %v as role %d", ids, role)
+		}
+		return []Entity{{ID: "a", EntityTypeID: 7}}, 1, nil
+	}}
+	got, err := newTestService(repo, types).KeptPages(context.Background(), "c1")
+	if err != nil || len(got) != 1 || got[0].ID != "a" || strings.Join(got[0].Parts, " ") != "picture words" {
+		t.Errorf("%+v %v", got, err)
+	}
+}

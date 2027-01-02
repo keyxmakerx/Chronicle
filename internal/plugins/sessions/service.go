@@ -49,6 +49,10 @@ type SessionService interface {
 	// answering not-found for a soft-deleted session everywhere else.
 	GetSessionIncludingDeleted(ctx context.Context, id string) (*Session, error)
 	ListSessions(ctx context.Context, campaignID string) ([]Session, error)
+	// SeriesBefore names the played rows a repeating night's row continues,
+	// newest first. What was kept with a coming night before the last one was
+	// marked played is under one of them.
+	SeriesBefore(ctx context.Context, campaignID, sessionID string) ([]string, error)
 	// ListLinkedEventIDs, ListDismissedEventIDs and DismissEvent back the
 	// Game nights strip of calendar Session events: which events already have
 	// a night (in the Trash too), and which were set aside with "Not this one".
@@ -1168,17 +1172,59 @@ func (s *sessionService) seriesGoesOn(ctx context.Context, played *Session) bool
 		return false
 	}
 	for i := range rows {
-		r := &rows[i]
-		if r.ID == played.ID || !r.IsRecurring || r.CreatedBy != played.CreatedBy ||
-			derefStr(r.ScheduledDate) != nextDate ||
-			derefStr(r.RecurrenceType) != derefStr(played.RecurrenceType) || r.RecurrenceInterval != played.RecurrenceInterval {
-			continue
-		}
-		if at := derefStr(played.ScheduledTime); r.Name == played.Name || (at != "" && derefStr(r.ScheduledTime) == at) {
+		if continues(&rows[i], played, nextDate) {
 			return true
 		}
 	}
 	return false
+}
+
+// continues reports whether row is the night, on nextDate, that playing played
+// made.
+func continues(row, played *Session, nextDate string) bool {
+	if row.ID == played.ID || !row.IsRecurring || !played.IsRecurring || row.CreatedBy != played.CreatedBy ||
+		nextDate == "" || derefStr(row.ScheduledDate) != nextDate ||
+		derefStr(row.RecurrenceType) != derefStr(played.RecurrenceType) || row.RecurrenceInterval != played.RecurrenceInterval {
+		return false
+	}
+	at := derefStr(played.ScheduledTime)
+	return row.Name == played.Name || (at != "" && derefStr(row.ScheduledTime) == at)
+}
+
+// maxSeriesBack bounds how many played nights SeriesBefore walks back.
+const maxSeriesBack = 12
+
+// SeriesBefore implements SessionService.
+func (s *sessionService) SeriesBefore(ctx context.Context, campaignID, sessionID string) ([]string, error) {
+	rows, err := s.repo.ListByCampaign(ctx, campaignID)
+	if err != nil {
+		return nil, apperror.NewInternal(fmt.Errorf("listing a series' played nights: %w", err))
+	}
+	return seriesBefore(rows, sessionID), nil
+}
+
+func seriesBefore(rows []Session, id string) []string {
+	var cur *Session
+	for i := range rows {
+		if rows[i].ID == id {
+			cur = &rows[i]
+		}
+	}
+	var out []string
+	for cur != nil && len(out) < maxSeriesBack {
+		var before *Session
+		for i := range rows {
+			if r := &rows[i]; r.Status == StatusCompleted && continues(cur, r, computeNextOccurrence(r)) {
+				before = r
+				break
+			}
+		}
+		if before != nil {
+			out = append(out, before.ID)
+		}
+		cur = before
+	}
+	return out
 }
 
 // generateNextOccurrence creates the next session in a recurring series.

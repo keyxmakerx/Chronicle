@@ -17,6 +17,8 @@ const (
 	PubFestivalChanged     = "calendar.festival.changed"
 	PubWorldStateChanged   = "calendar.worldstate.changed"
 	PubWeatherZonesChanged = "calendar.weather.zones.changed"
+	// PubSkyShown says that "Show it now" started or ended (sky_show.go).
+	PubSkyShown = "calendar.sky.shown"
 )
 
 // AllPublishedEventTypes lists every event type a publisher can be handed.
@@ -27,7 +29,7 @@ func AllPublishedEventTypes() []string {
 		PubEventCreated, PubEventUpdated, PubEventDeleted, PubDateAdvanced,
 		PubWeatherChanged, PubStructureUpdated, PubSeasonChanged, PubEraChanged,
 		PubMoonPhaseChanged, PubCycleChanged, PubFestivalChanged,
-		PubWorldStateChanged, PubWeatherZonesChanged,
+		PubWorldStateChanged, PubWeatherZonesChanged, PubSkyShown,
 	}
 }
 

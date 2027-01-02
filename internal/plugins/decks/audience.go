@@ -48,6 +48,8 @@ type moveFacts struct {
 	TargetSeers []string
 	// Before are the players who held cards of the deck before a gather.
 	Before []string
+	// Everyone says a gather took away a card every member could see.
+	Everyone bool
 }
 
 type audienceSet struct {
@@ -99,6 +101,12 @@ func othersChange(f moveFacts) bool {
 // cannot see is for Directors only.
 func audience(f moveFacts) Audience {
 	var s audienceSet
+	// A card turned over for everyone is on every member's screen, so turning
+	// one and taking one away is told to them all.
+	if f.Everyone || f.From.Everyone != f.To.Everyone {
+		s.members = true
+		return s.build()
+	}
 	switch f.Action {
 	case ActPutBack:
 		return Audience{}
@@ -186,7 +194,9 @@ type bellFacts struct {
 	// Reply is a Director's written reply to an ask they turned down.
 	Reply    string
 	HeroName string
-	From, To Place
+	// FromHeroName is the hero a slipped card left.
+	FromHeroName string
+	From, To     Place
 	// FromOwner and ToOwner are the players of the heroes before and after.
 	FromOwner, ToOwner string
 	Actor              string
@@ -218,6 +228,23 @@ func bellFor(f bellFacts) []BellEntry {
 				return []BellEntry{{Users: u, Kind: BellDealt, Message: "A new card from " + f.DeckName, Link: handLink(f.CampaignID)}}
 			}
 		}
+	case ActSlip:
+		var out []BellEntry
+		if u := not([]string{f.ToOwner}); len(u) > 0 {
+			out = append(out, BellEntry{Users: u, Kind: BellDealt, Message: "A card from " + f.DeckName + " was slipped to you", Link: handLink(f.CampaignID)})
+		}
+		if u := not(f.Directors); len(u) > 0 {
+			who := f.FromHeroName
+			if who == "" {
+				who = "A player"
+			}
+			msg := who + " slipped a card from " + f.DeckName + " to another hero"
+			if f.HeroName != "" {
+				msg = who + " slipped " + f.HeroName + " a card from " + f.DeckName
+			}
+			out = append(out, BellEntry{Users: u, Kind: BellDealt, Message: msg, Link: "/campaigns/" + f.CampaignID + "/decks/workshop/" + f.DeckID})
+		}
+		return out
 	case ActTakeBack:
 		if (f.From.Zone == ZoneHand || f.From.Zone == ZonePlay) && f.From.HolderEntityID != "" {
 			if u := not([]string{f.FromOwner}); len(u) > 0 {

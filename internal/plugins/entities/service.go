@@ -84,6 +84,9 @@ type EntityService interface {
 	ClimatePlaces(ctx context.Context, campaignID string) ([]PlaceClimate, error)
 	// OwnTerrain is the terrain a page holds itself (field_terrain.go).
 	OwnTerrain(ctx context.Context, e *Entity, director bool) string
+	// SkiesOver is the page's own sky and those of the places it lies in,
+	// nearest first.
+	SkiesOver(ctx context.Context, e *Entity, director bool) ([]PlaceSky, error)
 	GetAncestors(ctx context.Context, entityID string, role int, userID string) ([]Entity, error)
 	ReorderEntity(ctx context.Context, campaignID, entityID string, parentID *string, parentNodeID *string, sortOrder int) error
 	// ReorderEntityType densely re-sequences a sub-category type's position
@@ -139,6 +142,10 @@ type EntityService interface {
 	// KeptFromPlayers returns the pages whose layout keeps a kind of block
 	// for the Director's team; see LayoutAudience.
 	LayoutAudience
+	// KeptPages lists a campaign's pages that keep a part from players.
+	KeptPages(ctx context.Context, campaignID string) ([]KeptPage, error)
+	// PageLayoutChosen announces that a page wears another layout.
+	PageLayoutChosen(e *Entity)
 	// HideUnviewableMentions turns each mention of a page the viewer can't
 	// open into "a hidden page" in the given texts, in place, and reports how
 	// many it replaced. On error every mention is hidden.
@@ -3334,6 +3341,7 @@ func (s *entityService) UpdateEntityTypeLayout(ctx context.Context, id int, layo
 	}
 
 	slog.Info("entity type layout updated", slog.Int("entity_type_id", id))
+	s.layoutSaved(ctx, id)
 	return nil
 }
 

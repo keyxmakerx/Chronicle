@@ -262,21 +262,24 @@ func namesHero(body, characterID string, names []string) bool {
 
 // hasWord reports whether word stands in text with no letter or digit against
 // either end.
-func hasWord(text, word string) bool {
+func hasWord(text, word string) bool { return wordAt(text, word) >= 0 }
+
+// wordAt is where hasWord finds the word, or -1.
+func wordAt(text, word string) int {
 	if word == "" {
-		return false
+		return -1
 	}
 	inWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 	for from := 0; ; {
 		i := strings.Index(text[from:], word)
 		if i < 0 {
-			return false
+			return -1
 		}
 		i += from
 		before, _ := utf8.DecodeLastRuneInString(text[:i])
 		after, _ := utf8.DecodeRuneInString(text[i+len(word):])
 		if !inWord(before) && !inWord(after) {
-			return true
+			return i
 		}
 		_, size := utf8.DecodeRuneInString(text[i:])
 		from = i + size

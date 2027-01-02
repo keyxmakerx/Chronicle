@@ -236,3 +236,9 @@ func TestSyncBatch_ActingPlayer(t *testing.T) {
 		})
 	}
 }
+
+// KeptFromPlayers is asked for the Director's own answers too, which name
+// what a layout keeps.
+func (s *actingWriteSvc) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}

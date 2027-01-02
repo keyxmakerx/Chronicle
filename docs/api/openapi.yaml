@@ -38,10 +38,14 @@ tags:
       what the call may do.
   - name: Trackers
     description: Page trackers, read for the Foundry module's GM client
+  - name: Mysteries
+    description: What players have worked out, read for the Foundry module's GM client
   - name: Rolling tables
     description: The campaign's rolling tables, listed and rolled for the Foundry module
   - name: Card decks
     description: Hands, draws and moves for the Foundry module, run as a named member
+  - name: Hero requests
+    description: Hero picks marked "Ask first", waiting for a Director
   - name: Homebrew asks
     description: >
       House rules waiting at an "Ask the Director" step, for the Foundry
@@ -267,6 +271,27 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /campaigns/{campaignId}/entities/kept-from-players:
+    get:
+      tags: [Entities]
+      summary: Pages whose layout keeps a part for the Director
+      description: >
+        Owner or co-DM key only. Parts are picture, words, notes and fields.
+        The same names are in kept_from_players on each page those readers
+        get. A layout change leaves a page's updated_at alone, so a client
+        that shows players a copy asks here when it connects, and again on
+        entity_type.updated.
+      operationId: listKeptPages
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+      responses:
+        "200":
+          description: '{"data": [{"id", "parts": [string]}], "total": N}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /campaigns/{campaignId}/entities/{entityId}:
     get:
       tags: [Entities]
@@ -2774,6 +2799,70 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /campaigns/{campaignId}/hero-requests:
+    get:
+      tags: [Hero requests]
+      summary: The hero picks marked "Ask first" that wait for a Director
+      description: >
+        Each is {id, fieldKey, fieldLabel, source, key, entryName, userId,
+        playerName, entityId, entityName, status, createdAt}. Needs the
+        owner's or a co-DM's key.
+      operationId: listHeroRequests
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+      responses:
+        "200":
+          description: '{"data": [...], "total": N}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /campaigns/{campaignId}/hero-requests/{requestId}/allow:
+    post:
+      tags: [Hero requests]
+      summary: Let the player have the pick and put it on their hero
+      description: >
+        Answers {heroUpdated}. A pick is answered once: a second answer is 409.
+      operationId: allowHeroRequest
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        "200":
+          description: The pick was allowed
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /campaigns/{campaignId}/hero-requests/{requestId}/suggest:
+    post:
+      tags: [Hero requests]
+      summary: Ask the player for another pick, with an optional note
+      operationId: suggestHeroRequest
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: {type: string, maxLength: 300}
+      responses:
+        "204":
+          description: The note went to the player
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /campaigns/{campaignId}/homebrew/asks:
     get:
       tags: [Homebrew asks]
@@ -2862,7 +2951,9 @@ paths:
         is 404. Each tracker's log is empty and logCount keeps its size; pages
         with no visible tracker are left out. Each tracker is {id, kindId,
         name, shape, visibility, value, min, max, steps, bands, now, log,
-        logCount, canChange, players?, alsoSeenBy?}.
+        logCount, canChange, players?, alsoSeenBy?, layoutKeeps?}. layoutKeeps
+        is sent to a Director only: the page's layout keeps its trackers from
+        players, so no player sees this one.
       operationId: getTrackersBoard
       parameters:
         - $ref: "#/components/parameters/campaignId"
@@ -2873,6 +2964,36 @@ paths:
       responses:
         "200":
           description: '{"data": [{"page": {"id","name"}, "trackers": [...]}], "total": N pages}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /campaigns/{campaignId}/worked-out:
+    get:
+      tags: [Mysteries]
+      summary: What one member may read of what the party has worked out
+      description: >
+        Owner or co-DM key only. user (a Chronicle user id) is required, and the
+        answer is what the "What we've worked out" block shows that campaign
+        member, by their own role: the players' headings, the lines shown to
+        players and, where that member may open the page a line came from, its
+        name. Nothing the Director has not shown is in it, nor any count of it.
+        A user who is not a member, and a campaign with the Mysteries add-on
+        off, are both the same 404. The socket says worked_out.changed when it
+        may read differently.
+      operationId: getWorkedOut
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: user
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: '{"data": [{"heading", "lines": [{"body", "page"?, "at"}]}]}'
           content:
             application/json:
               schema: {type: object}
@@ -3574,9 +3695,11 @@ paths:
                 characterId: {type: string}
                 amount: {type: number}
                 reason: {type: string}
+                questId: {type: string, description: "With rewardId, the quest's record of what was paid decides whether this runs"}
+                rewardId: {type: string}
       responses:
         "200":
-          description: The payment
+          description: "The payment, or {alreadyPaid: true} for a named step the quest already records"
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":
@@ -3600,9 +3723,11 @@ paths:
               properties:
                 characterId: {type: string}
                 itemId: {type: string}
+                questId: {type: string, description: "With rewardId, the quest's record of what was paid decides whether this runs"}
+                rewardId: {type: string}
       responses:
         "200":
-          description: {itemName, characterName}
+          description: "{itemName, characterName}, or {alreadyPaid: true} for a named step the quest already records"
         "400":
           $ref: "#/components/responses/BadRequest"
         "403":

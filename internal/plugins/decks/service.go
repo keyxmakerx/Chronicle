@@ -112,6 +112,15 @@ type Service interface {
 	// TurnFace turns one face-down copy over and returns its face.
 	TurnFace(ctx context.Context, campaignID, deckID, copyID string, v Viewer) (*OpenedCard, error)
 
+	// Chooser reads a whole deck face up with who holds each card. Directors only.
+	Chooser(ctx context.Context, campaignID, deckID string, v Viewer) (*ChooserView, error)
+	// Peek reads a face-down card in the viewer's own hero's hand without
+	// turning it over, where the deck lets them.
+	Peek(ctx context.Context, campaignID, deckID, copyID string, v Viewer) (*OpenedCard, error)
+	// SetSameRoom says the campaign plays in one room, so no deck offers a
+	// peek. Directors only.
+	SetSameRoom(ctx context.Context, campaignID string, v Viewer, same bool) error
+
 	// Screen reads the DM Screen's Card decks section. Directors only.
 	Screen(ctx context.Context, campaignID string, v Viewer) (*ScreenView, error)
 	// SetScreenPicks stores the decks a Director chose for that section.
@@ -304,6 +313,9 @@ type request struct {
 	// mine are the viewer's open asks to draw by deck, read once.
 	mine  map[string]DrawAsk
 	mineF bool
+	// room is whether the campaign plays in one room, read once.
+	room  bool
+	roomF bool
 }
 
 func (s *service) newRequest(ctx context.Context, cid string, v Viewer) *request {
@@ -577,7 +589,7 @@ func (r *request) directorFull(d Deck) (DirectorDeck, error) {
 	for _, c := range copies {
 		out.Counts.add(c.Zone, 1)
 		out.Copies = append(out.Copies, DirectorCopy{ID: c.ID, CardID: c.CardID, Zone: c.Zone,
-			HolderEntityID: c.HolderEntityID, FaceUp: c.FaceUp, Open: c.Open, AskedAt: c.AskedAt, DealtBy: c.DealtBy,
+			HolderEntityID: c.HolderEntityID, FaceUp: c.FaceUp, Open: c.Open, Everyone: c.Everyone, AskedAt: c.AskedAt, DealtBy: c.DealtBy,
 			DealtAt: c.DealtAt, TurnedAt: c.TurnedAt, MovedAt: c.MovedAt})
 	}
 	out.Log = log
@@ -648,7 +660,7 @@ func othersSeeFace(d Deck, c Copy) bool {
 // deck sends only the kinds of the faces this same reply carries, which a card
 // needs to draw itself: the names of the kinds a Director built a deck from say
 // what is in it, so they are no more a player's to read than the pile is.
-func kindsKnown(d Deck, pd PlayerDeck) []KindDef {
+func kindsKnown(d Deck, pd PlayerDeck, offered []string, byID map[string]Card) []KindDef {
 	if d.Settings.Knows == "kinds" || d.Settings.Knows == "faces" {
 		return append([]KindDef{}, d.Look.Kinds...)
 	}
@@ -670,6 +682,10 @@ func kindsKnown(d Deck, pd PlayerDeck) []KindDef {
 		for _, f := range o.Faces {
 			sent[f.KindKey] = true
 		}
+	}
+	// Cards they are asked to pick from lie face up in front of them.
+	for _, id := range offered {
+		sent[byID[id].KindKey] = true
 	}
 	return kindsOf(d.Look, sent)
 }
@@ -701,6 +717,7 @@ func (r *request) playerDeck(d Deck) (PlayerDeck, error) {
 		byID[c.ID] = c
 	}
 	out := PlayerDeck{ID: d.ID, Name: d.Name, Kind: d.Kind, Look: d.Look, Discard: d.Settings.Discard, Hands: []PlayerHand{}}
+	out.CanPeek, out.ShowAll = r.mayPeek(d), d.Settings.ShowAll
 	out.InvitedHeroID = r.s.invitedHero(r.ctx, r.cid, d, r.v)
 	if out.InvitedHeroID == "" {
 		if h := r.askedHero(d); h != "" {
@@ -841,7 +858,12 @@ func (r *request) playerDeck(d Deck) (PlayerDeck, error) {
 			out.Others = append(out.Others, oh)
 		}
 	}
-	out.Look.Kinds = kindsKnown(d, out)
+	var offered []string
+	if out.Asked {
+		ask, _ := r.myAsk(d.ID)
+		offered = ask.Offer
+	}
+	out.Look.Kinds = kindsKnown(d, out, offered, byID)
 	return out, nil
 }
 
@@ -879,6 +901,24 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer) (*Tabl
 			rows[i].Face.When = n.printedLine(rows[i].Tests)
 		}
 	}
+	// A card shown from a hero's hand names its hero only to a player who may
+	// open that hero's page.
+	names := map[string]string{}
+	holder := func(id string) string {
+		if id == "" {
+			return ""
+		}
+		n, done := names[id]
+		if !done {
+			if h, ok, err := s.heroes.InCampaign(ctx, campaignID, id); err == nil && ok {
+				if see, err := s.heroes.Viewable(ctx, campaignID, id, v); err == nil && (see || v.Director) {
+					n = h.Name
+				}
+			}
+			names[id] = n
+		}
+		return n
+	}
 	for _, row := range rows {
 		i, ok := index[row.DeckID]
 		if !ok {
@@ -887,7 +927,7 @@ func (s *service) Table(ctx context.Context, campaignID string, v Viewer) (*Tabl
 			out.Decks = append(out.Decks, TableDeck{DeckID: row.DeckID, Name: row.DeckName, Kind: row.DeckKind,
 				Look: row.Look, Cards: []TableCard{}})
 		}
-		out.Decks[i].Cards = append(out.Decks[i].Cards, TableCard{CopyID: row.CopyID, Face: row.Face})
+		out.Decks[i].Cards = append(out.Decks[i].Cards, TableCard{CopyID: row.CopyID, Face: row.Face, HeroID: row.HolderEntityID, HeroName: holder(row.HolderEntityID)})
 	}
 	// Any member reads the table, whatever decks they may list, so a deck's
 	// look here names only the kinds of its cards that lie on it.
@@ -1554,12 +1594,24 @@ func (s *service) CardPictureSeenBy(ctx context.Context, campaignID, mediaID str
 		if !found {
 			continue
 		}
+		// A card they are asked to pick from is laid in front of them face up.
+		if r.askedHero(d) != "" {
+			ask, _ := r.myAsk(d.ID)
+			for _, card := range ask.Offer {
+				if want[card] {
+					return true, nil
+				}
+			}
+		}
 		listed, err := r.listed(d)
 		if err != nil {
 			return false, err
 		}
 		if !listed {
 			continue
+		}
+		if ok, err := r.peekedAt(d, want); err != nil || ok {
+			return ok, err
 		}
 		pd, err := r.playerDeck(d)
 		if err != nil {

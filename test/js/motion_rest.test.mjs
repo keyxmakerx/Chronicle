@@ -176,3 +176,23 @@ test('switching Calmer on after load eases the clock to rest, and off again wake
   advance(2);
   assert.equal(R.speed(), 1);
 });
+
+test('a stir carries a change through on a page nobody touches, then lets it rest again', () => {
+  const { R, advance, blur, hide } = load();
+  let woken = 0;
+  R.onWake(() => woken++);
+  blur(); advance(12);
+  assert.equal(R.still(), true);
+  const t0 = R.now();
+  R.stir(10);
+  assert.equal(woken, 1, 'the loops start again');
+  advance(9);
+  assert.ok(R.now() - t0 > 8, 'the clock ran');
+  advance(4);
+  assert.equal(R.still(), true, 'and came to rest');
+  hide(true); R.stir(10); advance(2);
+  assert.equal(R.still(), true, 'a hidden tab stays still');
+  const calm = load({ 'data-cz-reduce': '' });
+  calm.R.stir(10); calm.advance(2);
+  assert.equal(calm.R.still(), true, 'and so does a page set to less motion');
+});

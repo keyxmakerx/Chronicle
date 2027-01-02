@@ -1257,7 +1257,8 @@
         node.disabled = true;
         var pick = $('[data-dkw-askcard]', table());
         var body = { heroId: hero };
-        if (pick && pick.value) body.cardId = pick.value;
+        if (pick && pick.value === 'three') body.offer = 3;
+        else if (pick && pick.value) body.cardId = pick.value;
         return api('POST', deckURL + '/ask', body).then(function () {
           clearErr();
           return refreshTable();
@@ -1446,7 +1447,7 @@
         var key = sel.getAttribute('data-rule');
         var v = sel.value;
         var settings = {};
-        settings[key] = key === 'discard' ? v === 'true' : key === 'fightDeal' ? parseInt(v, 10) : v;
+        settings[key] = key === 'discard' || key === 'slip' || key === 'peek' || key === 'showAll' ? v === 'true' : key === 'fightDeal' ? parseInt(v, 10) : v;
         return put({ settings: settings }).then(function () { clearErr(); sel.setAttribute('data-prev', v); saved(); }, function (e) {
           sel.value = sel.getAttribute('data-prev');
           failed(e, $('[data-dkw-rules]', panel), null);

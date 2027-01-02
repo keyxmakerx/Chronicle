@@ -53,12 +53,13 @@ func TestDumpLogbookForBrowser(t *testing.T) {
 	h.SetMemberLister(&stubMemberLister{members: []campaigns.CampaignMember{
 		{UserID: "me", DisplayName: "Ilse"}, {UserID: "priya", DisplayName: "Priya"},
 	}})
+	h.SetHiddenPages(&stubHidden{{ID: "rope", Name: "rope"}})
 	h.SetNightEntryService(stubMargins{items: []NightItem{
-		{Kind: "line", ID: "l1", HTML: "<p>The rope was cut from below.</p>", Audience: AudienceParty, AuthorName: "Priya"},
+		{Kind: "line", ID: "l1", HTML: "<p>The rope was cut from below.</p>", Audience: AudienceParty, AuthorID: "priya", AuthorName: "Priya"},
 		{Kind: "line", ID: "l2", HTML: "<p>We owe the ferryman.</p>", Audience: AudienceParty, AuthorName: "Ilse", Mine: true},
 	}})
 
-	who := reader{role: campaigns.RoleScribe, user: "me"}
+	who := reader{role: campaigns.RoleScribe, codm: true, user: "me"}
 	write := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)

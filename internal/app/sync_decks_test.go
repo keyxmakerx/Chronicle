@@ -45,7 +45,7 @@ func (f *fakeSyncDecks) Screen(_ context.Context, _ string, v decks.Viewer) (*de
 	return &decks.ScreenView{
 		Shown:  []decks.ScreenDeck{{ID: "d1", Name: "Omens", Kind: "event", Pile: 9, Drawn: []decks.ScreenShown{{CopyID: "c1", Face: decks.Face{Name: "The Tide"}}}}},
 		Rest:   []decks.ScreenDeck{{ID: "d2", Name: "Fate", Kind: "hero", Pile: 4}},
-		Heroes: []decks.Hero{{ID: "h1", Name: "Mira", OwnerUserID: "jo"}},
+		Heroes: []decks.ScreenHero{{Hero: decks.Hero{ID: "h1", Name: "Mira", OwnerUserID: "jo"}, Player: true}},
 		Total:  2,
 	}, nil
 }
@@ -121,7 +121,7 @@ func TestSyncDecksAdapter_ScreenIsDirectorsOnly(t *testing.T) {
 	}
 	b, _ := json.Marshal(out)
 	s := string(b)
-	for _, want := range []string{`"id":"d1"`, `"picked":true`, `"picked":false`, `"The Tide"`, `"heroes":[{"id":"h1","name":"Mira"}]`, `"total":2`} {
+	for _, want := range []string{`"id":"d1"`, `"picked":true`, `"picked":false`, `"The Tide"`, `"heroes":[{"id":"h1","name":"Mira","player":true}]`, `"total":2`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %s in %s", want, s)
 		}
@@ -142,7 +142,7 @@ func TestSyncDecksAdapter_MovesAnswerCopyIDs(t *testing.T) {
 	if b, _ := json.Marshal(out); string(b) != `{"copyIds":["c3"]}` {
 		t.Errorf("act answer = %s", b)
 	}
-	out, err = a.Draw(context.Background(), "c", "d1", syncapi.BoardViewer{UserID: "jo"}, "h1", 0)
+	out, err = a.Draw(context.Background(), "c", "d1", syncapi.BoardViewer{UserID: "jo"}, syncapi.DeckDraw{HeroID: "h1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestSyncDecksAdapter_AsksTravelToTheAskedMemberOnly(t *testing.T) {
 	a := &syncDecksAdapter{}
 	a.attach(f, alwaysOn())
 	for _, tc := range []struct{ user, want string }{
-		{"jo", `"asks":[{"deckId":"d1","deckName":"Fate","heroId":"h1","key":"k1"}]`},
+		{"jo", `"asks":[{"deckId":"d1","deckName":"Fate","heroId":"h1","offer":0,"key":"k1","cards":[]}]`},
 		{"sam", `"asks":[]`},
 	} {
 		out, err := a.Hand(context.Background(), "c", syncapi.BoardViewer{UserID: tc.user})
@@ -208,7 +208,7 @@ func TestSyncDecksAdapter_AskAndScreenLists(t *testing.T) {
 	f := &fakeSyncDecks{}
 	a := &syncDecksAdapter{}
 	a.attach(f, alwaysOn())
-	if _, err := a.Ask(context.Background(), "c", "d1", syncapi.BoardViewer{UserID: "gm", Director: true}, "h1", "k1"); err != nil {
+	if _, err := a.Ask(context.Background(), "c", "d1", syncapi.BoardViewer{UserID: "gm", Director: true}, "h1", "k1", 0); err != nil {
 		t.Fatal(err)
 	}
 	if f.viewer.UserID != "gm" || !f.viewer.Director || f.ask.HeroID != "h1" || f.ask.CardID != "k1" {

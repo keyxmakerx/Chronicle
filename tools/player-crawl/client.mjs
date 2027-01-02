@@ -46,7 +46,10 @@ export class Client {
         method: m,
         body: m === 'GET' || m === 'HEAD' ? undefined : b,
         redirect: 'manual',
-        headers: { Cookie: this.cookieHeader(), 'X-CSRF-Token': this.csrf(), ...h },
+        // An outside app holds the grant and no cookie, so its routes get only that.
+        headers: this.grant && new URL(url).pathname.startsWith('/api/notes-app/')
+          ? { Authorization: 'Bearer ' + this.grant, ...h }
+          : { Cookie: this.cookieHeader(), 'X-CSRF-Token': this.csrf(), ...h },
       });
       this.store(res);
       const loc = res.headers.get('location');

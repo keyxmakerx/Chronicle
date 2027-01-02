@@ -34,6 +34,7 @@ type MailSender interface {
 // Handler processes HTTP requests for the sessions plugin.
 type Handler struct {
 	svc          SessionService
+	hiddenPages  HiddenPageSource
 	memberLister campaigns.MemberLister
 	eventSource  SessionEventSource
 	worldWords   WorldDateWorder
@@ -51,8 +52,12 @@ type Handler struct {
 	sightings SightingService
 	// nightEntries gives each game night its Journal entries. Nil-safe.
 	nightEntries NightEntryService
+	// evenings ends a night. Nil-safe.
+	evenings *EveningService
 	// mentions hides mentions of pages a reader can't open in the recap.
 	mentions sanitize.MentionHider
+	// heroStrip is the member's own unfinished hero for the banner. Nil-safe.
+	heroStrip func(ctx context.Context, userID string) *Callout
 	// heroes tells the Getting started block whether a member plays a hero.
 	heroes HeroChecker
 	// placement tells the home blocks whether the owner placed them on a page
@@ -91,6 +96,11 @@ func (h *Handler) emailWanted(ctx context.Context, userID, category string) bool
 // NewHandler creates a new sessions Handler.
 func NewHandler(svc SessionService) *Handler {
 	return &Handler{svc: svc}
+}
+
+// SetHeroStrip wires the banner's "your hero isn't ready" line.
+func (h *Handler) SetHeroStrip(fn func(ctx context.Context, userID string) *Callout) {
+	h.heroStrip = fn
 }
 
 // SetMemberLister wires a campaign member lister for RSVP invite-all.
@@ -306,18 +316,7 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	// If a recurring session was completed, a new session was auto-generated.
 	// Send RSVP emails for the new session.
 	if nextSession != nil {
-		slog.Info("auto-generated next recurring session",
-			slog.String("session_id", nextSession.ID),
-			slog.String("campaign_id", cc.Campaign.ID),
-		)
-
-		if h.mailer != nil && h.mailer.IsConfigured(c.Request().Context()) && h.memberLister != nil {
-			members, mErr := h.memberLister.ListMembers(c.Request().Context(), cc.Campaign.ID)
-			if mErr == nil {
-				go h.sendRSVPEmails(context.Background(), nextSession, mailCampaignOf(cc.Campaign), members)
-			}
-		}
-
+		h.AnnounceNextNight(c.Request().Context(), cc.Campaign, nextSession)
 		return c.JSON(http.StatusOK, map[string]string{
 			"status":          "ok",
 			"next_session_id": nextSession.ID,
@@ -325,6 +324,21 @@ func (h *Handler) UpdateSessionAPI(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// AnnounceNextNight emails everyone about the night a finished one made.
+func (h *Handler) AnnounceNextNight(ctx context.Context, camp *campaigns.Campaign, next *Session) {
+	slog.Info("auto-generated next recurring session",
+		slog.String("session_id", next.ID),
+		slog.String("campaign_id", camp.ID),
+	)
+	if h.mailer == nil || !h.mailer.IsConfigured(ctx) || h.memberLister == nil {
+		return
+	}
+	members, err := h.memberLister.ListMembers(ctx, camp.ID)
+	if err == nil {
+		go h.sendRSVPEmails(context.Background(), next, mailCampaignOf(camp), members)
+	}
 }
 
 // DeleteSessionAPI soft-deletes a session (co-Director/Owner — see routes.go)

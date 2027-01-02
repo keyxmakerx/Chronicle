@@ -49,6 +49,10 @@ type stubEntitySvcCapturingCreate struct {
 	created []entities.CreateEntityInput
 }
 
+func (*stubEntitySvcCapturingCreate) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (s *stubEntitySvcCapturingCreate) Create(_ context.Context, campaignID, _ string, input entities.CreateEntityInput) (*entities.Entity, error) {
 	s.created = append(s.created, input)
 	return &entities.Entity{ID: "ent-new", CampaignID: campaignID, Name: input.Name, IsPrivate: input.IsPrivate}, nil

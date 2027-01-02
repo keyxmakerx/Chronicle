@@ -35,6 +35,9 @@ type DMScreenDef struct {
 	// Award names the sheet number a won fight or challenge adds one to, for
 	// the Fight tab's "Award a victory"; nil leaves the control out.
 	Award *AwardDef `json:"award,omitempty"`
+
+	// Ready is what a sheet needs before it can be played (manifest_ready.go).
+	Ready *ReadyDef `json:"ready,omitempty"`
 }
 
 // RespiteDef is one rest for the whole party: each refill sets a number back
@@ -236,6 +239,9 @@ func validateDMScreen(d *DMScreenDef) error {
 		return err
 	}
 	if err := validateRespite(d.Respite); err != nil {
+		return err
+	}
+	if err := validateReady(d.Ready); err != nil {
 		return err
 	}
 	return validateAward(d.Award)

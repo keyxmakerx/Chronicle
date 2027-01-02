@@ -34,7 +34,7 @@ func TestAIQuests_Answer(t *testing.T) {
 		has, not []string
 	}{
 		{"owner", aiplug.Actor{UserID: "dm", Role: 3},
-			[]string{"Goat: active", "Secret quest: active", "on Board all (Tavern)"}, nil},
+			[]string{"Goat: taken", "Secret quest: taken", "on Board all (Tavern)"}, nil},
 		{"player-safe mode and a player's key", aiplug.Actor{UserID: "pl", Role: 1},
 			[]string{"Board all (Tavern)"}, []string{"Secret quest"}},
 	}

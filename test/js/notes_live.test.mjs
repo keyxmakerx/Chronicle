@@ -47,5 +47,10 @@ test('a live reload is quiet and never empties the list on failure', () => {
 });
 
 test('only this campaign’s note events trigger a reload', () => {
-  assert.match(src, /msg\.campaignId !== campaignId[^\n]*msg\.type\.indexOf\('note\.'\) !== 0/);
+  assert.match(src, /msg\.campaignId !== campaignId[^\n]*!\/\^\(entity_\)\?note\\\.\/\.test\(msg\.type\)/);
+});
+
+test('a Player Note with an audience the panel does not know never reads as private', () => {
+  assert.match(body('fromPlayerNote'), /\|\| 'unknown'/);
+  assert.match(body('whoReads'), /default: return mine \? 'Shared'/);
 });

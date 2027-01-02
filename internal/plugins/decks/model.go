@@ -47,6 +47,7 @@ const (
 	ActDiscard  = "discarded"
 	ActTakeBack = "taken-back"
 	ActPutBack  = "put-back"
+	ActSlip     = "slipped"
 	ActKeep     = "kept"
 	ActShuffle  = "shuffled"
 	ActGather   = "gathered"
@@ -130,7 +131,13 @@ type DrawAsk struct {
 	UserID     string
 	HeroID     string
 	AskedBy    string
-	CreatedAt  time.Time
+	// Offer is the cards a "pick one of these" ask lays out, in order; empty
+	// for an ask to draw blind. The cards stay in the pile until one is picked.
+	Offer []string
+	// CardID is the card the Director chose for this draw, "" when chance
+	// decides. The player is never told there was a choice.
+	CardID    string
+	CreatedAt time.Time
 }
 
 // Player is one player a Director chose for a deck.
@@ -197,11 +204,17 @@ type Copy struct {
 	FaceUp         bool
 	// Open is a face-up card in a hand that its holder has shown to the table.
 	// It implies FaceUp and is cleared whenever the copy leaves the hand.
-	Open     bool
+	Open bool
+	// Everyone is an open card turned over for the whole campaign, so
+	// every member reads it whatever the deck lets others see.
+	Everyone bool
 	AskedAt  *time.Time
 	DealtBy  string
 	DealtAt  *time.Time
 	TurnedAt *time.Time
+	// PeekedAt is when the holder looked at the copy while it lay face down in
+	// their hero's hand; nil once it goes anywhere else.
+	PeekedAt *time.Time
 	MovedAt  time.Time
 }
 
@@ -225,6 +238,8 @@ type Hero struct {
 	Name string
 	// OwnerUserID is the claimed owner, "" when unclaimed.
 	OwnerUserID string
+	// Picture is the page's picture, a stored media value, "" for none.
+	Picture string
 }
 
 // ---- Inputs -------------------------------------------------------------
@@ -318,6 +333,12 @@ type UpdateCardInput struct {
 type DrawInput struct {
 	HeroID string `json:"heroId"`
 	Count  int    `json:"count"`
+	// Pick answers a "pick one of these" ask: the place of the chosen card in
+	// the offer, from 1. 0 leaves the choice to chance.
+	Pick int `json:"pick"`
+	// AskKey is the ask the pick answers, so a pick from an offer the Director
+	// has since replaced is refused instead of taking another card.
+	AskKey string `json:"askKey"`
 }
 
 // ActInput carries what a verb needs: where a deal goes, or the deck a card is
@@ -331,7 +352,8 @@ type ActInput struct {
 	TargetDeckID string `json:"targetDeckId"`
 }
 
-// DealCardInput deals a named card's pile copy.
+// DealCardInput deals a named card's pile copy. To "me" brings it to the
+// Director's own shown spot, as a draw would.
 type DealCardInput struct {
 	CardID string `json:"cardId"`
 	To     string `json:"to"`
@@ -359,8 +381,12 @@ type ZoneCounts struct {
 
 // DirectorAsk is an open ask to draw as a Director sees it.
 type DirectorAsk struct {
-	UserID string    `json:"userId"`
-	HeroID string    `json:"heroId"`
+	UserID string `json:"userId"`
+	HeroID string `json:"heroId"`
+	// Offer is how many cards the player picks from; 0 is a blind draw.
+	Offer int `json:"offer,omitempty"`
+	// CardID is the card chosen for them, "" when chance decides.
+	CardID string    `json:"cardId,omitempty"`
 	At     time.Time `json:"at"`
 }
 
@@ -406,6 +432,7 @@ type DirectorCopy struct {
 	HolderEntityID string     `json:"holderEntityId,omitempty"`
 	FaceUp         bool       `json:"faceUp"`
 	Open           bool       `json:"open"`
+	Everyone       bool       `json:"everyone,omitempty"`
 	AskedAt        *time.Time `json:"askedAt,omitempty"`
 	DealtBy        string     `json:"dealtBy,omitempty"`
 	DealtAt        *time.Time `json:"dealtAt,omitempty"`
@@ -523,7 +550,11 @@ type PlayerDeck struct {
 	DrawsOpen bool `json:"drawsOpen"`
 	// Discard is whether the deck lets a player discard from their own hand,
 	// so a screen offers the control only where Chronicle will take it.
-	Discard bool         `json:"discard"`
+	Discard bool `json:"discard"`
+	// CanPeek is whether the viewer may look at their own face-down cards, and
+	// ShowAll whether showing a card reaches every player in the campaign.
+	CanPeek bool         `json:"canPeek,omitempty"`
+	ShowAll bool         `json:"showAll,omitempty"`
 	Hands   []PlayerHand `json:"hands"`
 	// PartyHand is the party deck's own hand, held by no hero and seen by every
 	// member of the campaign. Face-down copies are face-down entries.
@@ -572,6 +603,10 @@ type ActionResult struct {
 type TableCard struct {
 	CopyID string `json:"copyId"`
 	Face   Face   `json:"face"`
+	// HeroID is the hero whose hand a shown card is still in, never sent; the
+	// name is sent to those who may open the hero's page.
+	HeroID   string `json:"-"`
+	HeroName string `json:"heroName,omitempty"`
 }
 
 // TableDeck is one deck's cards on the table.
@@ -583,7 +618,8 @@ type TableDeck struct {
 	Cards  []TableCard `json:"cards"`
 }
 
-// TableView is every card lying in front of the whole table.
+// TableView is every card everyone sees: one put in front of all, or one shown
+// to everyone from a hero's hand.
 type TableView struct {
 	Decks []TableDeck `json:"decks"`
 }

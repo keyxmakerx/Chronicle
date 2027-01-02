@@ -17,6 +17,10 @@ type followWriteInner struct {
 	hero map[string]any // the page's hero's stored fields; nil when untied
 }
 
+func (*followWriteInner) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
+
 func (f *followWriteInner) CompanionHeroFields(_ context.Context, ids []string) (map[string]map[string]any, error) {
 	out := map[string]map[string]any{}
 	if f.hero != nil {

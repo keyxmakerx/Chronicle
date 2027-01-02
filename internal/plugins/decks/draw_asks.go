@@ -9,11 +9,10 @@ package decks
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/google/uuid"
-
-	"github.com/keyxmakerx/chronicle/internal/patch"
 
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
@@ -25,7 +24,14 @@ type AskDrawInput struct {
 	// CardID, when set, becomes the deck's "comes up next" card as the ask is
 	// made, so the player pulls it without knowing it was chosen.
 	CardID string `json:"cardId"`
+	// Offer, when OfferSize, lays that many cards in front of the player to
+	// pick one of, instead of a blind draw. 0 is the blind draw.
+	Offer int `json:"offer"`
 }
+
+// OfferSize is how many cards a "pick one" ask lays out. A pile with only two
+// different cards to offer lays out two.
+const OfferSize = 3
 
 // AskedDraw is an open ask as the asked player's screen needs it to pop up
 // the draw: the deck and the hero the card goes to, never anything of a card.
@@ -33,6 +39,8 @@ type AskedDraw struct {
 	DeckID   string
 	DeckName string
 	HeroID   string
+	// Offer is how many cards they pick from; 0 is a blind draw.
+	Offer int
 	// Key changes each time the Director asks again, so a screen that already
 	// popped up an ask pops up a new one.
 	Key string
@@ -45,6 +53,16 @@ func askBell(gm, deckName string) string { return "Your " + gm + " asks you to d
 
 // askedTitle and askedSub head the draw overlay for an ask.
 func askedTitle(gm string) string { return "Your " + gm + " asks you to draw" }
+
+// pickTitle and pickSub head the overlay when the player picks from cards.
+func pickTitle(gm string) string { return "Your " + gm + " lets you pick a card" }
+
+func pickSub(deckName, heroName string) string {
+	if heroName == "" {
+		return deckName + " · keep one"
+	}
+	return deckName + " · keep one, for " + heroName
+}
 
 func askedSub(deckName, heroName string) string {
 	if heroName == "" {
@@ -84,12 +102,27 @@ func (s *service) AskToDraw(ctx context.Context, campaignID, deckID string, v Vi
 	if owner == "" || !people.player(owner) {
 		return nil, errConflictMsg("Nobody plays that hero yet, so there is no one to ask.")
 	}
-	if in.CardID != "" {
-		if _, err := s.Update(ctx, campaignID, d.ID, v, UpdateDeckInput{Version: patch.Of(d.Version), NextCardID: patch.Of(in.CardID)}); err != nil {
+	if in.Offer != 0 && in.Offer != OfferSize {
+		return nil, errInvalid(fmt.Sprintf("offer must be 0 or %d", OfferSize))
+	}
+	if in.Offer != 0 && in.CardID != "" {
+		return nil, errInvalid("choose one card for them, or let them pick, not both")
+	}
+	var offer []string
+	if in.Offer != 0 {
+		m := people.byID[owner]
+		if offer, err = s.offerFor(ctx, campaignID, d, Viewer{UserID: owner, MemberRole: m.Role, VisibilityRole: m.Role}); err != nil {
 			return nil, err
 		}
 	}
-	a := DrawAsk{ID: uuid.NewString(), CampaignID: campaignID, DeckID: d.ID, UserID: owner, HeroID: heroID, AskedBy: v.UserID}
+	if in.CardID != "" {
+		// The choice rides on the ask, not on the deck's "comes up next", so
+		// another draw cannot take it and two players can each be given one.
+		if err := s.canChoose(ctx, campaignID, d.ID, in.CardID); err != nil {
+			return nil, err
+		}
+	}
+	a := DrawAsk{ID: uuid.NewString(), CampaignID: campaignID, DeckID: d.ID, UserID: owner, HeroID: heroID, AskedBy: v.UserID, Offer: offer, CardID: in.CardID}
 	if err := s.repo.PutAsk(ctx, a); err != nil {
 		return nil, apperrorInternal(err)
 	}
@@ -100,11 +133,29 @@ func (s *service) AskToDraw(ctx context.Context, campaignID, deckID string, v Vi
 		}
 	}
 	s.askChanged(campaignID, owner)
-	// Read again: choosing the card changed the deck's pick and version.
-	if fresh, err := r.directorDeck(d.ID); err == nil {
-		d = fresh
-	}
 	return r.directorFull(d)
+}
+
+// canChoose refuses a card that is not this deck's or has no copy left to draw.
+func (s *service) canChoose(ctx context.Context, campaignID, deckID, cardID string) error {
+	if !validToken(cardID) {
+		return errInvalid("that card is not in this deck")
+	}
+	if _, found, err := s.repo.GetCard(ctx, campaignID, deckID, cardID); err != nil {
+		return apperrorInternal(err)
+	} else if !found {
+		return errInvalid("that card is not in this deck")
+	}
+	copies, err := s.repo.ListCopies(ctx, campaignID, deckID)
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	for _, c := range copies {
+		if c.CardID == cardID && c.Zone == ZonePile {
+			return nil
+		}
+	}
+	return errConflictMsg("No copy of that card is left in the pile.")
 }
 
 func (s *service) TakeBackAsk(ctx context.Context, campaignID, deckID string, v Viewer, userID string) (DeckView, error) {
@@ -125,6 +176,24 @@ func (s *service) TakeBackAsk(ctx context.Context, campaignID, deckID string, v 
 	}
 	s.askChanged(campaignID, userID)
 	return r.directorFull(d)
+}
+
+// endAsks withdraws every open ask on a deck that was just gathered, so a
+// deck taken back whole has nothing still waiting on it. The cards are already
+// home, so a failure here is logged and the ask can be taken back by hand.
+func (s *service) endAsks(ctx context.Context, campaignID, deckID string) {
+	asks, err := s.repo.ListAsks(ctx, campaignID, deckID)
+	if err != nil {
+		slog.Warn("decks: asks of a gathered deck not read", slog.Any("error", err))
+		return
+	}
+	for _, a := range asks {
+		if gone, err := s.repo.DeleteAsk(ctx, campaignID, deckID, a.UserID); err != nil {
+			slog.Warn("decks: ask of a gathered deck not withdrawn", slog.Any("error", err))
+		} else if gone {
+			s.askChanged(campaignID, a.UserID)
+		}
+	}
 }
 
 // askChanged tells the asked player's screens to look again; Directors are
@@ -217,7 +286,7 @@ func (s *service) AskedDraws(ctx context.Context, campaignID string, v Viewer) (
 		if !ok {
 			continue
 		}
-		out = append(out, AskedDraw{DeckID: d.ID, DeckName: d.Name, HeroID: a.HeroID, Key: a.ID})
+		out = append(out, AskedDraw{DeckID: d.ID, DeckName: d.Name, HeroID: a.HeroID, Offer: len(a.Offer), Key: a.ID})
 	}
 	return out, nil
 }
@@ -230,7 +299,7 @@ func (s *service) directorAsks(ctx context.Context, campaignID, deckID string) (
 	}
 	out := make([]DirectorAsk, 0, len(asks))
 	for _, a := range asks {
-		out = append(out, DirectorAsk{UserID: a.UserID, HeroID: a.HeroID, At: a.CreatedAt})
+		out = append(out, DirectorAsk{UserID: a.UserID, HeroID: a.HeroID, Offer: len(a.Offer), CardID: a.CardID, At: a.CreatedAt})
 	}
 	return out, nil
 }

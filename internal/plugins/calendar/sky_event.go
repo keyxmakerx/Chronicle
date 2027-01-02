@@ -380,7 +380,8 @@ func PayloadNamesMoons(payload *string) bool {
 // payloadKeepingMoons returns payload with its moons list cut to the ids in
 // keep. Every other key is carried through untouched, so it works for any
 // payload shape that names moons. A payload that is not a JSON object with a
-// moons list comes back as it was.
+// moons list comes back as it was. One about none of the kept moons is nil: an
+// empty list means "any moon", so the sky would show it on the wrong one.
 func payloadKeepingMoons(payload *string, keep map[int]bool) *string {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(*payload), &obj); err != nil {
@@ -402,6 +403,9 @@ func payloadKeepingMoons(payload *string, keep map[int]bool) *string {
 				kept = append(kept, id)
 			}
 		}
+		if len(ids) > 0 && len(kept) == 0 {
+			return nil
+		}
 		b, err := json.Marshal(kept)
 		if err != nil {
 			return payload
@@ -414,4 +418,18 @@ func payloadKeepingMoons(payload *string, keep map[int]bool) *string {
 	}
 	s := string(out)
 	return &s
+}
+
+// payloadMoons is the moon ids a payload names, nil when it names none.
+func payloadMoons(payload *string) []int {
+	if payload == nil {
+		return nil
+	}
+	var p struct {
+		Moons []int `json:"moons"`
+	}
+	if json.Unmarshal([]byte(*payload), &p) != nil {
+		return nil
+	}
+	return p.Moons
 }

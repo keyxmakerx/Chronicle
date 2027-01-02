@@ -105,6 +105,18 @@ test('a total solar eclipse covers the sun at its hour, darkens the sky and move
   assert.ok(annular.ecl > .5 && annular.ecl < .9, 'an annular one leaves a ring, got ' + annular.ecl);
 });
 
+test('an eclipse never changes the weather: an overcast stays, and the bitten sun shows through it', () => {
+  const env = load();
+  const ecl = ev({ type: 'eclipse-solar', subtype: 'partial', moons: [7], magnitude: .6 }, { start_hour: 12, start_minute: 0 });
+  const under = (preset_id, hour = 12) => state(env, Object.assign(at(hour), { weather: { preset_id } }), [ecl]);
+  const grey = under('overcast');
+  assert.ok(grey.wx.cloud > .9, 'the cloud stays, got ' + grey.wx.cloud);
+  assert.ok(grey.eclVeil > .9, 'the disc shows through, got ' + grey.eclVeil);
+  assert.equal(under('overcast', 9).eclVeil, 0, 'nothing shows before it begins');
+  assert.equal(under('thunderstorm').eclVeil, 0, 'a storm hides it');
+  assert.equal(under('clear').eclVeil, 0, 'a clear sky needs no veil');
+});
+
 test('a solar eclipse whose moon is not in this sky (hidden from players) leaves the sun and the sky alone', () => {
   const env = load();
   const ecl = ev({ type: 'eclipse-solar', subtype: 'total', moons: [99] }, { start_hour: 12 });

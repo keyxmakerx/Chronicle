@@ -135,6 +135,17 @@ test('ready-made rules use the calendar\'s own names and include the extras', ()
   assert.equal(R.summary(by['before-full'].form, env), '1 day before every full moon of Luna.');
 });
 
+test('every moon gets the ready-made rules, not only the first', () => {
+  const three = { ...env, cal: { ...cal, moons: [...cal.moons.slice(0, 1), { id: 71, name: 'Brine' }, { id: 72, name: 'Umbra' }] } };
+  const by = Object.fromEntries(R.presets(three).map((p) => [p.id, p]));
+  assert.equal(by['full-moon'].label, 'Every full moon of ' + cal.moons[0].name);
+  assert.equal(by['full-moon@72'].label, 'Every full moon of Umbra');
+  assert.deepEqual(R.toRule(by['third-full@72'].form), { match: [{ kind: 'moon_phase', moon_id: 72, phase: 'full' }], every: 3 });
+  assert.equal(R.presetFor(by['new-moon@71'].form, three), 'new-moon@71');
+  assert.equal(by['full-together'].form.conds.length, 2);
+  assert.equal(new Set(Object.keys(by)).size, R.presets(three).length, 'ids are unique');
+});
+
 test('a calendar with no moons, seasons or events hides those kinds and rules', () => {
   const bare = { cal: { weekdays: cal.weekdays, months: cal.months }, events: [], hiddenOk: true };
   const ids = R.presets(bare).map((p) => p.id);

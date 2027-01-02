@@ -54,7 +54,7 @@ func TestTrackerRun(t *testing.T) {
 	tick := trackerRun(svc, trackers.OpAdd, "")
 
 	act.Args = json.RawMessage(`{"by":2}`)
-	if line, err := step(context.Background(), "camp", act); err != nil || line != "Doom is on no page yet, so nothing changed." {
+	if line, err := step(context.Background(), "camp", act); err != nil || line != "Doom is not on that page, so nothing changed." {
 		t.Errorf("no page: %q, %v", line, err)
 	}
 	svc.views = []trackers.TrackerView{{Value: 3, Now: "The well opens"}}
@@ -62,7 +62,7 @@ func TestTrackerRun(t *testing.T) {
 		t.Errorf("one page: %q", line)
 	}
 	svc.views = append(svc.views, trackers.TrackerView{Value: 1})
-	if line, _ := step(context.Background(), "camp", act); line != "Doom changed on 2 pages." {
+	if line, _ := step(context.Background(), "camp", act); line != "Doom is now 3 or 1 on 2 pages." {
 		t.Errorf("two pages: %q", line)
 	}
 	want := []string{

@@ -119,11 +119,14 @@ func isNoteMessage(t MessageType) bool {
 
 // isGrantMessage reports whether a notes-grant socket (an outside app's
 // frame) may be sent t: the notes, and what the screens' Table follows (rolls,
-// what was shown, card decks, homebrew asks). Every other gate in DeliversTo
+// what was shown, card decks, homebrew asks, the crafting benches). Every other gate in DeliversTo
 // still applies, so the frame gets no more than its holder's browser would.
 func isGrantMessage(t MessageType) bool {
 	switch t {
-	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered:
+	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered, MsgCraftingBenches:
+		return true
+	case MsgEntityNoteCreated, MsgEntityNoteUpdated, MsgEntityNoteDeleted:
+		// The notebook lists a page's Player Notes beside its jots.
 		return true
 	}
 	return isNoteMessage(t)
@@ -248,9 +251,23 @@ const MsgTrackersChanged MessageType = "trackers.changed"
 // nothing and goes only to those who can see the tracker that changed.
 const MsgTrackersStale MessageType = "trackers.stale"
 
+// MsgWorkedOutChanged tells the GM client that what players have worked out may
+// read differently. The payload is {"campaignId"} and never a mystery's words:
+// the module reads each player's block again. Always published RequiresDM, and
+// not a change-feed type: an open panel reads the block when it connects.
+const MsgWorkedOutChanged MessageType = "worked_out.changed"
+
 // MsgFightChanged tells a DM's other screens to read the running fight again.
 // It carries nothing and goes to DMs only.
 const MsgFightChanged MessageType = "fight.changed"
+
+// Crafting turn messages. Both carry nothing, so a page reads its own view:
+// MsgCraftingTurn tells one player that their hero's turn moved, and
+// MsgCraftingBenches tells the Directors' screens. Not change-feed types.
+const (
+	MsgCraftingTurn    MessageType = "crafting.turn"
+	MsgCraftingBenches MessageType = "crafting.benches"
+)
 
 // MsgEffectLooksChanged tells the GM client that the campaign's effect looks
 // (Customize, "Tokens and effects") were saved. Payload {"campaignId"} only:
@@ -279,12 +296,27 @@ const MsgLevelUpReady MessageType = "levelup.ready"
 // change-feed type; the bell's own minute check covers a closed socket.
 const MsgBellRang MessageType = "bell.rang"
 
+// MsgHandChanged says a player's hand went up or came down. Payload
+// {userId, up, go}: go is the Director answering "Go ahead". AllowedUsers is
+// that one player, without StrictAudience, so it reaches them, the Directors
+// and the GM's Foundry module, which raises the same hand there. Not a
+// change-feed type: a page or module that connects late reads the hands.
+const MsgHandChanged MessageType = "hand.changed"
+
 // MsgTalkChanged tells open pages that the talk with an NPC moved, so each
 // asks GET /campaigns/:id/talk for what its own viewer may see. It carries
 // nothing: not who the talk is with, and not what changed. RequiresDM when
 // only the Directors' screens can differ; browsers only. Not a change-feed
 // type.
 const MsgTalkChanged MessageType = "talk.changed"
+
+// MsgCalendarSkyChanged tells every member's open pages that the world's date
+// or weather moved, or that the Director shows everyone another sky or stops, so each reads the calendar again for what its own viewer
+// may see. The calendar.* messages above carry the stored row and reach the
+// Director only; this one goes to players, so it carries nothing: not which
+// calendar, which a player may not know of, and not what changed. Browsers
+// only, and the Foundry module for a shown sky. Not a change-feed type.
+const MsgCalendarSkyChanged MessageType = "calendar.sky.changed"
 
 // Cut scene messages. None is a change-feed type: a reconnecting screen asks
 // GET /campaigns/:id/cutscenes/mine for what it may still play, so a scene is

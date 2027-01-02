@@ -4,6 +4,8 @@ package campaigns
 // the page under "Needs you": its name, what is wrong in grey, and the whole
 // row leading to it.
 type NeedsYouItem struct {
+	// ID names the queue, for a reader that words or picks rows itself.
+	ID   string
 	Lead string // the row's name
 	Rest string // what is wrong, in a few words
 	URL  string // where the row goes
