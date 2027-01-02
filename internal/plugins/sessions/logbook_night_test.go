@@ -408,3 +408,54 @@ func TestUnderWay(t *testing.T) {
 		r.now = time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC)
 	}
 }
+
+// picturedPages gives a linked page's picture to the Director only, as a
+// layout that keeps it does.
+type picturedPages struct{}
+
+func (picturedPages) LogbookPages(_ context.Context, _ string, ids []string, role int, _ string) (map[string]LogbookPage, error) {
+	out := map[string]LogbookPage{}
+	for _, id := range ids {
+		p := LogbookPage{ID: id, Name: "Town Square"}
+		if role >= int(campaigns.RoleOwner) {
+			p.Image = "kept.png"
+		}
+		out[id] = p
+	}
+	return out, nil
+}
+
+// One night fetched on its own asks for page pictures as the reader it is
+// drawn for, the owner viewing as a player included.
+func TestLogbookNight_KeptPagePicture(t *testing.T) {
+	date := "2020-11-13"
+	s := &Session{ID: "s1", CampaignID: "camp-1", Name: "Low tide", Status: StatusCompleted, ScheduledDate: &date,
+		Entities: []SessionEntity{{EntityID: "ent-1", EntityName: "Town Square", Role: EntityRoleMentioned}}}
+	for _, tt := range []struct {
+		name    string
+		who     reader
+		preview bool
+		want    bool
+	}{
+		{"owner", reader{role: campaigns.RoleOwner, user: "u"}, false, true},
+		{"owner viewing as a player", reader{role: campaigns.RoleOwner, user: "u"}, true, false},
+		{"scribe", reader{role: campaigns.RoleScribe, user: "u"}, false, false},
+		{"player", reader{role: campaigns.RolePlayer, user: "u"}, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := nightHandler(s)
+			h.SetLogbook(stubLogbook{}, picturedPages{})
+			c, rec := nightCtx(tt.who, "/campaigns/camp-1/logbook/night?session=s1&date="+date)
+			if tt.preview {
+				c.Request().AddCookie(&http.Cookie{Name: "chronicle_view_as_player", Value: "camp-1"})
+			}
+			if err := h.LogbookNightFragment(c); err != nil {
+				t.Fatal(err)
+			}
+			out := rec.Body.String()
+			if !strings.Contains(out, "Town Square") || strings.Contains(out, "kept.png") != tt.want {
+				t.Errorf("picture shown = %v, want %v, and the page named:\n%s", !tt.want, tt.want, out)
+			}
+		})
+	}
+}
