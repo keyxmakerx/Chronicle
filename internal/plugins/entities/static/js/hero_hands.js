@@ -240,8 +240,8 @@
       }
       var after = this.inventory();
       function without(a, b) { return a.filter(function (x) { return !b.some(function (y) { return same(x.name, y.name); }); }); }
-      var got = without(after, before).filter(function (x) { return !same(x.name, it.name); });
-      var gone = without(before, after).filter(function (x) { return !same(x.name, was) && !(self.givenOf(x.kind) || {})[lower(x.name)]; });
+      var got = without(after, before).filter(function (x) { return !same(x.name, it.name) && !self.stuck(x.kind); });
+      var gone = without(before, after).filter(function (x) { return !same(x.name, was) && !self.stuck(x.kind) && !(self.givenOf(x.kind) || {})[lower(x.name)]; });
       var said = it.name + (was ? (got.length ? ', instead of ' + was + ',' : ' instead of ' + was) : got.length ? '' : ' is on') + (got.length ? ' came with ' + this.gotWords(got) : '') + '.';
       if (gone.length) said += ' ' + cap(some(gone.map(function (x) { return x.name; }))) + ' went back to the list.';
       return said + (skipped.length ? ' ' + skipped.join(' ') : '');
@@ -282,7 +282,7 @@
         if (!it.st.multi && p) self.buys[k + '|' + lower(p.name)] = p.options || [];
         self.setNames(it.st, self.namesOf(k).filter(function (n) { return !same(n, it.name); }));
       });
-      var now = this.inventory(), gone = before.filter(function (x) { return !same(x.name, it.name) && !now.some(function (y) { return same(x.name, y.name); }); });
+      var now = this.inventory(), gone = before.filter(function (x) { return !same(x.name, it.name) && !self.stuck(x.kind) && !now.some(function (y) { return same(x.name, y.name); }); });
       return it.name + ' went back to the list' + (gone.length ? ', and so did ' + some(gone.map(function (x) { return x.name; })) : '') + '.';
     };
 
@@ -683,15 +683,27 @@
       this.write('[data-hh-chars]', this.charsHTML());
       this.write('[data-hh-abs]', this.plan.steps.map(function (st) {
         if (!st.levelAsk || POOLS.indexOf(st.levelAsk.kind) >= 0) return '';
-        var id = 'a:' + st.levelAsk.id, got = self.namesOf(st.fieldKey), lbl = st.levelAsk.grant && st.levelAsk.short !== st.levelBy ? cap(st.levelAsk.short) : st.label, h = '';
+        var id = 'a:' + st.levelAsk.id, got = self.namesOf(st.fieldKey), lbl = self.askLabel(st), h = '';
         for (var i = 0; i < st.levelAsk.count; i++) { var c = got[i] && self.choice(st.fieldKey, got[i]); if (c || !self.stuck(st.levelAsk.kind)) h += self.sock(id, c && { t: 'ans', kind: st.levelAsk.kind, only: st, st: st, c: c, name: c.name }, lbl); }
         return h;
-      }).join(''));
+      }).join('') + this.keptHTML());
       this.write('[data-hh-pips]', this.pipsHTML());
       this.write('[data-hh-name]', esc(this.heroName()));
       var asks = this.plan.steps.map(function (st) { return self.waitName(st); }).filter(Boolean);
       this.write('[data-hh-wait]', asks.length ? '<p class="hc-band"><b>' + esc(listing(asks)) + (asks.length > 1 ? ' need' : ' needs') + ' your ' + gm() + '’s okay.</b> You can finish now. They get a note, and your hero plays once they agree.</p>' : '');
       this.paintPortrait();
+    };
+    P.askLabel = function (st) { return st.levelAsk.grant && st.levelAsk.short !== st.levelBy ? cap(st.levelAsk.short) : st.label; };
+    // What a made hero keeps though its new class doesn't offer it.
+    P.keptHTML = function () {
+      var self = this, h = '';
+      Object.keys(this.held0 || {}).forEach(function (kind) {
+        if (!self.stuck(kind) || POOLS.indexOf(kind) >= 0) return;
+        self.held0[kind].forEach(function (k) {
+          if (!has(self.chosen(kind), k.name)) h += '<div class="hh-sock">' + self.pic({ t: 'ans', kind: kind, c: k.c, name: k.name }) + '<span><small>' + esc(k.label) + '</small><b>' + esc(k.name) + '</b></span></div>';
+        });
+      });
+      return h;
     };
     P.charsHTML = function () {
       var info = this.hasNumbers() && this.numbersInfo();
@@ -836,7 +848,8 @@
         (d.held[kind] || []).forEach(function (h) {
           var o = names[kind] && names[kind][lower(h)];
           if (!o || given[lower(o.name)] || has(self.chosen(kind), o.name) || !self.assign(kind, o.name)) return;
-          self.held0[kind].push({ name: o.name, as: [h, o.name] });
+          var at = self.asksOf(kind).filter(function (st) { return has(self.namesOf(st.fieldKey), o.name); })[0];
+          self.held0[kind].push({ name: o.name, as: [h, o.name], c: self.choice(at.fieldKey, o.name), label: self.askLabel(at) });
         });
       });
       var info = this.hasNumbers() && this.numbersInfo(), sc = d.scores;

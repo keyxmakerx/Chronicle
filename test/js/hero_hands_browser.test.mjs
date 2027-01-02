@@ -307,10 +307,15 @@ test('a finished hero says which parts stay as they are', { skip }, async (t) =>
   assert.equal(await pg.locator('[data-hh-body] .hh-do').count(), 0);
   assert.match(await pg.locator('.hh-abs').innerText(), /Roar/);
   await list(pg, 's:class');
+  await plus(pg, 'Mage');
+  assert.match(await pg.locator('.hh-abs').innerText(), /^\S+\s+Roar\s*$/, 'another class leaves it on the hero');
+  assert.doesNotMatch(await note(pg), /Roar/, 'so nothing says it went');
+  await list(pg, 's:class');
   await pg.locator('.hh-row.is-on .hh-ic').click();
+  assert.doesNotMatch(await note(pg), /Roar/);
   await plus(pg, 'Fury');
   assert.match(await pg.locator('.hh-abs').innerText(), /^\S+\s+Roar\s*$/, 'its own again: no empty place, and nothing suggested');
-  assert.doesNotMatch(await pg.locator('.hh-foot').innerText(), /choose:.*abilit/);
+  assert.doesNotMatch(await pg.locator('.hh-foot').innerText(), /abilit/);
   assert.equal(await pg.locator('[data-hh-tab="abil"] small').count(), 0);
   await list(pg, 'buy:ancestry');
   assert.doesNotMatch(await body(), /already made|also has/);

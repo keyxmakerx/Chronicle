@@ -53,6 +53,7 @@
 }
 .hh-sock:hover { background: color-mix(in srgb, var(--hc-surface-2) 60%, var(--hc-surface)); }
 .hh-sock[data-n] { cursor: grab; }
+div.hh-sock { cursor: default; }
 .hh-sock.is-empty { border: 1.5px dashed color-mix(in srgb, var(--hc-muted) 55%, transparent); background: none; }
 .hh-sock > span:last-child { min-width: 0; }
 .hh-sock small, .hh-pips small { display: block; font-size: 11.5px; line-height: 1.4; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hc-muted); }
