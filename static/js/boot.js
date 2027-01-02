@@ -88,6 +88,7 @@
         name + '" — not a Chronicle static path.');
       return Promise.resolve();
     }
+    if (Chronicle.embed && url.indexOf('/campaigns/') === 0) return runGrantScript(name, url, isLast);
     var settle, settled = new Promise(function (resolve) { settle = resolve; });
     var s = document.createElement('script');
     s.src = url;
@@ -114,6 +115,56 @@
     document.head.appendChild(s);
     return settled;
   }
+
+  // In an outside app's frame a script tag can't show the grant the game
+  // system's scripts sit behind, so each is fetched with it and run in place,
+  // one after another to keep the order the list gives.
+  var grantScripts = Promise.resolve();
+  function runGrantScript(name, url, isLast) {
+    var text = Chronicle.apiFetch(url, { headers: { Accept: 'application/javascript' } }).then(function (r) {
+      if (!r.ok) throw new Error('status ' + r.status);
+      return r.text();
+    });
+    // The queue below reports a failure; this only keeps it from being
+    // reported as unhandled while an earlier script is still on its way.
+    text.catch(function () {});
+    grantScripts = grantScripts.then(function () { return text; }).then(function (js) {
+      var s = document.createElement('script');
+      s.textContent = js + '\n//# sourceURL=' + url;
+      document.head.appendChild(s);
+      if (isLast && !widgets[name]) console.warn('[Chronicle] ' + url + ' loaded but did not register data-widget="' + name + '".');
+    }).catch(function (err) {
+      console.warn('[Chronicle] Could not load ' + url + ' for data-widget="' + name + '".', err);
+      delete requestedScripts[url];
+      delete requestedWidgets[name];
+    });
+    return grantScripts;
+  }
+
+  /**
+   * Load one of the game system's scripts by its address, for a widget that
+   * brings in another only when it is needed. Works on the site and in an
+   * outside app's frame, and resolves once it has run or failed.
+   */
+  Chronicle.loadScript = function (url) {
+    if (!requestedScripts[url]) requestedScripts[url] = appendWidgetScript('', url, false);
+    return requestedScripts[url];
+  };
+
+  /**
+   * Add a game system's script lists to a page that was served before its
+   * campaign was known (an outside app's frame).
+   *
+   * @param {{every: string[], onSight: Object, with: Object}} lists
+   * @returns {Promise} resolves once the scripts every page loads have run.
+   */
+  Chronicle.addWidgetScripts = function (lists) {
+    if (widgetScripts === null) widgetScripts = readList('chronicle-widget-scripts');
+    if (widgetExtras === null) widgetExtras = readList('chronicle-widget-extras');
+    Object.keys(lists.onSight || {}).forEach(function (n) { if (!listFor(widgetScripts, n)) widgetScripts[n] = lists.onSight[n]; });
+    Object.keys(lists.with || {}).forEach(function (n) { widgetExtras[n] = (listFor(widgetExtras, n) || []).concat(lists.with[n]); });
+    return Promise.all((lists.every || []).map(function (url) { return Chronicle.loadScript(url); }));
+  };
 
   /**
    * Fetch the scripts the layout lists for a widget, once per page.

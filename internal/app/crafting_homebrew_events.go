@@ -96,22 +96,25 @@ type craftingPayload struct {
 
 // Rolled fires, in this order, "a card is drawn" (when the roll drew one),
 // "a roll is made", and "a project is finished" (when it was). It never
-// blocks and never fails: the roll is stored and answered for, so it runs on
-// its own short context, logs what goes wrong, and survives a panic in a rule.
-func (s *craftingStory) Rolled(_ context.Context, campaignID string, v crafting.Viewer, e crafting.ProjectEvent) {
+// blocks and never fails: the roll is stored, so it runs on its own short
+// context, logs what goes wrong, and survives a panic in a rule. The channel
+// it returns closes when the rules are done.
+func (s *craftingStory) Rolled(roll context.Context, campaignID string, v crafting.Viewer, e crafting.ProjectEvent) <-chan struct{} {
 	s.mu.RLock()
 	hb := s.homebrew
 	s.mu.RUnlock()
 	if hb == nil || campaignID == "" {
-		return
+		return nil
 	}
+	done := make(chan struct{})
 	s.spawn(func() {
+		defer close(done)
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("crafting: a rule panicked", slog.Any("panic", r), slog.String("campaign_id", campaignID))
 			}
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), craftingStoryBudget)
+		ctx, cancel := context.WithTimeout(crafting.CarryRuleMoves(context.Background(), roll), craftingStoryBudget)
 		defer cancel()
 		cp := craftingPayload{ProjectID: e.ProjectID, HeroID: e.HeroID, Recipe: e.Recipe,
 			Deck: e.Deck, Card: e.Card, Kind: e.Kind, Total: e.Total}
@@ -142,6 +145,7 @@ func (s *craftingStory) Rolled(_ context.Context, campaignID string, v crafting.
 			}
 		}
 	})
+	return done
 }
 
 // craftingCarries is what every crafting event carries.
@@ -328,13 +332,13 @@ func registerCraftingRolls(reg *homebrew.Registry, svc crafting.Service) error {
 		return homebrew.EventDef{Name: name, Label: label, Fields: fields, Carries: craftingCarries(),
 			Check: checkRollNames(names...), Match: craftingMatches}
 	}
-	text := func(name, label string) homebrew.Field {
-		return homebrew.Field{Name: name, Label: label, Type: homebrew.FieldText, Optional: true}
+	text := func(name, label, from, of string) homebrew.Field {
+		return homebrew.Field{Name: name, Label: label, Type: homebrew.FieldText, Optional: true, From: from, Of: of}
 	}
 	for _, e := range []homebrew.EventDef{
-		rolled(craftingCardDrawnEvent, "A card is drawn for a project", text("deck", "Deck"), text("card", "Card"), text("kind", "Kind")),
-		rolled(craftingProjectRolledEvent, "A project roll is made", text("recipe", "Recipe")),
-		finishedEvent(rolled(craftingProjectFinishedEvent, "A project is finished", text("recipe", "Recipe"))),
+		rolled(craftingCardDrawnEvent, "A card is drawn for a project", text("deck", "Deck", pickFromDeckNames, ""), text("card", "Card", pickFromCardNames, "deck"), text("kind", "Kind", "", "")),
+		rolled(craftingProjectRolledEvent, "A project roll is made", text("recipe", "Recipe", pickFromCraftRecipes, "")),
+		finishedEvent(rolled(craftingProjectFinishedEvent, "A project is finished", text("recipe", "Recipe", pickFromCraftRecipes, ""))),
 	} {
 		if err := reg.RegisterEvent(e); err != nil {
 			return err
@@ -384,7 +388,7 @@ func craftingActions(svc crafting.Service) []homebrew.ActionDef {
 				return svc.DrawAnother(ctx, campaignID, p.ProjectID, craftingViewerOf(a.By))
 			}},
 		{Name: craftingTakeMaterialAction, Label: "Take a material from the hero", Waits: true,
-			Fields: []homebrew.Field{{Name: "item", Label: "Item", Type: homebrew.FieldText}, {Name: "qty", Label: "How many", Type: homebrew.FieldWhole}},
+			Fields: []homebrew.Field{{Name: "item", Label: "Item", Type: homebrew.FieldText, From: pickFromItems}, {Name: "qty", Label: "How many", Type: homebrew.FieldWhole}},
 			Says:   "takes {qty} {item} from the hero", Check: checkTakeMaterial, Needs: needsProject,
 			Run: func(ctx context.Context, campaignID string, a homebrew.Act) (string, error) {
 				p, err := craftingProjectOf(a)

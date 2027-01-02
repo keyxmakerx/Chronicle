@@ -397,6 +397,8 @@ func (s *startSvc) StartingGives(_ context.Context, _, _ string, _ map[string]an
 	return map[string]any{"might": float64(3)}, nil
 }
 
+func (s *startSvc) PastStart(_ context.Context, _, _ string, _ map[string]any) bool { return true }
+
 func (s *startSvc) StartingAsks(_ context.Context, _, _ string, _ map[string]any) []dmscreen.StartAsk {
 	return []dmscreen.StartAsk{{ID: "p", Kind: "perk", Verb: "Take a perk", Count: 1, Options: []dmscreen.StartOption{{Name: "Night Owl", Description: "Dim light.", Ability: map[string]any{"tier1": "x"}}}}}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 	"github.com/keyxmakerx/chronicle/internal/plugins/systemstate"
+	"github.com/keyxmakerx/chronicle/internal/systems"
 )
 
 func init() {
@@ -20,18 +21,26 @@ func init() {
 		return registerVariantParts(reg, d.SystemState,
 			&systemStateEntityLookup{entities: d.Entities},
 			func(ctx context.Context, campaignID string) string {
-				if sys := d.Systems.EnabledSystem(ctx, campaignID); sys != nil {
-					return sys.Info().ID
-				}
-				return ""
+				return enabledSystemID(ctx, d.Systems, campaignID)
 			})
 	})
+}
+
+// enabledSystemID is the campaign's game system, "" for none.
+func enabledSystemID(ctx context.Context, h *systems.SystemHandler, campaignID string) string {
+	if sys := h.EnabledSystem(ctx, campaignID); sys != nil {
+		return sys.Info().ID
+	}
+	return ""
 }
 
 // variantKey is the system-state key a game system keeps its creature variant
 // recipes and links under. The record itself belongs to the system package;
 // Chronicle reads only whether a page is a recipe and which part it is.
 const variantKey = "variant"
+
+// creatureDiesEvent is fired on the dead creature's page (homebrew_world.go).
+const creatureDiesEvent = "creature.dies"
 
 // Limits on a creature mark, so a recipe stays well inside the Workshop's
 // 16 KB part data: a recipe has at most six add-ons (the package's own
@@ -70,14 +79,22 @@ func registerVariantParts(reg *homebrew.Registry, states variantStates, pages va
 	marks := []string{"creature-mark"}
 	regs := []func() error{
 		func() error {
-			return reg.RegisterPart(homebrew.PartKind{Name: "creature-recipe", Label: "Creature recipe", ForceSee: "director", Check: v.checkRecipeLink, Share: shareRecipeLink})
+			return reg.RegisterPart(homebrew.PartKind{Name: "creature-recipe", Label: "Creature recipe", ForceSee: "director", Check: v.checkRecipeLink, Share: shareRecipeLink,
+				Fields: []homebrew.Field{{Name: "page", Label: "Recipe page", Type: homebrew.FieldChoice, From: pickFromVariantRecipes,
+					Hint: "A creature page made into a recipe with its stat block's Variant button."}}})
 		},
 		func() error {
-			return reg.RegisterPart(homebrew.PartKind{Name: "creature-mark", Label: "Creature mark", ForceSee: "director", Check: v.checkMark, Share: shareCreatureMark})
+			return reg.RegisterPart(homebrew.PartKind{Name: "creature-mark", Label: "Creature mark", ForceSee: "director", Check: v.checkMark, Share: shareCreatureMark,
+				Fields: []homebrew.Field{
+					{Name: "marked", Label: "Creatures that carry the mark", Type: homebrew.FieldMany, From: pickFromCreatures},
+					{Name: "recipe", Label: "They rise with this recipe", Type: homebrew.FieldChoice, From: pickFromVariantRecipes},
+					{Name: "addons", Label: "And these add-ons", Type: homebrew.FieldMany, From: pickFromVariantAddons, Optional: true},
+				}})
 		},
 		func() error {
-			// TODO(#2042): fire it when a marked creature dies in a fight.
-			return reg.RegisterEvent(homebrew.EventDef{Name: "creature.dies", Label: "A marked creature dies", PartKinds: marks, Unfired: true, Check: none})
+			// Fired when a fight ends, for each marked creature that was
+			// down: until then a healer may still get it back up.
+			return reg.RegisterEvent(homebrew.EventDef{Name: creatureDiesEvent, Label: "A marked creature dies in a fight", PartKinds: marks, Check: none})
 		},
 		func() error {
 			return reg.RegisterAction(homebrew.ActionDef{Name: "rise-as-variant", Label: "Rise as its variant", PartKinds: marks, ClientRun: true, Check: none})
@@ -181,7 +198,10 @@ func (v variantChecker) checkMark(ctx context.Context, campaignID string, raw js
 	}
 	for from, to := range d.Variants {
 		if !isMarked[from] {
-			return nil, apperror.NewValidation("lists a variant for a creature that isn't marked")
+			// Taking the mark off a creature that has already risen forgets
+			// the link; the risen creature keeps its page.
+			delete(d.Variants, from)
+			continue
 		}
 		if err := v.inCampaign(ctx, campaignID, to); err != nil {
 			return nil, err
@@ -205,7 +225,7 @@ func (v variantChecker) systemFor(ctx context.Context, campaignID string) (strin
 // validation error, worded the same whether it is missing or elsewhere.
 func (v variantChecker) recipePart(ctx context.Context, campaignID, sys, page string) (string, error) {
 	if page == "" {
-		return "", apperror.NewValidation("needs a recipe page")
+		return "", apperror.NewValidation("needs a creature recipe to rise with")
 	}
 	st, err := v.states.Get(ctx, campaignID, page, sys, variantKey)
 	if err != nil {

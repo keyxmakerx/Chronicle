@@ -50,6 +50,13 @@
     return 'Runs on the server';
   }
 
+  // moreWaiting says what the list leaves out: the drawer lists the newest
+  // waiting rules, and past the limit a held rule is not kept at all.
+  function moreWaiting(held, full, shown) {
+    if (full) return held + ' rules are waiting, which is the most a campaign keeps. Until you run or set some aside, a rule that should wait is dropped.';
+    return held > shown ? 'The newest ' + shown + ' of ' + held + ' are listed. The others show as you clear these.' : '';
+  }
+
   function pressLabel(p) {
     return p.label + (p.rules === 1 ? ' (1 rule)' : ' (' + p.rules + ' rules)');
   }
@@ -124,7 +131,7 @@
     return 'Send: yes' + (changes ? ', with changes' : '') + ', then ' + names.join(', then ').toLowerCase();
   }
 
-  var H = { statusText: statusText, ago: ago, stepNote: stepNote, pressLabel: pressLabel, pressURL: pressURL, pressRunning: pressRunning,
+  var H = { statusText: statusText, ago: ago, stepNote: stepNote, pressLabel: pressLabel, moreWaiting: moreWaiting, pressURL: pressURL, pressRunning: pressRunning,
     askTitle: askTitle, editsFor: editsFor, sendLabel: sendLabel, undoable: undoable };
   if (typeof window !== 'undefined') window.HomebrewDrawer = H;
   if (typeof Chronicle === 'undefined' || !Chronicle.register) return;
@@ -272,6 +279,8 @@
     // A roll waits on a player, not on you, so it is not counted.
     var needs = runs.filter(function (r) { return r.kind !== 'roll'; }).length;
     if (needs) s.querySelector('.hbd-h').appendChild(h('span', 'hbd-count', needs === 1 ? '1 needs you' : needs + ' need you'));
+    var more = moreWaiting(S.drawer.held || 0, S.drawer.full, runs.length);
+    if (more) s.appendChild(h('p', S.drawer.full ? 'hbd-warn' : 'hbd-muted', more, S.drawer.full ? { role: 'status' } : null));
     // Asks first, the first asked at the top: a player is waiting on them.
     var asks = runs.filter(function (r) { return r.ask; }).reverse();
     asks.forEach(function (r) { s.appendChild(askCard(S, r)); });
@@ -416,6 +425,7 @@
     var c = h('div', 'hbd-card', '', { 'aria-label': r.recipe + ': ' + r.what });
     c.appendChild(append(h('div', 'hbd-ch'), [h('strong', '', r.recipe), h('span', 'hbd-when', ago(r.at, Date.now()))]));
     c.appendChild(h('p', '', r.what));
+    if (r.page) c.appendChild(h('p', 'hbd-muted', 'On ' + r.page));
     if (r.waits) c.appendChild(h('p', 'hbd-muted', r.waits));
     var acts = Chronicle.homebrewActions || {};
     if (r.steps && r.steps.length) {
@@ -502,7 +512,7 @@
       li.appendChild(append(h('div', 'hbd-ch'), [
         h('strong', '', r.recipe), h('span', 'hbd-pill', statusText(r.status) + (r.undone ? ', undone' : '')), h('span', 'hbd-when', ago(r.at, now))
       ]));
-      li.appendChild(h('p', 'hbd-muted', r.what));
+      li.appendChild(h('p', 'hbd-muted', r.what + (r.page ? ' \u00b7 ' + r.page : '')));
       (r.lines || []).forEach(function (l) { li.appendChild(h('p', '', l)); });
       // A quiet word, not a primary button: taking a change back is rare and
       // the line above it says exactly what would be undone.

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/keyxmakerx/chronicle/internal/systems"
 )
 
 // rowsTable answers a row per level and records who asked.
@@ -63,6 +65,34 @@ func TestStartingGives(t *testing.T) {
 		if _, has := got[k]; has {
 			t.Errorf("%s was set: a choice nobody made must not be answered", k)
 		}
+	}
+}
+
+func TestPastStart(t *testing.T) {
+	table := &rowsTable{rows: map[int]*LevelRow{
+		1: {Level: 1, Gives: []LevelGive{{Kind: "feature", Name: "Storm Surge"}}, Asks: []LevelAsk{{Kind: "ability", Options: []LevelOption{{Name: "Gale Lash"}}}}},
+		2: {Level: 2, Gives: []LevelGive{{Kind: "feature", Name: "Eye of the Gale"}, {Kind: "feature", Name: "Storm Surge"}}},
+		5: {Level: 5, Asks: []LevelAsk{{Kind: "ability", Options: []LevelOption{{Name: "Maelstrom"}}}}},
+	}}
+	sys := fakeSystem{m: &systems.SystemManifest{DMScreen: &systems.DMScreenDef{Respite: drawSteelRespite()}}}
+	svc := &service{src: Sources{LevelTable: table, System: fakeSystemSource{sys}}}
+	for _, tc := range []struct {
+		name   string
+		fields map[string]any
+		want   bool
+	}{
+		{"nothing", map[string]any{}, false},
+		{"level 1 things", map[string]any{"xp": 0, "features_json": `[{"name":"Storm Surge","level":1}]`, "abilities_json": `["Gale Lash","Charge"]`}, false},
+		{"experience points", map[string]any{"xp": float64(17)}, true},
+		{"a feature that carries its level", map[string]any{"features_json": `[{"name":"Homemade","level":4}]`}, true},
+		{"a feature the table gives later", map[string]any{"features_json": `["eye of the gale"]`}, true},
+		{"an ability chosen later", map[string]any{"abilities_json": `[{"name":"Maelstrom"}]`}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := svc.PastStart(context.Background(), "c1", "u1", tc.fields); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

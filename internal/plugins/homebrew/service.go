@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -17,10 +18,15 @@ import (
 // through the widgets it places, which keep their own audience rules.
 type Service interface {
 	Catalog(v Viewer) (Catalog, error)
+	// Choices lists the campaign's values for a Field's From; Directors only.
+	Choices(ctx context.Context, campaignID, name string, v Viewer) ([]Choice, error)
 	List(ctx context.Context, campaignID string, v Viewer) ([]RecipeSummary, error)
 	Get(ctx context.Context, campaignID, id string, v Viewer) (*Recipe, error)
 	Create(ctx context.Context, campaignID string, v Viewer, in RecipeInput) (*Recipe, error)
 	Update(ctx context.Context, campaignID, id string, v Viewer, in RecipeInput) (*Recipe, error)
+	// SwitchOff stops a saved recipe's rules and leaves everything else as it
+	// is. Saving it again switches it on, so its checks run first.
+	SwitchOff(ctx context.Context, campaignID, id string, v Viewer, version int) (*Recipe, error)
 	Delete(ctx context.Context, campaignID, id string, v Viewer) error
 	// Check says, without writing, whether Create (id "") or Update (the
 	// recipe's id) would take in: the same checks, and every owner's word
@@ -63,6 +69,10 @@ type Service interface {
 	Press(ctx context.Context, campaignID, event, button string, v Viewer) (*Drawer, error)
 	// RunHeld runs a waiting rule now; Dismiss sets it aside.
 	RunHeld(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error)
+	// EncounterEnded lets go of the rules that waited for an encounter to
+	// end. fight names the one that ended, so a second report of it changes
+	// nothing. v is a Director's standing, as in Fire.
+	EncounterEnded(ctx context.Context, campaignID string, fight Occasion, v Viewer) error
 	Dismiss(ctx context.Context, campaignID, id string, v Viewer) (*RunView, error)
 
 	// Asks lists the runs waiting at an "Ask the Director" step (ask.go);
@@ -125,24 +135,70 @@ type service struct {
 	// tries keeps a test's retry state per hero; nil means a test can always
 	// be tried again and no "Allow another try" is offered.
 	tries TryStore
+	// pages names the page a run happened on; nil leaves it out.
+	pages PageNames
 }
 
 // NewService builds the service over a repository and the registry the app
 // filled at start. places may be nil when nothing can place a recipe; a
 // recipe is then on no page. runs may be nil, and rules then never run.
 func NewService(repo Repository, reg *Registry, places PlacementFinder, runs RunStore, opts ...Option) Service {
-	s := &service{repo: repo, reg: reg, places: places, runs: runs, newID: uuid.NewString}
+	s := &service{repo: repo, reg: reg, places: places, runs: runs, newID: newID}
 	for _, o := range opts {
 		o(s)
 	}
 	return s
 }
 
+// newID is a time-ordered id, so two runs made in the same second still sort
+// in the order they were made.
+func newID() string {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.NewString()
+	}
+	return id.String()
+}
+
+// PageNames names a campaign's pages for the Director's drawer.
+type PageNames interface {
+	PageName(ctx context.Context, campaignID, pageID string) (string, bool)
+}
+
+// WithPages sets who names the page a run happened on; without it the drawer
+// leaves the name out.
+func WithPages(p PageNames) Option { return func(s *service) { s.pages = p } }
+
 func requireDirector(v Viewer) error {
 	if !v.Director {
 		return errForbidden("only a Director can use the Homebrew Workshop")
 	}
 	return nil
+}
+
+// maxChoices bounds one list, so a campaign of thousands of pages can't make
+// the inspector unusable; a value past it can still be typed.
+const maxChoices = 1000
+
+func (s *service) Choices(ctx context.Context, campaignID, name string, v Viewer) ([]Choice, error) {
+	if err := requireDirector(v); err != nil {
+		return nil, err
+	}
+	list, ok := s.reg.choice(name)
+	if !ok {
+		return nil, errNotFound("list")
+	}
+	out, err := list(ctx, campaignID)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if len(out) > maxChoices {
+		out = out[:maxChoices]
+	}
+	if out == nil {
+		out = []Choice{}
+	}
+	return out, nil
 }
 
 func (s *service) Catalog(v Viewer) (Catalog, error) {
@@ -304,7 +360,8 @@ func (s *service) syncCheck(ctx context.Context, campaignID, id string, doc Doc)
 }
 
 // syncApply brings those owners' records in step with the stored recipe. A
-// failure here leaves the recipe saved; saving it again repeats the sync.
+// failure here leaves an updated recipe saved; saving it again repeats the
+// sync.
 func (s *service) syncApply(ctx context.Context, campaignID, id string, doc Doc) error {
 	for _, k := range s.reg.synced() {
 		if err := k.Sync.Apply(ctx, campaignID, id, partsOf(doc, k.Name)); err != nil {
@@ -347,6 +404,13 @@ func (s *service) Create(ctx context.Context, campaignID string, v Viewer, in Re
 		return nil, dupName(err, name)
 	}
 	if err := s.syncApply(ctx, campaignID, r.ID, doc); err != nil {
+		// The caller never learns this recipe's id, so a second try would
+		// make another one beside it: take it back instead.
+		if _, derr := s.repo.Delete(ctx, campaignID, r.ID); derr != nil {
+			slog.Warn("homebrew: a recipe that failed to save was left behind", slog.String("recipe_id", r.ID), slog.Any("error", derr))
+		} else if derr := s.syncApply(ctx, campaignID, r.ID, Doc{}); derr != nil {
+			slog.Warn("homebrew: a recipe that failed to save left records behind", slog.String("recipe_id", r.ID), slog.Any("error", derr))
+		}
 		return nil, err
 	}
 	return s.Get(ctx, campaignID, r.ID, v)
@@ -382,6 +446,29 @@ func (s *service) Update(ctx context.Context, campaignID, id string, v Viewer, i
 	}
 	if err := s.syncApply(ctx, campaignID, id, doc); err != nil {
 		return nil, err
+	}
+	return s.Get(ctx, campaignID, id, v)
+}
+
+func (s *service) SwitchOff(ctx context.Context, campaignID, id string, v Viewer, version int) (*Recipe, error) {
+	if err := requireDirector(v); err != nil {
+		return nil, err
+	}
+	cur, err := s.get(ctx, campaignID, id)
+	if err != nil {
+		return nil, err
+	}
+	if version != cur.Version {
+		return nil, errConflict()
+	}
+	// No sync: the fields and words its parts put on pages stay there.
+	cur.Doc.Off = true
+	ok, err := s.repo.Update(ctx, cur, version)
+	if err != nil {
+		return nil, errInternal(err)
+	}
+	if !ok {
+		return nil, errConflict()
 	}
 	return s.Get(ctx, campaignID, id, v)
 }
@@ -422,6 +509,11 @@ func (s *service) Delete(ctx context.Context, campaignID, id string, v Viewer) e
 	}
 	if s.tries != nil {
 		if err := s.tries.DeleteRecipe(ctx, campaignID, id); err != nil {
+			return errInternal(err)
+		}
+	}
+	if s.runs != nil {
+		if err := s.runs.ForgetOccasions(ctx, campaignID, id); err != nil {
 			return errInternal(err)
 		}
 	}

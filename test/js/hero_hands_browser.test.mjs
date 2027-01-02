@@ -188,14 +188,16 @@ test('homebrew: a rewritten entry still brings its suggestions, and the Director
 });
 
 test('traits take the book’s set or go back in one press', { skip }, async (t) => {
-  const plan = () => { const p = PLAN(); Object.assign(p.steps[0].choices[0].properties, { trait_points: 3, quick_build: ['Tough', 'Grounded'], purchased_traits: [{ name: 'Tough', cost: 2, description: 'x' }, { name: 'Grounded', cost: 1, description: 'x' }, { name: 'Loud', cost: 1, description: 'x' }] }); return p; };
+  const plan = () => { const p = PLAN(); Object.assign(p.steps[0].choices[0].properties, { stability: 1, trait_points: 3, quick_build: ['Tough', 'Grounded'], purchased_traits: [{ name: 'Tough', cost: 2, description: 'x' }, { name: 'Grounded', cost: 1, description: 'You have a +1 bonus to {@combat stability}.' }, { name: 'Loud', cost: 1, description: 'x' }] }); return p; };
   const { pg, seen } = await open(t, { plan });
   await plus(pg, 'Dwarf');
   await list(pg, 'buy:ancestry');
   const on = () => pg.locator('.hh-row.is-on .hh-t > b').allInnerTexts();
   assert.deepEqual(await on(), ['Tough', 'Grounded']);
+  assert.equal(await stat(pg, 'stab'), '2', 'a trait’s bonus counts');
   await pg.click('.hh-body [data-act="unbuy"]');
   assert.deepEqual(await on(), []);
+  assert.equal(await stat(pg, 'stab'), '1');
   await plus(pg, 'Loud');
   await pg.click('.hh-body [data-act="quick"]');
   assert.deepEqual(await on(), ['Tough', 'Grounded']);
@@ -326,6 +328,28 @@ test('a finished hero says which parts stay as they are', { skip }, async (t) =>
   assert.deepEqual(seen.sent[0].body.picks.ancestry, { name: 'Dwarf', options: [] }, 'the last trait taken off is sent as none');
   assert.match(await pg.locator('[data-error]').innerText(), /^Saved, but some things stay as they were: abilities\. Ask your Director/);
   assert.deepEqual(seen.errors, []);
+});
+
+test('a hero missing its maximums has the server fill them after the save', { skip }, async (t) => {
+  const pre = { name: 'Ada', picks: { class: { name: 'Fury' } } };
+  const { pg, seen } = await open(t, { attrs: `data-preload='${JSON.stringify(pre)}' data-build-url="${C}/build" data-fill-url="${C}/hero-fill" data-fields-url="${C}/fields" data-hero-url="${C}/entities/e1"`,
+    build: () => ({ patch: { kit: 'Panther' }, left: [], fill: true }) });
+  await pg.click('.hh-make');
+  await pg.waitForFunction(() => window.went);
+  assert.deepEqual(seen.sent.slice(1), [{ p: C + '/fields', body: { fields_patch: { kit: 'Panther' } } }, { p: C + '/hero-fill', body: {} }], 'no numbers are sent');
+});
+
+for (const [what, flags, why, ask] of [
+  ['past level 1', { pastStart: true }, 'only a level 1 hero’s starting numbers can be worked out here', 'change it'],
+  ['at level 1', {}, 'your hero’s picks don’t give a number for it', 'change it'],
+  ['with no level', { levelUnclear: true }, 'your hero has no level but looks to be past level 1', 'set the level'],
+]) test('a save that leaves a maximum empty says why, ' + what, { skip }, async (t) => {
+  const { pg, seen } = await open(t, { attrs: `data-preload='${JSON.stringify({ name: 'Ada', picks: { class: { name: 'Fury' } } })}' data-build-url="${C}/build" data-fill-url="${C}/hero-fill" data-fields-url="${C}/fields" data-hero-url="${C}/entities/e1"`,
+    build: () => ({ patch: {}, left: [], fill: false, empty: ['Max Stamina'], ...flags }) });
+  await pg.click('.hh-make');
+  await pg.waitForSelector('.hc-error.is-saved:not([hidden])');
+  assert.ok((await pg.locator('[data-error]').innerText()).startsWith('Saved. Nothing was filled in for Max Stamina, because ' + why + '. Ask your Director to ' + ask + ' on your hero’s page.'));
+  assert.equal(seen.sent.length, 1);
 });
 
 test('a draft from before this look opens in it, and nothing loops or moves with motion off', { skip }, async (t) => {

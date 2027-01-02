@@ -201,7 +201,12 @@ type EndedFight struct {
 	// EncounterID is the planned encounter the fight ran, so a listener can
 	// tell this fight from the same one ended again in Foundry.
 	EncounterID string
-	Creatures   []EndedCreature
+	// Key names this report of the fight and no other. Also names the other
+	// program's reports of the same one: a table can run its fight in the
+	// Fight tab and in Foundry at once, and both say it is over.
+	Key       string
+	Also      []string
+	Creatures []EndedCreature
 }
 
 // EndedCreature is one creature row of an ended fight: its page ("" for a
@@ -213,6 +218,13 @@ type EndedCreature struct {
 	Name     string
 	Copies   int
 	Down     int
+}
+
+// OverListener hears that a fight is over, whether it was run on the Fight tab
+// or reported by Foundry, each fight once. It is called while a request is
+// being answered, so it does its work elsewhere.
+type OverListener interface {
+	FightOver(campaignID string, f EndedFight)
 }
 
 // EndReport is what the Fight tab shows once a fight is over: a line per

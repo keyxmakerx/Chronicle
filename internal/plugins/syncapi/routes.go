@@ -441,6 +441,14 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 		cg.POST("/homebrew/asks/:runID/answer", ha.Answer, RequirePermission(PermWrite))
 	}
 
+	// Hero picks marked "Ask first", for the same Waiting tab. Owner or co-DM
+	// only (checked in the handler); the rules service checks again.
+	if hr := api.heroRequests; hr != nil {
+		cg.GET("/hero-requests", hr.Waiting, RequirePermission(PermRead))
+		cg.POST("/hero-requests/:requestID/allow", hr.Allow, RequirePermission(PermWrite))
+		cg.POST("/hero-requests/:requestID/suggest", hr.Suggest, RequirePermission(PermWrite))
+	}
+
 	// Page trackers and rolling tables for the Foundry GM client. Reads and a
 	// server-side roll only, so PermRead; the handlers still require the
 	// owner or a co-DM, because ?user= reads the board as another member.

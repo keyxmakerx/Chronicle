@@ -47,25 +47,29 @@ func craftingDirector(v dmscreen.Viewer) crafting.Viewer {
 	return crafting.Viewer{UserID: v.UserID, MemberRole: v.Role, VisibilityRole: v.Role, Director: v.IsOwner()}
 }
 
-// Projects counts the projects in progress, which are the ones a respite
-// gives a roll.
-func (a *dmRespiteAdapter) Projects(ctx context.Context, campaignID string, v dmscreen.Viewer) (int, bool, error) {
+// Projects counts each hero's projects in progress, which are the ones a
+// respite gives a roll.
+func (a *dmRespiteAdapter) Projects(ctx context.Context, campaignID string, v dmscreen.Viewer) (map[string]int, bool, error) {
 	if !a.on(ctx, campaignID) {
-		return 0, false, nil
+		return nil, false, nil
 	}
 	page, err := a.crafting.Projects(ctx, campaignID, craftingDirector(v))
 	if err != nil {
-		return 0, false, err
+		return nil, false, err
 	}
-	return len(page.Active), true, nil
+	out := map[string]int{}
+	for _, p := range page.Active {
+		out[p.CharacterID]++
+	}
+	return out, true, nil
 }
 
 // LogRespite logs it in Crafting, which also runs the Homebrew rules a
 // respite sets off; with crafting off only those rules run, as the Homebrew
 // drawer's button does.
-func (a *dmRespiteAdapter) LogRespite(ctx context.Context, campaignID string, v dmscreen.Viewer) ([]string, error) {
+func (a *dmRespiteAdapter) LogRespite(ctx context.Context, campaignID string, v dmscreen.Viewer, leave []string) ([]string, error) {
 	if a.on(ctx, campaignID) {
-		res, err := a.crafting.LogRespite(ctx, campaignID, craftingDirector(v))
+		res, err := a.crafting.LogRespite(ctx, campaignID, craftingDirector(v), leave...)
 		if err != nil {
 			return nil, err
 		}

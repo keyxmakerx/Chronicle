@@ -1240,6 +1240,11 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Chronicle widgets, by data-widget name, that the script adds to. An on_sight script also loads on pages that show one of them."
+        },
+        "makes": {
+          "type": "string",
+          "enum": ["creature"],
+          "description": "The widget makes and edits pages of this kind on its own, so Foundry's window can show it. \"creature\": a monster maker. It is then mounted with data-app-frame=\"true\"."
         }
       },
       "anyOf": [

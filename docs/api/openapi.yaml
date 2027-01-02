@@ -42,6 +42,8 @@ tags:
     description: The campaign's rolling tables, listed and rolled for the Foundry module
   - name: Card decks
     description: Hands, draws and moves for the Foundry module, run as a named member
+  - name: Hero requests
+    description: Hero picks marked "Ask first", waiting for a Director
   - name: Homebrew asks
     description: >
       House rules waiting at an "Ask the Director" step, for the Foundry
@@ -2793,6 +2795,70 @@ paths:
               schema: {type: object}
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /campaigns/{campaignId}/hero-requests:
+    get:
+      tags: [Hero requests]
+      summary: The hero picks marked "Ask first" that wait for a Director
+      description: >
+        Each is {id, fieldKey, fieldLabel, source, key, entryName, userId,
+        playerName, entityId, entityName, status, createdAt}. Needs the
+        owner's or a co-DM's key.
+      operationId: listHeroRequests
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+      responses:
+        "200":
+          description: '{"data": [...], "total": N}'
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /campaigns/{campaignId}/hero-requests/{requestId}/allow:
+    post:
+      tags: [Hero requests]
+      summary: Let the player have the pick and put it on their hero
+      description: >
+        Answers {heroUpdated}. A pick is answered once: a second answer is 409.
+      operationId: allowHeroRequest
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        "200":
+          description: The pick was allowed
+          content:
+            application/json:
+              schema: {type: object}
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /campaigns/{campaignId}/hero-requests/{requestId}/suggest:
+    post:
+      tags: [Hero requests]
+      summary: Ask the player for another pick, with an optional note
+      operationId: suggestHeroRequest
+      parameters:
+        - $ref: "#/components/parameters/campaignId"
+        - name: requestId
+          in: path
+          required: true
+          schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: {type: string, maxLength: 300}
+      responses:
+        "204":
+          description: The note went to the player
         "403":
           $ref: "#/components/responses/Forbidden"
   /campaigns/{campaignId}/homebrew/asks:

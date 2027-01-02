@@ -518,6 +518,13 @@
       if (msg && msg.type === 'decks.changed') W.dispatchEvent(new CustomEvent('chronicle:decks-changed'));
       // Directors only; carries nothing, the moments panel fetches its own list.
       if (msg && msg.type === 'decks.moment') W.dispatchEvent(new CustomEvent('chronicle:decks-moment'));
+      // Carry nothing: the slip on a hero's page and the Director's list of
+      // benches read their own view. A slip showing a result waits for Done.
+      if (msg && msg.type === 'crafting.turn' && W.htmx) {
+        var slot = document.querySelector('[data-craft-turn]');
+        if (slot && !slot.querySelector('[data-crt-busy]')) W.htmx.trigger(slot, 'craft-turn');
+      }
+      if (msg && msg.type === 'crafting.benches' && W.htmx) W.htmx.trigger(document.body, 'crafting-benches');
       // The DM team only; carries nothing, above all not who asked.
       if (msg && msg.type === 'table.pause' && self.pauseTeam) self.loadPause();
       // An ask to the Director was made, answered or taken back; carries only

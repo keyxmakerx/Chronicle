@@ -137,6 +137,7 @@ func (h *Handler) rebuildHeroPage(c *echo.Context, cc *campaigns.CampaignContext
 		Look:       heroLookFrom(c.QueryParam("look")),
 		Preload:    string(raw),
 		BuildURL:   base + "/hero-build",
+		FillURL:    base + "/hero-fill",
 		FieldsURL:  base + "/fields",
 		HeroURL:    base,
 		PreviewURL: "/campaigns/" + cc.Campaign.ID + "/characters/new/preview?hero=" + e.ID,
@@ -197,6 +198,8 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 	typeFields := rebuildFields(e, et)
 	patch, left := rebuildPatch(plan, req, e, fields, asks, typeFields, hidden)
 	left = withoutUntouchedSums(plan, e.FieldsData, hidden, fields, left)
+	fill, unclear := missingAfter(plan, e.FieldsData, patch, asks, typeFields, hidden, h.pastStart(c, cc))
+	left = slices.DeleteFunc(left, func(k string) bool { _, ok := fill[k]; return ok })
 	sort.Strings(left)
 	labels := map[string]string{}
 	for _, f := range typeFields {
@@ -217,7 +220,9 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 			}
 		}
 	}
-	return c.JSON(http.StatusOK, map[string]any{"patch": patch, "left": left, "labels": labels})
+	lv, _ := propNumber(e.FieldsData["level"])
+	return c.JSON(http.StatusOK, map[string]any{"patch": patch, "left": left, "labels": labels, "fill": len(fill) > 0,
+		"empty": stillEmpty(plan, e.FieldsData, patch, fill, typeFields, hidden), "pastStart": lv > 1, "levelUnclear": unclear})
 }
 
 // rebuildPatch is what saving the built hero writes, and the keys the fields

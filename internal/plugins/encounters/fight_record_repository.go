@@ -49,15 +49,43 @@ type FightRecordRepository interface {
 	// newest keep records in the same transaction. It returns the row's id
 	// and its status after the call.
 	Upsert(ctx context.Context, campaignID string, row FightRow, keep int) (id, status string, err error)
+	// StatusOf is a stored fight's status, "" when there is none.
+	StatusOf(ctx context.Context, campaignID, origin, key string) (string, error)
+	// Alongside is the ended fights another origin reported that overlap the
+	// time from..to, leaving out one that names a different encounter.
+	Alongside(ctx context.Context, campaignID, origin, encounterID string, from, to time.Time, limit int) ([]FightKey, error)
 	// Find returns up to limit records, newest start first.
 	Find(ctx context.Context, campaignID string, f FightFilter, limit int) ([]FightRow, error)
 }
+
+// FightKey is a stored fight's name: which program reported it, and its key.
+type FightKey struct{ Origin, Key string }
 
 type sqlFightRecordRepository struct{ db *sql.DB }
 
 // NewFightRecordRepository creates a MariaDB-backed fight record repository.
 func NewFightRecordRepository(db *sql.DB) FightRecordRepository {
 	return &sqlFightRecordRepository{db: db}
+}
+
+func (s *sqlFightRecordRepository) Alongside(ctx context.Context, campaignID, origin, encounterID string, from, to time.Time, limit int) ([]FightKey, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT origin, origin_key FROM fight_records
+		WHERE campaign_id = ? AND origin <> ? AND status = ? AND started_at < ? AND ended_at > ?
+		AND (? = '' OR encounter_id IS NULL OR encounter_id = ?)
+		ORDER BY started_at DESC LIMIT ?`, campaignID, origin, FightEnded, to.UTC(), from.UTC(), encounterID, encounterID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("find fights alongside: %w", err)
+	}
+	defer rows.Close()
+	var out []FightKey
+	for rows.Next() {
+		var k FightKey
+		if err := rows.Scan(&k.Origin, &k.Key); err != nil {
+			return nil, fmt.Errorf("scan a fight alongside: %w", err)
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 func (s *sqlFightRecordRepository) Upsert(ctx context.Context, campaignID string, row FightRow, keep int) (string, string, error) {
@@ -78,6 +106,19 @@ func (s *sqlFightRecordRepository) Upsert(ctx context.Context, campaignID string
 		}
 	}
 	return "", "", fmt.Errorf("upsert fight record: lost the race twice")
+}
+
+func (s *sqlFightRecordRepository) StatusOf(ctx context.Context, campaignID, origin, key string) (string, error) {
+	var status string
+	err := s.db.QueryRowContext(ctx, `SELECT status FROM fight_records WHERE campaign_id = ? AND origin = ? AND origin_key = ?`,
+		campaignID, origin, key).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("fight record status: %w", err)
+	}
+	return status, nil
 }
 
 // isDeadlock reports whether err is MySQL's deadlock error (1213), which can

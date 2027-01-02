@@ -31,6 +31,7 @@ const (
 	GameNightEntries = "gameNightEntries"
 	ItemsGiven       = "itemsGiven"
 	CardDecks        = "cardDecks"
+	CraftingTurns    = "craftingTurns"
 	ModuleUpdates    = "moduleUpdates"
 )
 
@@ -64,6 +65,8 @@ var Catalog = []Category{
 		Detail:   "For the DM, a check-in when the entries named anyone",
 		Channels: []Channel{Bell}, Defaults: map[Channel]bool{Bell: true}},
 	{Key: ItemsGiven, Group: "Items and campaigns", Label: "Someone gives my character an item",
+		Channels: []Channel{Bell}, Defaults: map[Channel]bool{Bell: true}},
+	{Key: CraftingTurns, Group: "Items and campaigns", Label: "A respite readies a roll on my hero’s crafting project",
 		Channels: []Channel{Bell}, Defaults: map[Channel]bool{Bell: true}},
 	{Key: CardDecks, Group: "Items and campaigns", Label: "A card is dealt to my hero or taken back, or my Director answers a card I asked to play",
 		Detail:   "For a Director, also when a player asks to play a card",
@@ -103,6 +106,7 @@ var bellTypes = map[string]string{
 	"game_night_checkin":           GameNightEntries,
 	"game_night_share_entry":       GameNightEntries,
 	"item_given":                   ItemsGiven,
+	"crafting_turn_ready":          CraftingTurns,
 	"deck_card_dealt":              CardDecks,
 	"deck_card_taken_back":         CardDecks,
 	"deck_card_asked":              CardDecks,

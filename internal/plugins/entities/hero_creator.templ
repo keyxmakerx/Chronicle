@@ -31,6 +31,7 @@ type HeroCreatorView struct {
 	// says what the picks change, FieldsURL saves that, HeroURL is the way
 	// back, and Preload is the hero's picks as the creator starts from them.
 	BuildURL  string
+	FillURL   string
 	FieldsURL string
 	HeroURL   string
 	// PreviewURL answers the fields of the hero as it stands, for the sheet
@@ -96,36 +97,7 @@ templ HeroCreatorPage(cc *campaigns.CampaignContext, view HeroCreatorView) {
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/hero_creator.css") }/>
 		@heroLookLinks(view.Look)
 		<div class="max-w-7xl mx-auto sm:px-4">
-			<div
-				class="hc"
-				data-widget="hero-creator"
-				data-hero-creator="true"
-				data-campaign-id={ cc.Campaign.ID }
-				data-plan-url={ fmt.Sprintf("/campaigns/%s/characters/new/plan?preview=player", cc.Campaign.ID) }
-				data-create-url={ fmt.Sprintf("/campaigns/%s/characters/new", cc.Campaign.ID) }
-				data-csrf={ view.CSRFToken }
-				data-type-name={ view.TypeName }
-				data-for-self={ fmt.Sprint(view.ForSelf) }
-				data-skin={ layouts.BuilderSkin(ctx) }
-				if view.TermsURL != "" {
-					data-terms-url={ view.TermsURL }
-				}
-				data-preview-url={ view.PreviewURL }
-				if view.BuildURL != "" {
-					data-build-url={ view.BuildURL }
-					data-fields-url={ view.FieldsURL }
-					data-hero-url={ view.HeroURL }
-					data-preload={ view.Preload }
-				}
-				{ heroLookAttrs(view.Look)... }
-			>
-				<div class="hc-loading" role="status">
-					<p class="hc-loading__text">Opening the creator…</p>
-				</div>
-				<noscript>
-					<p class="text-sm text-fg-muted">The hero creator needs JavaScript. You can still add a character page from the Characters page.</p>
-				</noscript>
-			</div>
+			@heroCreatorMount(cc, view)
 		</div>
 	}
 }
@@ -141,4 +113,49 @@ templ HeroAlreadyPage(cc *campaigns.CampaignContext, hero *Entity) {
 			<a href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", cc.Campaign.ID, hero.ID)) } class="btn-primary">Go to { hero.Name }</a>
 		</div>
 	}
+}
+
+// heroCreatorMount is the creator's mount point.
+templ heroCreatorMount(cc *campaigns.CampaignContext, view HeroCreatorView) {
+	<div
+		class="hc"
+		data-widget="hero-creator"
+		data-hero-creator="true"
+		data-campaign-id={ cc.Campaign.ID }
+		data-plan-url={ fmt.Sprintf("/campaigns/%s/characters/new/plan?preview=player", cc.Campaign.ID) }
+		data-create-url={ fmt.Sprintf("/campaigns/%s/characters/new", cc.Campaign.ID) }
+		data-csrf={ view.CSRFToken }
+		data-type-name={ view.TypeName }
+		data-for-self={ fmt.Sprint(view.ForSelf) }
+		data-skin={ layouts.BuilderSkin(ctx) }
+		if view.TermsURL != "" {
+			data-terms-url={ view.TermsURL }
+		}
+		data-preview-url={ view.PreviewURL }
+		if view.BuildURL != "" {
+			data-build-url={ view.BuildURL }
+			data-fill-url={ view.FillURL }
+			data-fields-url={ view.FieldsURL }
+			data-hero-url={ view.HeroURL }
+			data-preload={ view.Preload }
+		}
+		{ heroLookAttrs(view.Look)... }
+	>
+		<div class="hc-loading" role="status">
+			<p class="hc-loading__text">Opening the creator…</p>
+		</div>
+		<noscript>
+			<p class="text-sm text-fg-muted">The hero creator needs JavaScript. You can still add a character page from the Characters page.</p>
+		</noscript>
+	</div>
+}
+
+// heroEmbedFragment is the creator for an outside app's frame, which has no
+// App shell around it.
+templ heroEmbedFragment(cc *campaigns.CampaignContext, view HeroCreatorView) {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/hero_creator.css") }/>
+	@heroLookLinks(view.Look)
+	<div class="h-full overflow-y-auto" data-hero-frame>
+		@heroCreatorMount(cc, view)
+	</div>
 }

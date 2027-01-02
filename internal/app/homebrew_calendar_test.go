@@ -6,18 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keyxmakerx/chronicle/internal/aiplug"
-	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/homebrew"
 )
 
 func calendarHomebrewService(t *testing.T) homebrew.Service {
 	t.Helper()
 	reg := homebrew.NewRegistry()
-	if err := registerCalendarHomebrew(reg); err != nil {
+	if err := registerCalendarHomebrew(reg, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := registerCalendarHomebrew(reg); err == nil {
+	if err := registerCalendarHomebrew(reg, nil); err == nil {
 		t.Error("registering twice succeeded")
 	}
 	return homebrew.NewService(&memRecipes{stored: map[string]homebrew.Recipe{}}, reg, nil, nil)
@@ -108,32 +106,84 @@ func longText(n int) string {
 	return string(b)
 }
 
-// Nothing fires these events yet, so a new rule on one would never run. The
-// Workshop and the AI are told, and a saved rule still checks.
-func TestEventsNothingFiresAreNotOffered(t *testing.T) {
-	reg := homebrew.NewRegistry()
-	if err := registerCalendarHomebrew(reg); err != nil {
-		t.Fatal(err)
-	}
-	if err := registerVariantParts(reg, nil, nil, func(context.Context, string) string { return "" }); err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range reg.Catalog().Events {
-		if !e.Unfired {
-			t.Errorf("%s is offered, and nothing fires it", e.Name)
+// A moon rule meets its moon in any spelling of the name: a state when it
+// names one, and any change when it does not.
+func TestMoonMatches(t *testing.T) {
+	for _, tt := range []struct {
+		name, args, payload string
+		want                bool
+	}{
+		{"the state it names", `{"moon":"Umbra","state":"dark"}`, `{"moon":"umbra","state":"dark"}`, true},
+		{"a state passed on the way", `{"moon":"Umbra","state":"full"}`, `{"moon":"Umbra","state":"full"}`, true},
+		{"another state", `{"moon":"Umbra","state":"dark"}`, `{"moon":"Umbra","state":"full"}`, false},
+		{"another moon", `{"moon":"Umbra"}`, `{"moon":"Selene","state":"full"}`, false},
+		{"any change", `{"moon":"Umbra"}`, `{"moon":"Umbra","state":"full"}`, true},
+	} {
+		if got, err := moonMatches(json.RawMessage(tt.args), json.RawMessage(tt.payload)); err != nil || got != tt.want {
+			t.Errorf("%s: %v, %v; want %v", tt.name, got, err, tt.want)
 		}
 	}
-	svc := homebrew.NewService(&memRecipes{stored: map[string]homebrew.Recipe{}}, reg, nil, nil)
-	_, text, err := homebrew.NewAI(svc).Answer(context.Background(), "camp", aiplug.Actor{UserID: "dm", Role: permissions.RoleOwner}, aiplug.Record{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"moon.changed", "calendar.roll", "creature.dies"} {
-		if strings.Contains(text, name) {
-			t.Errorf("the AI is offered %s", name)
+}
+
+func TestCalendarRollMatches(t *testing.T) {
+	for _, tt := range []struct {
+		args string
+		want bool
+	}{
+		{`{"event":"bloodnight"}`, true}, {`{"event":"Bloodnight","result":"red tide"}`, true},
+		{`{"event":"Bloodnight","result":"Thin blood"}`, false}, {`{"event":"Market"}`, false},
+	} {
+		if got, err := calendarRollMatches(json.RawMessage(tt.args), json.RawMessage(`{"event":"Bloodnight","result":"Red Tide"}`)); err != nil || got != tt.want {
+			t.Errorf("%s: %v, %v; want %v", tt.args, got, err, tt.want)
 		}
 	}
-	if !strings.Contains(text, "`party.effect`") {
-		t.Error("the AI lost the party effect, which other rules can use")
+}
+
+// fakePartyTeller records who would be told what.
+type fakePartyTeller struct {
+	told []string
+	n    int
+}
+
+func (f *fakePartyTeller) TellParty(_ context.Context, _, tag, message, detail string) (int, error) {
+	f.told = append(f.told, tag+"|"+message+"|"+detail)
+	return f.n, nil
+}
+
+// An effect that doesn't say who is told tells only the Director, and that is
+// what the form offers first.
+func TestPartyEffectIsTheDirectorsByDefault(t *testing.T) {
+	raw, err := checkPartyEffect(context.Background(), "camp", json.RawMessage(`{"name":"Hunted","who":"party","lasts":"until_change"}`))
+	var a partyEffectArgs
+	if err != nil || json.Unmarshal(raw, &a) != nil || a.See != effectSeeDirector {
+		t.Errorf("stored %s, %v", raw, err)
+	}
+	for _, f := range partyEffectForm {
+		if f.Name == "see" && f.Options[0].Value != effectSeeDirector {
+			t.Errorf("the form starts at %q", f.Options[0].Value)
+		}
+	}
+}
+
+func TestPartyEffectTellsOnlyWhoItSays(t *testing.T) {
+	for _, tt := range []struct {
+		name, args string
+		n          int
+		told, line string
+	}{
+		{"the party", `{"name":"Watched","text":"Bane on stealth.","who":"party","see":"party","lasts":"until_change"}`, 3,
+			"|Watched is on you, until it changes|Bane on stealth.", "Watched is on the party until it changes. Bane on stealth. 3 players were told."},
+		{"a tag, for a day", `{"name":"Moonsick","who":"tag","tag":"Remnant","see":"party","lasts":"duration","duration":1}`, 1,
+			"Remnant|Moonsick is on you, for a day|", "Moonsick is on heroes tagged Remnant for a day. One player was told."},
+		{"nobody to tell", `{"name":"Watched","who":"party","see":"party","lasts":"until_change"}`, 0,
+			"|Watched is on you, until it changes|", "Watched is on the party until it changes. No player has a hero it falls on, so nobody was told."},
+		{"only the Director", `{"name":"Hunted","who":"party","see":"director","lasts":"duration","duration":3}`, 3,
+			"", "Hunted is on the party for 3 days. Only you are told."},
+	} {
+		f := &fakePartyTeller{n: tt.n}
+		line, err := runPartyEffect(f)(context.Background(), "camp", homebrew.Act{Args: json.RawMessage(tt.args)})
+		if err != nil || line != tt.line || strings.Join(f.told, ";") != tt.told {
+			t.Errorf("%s: line %q told %q err %v", tt.name, line, f.told, err)
+		}
 	}
 }

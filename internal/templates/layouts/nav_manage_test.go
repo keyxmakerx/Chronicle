@@ -163,3 +163,22 @@ func TestNavCommandsJSON_DeleteAndHistoryWords(t *testing.T) {
 		}
 	}
 }
+
+// A co-Director finds Own entries by the words an owner would type; a Scribe
+// or a player without that standing is not offered it.
+func TestNavCommandsJSON_OwnEntriesForACoDirector(t *testing.T) {
+	for _, dm := range []bool{true, false} {
+		ctx := SetIsDmGranted(navStateCase{role: 2, path: "/campaigns/c1"}.ctx(), dm)
+		var out []navCommand
+		if err := json.Unmarshal([]byte(NavCommandsJSON(ctx)), &out); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, c := range out {
+			found = found || (c.Href == "/campaigns/c1/characters/entries" && strings.Contains(c.Words, "homebrew"))
+		}
+		if found != dm {
+			t.Errorf("co-Director %v: found Own entries = %v", dm, found)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ type fakeStore struct {
 	order    []string
 	rolls    int
 	works    []string
+	rolledAt time.Time
 	respites []Respite
 	turns    map[string]bool
 	// stale is how many coming UpdateProject calls lose a save race to
@@ -57,6 +59,26 @@ func (f *fakeStore) TurnsTaken(_ context.Context, _, characterID string, respite
 }
 func (f *fakeStore) RespiteID(context.Context, string) (int64, error) {
 	return int64(len(f.respites)), nil
+}
+func (f *fakeStore) TurnsPassed(_ context.Context, _ string, respiteID int64) (map[string]bool, error) {
+	out := map[string]bool{}
+	for k := range f.turns {
+		if who, ok := strings.CutSuffix(k, fmt.Sprintf("|%d|%s:", respiteID, TurnPass)); ok {
+			out[who] = true
+		}
+	}
+	return out, nil
+}
+
+// RolledSince answers every roll the fake recorded, newest first.
+func (f *fakeStore) RolledSince(context.Context, string, time.Time) ([]RolledTurn, error) {
+	var out []RolledTurn
+	for i := len(f.works) - 1; i >= 0; i-- {
+		id, _, _ := strings.Cut(f.works[i], ":")
+		p := f.projects[id]
+		out = append(out, RolledTurn{CharacterID: p.CharacterID, Project: p.RecipeName, Total: 14, To: p.Points, Goal: p.Goal, Status: p.Status, At: f.rolledAt})
+	}
+	return out, nil
 }
 
 func (f *fakeStore) CreateProject(_ context.Context, p Project) error {
@@ -127,10 +149,10 @@ func (f *fakeStore) CleanRolls(_ context.Context, campaignID, characterID, recip
 	}
 	return n, nil
 }
-func (f *fakeStore) LogRespite(_ context.Context, campaignID, _, dayLabel string) (int, error) {
+func (f *fakeStore) LogRespite(_ context.Context, campaignID, _, dayLabel string, leave ...string) (int, error) {
 	n := 0
 	for id, p := range f.projects {
-		if p.CampaignID == campaignID && p.Status == ProjectActive {
+		if p.CampaignID == campaignID && p.Status == ProjectActive && !slices.Contains(leave, p.CharacterID) {
 			p.RollsReady = min(p.RollsReady+1, maxRollsReady)
 			f.projects[id] = p
 			n++

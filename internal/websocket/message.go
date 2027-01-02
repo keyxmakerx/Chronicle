@@ -119,11 +119,11 @@ func isNoteMessage(t MessageType) bool {
 
 // isGrantMessage reports whether a notes-grant socket (an outside app's
 // frame) may be sent t: the notes, and what the screens' Table follows (rolls,
-// what was shown, card decks, homebrew asks). Every other gate in DeliversTo
+// what was shown, card decks, homebrew asks, the crafting benches). Every other gate in DeliversTo
 // still applies, so the frame gets no more than its holder's browser would.
 func isGrantMessage(t MessageType) bool {
 	switch t {
-	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered:
+	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered, MsgCraftingBenches:
 		return true
 	case MsgEntityNoteCreated, MsgEntityNoteUpdated, MsgEntityNoteDeleted:
 		// The notebook lists a page's Player Notes beside its jots.
@@ -254,6 +254,14 @@ const MsgTrackersStale MessageType = "trackers.stale"
 // MsgFightChanged tells a DM's other screens to read the running fight again.
 // It carries nothing and goes to DMs only.
 const MsgFightChanged MessageType = "fight.changed"
+
+// Crafting turn messages. Both carry nothing, so a page reads its own view:
+// MsgCraftingTurn tells one player that their hero's turn moved, and
+// MsgCraftingBenches tells the Directors' screens. Not change-feed types.
+const (
+	MsgCraftingTurn    MessageType = "crafting.turn"
+	MsgCraftingBenches MessageType = "crafting.benches"
+)
 
 // MsgEffectLooksChanged tells the GM client that the campaign's effect looks
 // (Customize, "Tokens and effects") were saved. Payload {"campaignId"} only:

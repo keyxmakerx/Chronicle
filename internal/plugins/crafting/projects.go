@@ -544,9 +544,11 @@ type ProjectRoll struct {
 // on "a card is drawn for a project", "a project roll is made" and "a project
 // is finished" can run. Implemented in internal/app over the Homebrew
 // Workshop, so crafting never imports it. It must not block or fail the
-// roll: the roll is already made and answered for.
+// roll, which is already made: it returns a channel closed once the rules
+// have run, or nil when there is nothing to wait for. Rules run on a context
+// made with CarryRuleMoves, so the roll's answer can say what they did.
 type ProjectEvents interface {
-	Rolled(ctx context.Context, campaignID string, v Viewer, e ProjectEvent)
+	Rolled(ctx context.Context, campaignID string, v Viewer, e ProjectEvent) <-chan struct{}
 }
 
 // ProjectEvent is what a stored roll tells the Workshop. HasCard is set when

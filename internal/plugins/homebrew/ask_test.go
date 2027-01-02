@@ -288,13 +288,24 @@ func TestTakeBack(t *testing.T) {
 	}
 }
 
+// allPages gives every page the same name.
+type allPages string
+
+func (p allPages) PageName(context.Context, string, string) (string, bool) { return string(p), true }
+
 func TestMyAsks(t *testing.T) {
 	ctx := context.Background()
 	ar := newAskRig(t)
 	r := ar.askRecipe(t)
+	// The drawer names pages for the Director; a player may not be able to
+	// open the one a rule happened on, so their own list never does.
+	ar.svc.pages = allPages("The Hidden Vault")
 	got, err := ar.svc.MyAsks(ctx, camp, mira)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(got); strings.Contains(string(b), "Hidden Vault") {
+		t.Errorf("a player's asks name the page: %s", b)
 	}
 	if len(got) != 1 || got[0].State != AskWaiting || !got[0].CanTakeBack || got[0].Ask != "draw a card" {
 		t.Fatalf("waiting = %+v", got)

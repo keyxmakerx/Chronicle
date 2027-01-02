@@ -1,6 +1,9 @@
 package crafting
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // What a hero does at the bench outside their own projects: experimenting
 // to find a recipe they don't know, breaking a made item down for something
@@ -50,6 +53,11 @@ type TurnStore interface {
 	TurnsTaken(ctx context.Context, campaignID, characterID string, respiteID int64) (map[string]bool, error)
 	// RespiteID is the campaign's latest respite, 0 before the first.
 	RespiteID(ctx context.Context, campaignID string) (int64, error)
+	// TurnsPassed lists the heroes whose crafting turn the Director moved on
+	// from since the respite.
+	TurnsPassed(ctx context.Context, campaignID string, respiteID int64) (map[string]bool, error)
+	// RolledSince lists the project rolls made from a time on, newest first.
+	RolledSince(ctx context.Context, campaignID string, since time.Time) ([]RolledTurn, error)
 }
 
 // TryPick is one item a hero puts into a try, and how many.

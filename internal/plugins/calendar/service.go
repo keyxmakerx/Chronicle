@@ -488,6 +488,8 @@ type calendarService struct {
 	// (place_weather.go); both nil leaves the calendar one weather.
 	placeRepo PlaceWeatherRepository
 	places    PlaceDirectory
+	// dayMoves hears the main calendar's day move on (day_moves.go).
+	dayMoves DayMoveListener
 	// forecastKey keys the players' weather forecast blur; see
 	// weather_forecast.go.
 	forecastKey []byte
@@ -1253,6 +1255,7 @@ func (s *calendarService) UpdateCalendar(ctx context.Context, calendarID, campai
 	// check afterward can tell "first choice / a changed choice" from
 	// "resending the value already stored" (a no-op re-save must not reseed).
 	previousHemisphere := cal.Hemisphere
+	previousDay := calToday(cal)
 
 	name := input.Name
 	if name == "" {
@@ -1353,6 +1356,7 @@ func (s *calendarService) UpdateCalendar(ctx context.Context, calendarID, campai
 				Year: cal.CurrentYear, Month: cal.CurrentMonth, Day: cal.CurrentDay,
 				Hour: cal.CurrentHour, Minute: cal.CurrentMinute,
 			})
+			s.tellDayMoved(cal, campaignID, previousDay)
 		}
 	}
 	return nil

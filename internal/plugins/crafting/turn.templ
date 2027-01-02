@@ -1,0 +1,156 @@
+package crafting
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+// TurnLine is the slip's one line: the project, where it is worked, the rolls
+// ready and how far it is.
+func (t *BenchTurn) TurnLine() string {
+	what := t.Project
+	if t.Bench != "" {
+		what += " at " + t.Bench
+	}
+	thing := plural(t.Rolls, "roll", "rolls")
+	if t.Draws {
+		thing = plural(t.Rolls, "draw", "draws")
+	}
+	return fmt.Sprintf("%s · %d %s ready · %d of %d points", what, t.Rolls, thing, t.Points, t.Goal)
+}
+
+func (t *BenchTurn) rollLabel() string {
+	switch {
+	case t.Work && t.Draws:
+		return "Just draw"
+	case t.Work:
+		return "Just roll"
+	case t.Draws:
+		return "Draw a card"
+	}
+	return "Roll"
+}
+
+// TurnSlip is the crafting turn at the top of a hero's page. Its buttons open
+// the Crafting block on this one project (crafting_turn.js), so the turn and
+// the block can never roll differently.
+templ TurnSlip(t *BenchTurn) {
+	<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/crafting/css/crafting.css") }/>
+	<section
+		class="crt"
+		data-widget="crafting-turn"
+		data-campaign-id={ t.CampaignID }
+		data-entity-id={ t.HeroID }
+		data-project-id={ t.ProjectID }
+		data-project-name={ t.Project }
+		aria-labelledby="crt-title"
+	>
+		<div class="crt-slip" data-crt-slip>
+			<div class="crt-text">
+				<p class="crt-eyebrow">
+					Respite
+					if t.Respite != "" {
+						{ "· " + t.Respite }
+					}
+				</p>
+				<h2 class="crt-title" id="crt-title">
+					if t.Mine {
+						Your crafting turn
+					} else {
+						{ t.Hero }’s crafting turn
+					}
+				</h2>
+				<p class="crt-line">{ t.TurnLine() }</p>
+				if t.More > 0 {
+					<p class="crt-line">{ fmt.Sprintf("%d more %s after this one.", t.More, plural(t.More, "project waits", "projects wait")) }</p>
+				}
+			</div>
+			<div class="crt-acts">
+				if t.Work {
+					<button type="button" class="btn btn-primary" data-crt="work">
+						if t.Mine {
+							Take my turn
+						} else {
+							Open the bench
+						}
+					</button>
+				}
+				if t.Roll {
+					<button type="button" class={ "btn", templ.KV("btn-primary", !t.Work), templ.KV("btn-secondary", t.Work) } data-crt="roll">{ t.rollLabel() }</button>
+				}
+			</div>
+		</div>
+		<div class="crt-out" data-crt-out hidden></div>
+	</section>
+}
+
+// BenchesCard is the DM Screen's "At the benches". It reads itself again when
+// a turn moves, alone, so nothing the Director is typing elsewhere on the
+// screen is lost.
+templ BenchesCard(b *BenchBoard) {
+	<div
+		class="cbl-board"
+		hx-get={ fmt.Sprintf("/campaigns/%s/crafting/benches/live", b.CampaignID) }
+		hx-trigger="crafting-benches from:body"
+		hx-sync="this:replace"
+		hx-disinherit="hx-sync"
+		hx-swap="outerHTML"
+	>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/crafting/css/benches_live.css") }/>
+		<p class="cbl-live">
+			<span class="dms-dot dms-dot-on" aria-hidden="true"></span>
+			<span role="status">{ b.Summary() }</span>
+		</p>
+		<ul class="cbl-rows">
+			for _, r := range b.Rows {
+				<li class="cbl-row" data-state={ r.State }>
+					<span class="cbl-who">
+						<a class="dms-link" href={ templ.SafeURL(fmt.Sprintf("/campaigns/%s/entities/%s", b.CampaignID, r.HeroID)) }>{ r.Hero }</a>
+						<span class="cbl-what">{ r.Project }</span>
+					</span>
+					<span class="cbl-said">{ r.Words }</span>
+					switch r.State {
+						case BenchWaiting, BenchWorking:
+							@moveOn(b.CampaignID, r.HeroID, false, "Move on", "Move on from "+r.Hero+"’s turn")
+						case BenchPassed:
+							@moveOn(b.CampaignID, r.HeroID, true, "Bring it back", "Bring "+r.Hero+"’s turn back")
+					}
+				</li>
+			}
+		</ul>
+		if b.Waiting > 1 {
+			@moveOn(b.CampaignID, "", false, "Move on from every turn", "Move on from every turn")
+		}
+		<p class="dms-small">Moving on puts the slip away. The roll stays ready with the project.</p>
+	</div>
+}
+
+// BenchesGone is the card once nothing is left to follow. It still listens,
+// so the next respite fills it.
+templ BenchesGone(campaignID string) {
+	<div
+		class="cbl-board"
+		hx-get={ fmt.Sprintf("/campaigns/%s/crafting/benches/live", campaignID) }
+		hx-trigger="crafting-benches from:body"
+		hx-sync="this:replace"
+		hx-disinherit="hx-sync"
+		hx-swap="outerHTML"
+	>
+		<p class="dms-small">Nobody has a crafting turn. Each respite gives every project a roll.</p>
+	</div>
+}
+
+templ moveOn(campaignID, heroID string, back bool, label, says string) {
+	<button
+		type="button"
+		class="cbl-word"
+		id={ "cbl-move-" + heroID }
+		aria-label={ says }
+		hx-post={ fmt.Sprintf("/campaigns/%s/crafting/turns/move-on", campaignID) }
+		hx-vals={ templ.JSONString(map[string]any{"hero": heroID, "back": back}) }
+		hx-target="closest .cbl-board"
+		hx-swap="outerHTML"
+		hx-disabled-elt="this"
+	>{ label }</button>
+}

@@ -2,11 +2,13 @@ package homebrew
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -55,10 +57,25 @@ type Fired struct {
 	Scope string
 	// Payload is what happened, for the event's Match.
 	Payload json.RawMessage
+	// Occasions is set, in place of Payload, for an event that can be
+	// reported more than once or for a stretch of time: a day the calendar
+	// was moved past, a fight two programs both say is over. A rule runs once
+	// for the whole firing, and never for occasions it already ran for.
+	Occasions []Occasion
 	// Once is for an event a player can set off as often as they like: a rule
 	// it would hold is not held again while the same rule already waits for
 	// the same scope and payload. The Director answers it once.
 	Once bool
+}
+
+// Occasion is one time the event happened: a name for it that every report of
+// it shares, and what happened.
+type Occasion struct {
+	Key string
+	// Also is what else it was reported as, when two programs each name the
+	// same thing their own way: one used under any of its names is used.
+	Also    []string
+	Payload json.RawMessage
 }
 
 // Run is one rule set off by one firing, with what it did.
@@ -91,6 +108,10 @@ type Run struct {
 	// Undo is what the steps that ran left to take them back, in step order;
 	// empty for a run with nothing to undo or whose undo has finished.
 	Undo []UndoStep
+	// AtFightEnd is set on a run held until a fight ends that the fight's end
+	// lets go of. A run stored before fights did that lacks it and stays the
+	// Director's, so old ones don't all run at the first fight's end.
+	AtFightEnd bool
 	// UndoneAt and UndoneBy are set when someone claims the undo, which is
 	// once: a claim that fails to finish is released again.
 	UndoneAt *time.Time
@@ -116,6 +137,11 @@ type RunStore interface {
 	// every campaign's runs still running that were claimed before
 	// claimedBefore; it reports how many.
 	EndRunning(ctx context.Context, claimedBefore, now time.Time, line string) (int64, error)
+	// ClaimOccasions marks the occasions as used by one rule and reports how
+	// many weren't yet; one used before freeBefore counts as not used.
+	ClaimOccasions(ctx context.Context, campaignID, recipeID, rule string, keys []string, now time.Time) (int, error)
+	// ForgetOccasions drops a deleted recipe's occasions.
+	ForgetOccasions(ctx context.Context, campaignID, recipeID string) error
 	// PruneRuns deletes all but the newest keep finished runs.
 	PruneRuns(ctx context.Context, campaignID string, keep int) error
 	// ClaimUndo marks a done or failed run's undo as taken by userID, only
@@ -152,6 +178,9 @@ type RunView struct {
 	// action can read its part and act on that page.
 	RecipeID string `json:"recipeId,omitempty"`
 	Scope    string `json:"scope,omitempty"`
+	// Page is the name of the page the event happened on, so two heroes'
+	// waiting rules can be told apart.
+	Page string `json:"page,omitempty"`
 	// Ask is set on a run that asked the Director: who asked, for what, the
 	// steps an answer may change, and the answer once given. It is not set
 	// while the run waits on a player's roll, which no Director answers.
@@ -205,7 +234,11 @@ type Press struct {
 type Drawer struct {
 	Presses []Press   `json:"presses"`
 	Waiting []RunView `json:"waiting"`
-	Recent  []RunView `json:"recent"`
+	// Held is how many rules wait in all, which can be more than Waiting
+	// lists, and Full says no more will be held until some are answered.
+	Held   int       `json:"held"`
+	Full   bool      `json:"full,omitempty"`
+	Recent []RunView `json:"recent"`
 }
 
 // budget is the steps left in one chain, carried in the context so a rule
@@ -251,21 +284,27 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 	wrote := false
 	var waiting *[]Run
 	for _, r := range recipes {
-		for _, rule := range r.Doc.Rules {
+		names := ruleNames(r.Doc.Rules)
+		for i, rule := range r.Doc.Rules {
 			if rule.When.Event != f.Event || rule.When.Part != f.Part {
 				continue
 			}
-			if def.Match != nil {
-				ok, err := def.Match(rule.When.Args, f.Payload)
-				if err != nil {
-					return fmt.Errorf("homebrew: match %s: %w", f.Event, err)
-				}
-				if !ok {
-					continue
-				}
+			met, err := meets(def, rule, f)
+			if err != nil {
+				// One rule that can't be read must not keep the others
+				// from hearing what happened.
+				slog.Warn("homebrew: a rule's When could not be matched", slog.String("campaign_id", campaignID),
+					slog.String("recipe_id", r.ID), slog.String("event", f.Event), slog.Any("error", err))
+				continue
 			}
+			if len(met) == 0 {
+				continue
+			}
+			f := f
+			f.Payload = met[len(met)-1].Payload
 			run := Run{ID: s.newID(), CampaignID: campaignID, RecipeID: r.ID, RecipeName: r.Name,
-				What: clip(s.what(r.Doc, rule), maxWhatChars), Rule: rule, Scope: f.Scope, Payload: f.Payload, CreatedBy: v.UserID, CreatedAt: time.Now().UTC()}
+				What: whatLine(s.what(r.Doc, rule), len(met)), Rule: rule, Scope: f.Scope, Payload: f.Payload, CreatedBy: v.UserID, CreatedAt: time.Now().UTC(),
+				AtFightEnd: rule.Timing == TimingEncounterEnd}
 			if b.left <= 0 {
 				if b.stopped {
 					return nil
@@ -281,6 +320,15 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 			// not fill the drawer with the draws it ignored.
 			if s.failsAtOnce(rule, f.Payload) {
 				continue
+			}
+			if len(f.Occasions) > 0 {
+				fresh, err := s.claim(ctx, campaignID, r.ID, names[i], met)
+				if err != nil {
+					return err
+				}
+				if !fresh {
+					continue
+				}
 			}
 			if s.holds(rule) || s.stopAt(rule, 0) >= 0 {
 				if waiting == nil {
@@ -328,6 +376,86 @@ func (s *service) Fire(ctx context.Context, campaignID string, v Viewer, f Fired
 		}
 	}
 	return nil
+}
+
+// meets lists the occasions of a firing that a rule's When is about, in order.
+func meets(def EventDef, rule Rule, f Fired) ([]Occasion, error) {
+	all := f.Occasions
+	if len(all) == 0 {
+		all = []Occasion{{Payload: f.Payload}}
+	}
+	if def.Match == nil {
+		return all, nil
+	}
+	var met []Occasion
+	for _, o := range all {
+		ok, err := def.Match(rule.When.Args, o.Payload)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			met = append(met, o)
+		}
+	}
+	return met, nil
+}
+
+// claim uses the occasions up for one rule; fresh is false when it already ran
+// for every one of them.
+func (s *service) claim(ctx context.Context, campaignID, recipeID, rule string, met []Occasion) (fresh bool, err error) {
+	now := time.Now().UTC()
+	use := func(keys []string) (int, error) {
+		n, err := s.runs.ClaimOccasions(ctx, campaignID, recipeID, rule, keys, now)
+		if err != nil {
+			return 0, fmt.Errorf("homebrew: claim occasions: %w", err)
+		}
+		return n, nil
+	}
+	var single []string
+	for _, o := range met {
+		if len(o.Also) == 0 {
+			if !slices.Contains(single, o.Key) {
+				single = append(single, o.Key)
+			}
+			continue
+		}
+		names := append([]string{o.Key}, o.Also...)
+		n, err := use(names)
+		if err != nil {
+			return false, err
+		}
+		fresh = fresh || n == len(names)
+	}
+	if len(single) == 0 {
+		return fresh, nil
+	}
+	n, err := use(single)
+	return fresh || n > 0, err
+}
+
+// ruleNames names each rule of a recipe by what it says, so an edited rule
+// counts as a new one and moving rules around does not. Two that say the same
+// are told apart by their order.
+func ruleNames(rules []Rule) []string {
+	out := make([]string, len(rules))
+	seen := map[string]int{}
+	for i, r := range rules {
+		k := ruleKey(r)
+		sum := sha256.Sum256([]byte(k))
+		out[i] = fmt.Sprintf("%x-%d", sum, seen[k])
+		seen[k]++
+	}
+	return out
+}
+
+// whatLine is what set a run off, saying so when the time that passed held
+// more than one occasion for it.
+func whatLine(what string, times int) string {
+	if times < 2 {
+		return clip(what, maxWhatChars)
+	}
+	more := fmt.Sprintf(" (came up %d times in the days that passed; runs once)", times)
+	return clip(what, maxWhatChars-utf8.RuneCountInString(more)) + more
 }
 
 // alreadyWaits says whether a held run of the same rule, for the same scope
@@ -683,8 +811,10 @@ func (s *service) view(r Run) RunView {
 		out.Waits = "Asks you before it goes on."
 	case r.Rule.When.Test != "":
 		out.Waits = "Only if: " + r.Rule.When.Test
+	case r.Rule.Timing == TimingEncounterEnd && !r.AtFightEnd:
+		out.Waits = "Has waited since before fights ran these; run it or set it aside."
 	case r.Rule.Timing == TimingEncounterEnd:
-		out.Waits = "Set to wait for the end of the encounter."
+		out.Waits = "Waits for the encounter to end."
 	case r.Rule.Timing == TimingHeld:
 		out.Waits = "Set to wait for you."
 	case s.waitsOnPurpose(r.Rule):
@@ -748,17 +878,24 @@ func (s *service) Drawer(ctx context.Context, campaignID string, v Viewer) (*Dra
 	if s.runs == nil {
 		return out, nil
 	}
+	names := map[string]string{}
 	for _, held := range []bool{true, false} {
 		limit := recentRuns
 		if held {
-			limit = maxWaiting
+			limit = maxHeldRuns
 		}
 		rs, err := s.runs.ListRuns(ctx, campaignID, held, limit)
 		if err != nil {
 			return nil, errInternal(err)
 		}
+		if held {
+			if out.Held, out.Full = len(rs), len(rs) >= maxHeldRuns; len(rs) > maxWaiting {
+				rs = rs[:maxWaiting]
+			}
+		}
 		for _, r := range rs {
 			rv := s.view(r)
+			rv.Page = s.pageName(ctx, campaignID, r.Scope, names)
 			s.fillAsk(ctx, campaignID, r, &rv, recipes, v)
 			s.fillRoll(ctx, campaignID, &rv, r)
 			s.fillTry(ctx, campaignID, &rv, r)
@@ -770,6 +907,77 @@ func (s *service) Drawer(ctx context.Context, campaignID string, v Viewer) (*Dra
 		}
 	}
 	return out, nil
+}
+
+// pageName is a page's name as the Director reads it, looked up once per
+// drawer; "" for no page, or one that is gone.
+func (s *service) pageName(ctx context.Context, campaignID, id string, seen map[string]string) string {
+	if id == "" || s.pages == nil {
+		return ""
+	}
+	name, ok := seen[id]
+	if !ok {
+		name, _ = s.pages.PageName(ctx, campaignID, id)
+		seen[id] = name
+	}
+	return name
+}
+
+// EncounterEnded lets go of every rule that waited for an encounter to end: one the
+// server can do runs now, and one with a part that is the Director's stays in
+// the drawer, now waiting for them alone. So does one whose recipe was deleted
+// or switched off since. Chronicle follows one fight at a time, so the fight
+// that ended is the one they waited for. A second report of the same fight lets
+// go of nothing.
+func (s *service) EncounterEnded(ctx context.Context, campaignID string, fight Occasion, v Viewer) error {
+	if err := requireDirector(v); err != nil {
+		return err
+	}
+	if s.runs == nil {
+		return nil
+	}
+	if fresh, err := s.claim(ctx, campaignID, "", "", []Occasion{fight}); err != nil || !fresh {
+		return err
+	}
+	held, err := s.runs.ListRuns(ctx, campaignID, true, maxHeldRuns)
+	if err != nil {
+		return fmt.Errorf("homebrew: list held runs: %w", err)
+	}
+	recipes, err := s.repo.List(ctx, campaignID)
+	if err != nil {
+		return fmt.Errorf("homebrew: list recipes: %w", err)
+	}
+	on := map[string]bool{}
+	for _, r := range running(recipes) {
+		on[r.ID] = true
+	}
+	// The list is newest first; the rules run in the order they came up.
+	for i := len(held) - 1; i >= 0; i-- {
+		r := held[i]
+		if r.Rule.Timing != TimingEncounterEnd || !r.AtFightEnd || r.Asked > 0 {
+			continue
+		}
+		if !on[r.RecipeID] {
+			r.Rule.Timing = TimingHeld
+			if _, err := s.runs.FinishRun(ctx, r, RunHeld); err != nil {
+				return fmt.Errorf("homebrew: keep a run whose recipe is gone: %w", err)
+			}
+			continue
+		}
+		r.Rule.Timing = TimingNow
+		if s.holds(r.Rule) {
+			// Still held, so FinishRun only writes the rule back.
+			if _, err := s.runs.FinishRun(ctx, r, RunHeld); err != nil {
+				return fmt.Errorf("homebrew: release a held run: %w", err)
+			}
+			continue
+		}
+		if _, err := s.runClaimed(ctx, campaignID, r, v); err != nil {
+			slog.Warn("homebrew: a rule that waited for the encounter did not run", slog.String("campaign_id", campaignID),
+				slog.String("run_id", r.ID), slog.Any("error", err))
+		}
+	}
+	return nil
 }
 
 // Press sets off an event the Director starts from the drawer. button is ""
@@ -922,6 +1130,11 @@ func (s *service) RunHeld(ctx context.Context, campaignID, id string, v Viewer) 
 	if r.Asked > 0 {
 		return nil, errConflictMsg("this rule is asking you; answer it instead")
 	}
+	return s.runClaimed(ctx, campaignID, r, v)
+}
+
+// runClaimed claims a held run and does what it says.
+func (s *service) runClaimed(ctx context.Context, campaignID string, r Run, v Viewer) (*RunView, error) {
 	recipe := Recipe{ID: r.RecipeID, Name: r.RecipeName}
 	if got, ok, err := s.repo.Get(ctx, campaignID, r.RecipeID); err != nil {
 		return nil, errInternal(err)

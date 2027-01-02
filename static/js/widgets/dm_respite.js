@@ -100,9 +100,24 @@
     if (b) b.focus();
   }
 
+  // A hero left out doesn't roll, so the projects line follows the ticks.
+  function countRolls(fold) {
+    var line = fold.querySelector('[data-rest-projects]');
+    if (!line) return;
+    var all = Number(line.getAttribute('data-rest-projects')) || 0;
+    if (!all) return;
+    var n = all;
+    Array.prototype.forEach.call(fold.querySelectorAll('[data-rest-hero]'), function (b) {
+      if (!b.checked) n -= Number(b.getAttribute('data-rest-rolls')) || 0;
+    });
+    line.textContent = n < 1 ? 'None get a roll' : n === 1 ? '1 in progress gets its roll' : n + ' in progress get their roll';
+  }
+
   function touch(el) {
     var fold = el && el.matches && el.matches('[data-dms-rest]') ? el : foldOf(el);
-    if (fold) draft = read(fold);
+    if (!fold) return;
+    draft = read(fold);
+    countRolls(fold);
   }
 
   function undo(url, list) {
@@ -151,6 +166,7 @@
     });
     var dt = fold.querySelector('[data-rest-date]');
     if (dt) dt.checked = draft.moveDate;
+    countRolls(fold);
     show(fold, draft.open);
   }
 

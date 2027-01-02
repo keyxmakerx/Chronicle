@@ -71,6 +71,9 @@ type Service interface {
 	// StartingAsks is what level 1 of the class table asks a new hero to
 	// choose, for the hero maker to ask.
 	StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []StartAsk
+	// PastStart reports whether a sheet without a level holds something only
+	// a hero past level 1 has.
+	PastStart(ctx context.Context, campaignID, userID string, fields map[string]any) bool
 
 	// The Director's side of a checked level-up (levelup_review.go): Allow
 	// writes the stored picks to the hero, Change reopens the story with a
@@ -307,6 +310,15 @@ func (s *service) Build(ctx context.Context, campaignID string, v Viewer) (*View
 			warn("world turn", err)
 		} else if ok {
 			view.WorldTurn, view.WorldTurnSummary, view.WorldTurnWaiting = body, summary, waiting
+		}
+	}
+
+	if s.src.Benches != nil && v.IsOwner() {
+		body, summary, ok, err := s.src.Benches.BenchesSection(ctx, campaignID, v)
+		if err != nil {
+			warn("benches", err)
+		} else if ok {
+			view.Benches, view.BenchesSummary = body, summary
 		}
 	}
 

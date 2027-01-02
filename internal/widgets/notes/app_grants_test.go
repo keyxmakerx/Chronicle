@@ -130,7 +130,7 @@ func newTestGrantService(now *time.Time) (*appGrantService, *fakeGrantRepo) {
 func TestAppGrant_IssueStoresOnlyTheHash(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, repo := newTestGrantService(&now)
-	token, g, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+	token, g, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestAppGrant_IssueStoresOnlyTheHash(t *testing.T) {
 func TestAppGrant_Authenticate(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
-	token, g, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+	token, g, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 
 	tests := []struct {
 		name    string
@@ -188,7 +188,7 @@ func TestAppGrant_Authenticate(t *testing.T) {
 func TestAppGrant_RevokedTokenStopsWorking(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
-	token, g, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+	token, g, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 
 	// Another player cannot revoke it, nor can the owner from another campaign.
 	if err := svc.Revoke(context.Background(), "camp", "someone-else", g.ID); err == nil {
@@ -212,7 +212,7 @@ func TestAppGrant_RevokedTokenStopsWorking(t *testing.T) {
 func TestAppGrant_TouchIsThrottled(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, repo := newTestGrantService(&now)
-	token, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+	token, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 	for i := 0; i < 5; i++ {
 		if _, err := svc.Authenticate(context.Background(), token); err != nil {
 			t.Fatal(err)
@@ -231,10 +231,10 @@ func TestAppGrant_TouchIsThrottled(t *testing.T) {
 func TestAppGrant_CapRevokesTheOldest(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
-	first, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+	first, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 	for i := 0; i < maxAppGrantsPerUser; i++ {
 		now = now.Add(time.Minute)
-		if _, _, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example"); err != nil {
+		if _, _, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -296,8 +296,8 @@ func runGrantMiddleware(t *testing.T, svc AppGrantService, authz string) (int, *
 func TestRequireAppGrant(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
-	token, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
-	otherCampaign, _, _ := svc.Issue(context.Background(), "other-camp", "user", "https://foundry.example")
+	token, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
+	otherCampaign, _, _ := svc.Issue(context.Background(), "other-camp", "user", "https://foundry.example", false)
 
 	tests := []struct {
 		name     string
@@ -373,7 +373,7 @@ func TestAllowRefusesAnOriginNotOnTheList(t *testing.T) {
 func TestRequireAppGrant_ClosedGateRefuses(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
-	token, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+	token, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 
 	for _, open := range []bool{true, false} {
 		e := echo.New()
@@ -403,9 +403,9 @@ func TestRequireAppGrant_ClosedGateRefuses(t *testing.T) {
 func TestAppGrant_RevokeAllForUserEndsEveryCampaign(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
-	a, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
-	b, _, _ := svc.Issue(context.Background(), "other-camp", "user", "https://foundry.example")
-	other, _, _ := svc.Issue(context.Background(), "camp", "someone-else", "https://foundry.example")
+	a, _, _ := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
+	b, _, _ := svc.Issue(context.Background(), "other-camp", "user", "https://foundry.example", false)
+	other, _, _ := svc.Issue(context.Background(), "camp", "someone-else", "https://foundry.example", false)
 	if err := svc.RevokeAllForUser(context.Background(), "user"); err != nil {
 		t.Fatal(err)
 	}
@@ -424,10 +424,10 @@ func TestAppGrant_RevokeAllInCampaign(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
 	ctx := context.Background()
-	here1, _, _ := svc.Issue(ctx, "camp", "user", "https://foundry.example")
-	here2, _, _ := svc.Issue(ctx, "camp", "user", "https://foundry.example")
-	elsewhere, _, _ := svc.Issue(ctx, "other-camp", "user", "https://foundry.example")
-	someoneElse, _, _ := svc.Issue(ctx, "camp", "someone-else", "https://foundry.example")
+	here1, _, _ := svc.Issue(ctx, "camp", "user", "https://foundry.example", false)
+	here2, _, _ := svc.Issue(ctx, "camp", "user", "https://foundry.example", false)
+	elsewhere, _, _ := svc.Issue(ctx, "other-camp", "user", "https://foundry.example", false)
+	someoneElse, _, _ := svc.Issue(ctx, "camp", "someone-else", "https://foundry.example", false)
 	if err := svc.RevokeAllInCampaign(ctx, "camp", "user"); err != nil {
 		t.Fatal(err)
 	}
@@ -659,7 +659,7 @@ func TestAppGrant_RevokeClosesOpenSockets(t *testing.T) {
 			svc, _ := newTestGrantService(&now)
 			rec := &recordingConnRevoker{}
 			svc.SetConnectionRevoker(rec)
-			_, g, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example")
+			_, g, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -678,7 +678,7 @@ func TestAppGrant_CapEvictionClosesOpenSockets(t *testing.T) {
 	svc.SetConnectionRevoker(rec)
 	for i := 0; i < maxAppGrantsPerUser; i++ {
 		now = now.Add(time.Second)
-		if _, _, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example"); err != nil {
+		if _, _, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -686,7 +686,7 @@ func TestAppGrant_CapEvictionClosesOpenSockets(t *testing.T) {
 		t.Fatalf("sockets dropped before the cap was passed: %v", rec.calls)
 	}
 	now = now.Add(time.Second)
-	if _, _, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example"); err != nil {
+	if _, _, err := svc.Issue(context.Background(), "camp", "user", "https://foundry.example", false); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(rec.calls, ",") != "notes:camp:user" {
@@ -731,10 +731,10 @@ func TestAppGrant_ForUserAcrossCampaigns(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	svc, _ := newTestGrantService(&now)
 	ctx := context.Background()
-	here, gHere, _ := svc.Issue(ctx, "camp", "user", "https://foundry.example")
+	here, gHere, _ := svc.Issue(ctx, "camp", "user", "https://foundry.example", false)
 	now = now.Add(time.Minute)
-	_, gThere, _ := svc.Issue(ctx, "other-camp", "user", "https://foundry.example")
-	theirs, gTheirs, _ := svc.Issue(ctx, "camp", "someone-else", "https://foundry.example")
+	_, gThere, _ := svc.Issue(ctx, "other-camp", "user", "https://foundry.example", false)
+	theirs, gTheirs, _ := svc.Issue(ctx, "camp", "someone-else", "https://foundry.example", false)
 
 	list, err := svc.ListForUser(ctx, "user")
 	if err != nil {
@@ -757,5 +757,155 @@ func TestAppGrant_ForUserAcrossCampaigns(t *testing.T) {
 	}
 	if list, _ := svc.ListForUser(ctx, "user"); len(list) != 1 {
 		t.Errorf("after disconnecting one, %d listed, want 1", len(list))
+	}
+}
+
+// A building grant takes the place of the plain ones it was asked from, and
+// nothing else: another origin, another campaign and another person keep theirs.
+func TestAppGrant_BuildingReplacesPlainOnesAtThatOrigin(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
+	svc, _ := newTestGrantService(&now)
+	issue := func(camp, user, origin string, build bool) string {
+		t.Helper()
+		now = now.Add(time.Second)
+		tok, g, err := svc.Issue(ctx, camp, user, origin, build)
+		if err != nil || g.MayBuild != build {
+			t.Fatalf("issue: %+v, %v", g, err)
+		}
+		return tok
+	}
+	const here = "https://foundry.example"
+	plain := issue("camp", "user", here, false)
+	kept := map[string]string{
+		"another origin":   issue("camp", "user", "https://other.example", false),
+		"another campaign": issue("camp2", "user", here, false),
+		"another person":   issue("camp", "user2", here, false),
+	}
+	build := issue("camp", "user", here, true)
+	if _, err := svc.Authenticate(ctx, plain); err == nil {
+		t.Error("the plain grant still works beside the building one")
+	}
+	for name, tok := range kept {
+		if g, err := svc.Authenticate(ctx, tok); err != nil || g.MayBuild {
+			t.Errorf("%s: %+v, %v", name, g, err)
+		}
+	}
+	// A plain grant made later neither gains the mark nor ends the other.
+	later := issue("camp", "user", here, false)
+	if g, err := svc.Authenticate(ctx, build); err != nil || !g.MayBuild {
+		t.Errorf("building grant: %+v, %v", g, err)
+	}
+	if g, err := svc.Authenticate(ctx, later); err != nil || g.MayBuild {
+		t.Errorf("later plain grant: %+v, %v", g, err)
+	}
+}
+
+func TestRequireBuildGrant(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
+	svc, _ := newTestGrantService(&now)
+	plain, _, _ := svc.Issue(ctx, "camp", "user", "https://a.example", false)
+	build, _, _ := svc.Issue(ctx, "camp", "user", "https://b.example", true)
+	revoked, g, _ := svc.Issue(ctx, "camp", "user", "https://c.example", true)
+	if err := svc.Revoke(ctx, "camp", "user", g.ID); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, token string
+		behind      []echo.MiddlewareFunc
+		want        int
+		reason      string
+	}{
+		{"marked", build, []echo.MiddlewareFunc{RequireAppGrant(svc, nil), RequireBuildGrant()}, http.StatusOK, ""},
+		{"plain", plain, []echo.MiddlewareFunc{RequireAppGrant(svc, nil), RequireBuildGrant()}, http.StatusForbidden, BuildNotAllowedReason},
+		{"revoked", revoked, []echo.MiddlewareFunc{RequireAppGrant(svc, nil), RequireBuildGrant()}, http.StatusUnauthorized, ""},
+		{"mounted without the grant check", build, []echo.MiddlewareFunc{RequireBuildGrant()}, http.StatusForbidden, BuildNotAllowedReason},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, reason := echo.New(), ""
+			e.HTTPErrorHandler = func(c *echo.Context, err error) {
+				var ae *apperror.AppError
+				if !errors.As(err, &ae) {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				reason = ae.Type
+				_ = c.NoContent(ae.Code)
+			}
+			e.GET("/api/notes-app/campaigns/:id/x", func(c *echo.Context) error { return c.NoContent(http.StatusOK) }, tt.behind...)
+			req := httptest.NewRequest(http.MethodGet, "/api/notes-app/campaigns/camp/x", nil)
+			req.Header.Set("Authorization", "Bearer "+tt.token)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("= %d, want %d", rec.Code, tt.want)
+			}
+			if tt.reason != "" && reason != tt.reason {
+				t.Errorf("reason %q, want %q", reason, tt.reason)
+			}
+		})
+	}
+}
+
+// Allow gives the building mark only when the request asks for it.
+func TestAllow_BuildIsAskedFor(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"origin":"https://foundry.example"}`:               false,
+		`{"origin":"https://foundry.example","build":false}`: false,
+		`{"origin":"https://foundry.example","build":true}`:  true,
+	} {
+		now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
+		svc, _ := newTestGrantService(&now)
+		h := NewAppGrantHandler(svc, staticOrigins{"https://foundry.example": true})
+		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(req, rec)
+		c.Set("campaign_context", &campaigns.CampaignContext{Campaign: &campaigns.Campaign{ID: "camp"}})
+		auth.SetSession(c, &auth.Session{UserID: "user"})
+		if err := h.Allow(c); err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Token    string `json:"token"`
+			MayBuild *bool  `json:"mayBuild"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.MayBuild == nil || *got.MayBuild != want {
+			t.Errorf("%s: answered %s", body, rec.Body.String())
+		}
+		if g, err := svc.Authenticate(context.Background(), got.Token); err != nil || g.MayBuild != want {
+			t.Errorf("%s: grant %+v, %v", body, g, err)
+		}
+	}
+}
+
+// The builders' pages are framed by the allowed addresses only, like every
+// other mode, and hold nothing of the campaign.
+func TestShowEmbed_BuilderModes(t *testing.T) {
+	h := NewAppGrantHandler(nil, staticOrigins{"https://foundry.example": true})
+	h.AllowEmbedMode("monster")
+	e := echo.New()
+	e.HTTPErrorHandler = func(c *echo.Context, err error) {
+		if ae, ok := err.(*apperror.AppError); ok {
+			_ = c.NoContent(ae.Code)
+		}
+	}
+	e.Use(middleware.SecurityHeaders())
+	e.GET("/embed/campaigns/:id/notes/:mode", h.ShowEmbed)
+	get := func(mode string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/embed/campaigns/0b9f2c1e-1111-2222-3333-444455556666/notes/"+mode, nil))
+		return rec
+	}
+	rec := get("monster")
+	if csp := rec.Header().Get("Content-Security-Policy"); rec.Code != http.StatusOK || !strings.Contains(csp, "frame-ancestors 'self' https://foundry.example;") {
+		t.Errorf("monster: %d %q", rec.Code, csp)
+	}
+	if !strings.Contains(rec.Body.String(), `data-mode="monster"`) {
+		t.Error("the page does not name its mode")
+	}
+	if got := get("hero"); strings.Contains(got.Body.String(), `data-mode="hero"`) {
+		t.Error("a mode nobody allowed was served")
 	}
 }

@@ -106,6 +106,9 @@ func (h *Handler) SetHeroRules(r HeroRules) { h.heroRules = r }
 type HeroStart interface {
 	StartingGives(ctx context.Context, campaignID, userID string, fields map[string]any, level int, picks map[string][]string) (map[string]any, error)
 	StartingAsks(ctx context.Context, campaignID, userID string, fields map[string]any) []HeroLevelAsk
+	// PastStart reports whether a sheet without a level holds something only
+	// a hero past level 1 has.
+	PastStart(ctx context.Context, campaignID, userID string, fields map[string]any) bool
 }
 
 // HeroLevelAsk is one choice a class asks at level 1.

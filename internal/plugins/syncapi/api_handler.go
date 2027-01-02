@@ -75,6 +75,7 @@ type APIHandler struct {
 	cutscenes            *CutsceneAPIHandler
 	vendoredAssets       *VendoredAssetsHandler
 	homebrewAsks         *HomebrewAskAPIHandler
+	heroRequests         *HeroRequestAPIHandler
 	trackersBoard        *TrackersBoardAPIHandler
 	rollTables           *RollTablesAPIHandler
 	decks                *DecksAPIHandler
@@ -84,6 +85,7 @@ type APIHandler struct {
 	heroChanges          *entities.HeroChangeService
 	sheetReview          SheetReviewer
 	itemFieldsGate       ItemFieldsGate
+	buildPages           BuildPages
 }
 
 // ItemFieldsGate reports whether a campaign's items use a system's item
@@ -481,6 +483,12 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 	role := h.visibilityRoleFor(c.Request().Context(), campaignID, h.resolveUserID(c), h.resolveRole(c))
 
 	typeID, _ := strconv.Atoi(c.QueryParam("type_id"))
+	return h.listPagesAs(c, campaignID, typeID, role, h.resolveUserID(c))
+}
+
+// listPagesAs answers a page list as one reader may see it. role is their
+// visibility role.
+func (h *APIHandler) listPagesAs(c *echo.Context, campaignID string, typeID, role int, userID string) error {
 	page, _ := strconv.Atoi(c.QueryParam("page"))
 	perPage, _ := strconv.Atoi(c.QueryParam("per_page"))
 	query := c.QueryParam("q")
@@ -499,7 +507,6 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 		err   error
 	)
 
-	userID := h.resolveUserID(c)
 	if query != "" {
 		items, total, err = h.entitySvc.Search(c.Request().Context(), campaignID, query, typeID, role, userID, opts)
 	} else {

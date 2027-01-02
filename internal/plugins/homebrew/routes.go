@@ -39,11 +39,13 @@ func RegisterAppRoutes(g *echo.Group, h *Handler) {
 func homebrewRoutes(add func(method, path string, fn echo.HandlerFunc), h *Handler) {
 	add(http.MethodGet, "", h.Page)
 	add(http.MethodGet, "/catalog", h.Catalog)
+	add(http.MethodGet, "/choices/:name", h.Choices)
 	add(http.MethodGet, "/recipes", h.List)
 	add(http.MethodPost, "/recipes", h.Create)
 	add(http.MethodGet, "/recipes/:rid", h.Get)
 	add(http.MethodPut, "/recipes/:rid", h.Update)
 	add(http.MethodDelete, "/recipes/:rid", h.Delete)
+	add(http.MethodPost, "/recipes/:rid/off", h.SwitchOff)
 	add(http.MethodGet, "/recipes/:rid/placements", h.Placements)
 	add(http.MethodGet, "/drawer", h.Drawer)
 	add(http.MethodPost, "/press/:event", h.Press)

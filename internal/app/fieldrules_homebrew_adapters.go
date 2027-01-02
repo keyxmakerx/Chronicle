@@ -97,9 +97,10 @@ type hbWordsPart struct {
 // sync saves what the parts describe when a recipe is saved.
 func registerFieldRuleParts(reg *homebrew.Registry, placeName func(ctx context.Context, campaignID, entityID string) (string, bool), sync fieldRuleSync) error {
 	parts := []homebrew.PartKind{
-		{Name: "field", Label: "Field", Check: checkFieldPart, Share: shareFieldPart, Sync: sync.syncFor("field")},
-		{Name: "item", Label: "Item fields", Check: checkItemPart, Share: shareItemPart, Sync: sync.syncFor("item")},
-		{Name: "words", Label: "Local words", Sync: sync.syncFor("words"), Share: shareWordsPart,
+		{Name: "field", Label: "Field", Fields: append([]homebrew.Field{hbCategoryField}, hbFieldForm()...), Check: checkFieldPart, Share: shareFieldPart, Sync: sync.syncFor("field")},
+		{Name: "item", Label: "Item fields", Fields: []homebrew.Field{hbCategoryField,
+			{Name: "fields", Label: "Fields", Type: homebrew.FieldRows, Row: "field", Fields: hbFieldForm()}}, Check: checkItemPart, Share: shareItemPart, Sync: sync.syncFor("item")},
+		{Name: "words", Label: "Local words", Fields: hbWordsForm, Sync: sync.syncFor("words"), Share: shareWordsPart,
 			Check: func(ctx context.Context, campaignID string, raw json.RawMessage) (json.RawMessage, error) {
 				return checkWordsPart(ctx, campaignID, raw, placeName)
 			}},
@@ -110,6 +111,60 @@ func registerFieldRuleParts(reg *homebrew.Registry, placeName func(ctx context.C
 		}
 	}
 	return nil
+}
+
+// hbCategoryField is the category a field or item part goes on.
+var hbCategoryField = homebrew.Field{Name: "category", Label: "On pages in", Type: homebrew.FieldText, From: pickFromCategories,
+	Hint: "The category whose pages get it."}
+
+// hbFieldForm is one sheet field as the inspector asks for it, worked-out
+// rule and all.
+func hbFieldForm() []homebrew.Field {
+	opt := func(f homebrew.Field) homebrew.Field { f.Optional = true; return f }
+	daypart := []homebrew.Choice{{Value: "dawn", Label: "Dawn"}, {Value: "day", Label: "Day"}, {Value: "dusk", Label: "Dusk"}, {Value: "night", Label: "Night"}}
+	only := func(t string) *homebrew.ShowWhen { return &homebrew.ShowWhen{Field: "type", In: []string{t}} }
+	return []homebrew.Field{
+		{Name: "label", Label: "Name of the field", Type: homebrew.FieldText},
+		{Name: "type", Label: "Holds", Type: homebrew.FieldChoice, Options: []homebrew.Choice{
+			{Value: "text", Label: "A line of text"}, {Value: "textarea", Label: "A longer text"}, {Value: "number", Label: "A number"},
+			{Value: "checkbox", Label: "A tick"}, {Value: "select", Label: "One of a list"}, {Value: "url", Label: "A web address"},
+			{Value: entities.FieldTypeLink, Label: "A link to a page"}, {Value: entities.FieldTypeRule, Label: "Something worked out"}}},
+		{Name: "options", Label: "The list, one a line", Type: homebrew.FieldLines, Show: only("select")},
+		{Name: "linksTo", Label: "Links to pages in", Type: homebrew.FieldText, From: pickFromCategories, Show: only(entities.FieldTypeLink)},
+		{Name: "rule", Label: "How it is worked out", Type: homebrew.FieldGroup, Show: only(entities.FieldTypeRule), Fields: []homebrew.Field{
+			{Name: "follows", Label: "Looks at", Type: homebrew.FieldText, From: pickFromRuleFollows},
+			{Name: "rows", Label: "Answers, first match wins", Type: homebrew.FieldRows, Row: "answer", Fields: []homebrew.Field{
+				opt(homebrew.Field{Name: "is", Label: "When it is", Type: homebrew.FieldText}),
+				opt(homebrew.Field{Name: "from", Label: "Or from", Type: homebrew.FieldNumber}),
+				opt(homebrew.Field{Name: "to", Label: "up to", Type: homebrew.FieldNumber}),
+				opt(homebrew.Field{Name: "eventTag", Label: "Only on a day with the event", Type: homebrew.FieldText}),
+				opt(homebrew.Field{Name: "time", Label: "Only at", Type: homebrew.FieldChoice, Options: daypart}),
+				{Name: "gives", Label: "The field reads", Type: homebrew.FieldText},
+			}},
+			opt(homebrew.Field{Name: "adjust", Label: "Then change the number", Type: homebrew.FieldRows, Row: "change", Fields: []homebrew.Field{
+				{Name: "tracker", Label: "While the tracker", Type: homebrew.FieldText, From: pickFromTrackers},
+				{Name: "op", Label: "Is", Type: homebrew.FieldChoice, Options: []homebrew.Choice{{Value: "gte", Label: "at least"}, {Value: "gt", Label: "more than"},
+					{Value: "lte", Label: "at most"}, {Value: "lt", Label: "less than"}, {Value: "eq", Label: "exactly"}}},
+				{Name: "value", Label: "This much", Type: homebrew.FieldNumber},
+				{Name: "add", Label: "Add (or take away, with a minus)", Type: homebrew.FieldNumber},
+				opt(homebrew.Field{Name: "min", Label: "Never below", Type: homebrew.FieldNumber}),
+				opt(homebrew.Field{Name: "max", Label: "Never above", Type: homebrew.FieldNumber}),
+			}}),
+		}},
+		opt(homebrew.Field{Name: "section", Label: "Section on the sheet", Type: homebrew.FieldText}),
+		opt(homebrew.Field{Name: "director", Label: "Only the Director sees it", Type: homebrew.FieldYes}),
+	}
+}
+
+// hbWordsForm is a words part: one place or one era, and what its people say.
+var hbWordsForm = []homebrew.Field{
+	{Name: "placeId", Label: "Spoken in", Type: homebrew.FieldChoice, From: pickFromPages, Optional: true, Hint: "A place's page."},
+	{Name: "era", Label: "Or in the era", Type: homebrew.FieldText, From: pickFromEras, Optional: true},
+	{Name: "words", Label: "Words", Type: homebrew.FieldRows, Row: "word", Fields: []homebrew.Field{
+		{Name: "word", Label: "The word", Type: homebrew.FieldText},
+		{Name: "local", Label: "They say", Type: homebrew.FieldText},
+		{Name: "director", Label: "Only the Director sees it", Type: homebrew.FieldYes, Optional: true},
+	}},
 }
 
 func checkFieldPart(_ context.Context, _ string, raw json.RawMessage) (json.RawMessage, error) {

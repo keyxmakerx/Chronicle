@@ -142,3 +142,14 @@ test('a tap opens it where there is no hover', { skip }, async (t) => {
   await p.tap('[data-hb-face]');
   await p.waitForSelector('[data-hb-drape][hidden]', { state: 'attached' });
 });
+
+test('the tiles follow the open block when it reads the hero again', { skip }, async (t) => {
+  const p = await page(t, busy);
+  await p.click('[data-hb-face]');
+  await p.evaluate(() => document.querySelector('[data-hb-drape] [data-widget="crafting-block"]').dispatchEvent(new CustomEvent('crafting:loaded', { bubbles: true, detail: { character: {
+    character: { name: 'Nell' }, recipes: [], pack: {}, projects: [{ id: '1', name: 'Healing potion', points: 19, goal: 30, rollsReady: 0, status: 'active' }, { id: '2', name: 'Iron sword', points: 20, goal: 20, rollsReady: 0, status: 'made' }] } } })));
+  assert.equal(await p.locator('.hb-tile').count(), 1);
+  assert.match(await p.textContent('.hb-tile'), /Healing potion\s*19 \/ 30/);
+  assert.equal(await p.textContent('[data-hb-n]'), '1 being made');
+  assert.equal((await p.evaluate(() => window.fetched)).length, 1, 'the box asked the server a second time');
+});
