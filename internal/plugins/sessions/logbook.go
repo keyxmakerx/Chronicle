@@ -345,8 +345,31 @@ type logbookTools struct {
 	// that is not the night shown.
 	Completes                      string
 	CanSetRealDate, CanSetPresence bool
+	// EveningURL is where the Director reads and ends this night; "" for
+	// anyone else, and for a night that can't have been played.
+	EveningURL string
 	// Session is the row, for the edit dialog, without recap or GM notes.
 	Session *Session
+}
+
+// Where the evening stands on an open night.
+const (
+	eveningNone = iota
+	// eveningOpen is a night waiting to be ended: the evening stands over its
+	// text, in place of Mark complete, which ending it does too.
+	eveningOpen
+	// eveningKept is one already played, folded behind a word.
+	eveningKept
+)
+
+func (t *logbookTools) evening() int {
+	switch {
+	case t == nil || t.EveningURL == "":
+		return eveningNone
+	case t.CanComplete && t.Completes == "":
+		return eveningOpen
+	}
+	return eveningKept
 }
 
 // label is the night's heading as plain words, for accessible names.

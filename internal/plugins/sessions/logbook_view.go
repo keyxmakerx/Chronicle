@@ -548,6 +548,11 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 	if own, err := time.Parse("2006-01-02", strPtrVal(s.ScheduledDate)); err == nil && night.Date != strPtrVal(s.ScheduledDate) {
 		t.Completes = own.Format("Jan 2")
 	}
+	if h.evenings != nil && isDirector(sightingViewer(r.c)) && night.Date != "" && nightIsOn(s) &&
+		!notYetPlayed(&Session{ScheduledDate: &night.Date, ScheduledTZ: s.ScheduledTZ}, r.now) &&
+		slices.Contains(occurrenceDates(*s, night.Date, night.Date), night.Date) {
+		t.EveningURL = base + "/evening"
+	}
 	if s.IsRecurring || len(s.NightRecaps) > 0 {
 		t.TrashAsk = trashGameQuestion(s)
 	}

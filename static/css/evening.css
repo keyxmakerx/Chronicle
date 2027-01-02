@@ -1,0 +1,64 @@
+/*
+ * evening.css: a game night as its Director ends it, on the night's page
+ * (internal/plugins/sessions/static/js/evening.js). The moments stand one
+ * under another and lie across when there is room; the script says which,
+ * because only it knows whether they fit. Amber marks a question still open.
+ */
+.evn { --evn-ink: var(--color-text-primary); --evn-mut: var(--color-text-muted); --evn-acc: var(--annals-acc, var(--color-accent)); --evn-open: rgb(var(--color-warn-rgb, 217 119 6)); color: var(--evn-ink); font-size: 14px; line-height: 1.4; }
+.evn p { margin: 0; }
+.evn :is(button, input):focus-visible { outline: 2px solid var(--evn-acc); outline-offset: 2px; border-radius: var(--shape-r-tag, 4px); }
+.evn-h { font-size: 1.0625rem; font-weight: 600; }
+.evn-mut { color: var(--evn-mut); }
+.evn-none { padding: 12px 0 4px; }
+.evn-ws { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.evn .evn-c { white-space: nowrap; }
+.evn .evn-c[aria-pressed="true"] { color: var(--evn-ink); font-weight: 600; text-decoration-color: var(--evn-acc); text-underline-offset: 5px; }
+.evn .evn-o { color: var(--evn-mut); }
+
+/* ---- Standing ---- */
+.evn-line { position: relative; margin: 8px 0 4px; padding: 0; list-style: none; }
+.evn-line::before { content: ""; position: absolute; left: 6px; top: 16px; bottom: 16px; width: 1px; background: var(--color-text-faint, var(--evn-mut)); }
+.evn-b { position: relative; display: grid; grid-template-columns: 13px 72px minmax(0, 1fr); gap: 0 8px; align-items: baseline; width: 100%; padding: 8px 0; text-align: left; }
+.evn-b i { position: relative; justify-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--evn-mut); }
+.is-q > .evn-b i { background: var(--evn-acc); }
+.is-open > .evn-b i { background: var(--k-page, var(--color-bg-secondary)); box-shadow: 0 0 0 2px var(--evn-open); }
+.evn-b time { color: var(--evn-mut); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.evn-b b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.evn-b:hover b { text-decoration: underline; text-decoration-color: var(--evn-mut); text-underline-offset: 3px; }
+.evn-b em { display: block; font-style: normal; color: var(--evn-mut); }
+.is-out > .evn-b b { font-weight: 400; color: var(--evn-mut); text-decoration: line-through; }
+.is-out > .evn-b i { opacity: .4; }
+.evn:not(.is-wide) .is-open.is-on em { display: none; }
+.evn-m > .evn-ask, .evn-m > .evn-o { margin-left: 101px; }
+
+/* ---- Lying across ---- */
+.is-wide .evn-line { height: 168px; margin: 12px 0 0; }
+.is-wide .evn-line::before { left: 0; right: 0; top: 80px; bottom: auto; width: auto; height: 1px; }
+.is-wide .evn-m { position: absolute; top: 0; width: var(--w); height: 80px; margin-left: calc(var(--w) / -2); }
+.is-wide .evn-m.is-down { top: 80px; height: 88px; }
+.is-wide .evn-b { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0; height: 100%; padding: 0 2px 12px; line-height: 1.25; text-align: center; }
+.is-wide .is-down .evn-b { justify-content: flex-start; padding: 12px 2px 0; }
+.is-wide .evn-b i { position: absolute; left: calc(50% - 4.5px); bottom: -5px; }
+.is-wide .is-down .evn-b i { top: -4px; bottom: auto; }
+.is-wide .evn-b b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.is-wide .is-on .evn-b b { text-decoration: underline; text-decoration-color: var(--evn-acc); text-underline-offset: 4px; }
+.evn-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; min-height: 44px; }
+.evn-under .evn-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+
+/* ---- The end ---- */
+.evn-f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px 28px; margin-top: 12px; }
+.evn-f span { display: block; color: var(--evn-mut); font-size: 12.5px; }
+.evn-f input { width: 100%; padding: 4px 0 6px; border: 0; border-bottom: var(--shape-rule, 1px) solid var(--color-border); border-radius: 0; background: none; color: var(--evn-ink); font: inherit; }
+.evn-f input::placeholder { color: var(--evn-mut); opacity: 1; }
+.is-broad .evn-f { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.evn-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
+
+/* Where it stands on the night's page. */
+.lb-evening { margin: 8px 0 24px; padding: 16px 0; border-block: var(--shape-rule, 1px) solid var(--color-border); }
+
+@media (pointer: coarse) {
+  .evn-b { min-height: 48px; padding: 12px 0; }
+  .evn .quiet-word, .evn .btn-primary { min-height: 44px; }
+  .evn-f input { min-height: 44px; font-size: 16px; }
+}
+@media print { .lb-evening { display: none; } }
