@@ -89,6 +89,8 @@ type FoundryMonster struct {
 	Level, Role, Organization, EV string
 	// Linked is true for an actor creature sync made from a Chronicle page.
 	Linked bool
+	// EVOnPage is true when Foundry's EV can't be trusted over the page's.
+	EVOnPage bool
 }
 
 // Where says where Foundry keeps it, for the AI and the review.
@@ -138,6 +140,8 @@ func (m FoundryMonster) line() string {
 			ev += fmt.Sprintf(" for %d minions", minionSet)
 		}
 		parts = append(parts, ev)
+	} else if m.EVOnPage {
+		parts = append(parts, "EV as its page says")
 	}
 	return strings.Join(parts, " · ") + " (" + m.Where() + ")"
 }

@@ -907,7 +907,8 @@ func (a encountersMonsterAdapter) Monsters(ctx context.Context, campaignID strin
 			continue
 		}
 		inWorld[k] = m.Pack == ""
-		out[k] = encounters.MonsterFigures{Level: m.Level, Organization: m.Organization, EV: m.EV}
+		ev, _ := monsterEV(m)
+		out[k] = encounters.MonsterFigures{Level: m.Level, Organization: m.Organization, EV: ev}
 	}
 	if len(pageIDs) == 0 || a.matcher == nil {
 		return out, nil
