@@ -71,11 +71,11 @@ var errFirstYearNotAdded = errors.New("calendar saved, first year's weather not 
 // applyFirstYear writes a just-created calendar's climate and days. The
 // weather was checked before the calendar was made, so a failure is a
 // storage fault: the calendar stays and the caller tells the owner.
-func applyFirstYear(ctx context.Context, svc CalendarService, campaignID string, cal *Calendar, fy *ImportFirstYear) error {
+func applyFirstYear(ctx context.Context, svc CalendarService, campaignID string, cal *Calendar, fy *ImportFirstYear, viewer permissions.Viewer) error {
 	if fy == nil || len(fy.Days) == 0 {
 		return nil
 	}
-	set, err := svc.GetWeatherSettings(ctx, cal.ID, campaignID, permissions.SystemViewer(int(permissions.RoleOwner)))
+	set, err := svc.GetWeatherSettings(ctx, cal.ID, campaignID, viewer)
 	if err != nil {
 		return fmt.Errorf("%w: %v", errFirstYearNotAdded, err)
 	}
