@@ -7834,6 +7834,7 @@ func (a *App) RegisterRoutes() {
 		waitingSvc := waiting.NewService(waiting.NewRepository(a.DB), src)
 		waiting.RegisterRoutes(e, waiting.NewHandler(waitingSvc, waitingFolk, putter), campaignService, authService)
 		sessionsHandler.SetHeroStrip(waitingStrip(waitingSvc, waitingFolk))
+		syncAPIHandler.SetWaiting(&waitingSyncAPI{svc: waitingSvc, folk: waitingFolk, putter: putter})
 		go waitingSvc.Run(a.ShutdownCtx)
 	} else {
 		slog.Warn("waiting plugin degraded: the bell lists only notifications")

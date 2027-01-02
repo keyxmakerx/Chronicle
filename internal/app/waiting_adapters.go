@@ -637,3 +637,75 @@ func waitingStrip(svc waiting.Service, folk *waitingPeople) func(ctx context.Con
 		}
 	}
 }
+
+// waitingSyncAPI serves the Director's list to the Foundry module. The list is
+// the one the web bell reads; who asks is worked out from their membership,
+// not taken from the key.
+type waitingSyncAPI struct {
+	svc    waiting.Service
+	folk   *waitingPeople
+	putter waiting.PutBacker
+}
+
+func (a *waitingSyncAPI) who(ctx context.Context, campaignID, userID string) (waiting.Viewer, time.Time, error) {
+	m, err := a.folk.campaigns.GetMember(ctx, campaignID, userID)
+	if err != nil {
+		return waiting.Viewer{}, time.Time{}, err
+	}
+	v, err := a.folk.viewer(ctx, campaignID, userID, m.Role)
+	if err == nil && !v.Director {
+		err = apperror.NewForbidden("this list is for the people running this campaign")
+	}
+	return v, time.Now().In(a.folk.Zone(ctx, userID)), err
+}
+
+// Lines implements syncapi.WaitingProvider.
+func (a *waitingSyncAPI) Lines(ctx context.Context, campaignID, userID string) (any, error) {
+	v, now, err := a.who(ctx, campaignID, userID)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := a.svc.Director(ctx, campaignID, v, now)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"lines": lines, "total": waiting.Count(lines)}, nil
+}
+
+func (a *waitingSyncAPI) Hide(ctx context.Context, campaignID, userID, key string) error {
+	v, now, err := a.who(ctx, campaignID, userID)
+	if err != nil {
+		return err
+	}
+	return a.svc.Hide(ctx, campaignID, v, key, now)
+}
+
+func (a *waitingSyncAPI) Remind(ctx context.Context, campaignID, userID, key string) error {
+	v, now, err := a.who(ctx, campaignID, userID)
+	if err != nil {
+		return err
+	}
+	return a.svc.Remind(ctx, campaignID, v, key, now)
+}
+
+func (a *waitingSyncAPI) mayPutBack(ctx context.Context, campaignID, userID string) error {
+	if a.putter == nil {
+		return apperror.NewNotFound("nothing to put back")
+	}
+	_, _, err := a.who(ctx, campaignID, userID)
+	return err
+}
+
+func (a *waitingSyncAPI) PutBackPreview(ctx context.Context, campaignID, userID, entityID string, row int64) (any, error) {
+	if err := a.mayPutBack(ctx, campaignID, userID); err != nil {
+		return nil, err
+	}
+	return a.putter.Preview(ctx, campaignID, entityID, row)
+}
+
+func (a *waitingSyncAPI) PutBack(ctx context.Context, campaignID, userID, entityID string, row int64) error {
+	if err := a.mayPutBack(ctx, campaignID, userID); err != nil {
+		return err
+	}
+	return a.putter.PutBack(ctx, campaignID, entityID, row, userID)
+}

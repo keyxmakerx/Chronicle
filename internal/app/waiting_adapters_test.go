@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 	"github.com/keyxmakerx/chronicle/internal/notifyprefs"
 	"github.com/keyxmakerx/chronicle/internal/plugins/auth"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
@@ -169,5 +170,50 @@ func TestWaitingRequestsLeaveNewsOut(t *testing.T) {
 	got, err := a.Requests(context.Background(), "c", "dm")
 	if err != nil || len(got) != 1 || got[0].Title != "Your AI asks for a change" {
 		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// waitingMembersFake: dm owns the campaign, co is a co-Director, devin plays.
+type waitingMembersFake struct{ campaigns.CampaignService }
+
+func (waitingMembersFake) GetMember(_ context.Context, _, userID string) (*campaigns.CampaignMember, error) {
+	r, ok := map[string]campaigns.Role{"dm": campaigns.RoleOwner, "co": campaigns.RolePlayer, "scribe": campaigns.RoleScribe, "devin": campaigns.RolePlayer}[userID]
+	if !ok {
+		return nil, apperror.NewNotFound("not a member")
+	}
+	return &campaigns.CampaignMember{UserID: userID, Role: r}, nil
+}
+func (waitingMembersFake) IsUserDmGranted(_ context.Context, _, userID string) (bool, error) {
+	return userID == "co", nil
+}
+
+type waitingNoState struct{ waiting.Repository }
+
+func (waitingNoState) States(context.Context, string) (map[string]map[string]waiting.State, error) {
+	return nil, nil
+}
+
+// The module's door works out who asks from their membership, whatever role
+// the request came with.
+func TestWaitingFoundryDoor(t *testing.T) {
+	ctx := context.Background()
+	w := &waitingWorld{}
+	reqs := waitingRequests{needs: func(context.Context, string, string) ([]campaigns.NeedsYouItem, error) {
+		return []campaigns.NeedsYouItem{{ID: "ai", Rest: "1 request", Count: 1}}, nil
+	}}
+	a := &waitingSyncAPI{svc: waiting.NewService(waitingNoState{}, waiting.Sources{Requests: reqs}),
+		folk: &waitingPeople{campaigns: waitingMembersFake{}, users: w}}
+	for who, want := range map[string]int{"dm": 1, "co": 0, "scribe": -1, "devin": -1, "guest": -1} {
+		got, err := a.Lines(ctx, "c", who)
+		n := -1
+		if err == nil {
+			n = got.(map[string]any)["total"].(int)
+		}
+		if n != want {
+			t.Errorf("%s: %d lines (%v), want %d", who, n, err, want)
+		}
+		if want < 0 && (a.Hide(ctx, "c", who, "request:ai") == nil || a.Remind(ctx, "c", who, "hero:quill") == nil) {
+			t.Errorf("%s pressed a button", who)
+		}
 	}
 }

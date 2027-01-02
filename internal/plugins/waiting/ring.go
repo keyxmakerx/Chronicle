@@ -143,10 +143,7 @@ func (s *service) tickDirector(ctx context.Context, campaignID string, p Person,
 	if len(lines) == 0 || !gameSoon(n, now) || now.Hour() < morning {
 		return nil
 	}
-	count := 0
-	for _, l := range lines {
-		count += l.Count
-	}
+	count := Count(lines)
 	day := "Game tomorrow"
 	if days, _ := daysUntil(n, now); days == 0 {
 		day = "Game today"

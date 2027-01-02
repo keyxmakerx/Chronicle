@@ -23,12 +23,15 @@ const everywhereMax = 5
 
 // PutBack is what a put-back would write: the field's words and its value.
 type PutBack struct {
-	Name   string
-	Values []PutBackValue
+	Name   string         `json:"name"`
+	Values []PutBackValue `json:"values"`
 }
 
 // PutBackValue is one field of it.
-type PutBackValue struct{ Label, Value string }
+type PutBackValue struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
 
 // PutBacker reads and carries out a put-back. Its caller has checked that the
 // person runs the campaign.
@@ -86,11 +89,7 @@ type Group struct {
 
 // Count is how many things wait in the group.
 func (g Group) Count() int {
-	n := len(g.Mine)
-	for _, l := range g.Lines {
-		n += max(l.Count, 1)
-	}
-	return n
+	return len(g.Mine) + Count(g.Lines)
 }
 
 func total(gs []Group) int {

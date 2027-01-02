@@ -249,3 +249,12 @@ func hidden(st State, mark string, n *Night, now time.Time) bool {
 
 // Key names the line to Hide.
 func (l HeroLine) Key() string { return heroKey(l.HeroID) }
+
+// Count is how many things the lines stand for.
+func Count(ls []Line) int {
+	n := 0
+	for _, l := range ls {
+		n += max(l.Count, 1)
+	}
+	return n
+}
