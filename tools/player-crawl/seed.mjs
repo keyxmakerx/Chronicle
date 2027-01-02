@@ -567,6 +567,25 @@ export async function seed(base, log = console.log) {
     postProbes.push({ path: `${C}/decks/from`, who });
   });
 
+  // 14e2. A fight the Director is running, so the players' Turn order has one to
+  // filter. Its name, a foe whose page no player may open and a hidden foe
+  // are the Director's.
+  await step('a running fight with a hidden foe', async () => {
+    if (!ids.hidden) throw new Error('no hidden page to hold the fight');
+    r = must(await postJSON(`${C}/pages/${ids.hidden}/encounters`, {
+      kind: 'fight', name: m('FIGHTNAME', 'name of the running fight'), ready: true, heroes: [ids.heroA].filter(Boolean), stages: [],
+      creatures: [
+        { id: 'r1', entityId: '', name: m('FIGHTFOE', 'name of a foe with no page a player may open'), count: 2, group: 'A', start: 'seen' },
+        { id: 'r2', entityId: '', name: m('FIGHTHIDDENFOE', 'name of a hidden foe in the running fight'), count: 1, group: 'B', start: 'hidden' },
+      ],
+    }), 'encounter');
+    const enc = JSON.parse(r.text); const eid = (enc.data || enc).id;
+    must(await postJSON(`${C}/encounter-run`, { encounterId: eid }), 'start the fight');
+    r = must(await player.get(`${C}/player-screen/card/fight`), 'the player turn order');
+    if (!r.text.includes('data-pls-fight')) throw new Error('the player was sent no turn order to check');
+    extraUrls.push(`${C}/encounter-run`, `${C}/player-screen/card/fight`, `${C}/player-screen/card/trackers`);
+  });
+
   // 14f. A cut scene that holds on a moment, shown to the first player. The
   // moment's note is the Director's alone; the scene's name and the player's
   // answer are the first player's and the Director's; the line the Director
