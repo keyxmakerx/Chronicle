@@ -101,6 +101,14 @@ test('the DM Screen and the players’ screen in three sizes, and back', async (
   await page.locator('.dmz-order .dmz-who').nth(4).waitFor({ state: 'visible' });
   await page.waitForTimeout(700);
   await picture(page, 'sizes-bar-fight', {});
+  // On a narrow window nobody drops off the bar.
+  const desk = page.viewportSize();
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.waitForTimeout(500);
+  const cut = await page.locator('.dmz-order').evaluate((o) => o.scrollWidth - o.clientWidth);
+  assert.ok(cut <= 1, `the turn order is cut off by ${cut}px`);
+  await picture(page, 'sizes-bar-fight-narrow', {});
+  await page.setViewportSize(desk);
   await page.getByRole('button', { name: 'Show the bar', exact: true }).click();
   await ilse.waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Show the turn order', exact: true }).click();
