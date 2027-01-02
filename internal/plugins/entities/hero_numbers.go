@@ -44,12 +44,14 @@ type HeroFigure struct {
 }
 
 // HeroRaises lets the entry picked at Step raise the placed scores its
-// Property names, by one of Spreads, each to at most Max.
+// Property names, by one of Spreads, each to at most Max. Its FixedProperty
+// names scores it always raises, with the amount ("Constitution 2").
 type HeroRaises struct {
-	Step     string   `json:"step"`
-	Property string   `json:"property"`
-	Spreads  []string `json:"spreads"`
-	Max      int      `json:"max,omitempty"`
+	Step          string   `json:"step"`
+	Property      string   `json:"property"`
+	Spreads       []string `json:"spreads"`
+	FixedProperty string   `json:"fixedProperty,omitempty"`
+	Max           int      `json:"max,omitempty"`
 }
 
 // HeroCharacteristics is the creator's characteristics step: the entry
@@ -249,17 +251,28 @@ func heroScores(n *HeroNumbers, entry func(step string) *HeroChoice, placed, rai
 	if by == nil {
 		return nil, apperror.NewBadRequest("choose the entry that raises these numbers first")
 	}
-	may := heroRaisable(c, by)
+	may, always := heroRaisable(c, by), heroFixedRaises(c, by)
+	for _, f := range c.Fields {
+		if v := always[f.Key]; v != 0 && raises[f.Key] != v {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("%s raises %s by %d", by.Name, f.Label, v))
+		}
+	}
 	got = make([]int, 0, len(raises))
 	for k, v := range raises {
-		if !may[k] {
+		if !may[k] && always[k] == 0 {
 			return nil, apperror.NewBadRequest(fmt.Sprintf("%s doesn't raise %q", by.Name, k))
 		}
 		if r.Max > 0 && out[k]+v > r.Max {
 			return nil, apperror.NewBadRequest(fmt.Sprintf("nothing may be raised past %d here", r.Max))
 		}
 		out[k] += v
-		got = append(got, v)
+		if always[k] == 0 {
+			got = append(got, v)
+		}
+	}
+	// An entry that offers no choice leaves nothing to match.
+	if len(got) == 0 && len(may) == 0 {
+		return out, nil
 	}
 	var spreads [][]int
 	for _, s := range r.Spreads {
@@ -275,7 +288,9 @@ func heroScores(n *HeroNumbers, entry func(step string) *HeroChoice, placed, rai
 
 // heroRaisable is the characteristic fields the entry says it may raise, by
 // key or label, ignoring case. The property is a list, or text with commas.
+// One the entry always raises isn't offered as well.
 func heroRaisable(c *HeroCharacteristics, e *HeroChoice) map[string]bool {
+	always := heroFixedRaises(c, e)
 	names := map[string]bool{}
 	for _, v := range propList(e.Properties[c.Raises.Property]) {
 		for _, w := range strings.Split(v, ",") {
@@ -284,8 +299,36 @@ func heroRaisable(c *HeroCharacteristics, e *HeroChoice) map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, f := range c.Fields {
-		if names[strings.ToLower(f.Key)] || names[strings.ToLower(f.Label)] {
+		if always[f.Key] == 0 && (names[strings.ToLower(f.Key)] || names[strings.ToLower(f.Label)]) {
 			out[f.Key] = true
+		}
+	}
+	return out
+}
+
+// heroFixedRaises is what the entry always adds, by characteristic. Each part
+// of its FixedProperty is a key or label, a space and a whole number above 0.
+func heroFixedRaises(c *HeroCharacteristics, e *HeroChoice) map[string]int {
+	out := map[string]int{}
+	if c.Raises.FixedProperty == "" {
+		return out
+	}
+	for _, t := range propList(e.Properties[c.Raises.FixedProperty]) {
+		for _, w := range strings.Split(t, ",") {
+			w = strings.ToLower(strings.TrimSpace(w))
+			at := strings.LastIndex(w, " ")
+			if at < 0 {
+				continue
+			}
+			v, err := strconv.Atoi(strings.TrimPrefix(w[at+1:], "+"))
+			if err != nil || v <= 0 {
+				continue
+			}
+			for _, f := range c.Fields {
+				if n := strings.TrimSpace(w[:at]); n == strings.ToLower(f.Key) || n == strings.ToLower(f.Label) {
+					out[f.Key] = v
+				}
+			}
 		}
 	}
 	return out

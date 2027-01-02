@@ -238,8 +238,8 @@ its pieces back between `chronicle:page-refreshing` and
 The hero creator (Characters > Create hero) needs nothing beyond the sheet. It
 asks one question per text field of your character preset that has entries to
 pick from: your data file for that field, plus the campaign's own entries. The
-field's `label` names the step. `creator_order`, `creator` and `creator_numbers`
-shape it ([system-plugin-marketplace.md](system-plugin-marketplace.md)).
+field's `label` names the step. `creator_order`, `creator_hides`, `creator` and
+`creator_numbers` shape it ([system-plugin-marketplace.md](system-plugin-marketplace.md)).
 
 Each entry opens into a page drawn only from what it carries:
 

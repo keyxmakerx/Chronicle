@@ -305,6 +305,9 @@ func renderEntity(
 	// Safe mode is a player's view, so GM-only spans and pictures in the
 	// page text go too, as they do for players on the page itself.
 	entry := opts.served(e.EntryHTML)
+	if opts.Privacy == PrivacyModeSafe && opts.Kept.Text(e) {
+		entry = nil
+	}
 	// The director's modes write GM-only passages as markers so a round-trip
 	// keeps them; safe mode already stripped them above.
 	var body string
@@ -405,7 +408,11 @@ func sheetLine(e *entities.Entity, defs []entities.FieldDefinition, opts Options
 	if len(e.FieldsData) == 0 || len(defs) == 0 {
 		return ""
 	}
-	fields := entities.FilterRestrictedFields(e.FieldsData, entities.RestrictionDefs(defs, e.FieldOverrides), opts.Privacy != PrivacyModeSafe, false)
+	rules := entities.RestrictionDefs(defs, e.FieldOverrides)
+	if opts.Privacy == PrivacyModeSafe {
+		rules = opts.Kept.FieldRules(e, defs, "")
+	}
+	fields := entities.FilterRestrictedFields(e.FieldsData, rules, opts.Privacy != PrivacyModeSafe, false)
 	var parts []string
 	for _, d := range defs {
 		v, ok := fields[d.Key]

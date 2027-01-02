@@ -42,7 +42,7 @@ const html = `<!doctype html><html data-gm-term="Director"><head><meta charset="
 <script>window.Chronicle = { register: (n, d) => { window.hcImpl = d; document.querySelectorAll('[data-widget="' + n + '"]').forEach((el) => d.init(el)); }, escapeHtml: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), gmTerm: () => 'Director' };</script>
 <script src="/hero_rules_lines.js"></script><script src="/hero_creator.js"></script></body></html>`;
 
-async function open(t, { width = 1100, practice = false, draft = null } = {}) {
+async function open(t, { width = 1100, practice = false, draft = null, plan = PLAN } = {}) {
   const browser = await pw.chromium.launch({ executablePath: chromePath, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const pg = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
@@ -53,7 +53,7 @@ async function open(t, { width = 1100, practice = false, draft = null } = {}) {
     if (p === '/hero_creator.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_creator.js') });
     if (p === '/hero_creator.css') return route.fulfill({ contentType: 'text/css', body: css() });
     if (p === '/hero_rules_lines.js') return route.fulfill({ contentType: 'text/javascript', body: js('hero_rules_lines.js') });
-    if (p === C + '/characters/new/plan') return ok(PLAN());
+    if (p === C + '/characters/new/plan') return ok(plan());
     if (p === C + '/characters/new' && req.method() === 'POST') { seen.post.push(JSON.parse(req.postData())); return ok({ id: 'e9', url: C + '/entities/e9' }, 201); }
     return route.fulfill({ contentType: 'text/html', body: html.replace('PRACTICE', String(practice)) });
   });
@@ -161,6 +161,26 @@ test('a parent that lists nothing leaves the dependent step unused', { skip }, a
   await rail(pg, 'subclass').click();
   assert.match(await text(pg, '.hc-empty'), /A Beastheart doesn.t use a subclass/);
   assert.match(await rail(pg, 'kit').innerText(), /Not chosen yet/, 'a count of one makes the kit needed');
+});
+
+test('a class that picks its subclass later says the level, and sends none', { skip }, async (t) => {
+  const plan = () => { const p = PLAN(); p.steps[2].choices.forEach((c) => { if (c.parent === 'Fury') c.at = 3; }); return p; };
+  const { pg, seen } = await open(t, { plan });
+  await rail(pg, 'class').click();
+  await pick(pg, 'Conduit');
+  await rail(pg, 'subclass').click();
+  await pick(pg, 'Light');
+  await rail(pg, 'class').click();
+  await pick(pg, 'Fury');
+  assert.match(await rail(pg, 'subclass').innerText(), /At level 3/);
+  await rail(pg, 'subclass').click();
+  assert.match(await text(pg, '.hc-empty'), /A Fury picks a subclass at level 3\./);
+  await pg.locator('.hc-rail .hc-row').last().click();
+  assert.match(await text(pg, '.hc-sum'), /subclass\s*at level 3/i);
+  await pg.fill('[data-name]', 'Tess');
+  await pg.click('[data-act="create"]');
+  await pg.waitForTimeout(100);
+  assert.deepEqual(Object.keys(seen.post[0].picks), ['class']);
 });
 
 test('a subclass can override the class\'s kit count', { skip }, async (t) => {

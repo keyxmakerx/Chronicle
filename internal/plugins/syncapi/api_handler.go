@@ -480,8 +480,9 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 	// bar (anyone but the owner and Co-DMs), mirroring the web path and
 	// GetEntity's same check at list scope.
 	stripEntitiesSecretsForEgress(items, role)
-	h.hideEntityMentionsForEgress(c, campaignID, role, userID, entityPtrs(items)...)
+	h.withholdTextForEgress(c, campaignID, role, userID, entityPtrs(items)...)
 	h.fillStandIns(c.Request().Context(), entityPtrs(items)...)
+	kept := h.withholdKeptParts(c.Request().Context(), role, userID, entityPtrs(items)...)
 
 	// Strip GM-only and owner-only field VALUES at list scope. Load the
 	// campaign's entity types ONCE (not per-entity) to resolve the markers.
@@ -496,7 +497,7 @@ func (h *APIHandler) ListEntities(c *echo.Context) error {
 		for i := range types {
 			fieldsByType[types[i].ID] = types[i].Fields
 		}
-		stripEntitiesFieldsForEgress(items, role, userID, func(typeID int) []entities.FieldDefinition {
+		stripEntitiesFieldsForEgress(items, role, userID, kept, func(typeID int) []entities.FieldDefinition {
 			return fieldsByType[typeID]
 		})
 	}
@@ -560,8 +561,9 @@ func (h *APIHandler) viewerCopy(c *echo.Context, entity *entities.Entity, role i
 	// whole-entity CanView gate above lets a player read this entity, but the
 	// secret PROSE inside it must not ship.
 	stripEntitySecretsForEgress(entity, role)
-	h.hideEntityMentionsForEgress(c, entity.CampaignID, role, userID, entity)
+	h.withholdTextForEgress(c, entity.CampaignID, role, userID, entity)
 	h.fillStandIns(ctx, entity)
+	kept := h.withholdKeptParts(ctx, role, userID, entity)
 
 	// Strip GM-only and owner-only field VALUES from fields_data for callers
 	// who can't see them. The CanView gate above lets a player read this
@@ -577,7 +579,7 @@ func (h *APIHandler) viewerCopy(c *echo.Context, entity *entities.Entity, role i
 				slog.Int("entity_type_id", entity.EntityTypeID), slog.Any("error", terr))
 			return apperror.NewInternal(fmt.Errorf("failed to load entity"))
 		}
-		entity.FieldsData = entities.FilterRestrictedFields(entity.FieldsData, entities.RestrictionDefs(et.Fields, entity.FieldOverrides), false, entity.IsOwnedBy(userID))
+		entity.FieldsData = entities.FilterRestrictedFields(entity.FieldsData, kept.FieldRules(entity, et.Fields, userID), false, entity.IsOwnedBy(userID))
 	}
 	return nil
 }
@@ -758,13 +760,6 @@ func (h *APIHandler) CreateEntity(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, entity)
 }
 
-// textLocked reports whether a writer at visRole may not save over the stored
-// text because the copy they are served leaves parts out. It is the web
-// editor's check, shared from the entities plugin.
-func (h *APIHandler) textLocked(ctx context.Context, entity *entities.Entity, visRole int, userID string, stored, storedHTML *string) bool {
-	return entities.TextLockedFor(ctx, h.entitySvc, entity.CampaignID, visRole, userID, stored, storedHTML)
-}
-
 // withoutRestrictedFields takes from a field patch the keys the writer is not
 // served (GM-only, and owner-only unless they own the page). A nil patch stays
 // nil, because nil means "no field change". The category must load: without
@@ -777,7 +772,7 @@ func (h *APIHandler) withoutRestrictedFields(ctx context.Context, entity *entiti
 	if err != nil || et == nil {
 		return nil, apperror.NewInternal(fmt.Errorf("failed to load entity type"))
 	}
-	return entities.DropRestrictedFields(patch, entities.RestrictedFieldKeys(entity, et, false, entity.IsOwnedBy(userID))), nil
+	return entities.DropRestrictedFields(patch, entities.RestrictedFieldKeys(ctx, h.entitySvc, entity, et, userID)), nil
 }
 
 // withoutFollowedFields takes from a sync field patch the keys the page is
@@ -893,8 +888,8 @@ func (h *APIHandler) UpdateEntity(c *echo.Context) error {
 	// A writer below Director is served the player copy, so their save must
 	// not erase text that copy left out nor change GM-only field values.
 	if visRole := gate.visibilityRole(ctx, entity.CampaignID, userID, role); visRole < int(campaigns.RoleOwner) {
-		if (req.Entry.Present() && h.textLocked(ctx, entity, visRole, userID, entity.Entry, entity.EntryHTML)) ||
-			(req.PlayerNotes != nil && h.textLocked(ctx, entity, visRole, userID, entity.PlayerNotes, entity.PlayerNotesHTML)) {
+		if (req.Entry.Present() && entities.EntryLockedFor(ctx, h.entitySvc, entity, visRole, userID)) ||
+			(req.PlayerNotes != nil && entities.NotesLockedFor(ctx, h.entitySvc, entity, visRole, userID)) {
 			return apperror.NewForbidden("Parts of this text are hidden from players, so only the owner or a Co-DM can edit it.")
 		}
 		if req.FieldsData != nil {
@@ -1130,6 +1125,10 @@ func (h *APIHandler) UpdateEntityImage(c *echo.Context) error {
 		return err
 	}
 	noteSyncActor(c, req.ActingUserID)
+	userID := h.resolveUserID(c)
+	if entities.PictureLockedFor(ctx, h.entitySvc, entity, h.visibilityRoleFor(ctx, entity.CampaignID, userID, h.resolveRole(c)), userID) {
+		return apperror.NewForbidden("This page's picture is hidden from players, so only the owner or a Co-DM can change it.")
+	}
 
 	if err := h.entitySvc.UpdateImage(ctx, entityID, strings.TrimSpace(req.ImagePath)); err != nil {
 		return err

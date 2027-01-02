@@ -1,6 +1,7 @@
 package systems
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"strings"
@@ -95,6 +96,8 @@ type CreatorPlan struct {
 	// Numbers is how the hero's starting numbers come from the picks, with
 	// only fields the character preset has; nil when the system declares none.
 	Numbers *CreatorNumbers `json:"numbers,omitempty"`
+	// Hides names entry properties the creator never prints.
+	Hides []string `json:"hides,omitempty"`
 }
 
 // CreatorNumbers is CreatorNumbersDef checked against the preset's fields.
@@ -142,18 +145,22 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 		return plan, nil
 	}
 	plan.Numbers = creatorNumbers(preset)
+	plan.Hides = preset.CreatorHides
 	for _, f := range creatorOrdered(preset) {
 		// A key ending in the creator's options suffix would collide with the
 		// field that keeps another step's bought options.
 		if f.Type != "string" || !ValidChoiceFieldKey(f.Key) || strings.HasSuffix(f.Key, CreatorOptionsSuffix) {
 			continue
 		}
-		if f.Creator != nil && f.Creator.At > 1 {
+		if f.Creator != nil && f.Creator.At > 1 && (f.Creator.From == nil || f.Creator.From.AtProperty == "") {
 			continue
 		}
 		l, err := s.CharacterChoiceList(ctx, campaignID, f.Key)
 		if err != nil {
 			return nil, err
+		}
+		if f.Creator != nil && f.Creator.At > 1 && !setPickLevels(l.Choices, f.Creator.At) {
+			continue
 		}
 		// A limited step stays even with nothing offered, or a typed value
 		// would slip past the list the rules leave.
@@ -184,6 +191,17 @@ func (s *characterChoiceService) CreatorPlan(ctx context.Context, campaignID str
 		}
 	}
 	return plan, nil
+}
+
+// setPickLevels gives an entry whose parent names no level of its own the
+// step's usual one, and says whether any entry is picked at level 1.
+func setPickLevels(all []Choice, usual int) bool {
+	first := false
+	for i := range all {
+		all[i].At = cmp.Or(all[i].At, usual)
+		first = first || all[i].At == 1
+	}
+	return first
 }
 
 // characterPresetOf prefers the preset a system marks as its character and
@@ -252,7 +270,7 @@ func creatorNumbers(p *EntityPresetDef) *CreatorNumbers {
 				ch.Fields = append(ch.Fields, CreatorField{Key: k, Label: label})
 			}
 		}
-		if r := c.Raises; r != nil && r.Step != "" && r.Property != "" && len(r.Spreads) > 0 {
+		if r := c.Raises; r != nil && r.Step != "" && (r.FixedProperty != "" || r.Property != "" && len(r.Spreads) > 0) {
 			ch.Raises = r
 		}
 		if len(ch.Fields) > 0 {

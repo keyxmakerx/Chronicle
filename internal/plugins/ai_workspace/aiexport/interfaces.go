@@ -17,6 +17,7 @@ import (
 // entities.EntityService. Kept narrow so tests can stub without
 // implementing the 40-method EntityService surface.
 type EntityLister interface {
+	entities.LayoutAudience
 	List(ctx context.Context, campaignID string, typeID int, role int, userID string, opts entities.ListOptions) ([]entities.Entity, int, error)
 	GetEntityTypes(ctx context.Context, campaignID string) ([]entities.EntityType, error)
 }

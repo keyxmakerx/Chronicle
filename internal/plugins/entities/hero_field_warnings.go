@@ -3,6 +3,7 @@ package entities
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -55,7 +56,10 @@ func HeroFieldWarnings(plan *HeroPlan, fields map[string]any, written []string) 
 					parent = p
 				}
 			}
-			if parent == "" {
+			// An entry a new hero can't pick yet is still on this one's list.
+			if parent == "" || slices.ContainsFunc(step.Choices, func(c HeroChoice) bool {
+				return c.At > 1 && strings.EqualFold(c.Parent, parent) && strings.EqualFold(c.Name, name)
+			}) {
 				continue
 			}
 		}

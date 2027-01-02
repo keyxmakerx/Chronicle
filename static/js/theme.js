@@ -505,19 +505,26 @@
     menuEl.style.left = Math.max(winLeft + EDGE, Math.min(caretRect.left, maxLeft)) + 'px';
   };
 
+  // The button classes. A coloured button carries only its own class in the
+  // page (its CSS takes in .btn's rules), so asking for .btn alone misses it.
+  var BTN = ['.btn', '.btn-primary', '.btn-secondary', '.btn-danger', '.btn-ghost'];
+  var ANY_BTN = BTN.join(',');
+  var SUBMIT_BTN = BTN.map(function (b) { return '[type="submit"]' + b; }).join(',');
+  var WORKING_BTN = BTN.map(function (b) { return b + '[data-working]'; }).join(',');
+
   function requestButton(e) {
     var d = e.detail || {}, el = d.elt;
     if (!el || !el.matches) return null;
-    if (el.matches('.btn')) return el;
+    if (el.matches(ANY_BTN)) return el;
     var sub = d.requestConfig && d.requestConfig.triggeringEvent && d.requestConfig.triggeringEvent.submitter;
-    if (sub && sub.matches && sub.matches('.btn')) return sub;
-    return el.tagName === 'FORM' ? el.querySelector('[type="submit"].btn') : null;
+    if (sub && sub.matches && sub.matches(ANY_BTN)) return sub;
+    return el.tagName === 'FORM' ? el.querySelector(SUBMIT_BTN) : null;
   }
   document.addEventListener('htmx:beforeRequest', function (e) { working(requestButton(e), true); });
   document.addEventListener('htmx:afterRequest', function (e) { working(requestButton(e), false); });
   // A button that is working can't be pressed again, even by keyboard.
   document.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest && e.target.closest('.btn[data-working]');
+    var b = e.target && e.target.closest && e.target.closest(WORKING_BTN);
     if (b) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 })();

@@ -123,6 +123,34 @@ func TestHeroAllowance(t *testing.T) {
 	}
 }
 
+// An entry picked at a later level is refused to a new hero, and stays a valid
+// value of the field for the one who has reached it.
+func TestLaterPick(t *testing.T) {
+	plan := stepsPlan()
+	for i := range plan.Steps {
+		for j := range plan.Steps[i].Choices {
+			if c := &plan.Steps[i].Choices[j]; c.Name == "Reaver" {
+				c.At = 3
+			}
+		}
+	}
+	_, err := resolveHeroPicks(plan, map[string]HeroPick{"class": {Name: "Fury"}, "subclass": {Name: "Reaver"}}, false)
+	if err == nil || !strings.Contains(err.Error(), "Fury picks the subclass at level 3") {
+		t.Errorf("err = %v", err)
+	}
+	uid := "u1"
+	e := &Entity{CampaignID: "c1", OwnerUserID: &uid, FieldsData: map[string]any{"class": "Fury", "level": 3}}
+	if err := CheckClaimedOwnerPatch(e, uid, "c1", map[string]any{"subclass": "Reaver"}, []FieldDefinition{{Key: "class"}, {Key: "subclass"}}, plan); err != nil {
+		t.Errorf("the hero's own player is refused: %v", err)
+	}
+	if w := HeroFieldWarnings(plan, map[string]any{"class": "Fury", "subclass": "Reaver"}, []string{"subclass"}); len(w) != 0 {
+		t.Errorf("warned: %q", w)
+	}
+	if w := HeroFieldWarnings(plan, map[string]any{"class": "Conduit", "subclass": "Reaver"}, []string{"subclass"}); len(w) != 1 {
+		t.Errorf("another class's entry gives %q", w)
+	}
+}
+
 // The builder door: a value on a dependent step must belong to the parent the
 // hero holds, or the one the same patch sets.
 func TestClaimedOwnerPatchDependentStep(t *testing.T) {

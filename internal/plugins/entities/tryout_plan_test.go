@@ -60,6 +60,13 @@ func TestTryoutPlan(t *testing.T) {
 	}
 }
 
+// What the system keeps off the page stays off a visitor's page too.
+func TestTryoutPlanKeepsHides(t *testing.T) {
+	if got := tryoutPlan(&HeroPlan{Hides: []string{"die_max"}}).Hides; !reflect.DeepEqual(got, []string{"die_max"}) {
+		t.Errorf("hides = %v", got)
+	}
+}
+
 // Even when everything a plan can carry is set, the JSON a visitor gets holds
 // none of it: the rules, the waiting and suggested asks, the not-here names
 // and reasons, the make-your-own offer.

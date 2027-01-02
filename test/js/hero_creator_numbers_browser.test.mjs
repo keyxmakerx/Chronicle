@@ -229,6 +229,38 @@ test('one array is placed at once, another pick raises it, and the declared figu
   assert.deepEqual(seen.errors, []);
 });
 
+test('an origin that always raises the same scores asks nothing, and one with a choice besides asks only for that', { skip }, async (t) => {
+  const plan = () => {
+    const p = SCORES();
+    p.numbers.characteristics.raises = { step: 'origin', property: 'raises', spreads: ['1, 1'], fixedProperty: 'always', max: 20 };
+    p.steps[1].choices = [ch('hill', 'Hill Folk', { always: 'Grit 2, Wits 1' }), ch('half', 'Half Folk', { always: 'wits 2', raises: 'Brawn, Wits, Grit' }), ch('all', 'All Folk', { always: 'brawn 1, wits 1, grit 1' })];
+    return p;
+  };
+  const { pg, seen } = await open(t, { plan });
+  const scores = () => pg.locator('.hc-rail .hc-row', { hasText: 'Scores' }).click();
+  await pick(pg, 'Guard');
+  await pick(pg, 'Hill Folk');
+  await scores();
+  assert.match(await text(pg, '[data-nums-step]'), /Hill Folk adds \+2 Grit and \+1 Wits\./);
+  assert.equal(await pg.locator('[data-act="numsmore"]').count(), 0);
+  assert.deepEqual(await tiles(pg), ['Brawn 15', 'Wits 10', 'Grit 15']);
+  await rail(pg, 'origin').click();
+  await pick(pg, 'All Folk');
+  await scores();
+  assert.match(await text(pg, '[data-nums-step]'), /All Folk adds \+1 to all\./);
+  await rail(pg, 'origin').click();
+  await pick(pg, 'Half Folk');
+  await scores();
+  assert.deepEqual(await tiles(pg), ['Brawn 16', 'Wits 11', 'Grit 14']);
+  assert.equal(await pg.locator('[data-act="numsmore"]').count(), 0, 'two of two is no choice');
+  await pg.locator('.hc-rail .hc-row').last().click();
+  await pg.fill('[data-name]', 'Brannoc');
+  await pg.click('[data-act="create"]');
+  await pg.waitForTimeout(100);
+  assert.deepEqual(seen.post[0].raises, { wits: 2, brawn: 1, grit: 1 });
+  assert.deepEqual(seen.errors, []);
+});
+
 test('the chosen raise comes back with the draft, and another origin places its own', { skip }, async (t) => {
   const { pg } = await open(t, { plan: SCORES });
   await pick(pg, 'Guard');
@@ -243,6 +275,25 @@ test('the chosen raise comes back with the draft, and another origin places its 
   await rail(pg, 'origin').click();
   await pick(pg, 'Sea Folk');
   assert.deepEqual(await total(), { brawn: 15, wits: 10, grit: 15 }, 'the other origin\'s own raise is placed instead');
+});
+
+test('what a system keeps for its sums is not printed, and still counts', { skip }, async (t) => {
+  const plan = () => {
+    const p = SCORES();
+    p.hides = ['arrays', 'adds', 'rows'];
+    p.numbers.sums.push({ fields: ['guard'], parts: [{ value: 10 }, { step: 'class', property: 'adds', modifier: true }] });
+    p.numbers.figures = [{ label: 'Guard', field: 'guard' }];
+    p.steps[0].choices = [ch('guard', 'Guard', { arrays: '15, 13, 14', adds: 'grit', die: 'd8', rows: [{ name: 'Row 1' }], notes: [{ name: 'Note 1' }] })];
+    return p;
+  };
+  const { pg } = await open(t, { plan });
+  assert.doesNotMatch(await pg.locator('.hc-gcard').innerText(), /15, 13, 14|grit/);
+  await pg.locator('.hc-gcard').click();
+  const right = await pg.locator('.hc-right').innerText();
+  assert.match(right, /d8/); assert.match(right, /Note 1/);
+  assert.doesNotMatch(right, /15, 13, 14|grit|Row 1/);
+  await pg.click('.hc-right [data-act="choose"]');
+  assert.deepEqual(await figures(pg), ['Guard 12']);
 });
 
 test('a class that names a score adds its modifier to a figure, and never takes away', { skip }, async (t) => {

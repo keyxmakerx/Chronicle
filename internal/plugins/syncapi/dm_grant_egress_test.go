@@ -23,9 +23,14 @@ import (
 // _test.go) plus a real EntityType.Fields set, so FilterRestrictedFields has
 // a gm_only field to strip.
 type stubEntitySvcForDmGrantEgress struct {
+	kept map[string]bool // pages whose layout keeps their text for the Director
 	entities.EntityService
 	entity *entities.Entity
 	etype  *entities.EntityType
+}
+
+func (s *stubEntitySvcForDmGrantEgress) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return s.kept
 }
 
 func (s *stubEntitySvcForDmGrantEgress) GetByID(_ context.Context, _ string) (*entities.Entity, error) {

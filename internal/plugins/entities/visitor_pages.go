@@ -105,7 +105,7 @@ func (v *VisitorPages) Newest(ctx context.Context, campaignID string, limit int)
 			e = v.h.inEra(ctx, e, era())
 		}
 		p := VisitorPage{ID: e.ID, Name: e.Name, Kind: e.TypeName}
-		if e.EntryHTML != nil && e.EffectivePopupConfig().ShowEntry {
+		if e.EntryHTML != nil && e.EffectivePopupConfig().ShowEntry && !svc.KeptFromPlayers(ctx, entryBlock, e)[e.ID] {
 			_, served, _ := serveText(ctx, svc, campaignID, visitor, nobody, nil, e.EntryHTML)
 			p.Line = startHereFirstLine(deref(served))
 		}

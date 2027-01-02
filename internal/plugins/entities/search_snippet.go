@@ -43,8 +43,9 @@ const (
 // snippet's source text. The MariaDB repository implements it.
 type SearchTextReader interface {
 	// SearchTexts returns each listed page's search_text, only for pages the
-	// viewer may see (the same visibility rule as Search).
-	SearchTexts(ctx context.Context, campaignID string, ids []string, role int, userID string) (map[string]string, error)
+	// viewer may see (the same visibility rule as Search) and outside the
+	// categories in closed.
+	SearchTexts(ctx context.Context, campaignID string, ids []string, closed []int, role int, userID string) (map[string]string, error)
 }
 
 // SearchSnippets returns, for each page id, the marked line of its text that
@@ -61,7 +62,12 @@ func (s *entityService) SearchSnippets(ctx context.Context, campaignID, query st
 	if len(terms) == 0 {
 		return nil
 	}
-	texts, err := reader.SearchTexts(ctx, campaignID, ids, role, userID)
+	closed, err := s.categoriesKeepingText(ctx, campaignID, role)
+	if err != nil {
+		slog.Warn("entities: search snippets unavailable", slog.Any("error", err))
+		return nil
+	}
+	texts, err := reader.SearchTexts(ctx, campaignID, ids, closed, role, userID)
 	if err != nil {
 		slog.Warn("entities: search snippets unavailable", slog.Any("error", err))
 		return nil
@@ -78,7 +84,7 @@ func (s *entityService) SearchSnippets(ctx context.Context, campaignID, query st
 // SearchTexts implements SearchTextReader. It applies visibilityFilter again
 // even though the ids came from a filtered search, so this method is safe on
 // its own.
-func (r *entityRepository) SearchTexts(ctx context.Context, campaignID string, ids []string, role int, userID string) (map[string]string, error) {
+func (r *entityRepository) SearchTexts(ctx context.Context, campaignID string, ids []string, closed []int, role int, userID string) (map[string]string, error) {
 	texts := make(map[string]string, len(ids))
 	if len(ids) == 0 {
 		return texts, nil
@@ -91,9 +97,10 @@ func (r *entityRepository) SearchTexts(ctx context.Context, campaignID string, i
 	}
 	query := `SELECT e.id, COALESCE(e.search_text, '') FROM entities e
 	          WHERE e.campaign_id = ? AND e.id IN (` + strings.Join(placeholders, ", ") + `)`
+	notIn, notInArgs := notInTypes(closed)
 	vis, visArgs := visibilityFilter(role, userID)
-	query += vis
-	args = append(args, visArgs...)
+	query += notIn + vis
+	args = append(append(args, notInArgs...), visArgs...)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {

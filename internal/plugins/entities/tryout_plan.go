@@ -21,7 +21,7 @@ func tryoutPlan(plan *HeroPlan) *HeroPlan {
 	if plan == nil {
 		return out
 	}
-	out.SystemID, out.SystemName = plan.SystemID, plan.SystemName
+	out.SystemID, out.SystemName, out.Hides = plan.SystemID, plan.SystemName, plan.Hides
 	for _, st := range plan.Steps {
 		step := HeroStep{FieldKey: st.FieldKey, Label: st.Label, Choices: []HeroChoice{}, Needed: st.Needed, Parent: st.Parent, CountFrom: st.CountFrom, Multi: st.Multi}
 		for _, c := range st.Choices {
@@ -30,7 +30,7 @@ func tryoutPlan(plan *HeroPlan) *HeroPlan {
 			}
 			step.Choices = append(step.Choices, HeroChoice{
 				Key: c.Key, Slug: c.Slug, Name: c.Name, Summary: c.Summary, Source: c.Source,
-				Description: c.Description, Properties: c.Properties, Look: c.Look, Parent: c.Parent,
+				Description: c.Description, Properties: c.Properties, Look: c.Look, Parent: c.Parent, At: c.At,
 			})
 		}
 		if len(step.Choices) > 0 {

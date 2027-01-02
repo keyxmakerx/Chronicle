@@ -1339,8 +1339,10 @@
     @apply text-accent-link font-medium no-underline cursor-pointer
            rounded bg-accent/10 px-1 py-0.5
            hover:bg-accent/20 transition-colors;
-    user-select: all;
   }
+  /* While writing, a link's name is one piece. While reading it is a link, and
+     a press must not paint it as selected text until the page arrives. */
+  .ProseMirror[contenteditable="true"] a.entity-link { user-select: all; }
 
   /* Fallback for entity links rendered without the class (legacy content). */
   .chronicle-editor__content a[data-mention-id]:not(.entity-link),
@@ -2678,6 +2680,9 @@
     transform: scaleX(1);
     animation: htmx-progress 2s ease-in-out infinite;
   }
+
+  /* Off: the bar is there while the request runs, and holds still. */
+  html[data-motion="off"] body.is-loading #htmx-indicator { animation: none; }
 
   @keyframes htmx-progress {
     0%   { transform: scaleX(0); transform-origin: left; }
@@ -6107,7 +6112,9 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
     --dms-gap: 8px; --dms-pad: 12px;
   }
   .dms-dock {
-    position: fixed; top: var(--dms-top, 3.5rem); right: 0; bottom: 0; z-index: 15;
+    /* --bottom-bar is the Table's line on a touch screen, so the last section
+       stays clear of it. */
+    position: fixed; top: var(--dms-top, 3.5rem); right: 0; bottom: var(--bottom-bar, 0px); z-index: 15;
     width: var(--dms-w, 320px); max-width: 100vw; color: var(--dms-ink);
     box-shadow: var(--elev-hover);
   }
