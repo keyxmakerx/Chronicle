@@ -30,7 +30,6 @@ var diceSetNames = map[string]string{
 	"dichroic": "Dichroic glass", "machined": "Machined metal", "opal": "Opal", "liquidcore": "Liquid core",
 	"rutile": "Rutilated quartz", "gem": "Cut gems", "stones": "Polished stones", "spellglass": "Spellglass",
 	"singularity": "Singularity",
-	"vampire":     "Vampire swarm",
 }
 
 // The engine's own defaults (dice.js DEFAULTS), what an empty pick means.

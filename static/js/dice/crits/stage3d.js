@@ -1,6 +1,6 @@
 // The stage the 3D crits and fumbles run on. The camera never moves. When the moment lands the room light dims and the effect's own light takes
 // over, casting real shadows; everything it adds is a mesh or sprite at a real depth round the die.
-import { glowNumeral, smooth, out3, spray, spriteTex, shadeDie, tintDie } from '../engine.js';
+import { glowNumeral, smooth, out3, spray, spriteTex, shadeDie, tintDie, PX } from '../engine.js';
 import { pictures } from './kit.js';
 import { T, titleCard, hump, at, ADD } from './fx3d.js';
 
@@ -37,6 +37,28 @@ function settle(x, f) {
   if (n < 1e-6) tw.identity(); else tw.normalize();
   g.quaternion.slerp(tw.multiply(x.q0), f);
   g.position.y += (x.rest - g.position.y) * f;
+}
+
+// Where something that hovers beside the die goes (a loose hole, a white hole): of 24 directions round
+// it, the one whose spot has the most room from every other die and from the board's edge, leaning
+// toward the table's middle when room is equal. r is the thing's reach. The point carries k, how far to
+// shrink it (1 is full size, never under 0.45) when even the best side has less room than r, so it
+// covers another die's number as little as it can and stays on the board. Two d10s land close together, so this matters on every Draw Steel roll.
+export function roomBeside(x, dist, h, r) {
+  var st = x.st, c = x.c, s = x.s, others = (st.dice || []).filter(function (d) { return d !== x.die; });
+  var top = -st.hh + (st.padTop || 0) / PX, mid = new T.Vector3(-c.x, 0, -c.z), best = null;
+  if (mid.length() > 1e-6) mid.normalize();
+  for (var i = 0; i < 24; i++) {
+    var a = i / 24 * 6.283, dx = Math.cos(a), dz = Math.sin(a);
+    var m = 0.45 * r, px = Math.max(-st.hw + m, Math.min(st.hw - m, c.x + dx * dist)), pz = Math.max(top + m, Math.min(st.hh - m, c.z + dz * dist));
+    // Its own die counts only when the board's edge has pushed the spot in closer than asked.
+    var own = Math.hypot(px - c.x, pz - c.z), room = own < dist - 1e-3 ? Math.max(0, own - s) : Infinity;
+    room = Math.min(room, px + st.hw, st.hw - px, pz - top, st.hh - pz);
+    others.forEach(function (d) { var q = d.group.position; room = Math.min(room, Math.max(0, Math.hypot(q.x - px, q.z - pz) - d.size)); });
+    var score = Math.min(room, r) + 0.15 * s * (dx * mid.x + dz * mid.z);
+    if (!best || score > best.score) best = { score: score, room: room, x: px, z: pz };
+  }
+  var P = new T.Vector3(best.x, h, best.z); P.k = Math.max(0.45, Math.min(1, best.room / r)); return P;
 }
 
 // The grand die's moment. o: { title, sub, color, fumble, key, reach, dark, life, e0, slow, build(x) -> tick(x) }. reach is how far the key
