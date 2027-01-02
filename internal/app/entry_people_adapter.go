@@ -114,7 +114,7 @@ func (a entryPeopleAdapter) hiddenFields(ctx context.Context, e *entities.Entity
 	if et == nil {
 		return allFieldsHidden, nil
 	}
-	return entities.RestrictedFieldKeys(e, et, false, e.IsOwnedBy(r.UserID)), nil
+	return entities.RestrictedFieldKeys(ctx, a.entities, e, et, r.UserID), nil
 }
 
 // allFieldsHidden stands for a page whose category could not be read.

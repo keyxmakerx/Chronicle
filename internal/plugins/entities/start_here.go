@@ -117,12 +117,15 @@ func (h *Handler) loadHomePage(c *echo.Context, cc *campaigns.CampaignContext, p
 	}
 	hp.Entity = entity
 	if entity.EntryHTML != nil {
-		_, served, _ := h.servedText(c, cc, nil, entity.EntryHTML)
+		_, served, _ := h.servedEntry(c, cc, entity, nil, entity.EntryHTML)
 		hp.HTML = deref(served)
 		// servedText keeps secrets for the owner; viewing as a player they
 		// must read what a player reads.
 		if asPlayer {
 			hp.HTML = sanitize.StripSecretsHTML(hp.HTML)
+			if h.service.KeptFromPlayers(ctx, entryBlock, entity)[entity.ID] {
+				hp.HTML = ""
+			}
 		}
 	}
 	return hp

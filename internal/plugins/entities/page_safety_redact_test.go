@@ -27,6 +27,8 @@ func (hideAllMentions) HideUnviewableMentions(_ context.Context, _ string, _ int
 	return n, nil
 }
 
+func (hideAllMentions) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool { return nil }
+
 func TestHistoryRedactFor(t *testing.T) {
 	h := &PageSafetyHandler{entities: hideAllMentions{}}
 	cc := func(role campaigns.Role) *campaigns.CampaignContext {
@@ -34,10 +36,10 @@ func TestHistoryRedactFor(t *testing.T) {
 	}
 	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
 
-	if h.redactFor(c, cc(campaigns.RoleOwner)) != nil {
+	if h.redactFor(c, cc(campaigns.RoleOwner), &Entity{ID: "p"}) != nil {
 		t.Fatal("the owner reads versions whole")
 	}
-	redact := h.redactFor(c, cc(campaigns.RoleScribe))
+	redact := h.redactFor(c, cc(campaigns.RoleScribe), &Entity{ID: "p"})
 	if redact == nil {
 		t.Fatal("a scribe must get a redactor")
 	}

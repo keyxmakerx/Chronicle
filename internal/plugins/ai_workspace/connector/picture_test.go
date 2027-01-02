@@ -124,3 +124,7 @@ func TestViewPicture(t *testing.T) {
 		t.Errorf("a site without the reader should say so: %s", noReader.Body)
 	}
 }
+
+func (picturePages) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}

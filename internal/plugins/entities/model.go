@@ -680,6 +680,10 @@ type ListOptions struct {
 	// descriptor) or SearchScopeMention (only the page's text has them).
 	// Empty is the whole answer, which quick search and the pickers use.
 	SearchScope string
+
+	// TextClosedTypes are the categories whose pages this search may not match
+	// by their text. The service sets it for the reader.
+	TextClosedTypes []int
 }
 
 // ShopGoodsMode selects shop goods in a listing.
@@ -1110,6 +1114,10 @@ type MentionLink struct {
 type MentionSource struct {
 	ID        string
 	EntryHTML string
+	// What decides the layout the page wears.
+	EntityTypeID int
+	OwnerUserID  *string
+	Playable     bool
 }
 
 // MentionPage is what a graph draws for the page at either end of a mention

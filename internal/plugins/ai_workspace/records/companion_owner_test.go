@@ -55,3 +55,7 @@ func TestLookups_HiddenCompanionIsNotTheirs(t *testing.T) {
 		})
 	}
 }
+
+func (companionPages) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
