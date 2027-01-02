@@ -36,7 +36,7 @@ const MAKER = '/campaigns/c1/systems/s/widgets/maker.js?v=1';
 const REPLIES = {
   '/build/scripts': { every: [], onSight: { maker: [HELPER, MAKER] }, with: {} },
   '/build/types': { data: [] },
-  '/characters/new/plan': { build: { picture: { none: null, of: { Fury: { url: '/campaigns/c1/systems/s/hero-pictures/fury.webp', small: '' } } } } },
+  '/characters/new/plan': { build: { picture: { field: 'class', none: null, of: { Fury: { url: '/campaigns/c1/systems/s/hero-pictures/fury.webp', small: '/campaigns/c1/systems/s/hero-pictures/fury-small.svg' } } } } },
 };
 
 async function setup(t, mode, extra = {}, refuse = null) {
@@ -65,6 +65,7 @@ async function setup(t, mode, extra = {}, refuse = null) {
     }
     if (path.endsWith('/maker.js')) return r.fulfill({ contentType: 'application/javascript', body: 'Chronicle.register("maker", { init: function (el) { el.textContent = "helper " + window.helper; el.id = "made"; } });' });
     if (/^\/build\/(monster|hero)\/embed$/.test(path)) return r.fulfill({ contentType: 'text/html', body: '<div data-widget="maker"></div>' });
+    if (path.endsWith('.svg')) return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="40" height="60" fill="red"/></svg>' });
     if (path.endsWith('.webp')) return r.fulfill({ contentType: 'image/webp', body: 'x' });
     return r.fulfill({ contentType: 'application/json', body: JSON.stringify(REPLIES[path] || {}) });
   });
@@ -136,5 +137,19 @@ test('class pictures in the hero plan come as local addresses', { skip }, async 
   const { frame } = await setup(t, 'hero');
   const pic = await frame.evaluate(() => Chronicle.apiFetch('/campaigns/c1/characters/new/plan').then((r) => r.json()).then((d) => d.build.picture.of.Fury));
   assert.match(pic.url, /^blob:/);
-  assert.equal(pic.small, '');
+  assert.match(pic.small, /^blob:/);
+});
+
+test('a hero being made tells the parent its face, but not a class the others may not see', { skip }, async (t) => {
+  const { p, frame } = await setup(t, 'hero');
+  await frame.evaluate(() => Chronicle.apiFetch('/campaigns/c1/characters/new/plan').then((r) => r.json()));
+  const draft = async (hidden, n) => {
+    await frame.evaluate((h) => document.dispatchEvent(new CustomEvent('chronicle:hero-draft', { detail: { name: 'Corro', left: 2, picks: [{ key: 'class', label: 'Class', name: 'Fury', hidden: h }] } })), hidden);
+    await p.waitForFunction((c) => got.filter((m) => m.type === 'chronicle:hero-draft').length === c, n);
+    return (await p.told('hero-draft'))[n - 1];
+  };
+  const seen = await draft(false, 1);
+  assert.match(seen.picture, /^data:image\/webp;base64,/);
+  assert.equal(seen.left, 2);
+  assert.equal((await draft(true, 2)).picture, '');
 });
