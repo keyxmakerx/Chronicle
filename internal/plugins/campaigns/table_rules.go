@@ -25,6 +25,12 @@ type TableRulesCard struct {
 	Notice string
 }
 
+// SetTableRulesChanged hands in what to call after the table rules are saved
+// here, so a connected Foundry world follows without a reconnect.
+func (h *Handler) SetTableRulesChanged(fn func(campaignID string)) {
+	h.tableRulesChanged = fn
+}
+
 // tableRulesCardFor builds the card from the campaign's stored rules.
 func tableRulesCardFor(cc *CampaignContext, csrfToken string, addons []PluginHubAddon) TableRulesCard {
 	s := cc.Campaign.ParseSettings()
@@ -60,6 +66,9 @@ func (h *Handler) SaveTableRules(c *echo.Context) error {
 		return err
 	}
 	h.logAudit(c, cc.Campaign.ID, "campaign.table_rules.updated", map[string]any{"ride_same_size": rules.RideSameSize})
+	if h.tableRulesChanged != nil {
+		h.tableRulesChanged(cc.Campaign.ID)
+	}
 	if !middleware.IsHTMX(c) {
 		return c.Redirect(http.StatusSeeOther, "/campaigns/"+cc.Campaign.ID+"/extensions#table-rules")
 	}

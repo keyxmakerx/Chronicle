@@ -323,6 +323,33 @@ func tableRulesOf(r *campaigns.TableRules) apiTableRules {
 	return apiTableRules{RideSameSize: r.RideSameSize}
 }
 
+// apiTableRulesRequest is a change to the table rules from Foundry. A field
+// left out is refused rather than read as the book, so a stray empty body
+// can never switch a house rule off.
+type apiTableRulesRequest struct {
+	RideSameSize *bool `json:"ride_same_size"`
+}
+
+// PutTableRules stores the table rules from the Foundry module's settings,
+// so the rule can be changed on either side. Owner only: a stored key is
+// the owner's, and a session caller must be the owner now.
+// PUT /api/v1/campaigns/:id/table-rules
+func (h *APIHandler) PutTableRules(c *echo.Context) error {
+	if h.resolveRole(c) < int(campaigns.RoleOwner) {
+		return apperror.NewForbidden("only the campaign owner can change the table rules")
+	}
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, 1024)
+	var req apiTableRulesRequest
+	if err := c.Bind(&req); err != nil || req.RideSameSize == nil {
+		return apperror.NewBadRequest("send ride_same_size as true or false")
+	}
+	rules := campaigns.TableRules{RideSameSize: *req.RideSameSize}
+	if err := h.campaignSvc.UpdateTableRules(c.Request().Context(), c.Param("id"), rules); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, tableRulesOf(&rules))
+}
+
 // ListMembers returns all members of the campaign.
 // GET /api/v1/campaigns/:id/members
 func (h *APIHandler) ListMembers(c *echo.Context) error {

@@ -62,7 +62,17 @@ func TestSaveTableRules(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &tableRulesService{}
-			rec, err := tableRulesRequest(NewHandler(svc), tc.role, tc.riding, tc.htmx)
+			h := NewHandler(svc)
+			told := 0
+			h.SetTableRulesChanged(func(id string) {
+				if id == "c1" {
+					told++
+				}
+			})
+			rec, err := tableRulesRequest(h, tc.role, tc.riding, tc.htmx)
+			if want := map[bool]int{true: 0, false: 1}[tc.refused]; told != want {
+				t.Fatalf("Foundry told %d times, want %d", told, want)
+			}
 			if tc.refused {
 				if err == nil || svc.saved != nil {
 					t.Fatalf("want a refusal and nothing stored, got err=%v saved=%+v", err, svc.saved)
