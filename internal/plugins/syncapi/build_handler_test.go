@@ -93,6 +93,9 @@ func (s *buildEntities) GetByID(_ context.Context, id string) (*entities.Entity,
 func (s *buildEntities) CheckEntityAccess(_ context.Context, id string, _ int, _ string) (*entities.EffectivePermission, error) {
 	return &entities.EffectivePermission{CanView: !s.hidden[id], CanEdit: !s.hidden[id]}, nil
 }
+func (s *buildEntities) KeptFromPlayers(context.Context, string, ...*entities.Entity) map[string]bool {
+	return nil
+}
 func (s *buildEntities) GetEntityTypes(context.Context, string) ([]entities.EntityType, error) {
 	return []entities.EntityType{{ID: 1, CampaignID: "c1", Name: "Creature", Enabled: true}, {ID: 2, CampaignID: "c1", Name: "NPC", Enabled: true}, {ID: 3, CampaignID: "c1", Name: "Place", Enabled: true}}, nil
 }

@@ -274,3 +274,14 @@ PUT /api/notes-app/campaigns/:id/world-turn/factions/:eid
 PUT /api/notes-app/campaigns/:id/world-turn/moves/:mid
 PUT /api/notes-app/campaigns/:id/world-turn/news/:nid
 PUT /api/notes-app/campaigns/:id/world-turn/steps
+GET /api/notes-app/campaigns/:id/calendars/:calid/sky/show
+POST /api/notes-app/campaigns/:id/calendars/:calid/sky/show
+POST /api/notes-app/campaigns/:id/calendars/:calid/sky/show/keep
+POST /api/notes-app/campaigns/:id/calendars/:calid/sky/show/stop
+GET /api/notes-app/campaigns/:id/entities/:eid/notes
+POST /api/notes-app/campaigns/:id/entities/:eid/notes
+DELETE /api/notes-app/campaigns/:id/entities/:eid/notes/:nid
+GET /api/notes-app/campaigns/:id/entities/:eid/notes/:nid
+PUT /api/notes-app/campaigns/:id/entities/:eid/notes/:nid
+GET /api/notes-app/campaigns/:id/notes/on-pages
+GET /api/notes-app/campaigns/:id/player-notes/own
