@@ -95,6 +95,17 @@ func (m *memSheetHistory) Get(_ context.Context, entityID string, id int64) (*Sh
 	return nil, nil
 }
 
+func (m *memSheetHistory) Before(ctx context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error) {
+	all, err := m.List(ctx, entityID, len(m.rows))
+	var out []SheetHistoryEntry
+	for _, r := range all {
+		if r.ID < id && len(out) < limit {
+			out = append(out, r)
+		}
+	}
+	return out, err
+}
+
 func (m *memSheetHistory) Since(_ context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error) {
 	var out []SheetHistoryEntry
 	for _, r := range m.rows {

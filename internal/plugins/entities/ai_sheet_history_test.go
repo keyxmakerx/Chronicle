@@ -2,6 +2,8 @@ package entities
 
 import (
 	"context"
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -126,5 +128,50 @@ func TestAISheetHistory_HiddenCompanion(t *testing.T) {
 	plain := aiUntiedPages{aiSheetPages{&stubSvcForPeek{entity: ent, etype: et, canView: true}}}
 	if _, _, err := NewAISheetHistory(plain, NewSheetHistoryService(store, &recordingWriter{}), role).Answer(context.Background(), "c1", key, rec); err != nil {
 		t.Fatalf("a hidden page the player owns, not a companion: %v", err)
+	}
+}
+
+// TestAISheetHistory_Older walks a flooded history back to its first change,
+// each one listed once.
+func TestAISheetHistory_Older(t *testing.T) {
+	et := &EntityType{ID: 7, Fields: []FieldDefinition{{Key: "hp", Label: "HP"}}}
+	ent := &Entity{ID: "e1", CampaignID: "c1", EntityTypeID: 7, Name: "Tyne"}
+	store := &memSheetHistory{}
+	const kept = 250
+	for i := 1; i <= kept; i++ {
+		store.rows = append(store.rows, SheetHistoryEntry{ID: int64(i), EntityID: "e1", CampaignID: "c1",
+			Changes: []SheetFieldChange{{Key: "hp", Old: fmt.Sprintf("o%d", i), New: fmt.Sprintf("n%d.", i)}}})
+	}
+	l := NewAISheetHistory(aiSheetPages{&stubSvcForPeek{entity: ent, etype: et, canView: true}}, NewSheetHistoryService(store, &recordingWriter{}), nil)
+	dm := aiplug.Actor{UserID: "dm", Role: 3}
+	fields := map[string]any{"page": "Tyne"}
+	seen := map[string]int{}
+	next := regexp.MustCompile("`older: (\\d+)`")
+	row := regexp.MustCompile(`n\d+\.`)
+	for range kept {
+		_, text, err := l.Answer(context.Background(), "c1", dm, aiplug.Record{Fields: fields})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range row.FindAllString(text, -1) {
+			seen[v]++
+		}
+		m := next.FindStringSubmatch(text)
+		if m == nil {
+			break
+		}
+		fields["older"] = m[1]
+	}
+	if len(seen) != kept {
+		t.Errorf("read %d of %d changes", len(seen), kept)
+	}
+	for v, n := range seen {
+		if n != 1 {
+			t.Errorf("%s listed %d times", v, n)
+		}
+	}
+	fields["older"] = "last week"
+	if _, _, err := l.Answer(context.Background(), "c1", dm, aiplug.Record{Fields: fields}); err == nil {
+		t.Error("a bad `older` was taken")
 	}
 }

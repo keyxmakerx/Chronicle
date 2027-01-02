@@ -243,7 +243,7 @@ func parseOnePage(raw string) ParsedPage {
 		}
 		p.HasFrontMatter = true
 		p.FrontMatter = fm
-		p.Body = body
+		p.Body = dropTrailingFence(body)
 		_ = yaml.Unmarshal([]byte(fmRaw), &p.Fields)
 		// A key the page committer doesn't read would be dropped while the
 		// rest of the block applies, so the change would be reported done
@@ -373,6 +373,22 @@ func parseOnePage(raw string) ParsedPage {
 	// context.
 	p.Status = StatusNew
 	return p
+}
+
+// trailingFenceRe is a `---` on its own as the last line of a body.
+var trailingFenceRe = regexp.MustCompile(`(?:^|\n)[ \t]*-{3,}[ \t]*$`)
+
+// dropTrailingFence takes off a `---` an AI wrote to close its block. Left in,
+// Markdown reads it as an underline and turns the last paragraph into a
+// heading. A divider with nothing after it divides nothing, so none is lost.
+func dropTrailingFence(body string) string {
+	for {
+		cut := strings.TrimRight(trailingFenceRe.ReplaceAllString(body, ""), " \t\r\n")
+		if cut == body {
+			return body
+		}
+		body = cut
+	}
 }
 
 // extractFrontMatter splits a page's leading `---...---` block from
