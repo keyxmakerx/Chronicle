@@ -22,6 +22,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/encounters/:encid", h.Get)
 	cg.PUT("/encounters/:encid", h.Update)
 	cg.DELETE("/encounters/:encid", h.Delete)
+	cg.GET("/encounter-monsters", h.Monsters)
 }
 
 // RegisterRunRoutes mounts the Fight tab's routes, with the same gates as

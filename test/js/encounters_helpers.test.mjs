@@ -362,3 +362,18 @@ test('scene rows add, move, edit and remove, and save in the server\'s shape', (
   for (let i = 0; i < H.LIM.shows + 3; i++) full = H.addShow(full, 'note');
   assert.equal(full.shows.length, H.LIM.shows);
 });
+
+test("a creature with no page carries Foundry's figures to the system's budget", () => {
+  const { H } = load();
+  const rows = [
+    { id: 'r1', entityId: '', name: 'Human Raider ', count: 8 },
+    { id: 'r2', entityId: 'p1', name: 'Human Raider', count: 1 },
+    { id: 'r3', entityId: '', name: 'human raider', count: 2 },
+    { id: 'r4', entityId: '', name: 'Bone Wyrm', count: 1 }
+  ];
+  assert.deepEqual(plain(H.typedNames(rows)), ['human raider', 'bone wyrm']);
+  const ev = { level: '1', organization: 'Minion', ev: '3' };
+  const out = plain(H.withFoundry(rows, { 'human raider': ev, 'bone wyrm': null }));
+  assert.deepEqual(out.map((c) => c.foundry), [ev, undefined, ev, undefined]);
+  assert.equal(rows[0].foundry, undefined, 'the draft that saves is untouched');
+});

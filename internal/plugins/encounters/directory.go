@@ -167,3 +167,21 @@ type SceneDirectory interface {
 	// PlayersHere counts the players with one of the campaign's pages open.
 	PlayersHere(ctx context.Context, campaignID string) (int, error)
 }
+
+// MonsterDirectory is what the campaign's Foundry world last said of its own
+// monsters. It is implemented in internal/app; while it is nil no monster is
+// known, and a creature typed by name has no figures.
+type MonsterDirectory interface {
+	// Monsters returns the monster Foundry would place for each name,
+	// keyed by the name in lower case; a name it does not have is absent.
+	Monsters(ctx context.Context, campaignID string, names []string) (map[string]MonsterFigures, error)
+}
+
+// MonsterFigures is what a game system's encounter budget needs of one of
+// Foundry's monsters, in the system's own words; empty when it has no such
+// figure.
+type MonsterFigures struct {
+	Level        string `json:"level"`
+	Organization string `json:"organization"`
+	EV           string `json:"ev"`
+}

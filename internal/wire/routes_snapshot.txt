@@ -1181,6 +1181,7 @@ DELETE	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHa
 GET	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHandler).Current	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHandler).Start	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 PUT	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHandler).Save	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
+GET	/campaigns/:id/encounter-monsters	session	plugins/encounters.(*Handler).Monsters	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 DELETE	/campaigns/:id/encounter-run	session	plugins/encounters.(*RunHandler).End	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/encounter-run	session	plugins/encounters.(*RunHandler).Current	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/encounter-run	session	plugins/encounters.(*RunHandler).Start	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess

@@ -878,3 +878,34 @@ func publishFightChanged(bus ws.EventBus, campaignID string) {
 	msg.Sources = []string{ws.BrowserSource}
 	bus.Publish(msg)
 }
+
+// encountersMonsterAdapter implements encounters.MonsterDirectory over the
+// list the GM's Foundry client reported.
+type encountersMonsterAdapter struct {
+	repo syncapi.FoundryMonsterRepository
+}
+
+var _ encounters.MonsterDirectory = encountersMonsterAdapter{}
+
+func (a encountersMonsterAdapter) Monsters(ctx context.Context, campaignID string, names []string) (map[string]encounters.MonsterFigures, error) {
+	out := map[string]encounters.MonsterFigures{}
+	list, err := a.repo.Get(ctx, campaignID)
+	if err != nil || list == nil {
+		return out, err
+	}
+	want := make(map[string]bool, len(names))
+	for _, n := range names {
+		want[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	inWorld := map[string]bool{}
+	for _, m := range list.Monsters {
+		k := strings.ToLower(strings.TrimSpace(m.Name))
+		// Foundry places a world actor before a compendium entry.
+		if _, have := out[k]; !want[k] || inWorld[k] || (have && m.Pack != "") {
+			continue
+		}
+		inWorld[k] = m.Pack == ""
+		out[k] = encounters.MonsterFigures{Level: m.Level, Organization: m.Organization, EV: m.EV}
+	}
+	return out, nil
+}

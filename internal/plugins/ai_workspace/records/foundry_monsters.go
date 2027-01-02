@@ -48,6 +48,22 @@ func (r FoundryMonsterReport) MatchFor(m FoundryMonster) *CreatureMatch {
 	return nil
 }
 
+// MatchedTo is the monster a creature page is matched to, or nil; one only
+// suggested doesn't count.
+func (r FoundryMonsterReport) MatchedTo(pageName string) *FoundryMonster {
+	for _, c := range r.Matches {
+		if c.Suggested || !sameName(c.PageName, pageName) {
+			continue
+		}
+		for i := range r.Monsters {
+			if m := &r.Monsters[i]; sameName(m.Name, c.MonsterName) && m.Pack == c.MonsterPack {
+				return m
+			}
+		}
+	}
+	return nil
+}
+
 // line is the match as one answer line.
 func (c CreatureMatch) line() string {
 	where := "an actor in the world"

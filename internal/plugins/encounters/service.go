@@ -28,7 +28,14 @@ type Service interface {
 	// Search lists the campaign's encounters for Foundry: ready ones first,
 	// then the most recently changed, optionally matching q.
 	Search(ctx context.Context, campaignID, q string, limit int, v Viewer) (items []Summary, total int, err error)
+	// Monsters is Foundry's figures for creatures typed by name, keyed by
+	// the name in lower case. Names past MaxMonsterNames are left out.
+	Monsters(ctx context.Context, campaignID string, names []string, v Viewer) (map[string]MonsterFigures, error)
 }
+
+// MaxMonsterNames bounds one Monsters call: every creature row an encounter
+// and its versions can hold.
+const MaxMonsterNames = MaxCreatureRows + MaxVersions*MaxVersionAdds
 
 // Search limits: the default fills Foundry's list, the cap bounds one call.
 const (
@@ -41,6 +48,26 @@ type service struct {
 	pages   PageDirectory
 	results ResultDirectory
 	scenes  SceneDirectory
+	foundry MonsterDirectory
+}
+
+// SetMonsterDirectory sets where Foundry's figures are read; nil leaves every
+// typed creature without any. It is set once while the app is wired.
+func (s *service) SetMonsterDirectory(d MonsterDirectory) { s.foundry = d }
+
+// Monsters implements Service.
+func (s *service) Monsters(ctx context.Context, campaignID string, names []string, v Viewer) (map[string]MonsterFigures, error) {
+	if err := requireDM(v); err != nil {
+		return nil, err
+	}
+	if s.foundry == nil || len(names) == 0 {
+		return map[string]MonsterFigures{}, nil
+	}
+	out, err := s.foundry.Monsters(ctx, campaignID, names[:min(len(names), MaxMonsterNames)])
+	if err != nil {
+		return nil, apperrorInternal(err)
+	}
+	return out, nil
 }
 
 // SetSceneDirectory sets how scenes find players and check pages; nil
