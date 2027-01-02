@@ -158,6 +158,30 @@ test('writing: a margin line goes into the recap, is marked while it is there, a
   assert.equal(await p.$(`${bell} .ProseMirror`), null);
 });
 
+test('a hidden page’s name: Reveal asks first, saves to the page’s own sharing, and the mark never reaches the recap', { skip }, async (t) => {
+  const p = await open(t);
+  await p.evaluate(() => { window.Chronicle.askHere = (anchor, o) => { window.asked = o; }; });
+  const mark = `${bell} span[data-lb-known="rope"]`;
+  await p.focus(mark);
+  await p.keyboard.press('Enter');
+  assert.deepEqual(await p.evaluate(() => [window.asked.ask, window.asked.detail]), ['Show rope to your players?',
+    'Ilse and Priya will be able to open the page. Parts marked for the GM stay hidden.']);
+  assert.equal(await p.evaluate(() => window.sent.filter((s) => s.method === 'PUT').length), 0, 'nothing is sent before the answer');
+
+  await write(p);
+  await p.click(`${bell} [data-lb-use]`);
+  await p.waitForFunction((s) => document.querySelector(s + ' [data-lb-use]').textContent === 'In the recap', bell);
+  assert.equal(await p.$(`${recap} [data-lb-known]`), null);
+
+  await p.click(mark);
+  await p.evaluate(() => window.asked.onYes());
+  await p.waitForSelector(`${bell} a[data-lb-known="rope"]`);
+  assert.deepEqual(await p.evaluate(() => window.sent.filter((s) => s.method === 'PUT' && s.url.includes('/entities/'))),
+    [{ method: 'PUT', url: '/campaigns/camp-1/entities/rope/permissions', body: { visibility: 'default', is_private: false } }]);
+  assert.equal(await p.$(mark), null);
+  assert.equal(await p.evaluate(() => document.activeElement.textContent), 'rope');
+});
+
 test('a failed save keeps the words and the night stays in writing', { skip }, async (t) => {
   const p = await open(t);
   await write(p);

@@ -4860,6 +4860,7 @@ func (a *App) RegisterRoutes() {
 	sessionsHandler.SetMemberLister(campaignService)
 	sessionsHandler.SetMentionHider(entityService)
 	sessionsHandler.SetLogbook(sessions.NewLogbookReader(a.DB), &logbookPagesAdapter{svc: entityService, cards: entities.NewPageCards(a.DB)})
+	sessionsHandler.SetHiddenPages(&hiddenPagesAdapter{names: entities.NewHiddenNames(a.DB)})
 	nightPictures := sessions.NewNightPictures(a.DB)
 	nightPresence := sessions.NewNightPresence(a.DB)
 	sessionsHandler.SetNightPresence(nightPresence)

@@ -656,6 +656,8 @@ func (r *logbookRead) decorate(view *logbookView, members []campaigns.CampaignMe
 		}
 	}
 
+	r.markKnown(view, members)
+
 	if h.presence != nil && len(sessionIDs) > 0 {
 		rec, err := h.presence.Records(ctx, cid, sessionIDs)
 		if err != nil {

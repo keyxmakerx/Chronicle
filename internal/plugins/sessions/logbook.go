@@ -400,6 +400,9 @@ type logbookView struct {
 	// CC is the reader's context, which is a player's while viewing as one.
 	CC                  *campaigns.CampaignContext
 	CSRFToken, ViewerID string
+	// WhoSees says who a page revealed from the margin opens to, "" for a
+	// reader who may not reveal one.
+	WhoSees string
 }
 
 // logbookPagesShown caps the names beside one night; the text links the rest.
