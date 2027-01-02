@@ -22,7 +22,7 @@
 .rh-more { margin: 0; padding: 2px 12px; border-radius: 999px; background: var(--color-card-bg); color: var(--color-text-secondary); font-size: .78rem; }
 
 /* The hand comes up from behind its own edge, once. */
-.rh-hand { flex: none; display: inline-block; height: 1.15rem; overflow: hidden; color: var(--color-accent); }
+.rh-hand { flex: none; display: inline-block; height: 1.15rem; overflow: hidden; color: var(--color-accent-link, var(--color-accent)); }
 .rh-hand > i { display: block; line-height: 1.15rem; transform-origin: 50% 100%; animation: rh-rise 620ms cubic-bezier(.22, 1.2, .36, 1); }
 
 .rh-go, .rh-quiet { flex: none; min-height: 32px; padding: 0 12px; border-radius: 999px; font-size: .82rem; }
@@ -34,7 +34,7 @@
 .rh-pill button:focus-visible, [data-hand-raise]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 @media (hover: none) and (pointer: coarse) { .rh-go, .rh-quiet { min-height: 44px; } }
 
-[data-hand-raise][aria-pressed="true"] { color: var(--color-accent); }
+[data-hand-raise][aria-pressed="true"] { color: var(--color-accent-link, var(--color-accent)); }
 [data-hand-raise][aria-pressed="true"] > i { animation: rh-lift 420ms cubic-bezier(.22, 1.2, .36, 1); }
 
 @keyframes rh-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }

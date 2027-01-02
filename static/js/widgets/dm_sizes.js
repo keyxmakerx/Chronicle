@@ -113,7 +113,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = pure;
   if (!root || !root.Chronicle) return;
 
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function esc(s) { return root.Chronicle.escapeHtml(s === null || s === undefined ? '' : String(s)); }
   function fa(name) { return '<i class="fa-solid fa-' + name + '" aria-hidden="true"></i>'; }
 
   // The three sizes as small outlines, which no icon font draws alike.

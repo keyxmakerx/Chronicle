@@ -7824,7 +7824,7 @@ func (a *App) RegisterRoutes() {
 		if a.PluginHealth.IsHealthy(rumours.PluginSlug) {
 			clues = &mysteryRumours{svc: rumours.NewService(rumours.NewRepository(a.DB))}
 		}
-		var mysterySvc mysteries.Service = mysteries.NewService(mysteries.NewRepository(a.DB),
+		mysterySvc := mysteries.NewService(mysteries.NewRepository(a.DB),
 			&mysteryPages{turn: worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)}},
 			&mysteryNights{seen: sessions.NewSeenPages(a.DB)},
 			clues,
