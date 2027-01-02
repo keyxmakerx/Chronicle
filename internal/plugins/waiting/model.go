@@ -151,6 +151,10 @@ type Sources struct {
 type HeroSource interface {
 	// Unready lists every claimed hero that lacks something, for Directors.
 	Unready(ctx context.Context, campaignID string, v Viewer) ([]Hero, error)
+	// Needs names what a hero needs in this campaign, as one text that changes
+	// when the list does. Empty while that isn't known, such as when the game
+	// package isn't loaded.
+	Needs(ctx context.Context, campaignID string) string
 	// Mine lists the heroes userID plays that lack something, leaving out any
 	// field that player may not see.
 	Mine(ctx context.Context, campaignID, userID string) ([]Hero, error)

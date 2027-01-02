@@ -16,7 +16,7 @@ import (
 
 const (
 	// emptiedRows bounds how far back one look reads.
-	emptiedRows = 400
+	emptiedRows = 1500
 	// emptiedFew is how many ordinary fields must go blank in one change
 	// before it reads as a loss rather than an edit. One vital field is enough.
 	emptiedFew = 3

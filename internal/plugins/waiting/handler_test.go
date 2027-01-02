@@ -61,7 +61,10 @@ type doorPutter struct{ wrote int }
 func (*doorPutter) Preview(context.Context, string, string, int64) (*PutBack, error) {
 	return &PutBack{Name: "Sorrel", Values: []PutBackValue{{"Stamina", "21"}}}, nil
 }
-func (p *doorPutter) PutBack(context.Context, string, string, int64, string) error { p.wrote++; return nil }
+func (p *doorPutter) PutBack(context.Context, string, string, int64, string) error {
+	p.wrote++
+	return nil
+}
 
 func door(t *testing.T) (*echo.Echo, *world, *doorPutter) {
 	t.Helper()

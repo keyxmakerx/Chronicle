@@ -67,10 +67,11 @@ func (s *service) Tick(ctx context.Context, campaignID string, now time.Time) er
 	if err != nil {
 		return err
 	}
-	started, first, err := s.repo.Started(ctx, campaignID, now)
+	started, counted, err := s.repo.Started(ctx, campaignID, now)
 	if err != nil {
 		return err
 	}
+	needs := s.src.Heroes.Needs(ctx, campaignID)
 	for _, p := range people {
 		at := now.UTC()
 		if p.Zone != nil {
@@ -78,16 +79,22 @@ func (s *service) Tick(ctx context.Context, campaignID string, now time.Time) er
 		}
 		if p.Director {
 			err = s.tickDirector(ctx, campaignID, p, at, started)
-		} else {
-			err = s.tickPlayer(ctx, campaignID, p, at, first)
+		} else if needs != "" {
+			err = s.tickPlayer(ctx, campaignID, p, at, needs != counted)
 		}
 		if err != nil {
 			return err
 		}
 	}
-	return nil
+	// Last, so a look that stopped halfway starts over and rings nobody.
+	if needs == "" || needs == counted {
+		return nil
+	}
+	return s.repo.Counted(ctx, campaignID, needs)
 }
 
+// tickPlayer tells a player about their own unready heroes. first: what is
+// open now was there before anybody looked, and is never rung.
 func (s *service) tickPlayer(ctx context.Context, campaignID string, p Person, now time.Time, first bool) error {
 	lines, states, n, err := s.mine(ctx, campaignID, p.UserID, now)
 	if err != nil {

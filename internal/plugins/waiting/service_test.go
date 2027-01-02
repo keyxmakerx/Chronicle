@@ -12,6 +12,7 @@ type fakeRepo struct {
 	states  map[string]map[string]State
 	rings   map[string]bool
 	started *time.Time
+	counted string
 }
 
 func newRepo() *fakeRepo {
@@ -59,17 +60,21 @@ func (r *fakeRepo) Rang(_ context.Context, _, user, key string, _ time.Time) (bo
 	r.rings[k] = true
 	return !was, nil
 }
-func (r *fakeRepo) Started(_ context.Context, _ string, now time.Time) (time.Time, bool, error) {
-	if r.started != nil {
-		return *r.started, false, nil
+func (r *fakeRepo) Started(_ context.Context, _ string, now time.Time) (time.Time, string, error) {
+	if r.started == nil {
+		r.started = &now
 	}
-	r.started = &now
-	return now, true, nil
+	return *r.started, r.counted, nil
+}
+func (r *fakeRepo) Counted(_ context.Context, _, needs string) error {
+	r.counted = needs
+	return nil
 }
 
 // world is a campaign: dm owns it, co is a co-Director, devin plays Quill and
 // priya plays Sorrel.
 type world struct {
+	needs     string
 	heroes    []Hero
 	creatures []Creature
 	emptied   []Emptied
@@ -79,6 +84,8 @@ type world struct {
 }
 
 func (w *world) Unready(context.Context, string, Viewer) ([]Hero, error) { return w.heroes, nil }
+
+func (w *world) Needs(context.Context, string) string { return w.needs }
 
 // Mine deliberately answers with everyone's heroes: the service must still
 // keep only the asker's.
@@ -103,7 +110,7 @@ func (f fights) Unready(context.Context, string, Viewer) ([]Creature, error) {
 }
 
 func full() *world {
-	return &world{
+	return &world{needs: "v1",
 		heroes: []Hero{
 			{ID: "quill", Name: "Quill", PlayerID: "devin", PlayerName: "Devin", Missing: []Need{{"stamina_max", "Stamina"}, {"skills_json", "skills"}}},
 			{ID: "sorrel", Name: "Sorrel", PlayerID: "priya", PlayerName: "Priya", Missing: []Need{{"class", "class"}}},
@@ -285,6 +292,34 @@ func TestDayBeforeSaysHowMuchIsLeft(t *testing.T) {
 	if len(w.rings) != 2 || w.rings[0].Title != "Game tomorrow: 6 things to fix first" || w.rings[0].Detail != "Quill has no Stamina, and 3 more" {
 		t.Errorf("got %+v", w.rings)
 	}
+}
+
+// A package update that starts to name needs, or names more, must not turn
+// every old gap into news for the players.
+func TestOldGapsAreNeverNewsToPlayers(t *testing.T) {
+	ctx, w, r := context.Background(), full(), newRepo()
+	w.needs = ""
+	s := build(w, r)
+	at := noon
+	tick := func(why string) {
+		t.Helper()
+		if at = at.Add(2 * time.Hour); s.Tick(ctx, "c", at) != nil || len(w.rings) != 0 {
+			t.Fatalf("%s: rang %+v", why, w.rings)
+		}
+	}
+	tick("no package")
+	tick("still none")
+	w.needs = "stamina"
+	tick("the package names needs")
+	tick("and the gap is hours old")
+	w.needs = ""
+	tick("the package isn't loaded for a moment")
+	w.needs = "stamina"
+	tick("and is back")
+	w.needs = "stamina,class"
+	w.heroes = append(w.heroes, Hero{ID: "bram", Name: "Bram", PlayerID: "devin", Missing: []Need{{"class", "class"}}})
+	tick("a longer list finds another old gap")
+	tick("hours later")
 }
 
 func TestRemindTellsOnlyThatPlayerOnceADay(t *testing.T) {

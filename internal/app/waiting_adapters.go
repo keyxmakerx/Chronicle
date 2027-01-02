@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -141,6 +144,19 @@ func (a *waitingHeroes) Unready(ctx context.Context, campaignID string, v waitin
 	return out, nil
 }
 
+// Needs is a fingerprint of the package's list.
+func (a *waitingHeroes) Needs(ctx context.Context, campaignID string) string {
+	needs := a.needs.screen(ctx, campaignID).HeroNeeds()
+	if len(needs) == 0 {
+		return ""
+	}
+	h := sha256.New()
+	for _, n := range needs {
+		_, _ = fmt.Fprintln(h, n.Field)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // Mine reads only the heroes userID owns, and of those only what the page
 // itself shows that player.
 func (a *waitingHeroes) Mine(ctx context.Context, campaignID, userID string) ([]waiting.Hero, error) {
@@ -157,14 +173,22 @@ func (a *waitingHeroes) Mine(ctx context.Context, campaignID, userID string) ([]
 	for i := range list {
 		e := &list[i]
 		et := types.of(ctx, e.EntityTypeID)
-		if et == nil || e.CampaignID != campaignID || !e.IsOwnedBy(userID) {
+		if e.CampaignID != campaignID || !e.IsOwnedBy(userID) {
 			continue
+		}
+		// A hero that could not be read isn't one that was fixed.
+		if et == nil {
+			return nil, fmt.Errorf("page type %d of hero %s not read", e.EntityTypeID, e.ID)
 		}
 		declared := hasField(et)
 		if len(lacks(needs, e.FieldsData, declared)) == 0 {
 			continue
 		}
-		if ep, err := a.pages.CheckEntityAccess(ctx, e.ID, int(campaigns.RolePlayer), userID); err != nil || ep == nil || !ep.CanView {
+		ep, err := a.pages.CheckEntityAccess(ctx, e.ID, int(campaigns.RolePlayer), userID)
+		if err != nil {
+			return nil, err
+		}
+		if ep == nil || !ep.CanView {
 			continue
 		}
 		kept := map[string]bool{}

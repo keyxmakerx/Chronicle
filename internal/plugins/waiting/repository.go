@@ -24,9 +24,11 @@ type Repository interface {
 	// Rang records a ring and reports whether it is the first, so two servers
 	// or two ticks never send one twice.
 	Rang(ctx context.Context, campaignID, userID, key string, at time.Time) (bool, error)
-	// Started is when the campaign was first looked at; first is true when
-	// that is now.
-	Started(ctx context.Context, campaignID string, now time.Time) (at time.Time, first bool, err error)
+	// Started is when the campaign was first looked at, which is now when it
+	// never was, and the hero needs its players' pages were last counted for.
+	Started(ctx context.Context, campaignID string, now time.Time) (at time.Time, needs string, err error)
+	// Counted records the needs every player's heroes were just looked at for.
+	Counted(ctx context.Context, campaignID, needs string) error
 }
 
 type sqlRepository struct{ db *sql.DB }
@@ -110,18 +112,23 @@ func (r *sqlRepository) Rang(ctx context.Context, campaignID, userID, key string
 	return n > 0, err
 }
 
-func (r *sqlRepository) Started(ctx context.Context, campaignID string, now time.Time) (time.Time, bool, error) {
+func (r *sqlRepository) Started(ctx context.Context, campaignID string, now time.Time) (time.Time, string, error) {
 	var at time.Time
-	err := r.db.QueryRowContext(ctx, `SELECT started_at FROM waiting_started WHERE campaign_id = ?`, campaignID).Scan(&at)
+	var needs string
+	err := r.db.QueryRowContext(ctx, `SELECT started_at, needs FROM waiting_started WHERE campaign_id = ?`, campaignID).Scan(&at, &needs)
 	if err == nil {
-		return at, false, nil
+		return at, needs, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return at, false, fmt.Errorf("read waiting start: %w", err)
+		return at, "", fmt.Errorf("read waiting start: %w", err)
 	}
 	at = now.UTC().Truncate(time.Second)
-	return at, true, r.exec(ctx, "record waiting start",
+	return at, "", r.exec(ctx, "record waiting start",
 		`INSERT IGNORE INTO waiting_started (campaign_id, started_at) VALUES (?, ?)`, campaignID, at)
+}
+
+func (r *sqlRepository) Counted(ctx context.Context, campaignID, needs string) error {
+	return r.exec(ctx, "record waiting needs", `UPDATE waiting_started SET needs = ? WHERE campaign_id = ?`, needs, campaignID)
 }
 
 func (r *sqlRepository) ToldIn(ctx context.Context, userID string) ([]string, error) {

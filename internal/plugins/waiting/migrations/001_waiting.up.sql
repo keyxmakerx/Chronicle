@@ -30,9 +30,12 @@ CREATE TABLE IF NOT EXISTS waiting_rings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- When each campaign was first looked at. Nothing older than this rings.
+-- needs says which list of hero needs the players' pages were counted for: a
+-- new list, such as a package update brings, makes no player's old gap news.
 CREATE TABLE IF NOT EXISTS waiting_started (
     campaign_id CHAR(36) NOT NULL,
     started_at  DATETIME NOT NULL,
+    needs       CHAR(64) NOT NULL DEFAULT '',
     PRIMARY KEY (campaign_id),
     CONSTRAINT fk_waiting_started_campaign FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
