@@ -8271,6 +8271,11 @@ func (a *App) RegisterRoutes() {
 		}); ok {
 			d.SetSceneDirectory(scenes)
 		}
+		if d, ok := encounterSvc.(interface {
+			SetMonsterDirectory(encounters.MonsterDirectory)
+		}); ok {
+			d.SetMonsterDirectory(encountersMonsterAdapter{repo: foundryMonsterRepo, matcher: foundryMatcher})
+		}
 		if r, ok := runSvc.(interface {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {

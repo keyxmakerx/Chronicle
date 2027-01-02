@@ -878,3 +878,49 @@ func publishFightChanged(bus ws.EventBus, campaignID string) {
 	msg.Sources = []string{ws.BrowserSource}
 	bus.Publish(msg)
 }
+
+// encountersMonsterAdapter implements encounters.MonsterDirectory over the
+// list the GM's Foundry client reported.
+type encountersMonsterAdapter struct {
+	repo syncapi.FoundryMonsterRepository
+	// matcher says which creature pages are which monsters.
+	matcher *syncapi.FoundryMatcher
+}
+
+var _ encounters.MonsterDirectory = encountersMonsterAdapter{}
+
+func (a encountersMonsterAdapter) Monsters(ctx context.Context, campaignID string, names, pageIDs []string) (map[string]encounters.MonsterFigures, error) {
+	out := map[string]encounters.MonsterFigures{}
+	list, err := a.repo.Get(ctx, campaignID)
+	if err != nil || list == nil {
+		return out, err
+	}
+	want := make(map[string]bool, len(names))
+	for _, n := range names {
+		want[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	inWorld := map[string]bool{}
+	for _, m := range list.Monsters {
+		k := strings.ToLower(strings.TrimSpace(m.Name))
+		// Foundry places a world actor before a compendium entry.
+		if _, have := out[k]; !want[k] || inWorld[k] || (have && m.Pack != "") {
+			continue
+		}
+		inWorld[k] = m.Pack == ""
+		ev, _ := monsterEV(m)
+		out[k] = encounters.MonsterFigures{Level: m.Level, Organization: m.Organization, EV: ev}
+	}
+	if len(pageIDs) == 0 || a.matcher == nil {
+		return out, nil
+	}
+	all, err := a.matcher.All(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range all.Matches {
+		if c.Monster != nil && c.State == syncapi.MatchMatched && slices.Contains(pageIDs, c.EntityID) {
+			out[c.EntityID] = encounters.MonsterFigures{Level: c.Monster.Level, Organization: c.Monster.Organization, EV: c.Monster.EV}
+		}
+	}
+	return out, nil
+}

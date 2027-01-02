@@ -231,6 +231,9 @@ func (s *service) Report(ctx context.Context, campaignID string, in ReportInput)
 	dice := append([]Die(nil), in.Dice...)
 	markCrits(s.critRules(ctx, campaignID), dice, runGroups(dice), tags)
 	outcome := markPair(s.pairRoll(ctx, campaignID, tags), dice)
+	if outcome == "" {
+		outcome = clip(in.Outcome, OutcomeMax)
+	}
 	name := clip(in.RollerName, NameMax)
 	if name == "" {
 		name = "Someone in Foundry"

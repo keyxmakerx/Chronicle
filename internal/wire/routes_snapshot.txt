@@ -1184,6 +1184,7 @@ POST	/campaigns/:id/dm-screen/reveal/:eid	session	plugins/dmscreen.(*Handler).Re
 POST	/campaigns/:id/dm-screen/time	session	plugins/dmscreen.(*Handler).StepTime	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireCapability
 GET	/campaigns/:id/edit	session	plugins/campaigns.(*Handler).EditForm	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
 GET	/campaigns/:id/effect-looks	session	plugins/campaigns.(*Handler).EffectLooksJSON	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess > plugins/campaigns.RequireRole
+GET	/campaigns/:id/encounter-monsters	session	plugins/encounters.(*Handler).Monsters	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 DELETE	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHandler).End	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 GET	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHandler).Current	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess
 POST	/campaigns/:id/encounter-practice	session	plugins/encounters.(*PracticeHandler).Start	plugins/auth.RequireAuth > plugins/campaigns.RequireCampaignAccess

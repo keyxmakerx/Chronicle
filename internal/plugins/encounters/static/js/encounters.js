@@ -9,7 +9,9 @@
  *
  * A game system can add its own panel (Draw Steel's encounter budget): the
  * builder fires `chronicle:encounter-draft` on document after every change,
- * with the draft and an empty element the system may fill.
+ * with the draft and an empty element the system may fill. A creature that
+ * Foundry has, by its page's match or its typed name, carries `foundry`:
+ * {level, organization, ev}.
  *
  * Stages say when something changes mid-fight. The form choices for a
  * creature belong to the game system, so the builder asks for them with
@@ -50,6 +52,22 @@
   function intIn(v, lo, hi, dflt) {
     v = parseInt(v, 10);
     return isNaN(v) ? dflt : Math.max(lo, Math.min(hi, v));
+  }
+
+  // monsterKey is how Foundry's figures for a creature are looked up: its
+  // page, or the lower-case name of one typed by hand.
+  function monsterKey(c) {
+    return c.entityId || String(c.name || '').trim().toLowerCase();
+  }
+
+  // withFoundry copies the rows, giving each creature what Foundry says of
+  // the monster it is there.
+  function withFoundry(rows, monsters) {
+    return clone(rows).map(function (c) {
+      var m = monsters[monsterKey(c)];
+      if (m) c.foundry = m;
+      return c;
+    });
   }
 
   function newStage() {
@@ -546,7 +564,8 @@
     addVersion: addVersion, removeVersion: removeVersion, setVersionName: setVersionName, setPick: setPick,
     keepRow: keepRow, setVersionCount: setVersionCount, versionCount: versionCount, addVersionRow: addVersionRow,
     setVersionRow: setVersionRow, removeVersionRow: removeVersionRow, versionTotal: versionTotal, pickedLine: pickedLine,
-    canSwitch: canSwitch, setKind: setKind, addShow: addShow, setShow: setShow, removeShow: removeShow, moveShow: moveShow
+    canSwitch: canSwitch, setKind: setKind, addShow: addShow, setShow: setShow, removeShow: removeShow, moveShow: moveShow,
+    monsterKey: monsterKey, withFoundry: withFoundry
   };
 
   if (typeof Chronicle === 'undefined' || typeof document === 'undefined') return;
@@ -599,7 +618,7 @@
         el: el, cfg: cfg, id: 'enc' + (++mounted), list: [], canEdit: false,
         open: null, draft: null, saving: Promise.resolve(), timer: null, status: '', statusErr: false,
         heroes: null, creatureTypes: null, drawer: null, opener: null, formsMap: null, formsKey: '',
-        statBlocks: [], folds: {}
+        statBlocks: [], folds: {}, monsters: Object.create(null)
       };
       el.classList.add('enc');
       el._enc = S;
@@ -864,15 +883,36 @@
     }).catch(function (err) { setStatus(S, err.message, true); });
   }
 
+  // askMonsters reads Foundry's figures for the creatures, each one once, and
+  // tells the system again when some arrive. A failed read is tried again at
+  // the next change.
+  function askMonsters(S) {
+    var keys = [], ask = [];
+    S.draft.creatures.forEach(function (c) {
+      var k = monsterKey(c);
+      if (!k || k in S.monsters) return;
+      S.monsters[k] = null;
+      keys.push(k);
+      ask.push((c.entityId ? 'page=' : 'name=') + encodeURIComponent(k));
+    });
+    if (!keys.length) return;
+    api(S, 'GET', base(S) + '/encounter-monsters?' + ask.join('&')).then(function (v) {
+      var got = (v && v.monsters) || {}, any = false;
+      keys.forEach(function (k) { if (got[k]) { S.monsters[k] = got[k]; any = true; } });
+      if (any && S.draft) tellSystemLater(S);
+    }).catch(function () { keys.forEach(function (k) { delete S.monsters[k]; }); });
+  }
+
   // tellSystem lets a game system add its panel (an encounter budget) to the
   // slot. A system that listens late still gets the next change.
   function tellSystem(S, slot) {
     var d = S.draft;
+    askMonsters(S);
     try {
       document.dispatchEvent(new CustomEvent('chronicle:encounter-draft', {
         detail: {
           campaignId: S.cfg.campaignId,
-          encounter: { id: d.id, name: d.name, heroes: clone(d.heroes), creatures: clone(d.creatures), stages: clone(d.stages) },
+          encounter: { id: d.id, name: d.name, heroes: clone(d.heroes), creatures: withFoundry(d.creatures, S.monsters), stages: clone(d.stages) },
           slot: slot
         }
       }));

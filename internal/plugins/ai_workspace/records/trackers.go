@@ -110,7 +110,10 @@ type TrackerLogLine struct {
 	Op         string
 	Amount     int
 	Note, When string
-	Struck     bool
+	// By says what made the change: a rule's name, a player's, or "" for the
+	// Director's own hand.
+	By     string
+	Struck bool
 }
 
 // TrackerPlayer is a player a tracker is shown to; CanChange lets them change
@@ -856,6 +859,11 @@ func (run *lookupRun) trackersLookup(page string) (LookupAnswer, error) {
 				l := fmt.Sprintf("  - %s %d", e.Op, e.Amount)
 				if e.When != "" {
 					l += " on " + e.When
+				}
+				if e.By != "" {
+					l += " by " + e.By
+				} else {
+					l += " by hand"
 				}
 				if e.Note != "" {
 					l += ": " + e.Note

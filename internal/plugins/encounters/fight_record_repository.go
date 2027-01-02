@@ -33,10 +33,12 @@ type FightRow struct {
 }
 
 // FightFilter narrows a read of the log. Name is part of a fight's name; Day
-// is a UTC day, matched on the start time. Empty fields match everything.
+// is a UTC day, matched on the start time, and From and To, when both are set,
+// a span it must start in. Empty fields match everything.
 type FightFilter struct {
-	Name string
-	Day  time.Time
+	Name     string
+	Day      time.Time
+	From, To time.Time
 }
 
 // FightRecordRepository is the persistence boundary for fight records.
@@ -158,6 +160,10 @@ func (s *sqlFightRecordRepository) Find(ctx context.Context, campaignID string, 
 		day := time.Date(f.Day.Year(), f.Day.Month(), f.Day.Day(), 0, 0, 0, 0, time.UTC)
 		q += ` AND started_at >= ? AND started_at < ?`
 		args = append(args, day, day.AddDate(0, 0, 1))
+	}
+	if !f.From.IsZero() && !f.To.IsZero() {
+		q += ` AND started_at >= ? AND started_at < ?`
+		args = append(args, f.From.UTC(), f.To.UTC())
 	}
 	q += ` ORDER BY started_at DESC, id DESC LIMIT ?`
 	args = append(args, limit)
