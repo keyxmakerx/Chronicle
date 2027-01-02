@@ -188,8 +188,9 @@ func grantAnswer(g heroGrant, names []string) ([]string, error) {
 	if label == "" {
 		label = "a pick"
 	}
-	if len(names) != g.Count {
-		return nil, apperror.NewBadRequest(fmt.Sprintf("%s gives %d %s choices; choose exactly that many", label, g.Count, g.Kind))
+	// Fewer is fine: the hero is made, and the sheet says what is left.
+	if len(names) > g.Count {
+		return nil, apperror.NewBadRequest(fmt.Sprintf("%s gives %d %s choices; choose no more than that", label, g.Count, g.Kind))
 	}
 	seen := map[string]bool{}
 	var out []string

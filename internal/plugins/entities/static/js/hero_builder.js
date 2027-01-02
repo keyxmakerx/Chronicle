@@ -622,7 +622,7 @@
     var h = this.heroById(p.hero), st = this.stepByKey(p.key), c = index != null ? st.choices[index] : null;
     if (!h || !st) return;
     var ed = new Own.Editor({
-      campaignId: this.el.getAttribute('data-campaign-id'), csrf: this.csrf, step: st, entry: c, forId: h.id,
+      campaignId: this.el.getAttribute('data-campaign-id'), csrf: this.csrf, steps: this.plan.steps, step: st, entry: c, forId: h.id,
       onSaved: function (e, mode, isNew) { self.ownSaved(h, st, e, mode, isNew); }
     });
     this.endOwn();

@@ -159,6 +159,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.GET("/characters/new", h.NewHero, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.GET("/characters/new/plan", h.HeroPlanAPI, campaigns.RequireRole(campaigns.RolePlayer), middleware.RulesGzip())
 	cg.GET("/characters/new/terms", h.HeroTermsAPI, campaigns.RequireRole(campaigns.RolePlayer))
+	cg.POST("/characters/new/preview", h.HeroPreviewAPI, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.POST("/characters/new", h.CreateHero, campaigns.RequireRole(campaigns.RolePlayer))
 	cg.GET("/characters/entries", h.OwnEntries, campaigns.RequireRole(campaigns.RolePlayer))
 	// Practice heroes: saved creator results that are not pages. Each handler

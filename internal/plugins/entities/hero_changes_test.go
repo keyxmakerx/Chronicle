@@ -616,16 +616,16 @@ func TestHeroChangeWindow_From(t *testing.T) {
 func TestHeroBuildPatch(t *testing.T) {
 	had := map[string]any{"ancestry": "Dwarf", "might": float64(2), "career": "Sailor"}
 	built := map[string]any{"ancestry": "Dwarf", "might": 2, "career": "Soldier", "gm_secret": "x"}
-	got := heroBuildPatch(had, built, map[string]bool{"gm_secret": true})
+	got := heroBuildPatch(had, built, map[string]bool{"gm_secret": true}, nil)
 	if len(got) != 1 || got["career"] != "Soldier" {
 		t.Fatalf("got %v", got)
 	}
 	// Skills picked on the sheet stay; the build only adds.
-	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak","Climb"]`}, map[string]any{"skills_json": `["sneak","Psionics"]`}, nil)
+	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak","Climb"]`}, map[string]any{"skills_json": `["sneak","Psionics"]`}, nil, nil)
 	if got["skills_json"] != `["Sneak","Climb","Psionics"]` {
 		t.Fatalf("got %v", got)
 	}
-	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak"]`}, map[string]any{"skills_json": `["sneak"]`}, nil)
+	got = heroBuildPatch(map[string]any{"skills_json": `["Sneak"]`}, map[string]any{"skills_json": `["sneak"]`}, nil, nil)
 	if len(got) != 0 {
 		t.Fatalf("an unchanged list was sent: %v", got)
 	}

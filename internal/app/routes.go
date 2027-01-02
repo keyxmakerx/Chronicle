@@ -3541,7 +3541,8 @@ func (a *App) RegisterRoutes() {
 			{Name: "standing", Scripts: []string{"js/standing.js"}},
 			{Name: entities.FamilyTreeWidgetName, Scripts: []string{"js/family_tree.js"}},
 			{Name: "hero-builder", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_builder.js"}},
-			{Name: "hero-creator", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_stage.js", "js/hero_creator.js"}},
+			{Name: "hero-creator", Scripts: []string{"js/hero_rules_lines.js", "js/hero_borders.js", "js/hero_border_picker.js", "js/own_entry_editor.js", "js/hero_stage.js", "js/hero_portrait.js", "js/hero_burst.js", "js/hero_hands_drag.js", "js/hero_hands.js", "js/hero_creator.js"}},
+			{Name: "hero-portrait", Scripts: []string{"js/hero_portrait.js"}},
 			{Name: "hero-tryout", Scripts: []string{"js/hero_tryout.js"}},
 			{Name: "hero-looks", Scripts: []string{"js/hero_borders.js", "js/hero_border_picker.js", "js/hero_workshop.js", "js/hero_looks.js"}},
 			{Name: "effect-looks", Scripts: []string{"js/effect_looks.js"}},
@@ -6734,6 +6735,7 @@ func (a *App) RegisterRoutes() {
 	// AI Import's review warns about hero values the creator would refuse.
 	aiWorkspaceHandler.SetHeroPicks(heroPickChecker{planner: heroPlannerAdapter{choices: characterChoiceSvc}})
 	entityHandler.SetVisitorPlanner(heroPlannerAdapter{choices: characterChoiceSvc})
+	entityHandler.SetHeroPictures(heroPicturesAdapter{manifest: manifestFor})
 	entityHandler.SetHeroTerms(heroTermsAdapter{choices: characterChoiceSvc})
 	// A player's Foundry edit is judged with the same plan the web door uses.
 	syncAPIHandler.SetHeroPlanner(heroPlannerAdapter{choices: characterChoiceSvc})

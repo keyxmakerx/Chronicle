@@ -61,7 +61,9 @@ func (a *npcStandInAdapter) StandIns(ctx context.Context, campaignID string, car
 				page.FieldsData = nil
 			}
 		}
-		if s := entities.StandInFor(page, typesByID[c.TypeID], byPage[c.ID], dmTeam); s != nil {
+		// The list takes hidden fields off its cards first (npcFieldHider), those
+		// the page's layout keeps included, so there is nothing left to keep.
+		if s := entities.StandInFor(page, typesByID[c.TypeID], byPage[c.ID], entities.KeptParts{}, dmTeam); s != nil {
 			out[c.ID] = npcs.StandIn{MediaPath: s.ImagePath, StaticPath: s.FigurePath()}
 		}
 	}

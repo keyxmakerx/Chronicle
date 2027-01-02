@@ -75,6 +75,9 @@ type Choice struct {
 	// overlay ran.
 	Origin    string `json:"origin,omitempty"`
 	StandsFor string `json:"standsFor,omitempty"`
+	// StandsForName is that standard entry's printed name, which the package's
+	// own suggestions still use.
+	StandsForName string `json:"-"`
 	// ToldRecently marks a campaign entry the players were told changed
 	// within the last two weeks (ToldWindow).
 	ToldRecently bool `json:"toldRecently,omitempty"`

@@ -443,6 +443,7 @@ button.hc-char:active { transform: scale(.97); }
 .hc-fin .hc-note { font-size: 14px; }
 .hc-error { margin: 0; padding: 10px 12px; border-radius: var(--hc-radius); border: var(--hc-edge) solid var(--hc-danger); color: var(--hc-danger); font-size: 15px; }
 .hc-error[hidden] { display: none; }
+.hc .hc-error.is-saved { border-color: var(--hc-line); color: var(--hc-text); }
 
 /* the card in flight */
 .hc-ghost { position: absolute; z-index: 8; pointer-events: none; overflow: hidden; border-radius: var(--hc-radius-lg); border: var(--hc-edge) solid var(--hc-accent); background-color: var(--hc-surface); background-image: var(--hc-texture); box-shadow: var(--hc-lift); }

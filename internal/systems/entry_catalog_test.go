@@ -222,7 +222,7 @@ func TestCatalog_TwoDwarfsTied(t *testing.T) {
 		for _, c := range pick {
 			if c.Name == "Dwarf" {
 				dwarfs++
-				if c.Origin != OriginRewritten || c.StandsFor != "dwarf" || c.Source != ChoiceSourceCampaign {
+				if c.Origin != OriginRewritten || c.StandsFor != "dwarf" || c.StandsForName != "Dwarf" || c.Source != ChoiceSourceCampaign {
 					t.Fatalf("pick row: %+v", c)
 				}
 			}

@@ -120,12 +120,22 @@ func (s *service) respiteDef(ctx context.Context, campaignID string) *systems.Re
 
 // wholeField reads a sheet value as a whole number from 0.
 func wholeField(fields map[string]any, key string) (int, bool) {
+	n, ok := signedField(fields, key)
+	if n < 0 {
+		return 0, false
+	}
+	return n, ok
+}
+
+// signedField reads a sheet value as a whole number that may be below 0, as
+// a dying hero's Stamina is.
+func signedField(fields map[string]any, key string) (int, bool) {
 	t, ok := fieldText(fields, key)
 	if !ok {
 		return 0, false
 	}
 	f, err := strconv.ParseFloat(t, 64)
-	if err != nil || f < 0 || f > maxRespiteNumber || f != float64(int(f)) {
+	if err != nil || f < -maxRespiteNumber || f > maxRespiteNumber || f != float64(int(f)) {
 		return 0, false
 	}
 	return int(f), true
@@ -137,7 +147,7 @@ func wholeField(fields map[string]any, key string) (int, bool) {
 func heroRespite(def *systems.RespiteDef, fields map[string]any) (patch map[string]any, before, after map[string]int, words []string) {
 	patch, before, after = map[string]any{}, map[string]int{}, map[string]int{}
 	for _, r := range def.Refill {
-		cur, ok1 := wholeField(fields, r.Current)
+		cur, ok1 := signedField(fields, r.Current)
 		top, ok2 := wholeField(fields, r.Max)
 		if !ok1 || !ok2 {
 			continue
@@ -334,7 +344,11 @@ func (s *service) UndoRespite(ctx context.Context, campaignID string, v Viewer, 
 	if def == nil || s.src.Respite == nil || s.src.Party == nil {
 		return nil, apperror.NewNotFound("this game system has no respite")
 	}
-	return s.undoWrites(ctx, campaignID, v, undo, respiteGroups(def))
+	refills := map[string]bool{}
+	for _, r := range def.Refill {
+		refills[r.Current] = true
+	}
+	return s.undoWrites(ctx, campaignID, v, undo, respiteGroups(def), refills)
 }
 
 // undoWrites puts back numbers written to heroes' sheets, a group of keys
@@ -342,8 +356,8 @@ func (s *service) UndoRespite(ctx context.Context, campaignID string, v Viewer, 
 // together or not at all, or Undo could lose or double the banked amount.
 // Only the groups' keys are touched, only for heroes in the party, and a
 // group with a number someone changed since is kept whole, so Undo never
-// wipes a later edit.
-func (s *service) undoWrites(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo, groups [][]string) (*UndoRespiteResult, error) {
+// wipes a later edit. Only a key in signed may go back to below 0.
+func (s *service) undoWrites(ctx context.Context, campaignID string, v Viewer, undo []RespiteUndo, groups [][]string, signed map[string]bool) (*UndoRespiteResult, error) {
 	if len(undo) > maxRespiteUndo {
 		return nil, apperror.NewBadRequest("too many heroes in one undo")
 	}
@@ -374,7 +388,7 @@ func (s *service) undoWrites(ctx context.Context, campaignID string, v Viewer, u
 				}
 				written = true
 				cur, ok := wholeField(h.Fields, k)
-				if !ok || cur != now || was < 0 || was > maxRespiteNumber {
+				if !ok || cur != now || was < 0 && !signed[k] || was < -maxRespiteNumber || was > maxRespiteNumber {
 					still = false
 				}
 				back[k] = was
@@ -493,7 +507,7 @@ func (s *service) UndoAward(ctx context.Context, campaignID string, v Viewer, un
 	if def == nil || s.src.Respite == nil || s.src.Party == nil {
 		return nil, apperror.NewNotFound("this game system has no award")
 	}
-	return s.undoWrites(ctx, campaignID, v, undo, [][]string{{def.Field}})
+	return s.undoWrites(ctx, campaignID, v, undo, [][]string{{def.Field}}, nil)
 }
 
 // respiteGroups is the sheet keys the respite writes, grouped as they

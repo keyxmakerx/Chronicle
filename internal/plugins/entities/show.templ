@@ -544,7 +544,7 @@ templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bo
 			data-csrf-token={ csrfToken }
 			data-standin
 		>
-			<img src={ standInSrc(ctx, entity.StandIn) } alt={ entity.Name } class="w-full h-56 object-cover"/>
+			@standInImage(entity)
 			<span class="standin-mark">
 				{ standInLabel(entity.StandIn) }
 				if len(entity.StandIn.Others) > 0 {
@@ -558,6 +558,18 @@ templ standInPicture(cc *campaigns.CampaignContext, entity *Entity, canChange bo
 				}
 			</span>
 			<button type="button" class="fx-chip is-corner" data-pick aria-label="Add a picture of its own"><i class="fa-solid fa-camera word-ic"></i> Add its own</button>
+		</div>
+	} else {
+		@standInImage(entity)
+	}
+}
+
+// standInImage draws the stand-in. A hero's moves (hero_portrait.js), over the
+// still that stays for a browser that can't.
+templ standInImage(entity *Entity) {
+	if entity.StandIn.Hero != nil {
+		<div class="hero-portrait w-full h-56" data-widget="hero-portrait" data-picture={ heroPictureJSON(entity.StandIn.Hero) }>
+			<img src={ entity.StandIn.Hero.URL } alt={ entity.Name } class="w-full h-full object-cover"/>
 		</div>
 	} else {
 		<img src={ standInSrc(ctx, entity.StandIn) } alt={ entity.Name } class="w-full h-56 object-cover"/>
