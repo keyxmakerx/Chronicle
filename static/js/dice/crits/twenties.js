@@ -215,7 +215,7 @@ var starsEcho = echoStage(function (x) {
 // ---- Crystals: faceted shards that grow out of the table, coloured from inside.
 function crystals(x, n, color, glow) {
   var geo = new T.OctahedronGeometry(1, 0); geo.scale(0.36, 1, 0.36); geo.translate(0, 0.8, 0);
-  var mat = new T.MeshPhysicalMaterial({ color: color, emissive: glow, emissiveIntensity: 0.6, roughness: 0.08, metalness: 0, transmission: 0.35, thickness: 0.8, ior: 1.5, clearcoat: 1, envMapIntensity: 1.8, flatShading: true });
+  var mat = new T.MeshPhysicalMaterial({ color: color, emissive: glow, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.05, transmission: 0.2, thickness: 0.8, ior: 1.5, clearcoat: 1, envMapIntensity: 1.4, flatShading: true });
   var mesh = new T.InstancedMesh(geo, mat, n); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; x.add(mesh);
   var M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3();
   for (var i = 0; i < n; i++) { M.makeScale(0, 0, 0); mesh.setMatrixAt(i, M); }
@@ -223,7 +223,7 @@ function crystals(x, n, color, glow) {
 }
 // Geode: the table splits into a ring of amethyst that lifts the die up on a crystal throne.
 var geode = stage({ sub: 'GEODE', color: '#e2c4ff', ink: '#f4e8ff', key: '#b47aff', build: function (x) {
-  var c = x.c, s = x.s, N = 46, cr = crystals(x, N, '#b98aff', '#5a1ab0'), list = [];
+  var c = x.c, s = x.s, N = 46, cr = crystals(x, N, '#8a3aff', '#4a0aa0'), list = [];
   for (var i = 0; i < N; i++) { var a = rnd() * 6.283, inner = i < 10, r = (inner ? 0.2 + rnd() * 0.6 : 1.1 + rnd() * 1.6) * s;
     list.push({ p: new T.Vector3(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r), d: new T.Vector3(Math.cos(a) * (inner ? 0.15 : 0.35 + rnd() * 0.5), 1, Math.sin(a) * (inner ? 0.45 : 0.35 + rnd() * 0.5)).normalize(), len: (inner ? 0.42 : (0.6 + rnd() * 1.3) * (i % 6 === 0 ? 2.2 : 1)) * s, w: (inner ? 0.55 : (0.25 + rnd() * 0.25) * (i % 6 === 0 ? 1.8 : 1)) * s, at: (inner ? 0 : r / s * 0.12) + rnd() * 0.1 }); }
   var sh = x.add(shade(8 * s, '#08020e')); sh.position.set(c.x, 0.003, c.z);
@@ -234,8 +234,8 @@ var geode = stage({ sub: 'GEODE', color: '#e2c4ff', ink: '#f4e8ff', key: '#b47af
     list.forEach(function (q, i) { var g = backOut(clamp01((e - q.at) / 0.4)) * x.k; cr.put(i, q.p, q.d, q.len * g, q.w * Math.min(1, g)); }); cr.done();
     x.die.group.position.y = x.rest + 0.75 * s * backOut(clamp01(e / 0.45)) * x.k;
     x.die.group.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromAxisAngle(UP, 0.5 * smooth(0, 3, e)));
-    cr.mesh.material.emissiveIntensity = 0.5 + 0.25 * Math.sin(x.t * 2.2);
-    sh.material.opacity = 0.7 * x.night; glow.material.opacity = 0.35 * x.night; x.key.position.set(c.x + 0.2 * s, 1.0 * s, c.z + 0.3 * s); x.key.intensity = 20 * x.night * (0.9 + 0.1 * Math.sin(x.t * 1.6));
+    cr.mesh.material.emissiveIntensity = 0.28 + 0.12 * Math.sin(x.t * 2.2);
+    sh.material.opacity = 0.7 * x.night; glow.material.opacity = 0.35 * x.night; x.key.position.set(c.x + 0.4 * s, 2.8 * s, c.z + 0.6 * s); x.key.intensity = 22 * x.night * (0.9 + 0.1 * Math.sin(x.t * 1.6));
     if (e > 0) x.once('c', function () { x.fx(spray(x.st, { n: 90, colors: ['#f0e0ff', '#b47aff'], size: s * 0.05, life: [0.8, 1.8], drag: 1.2, g: 1, blend: 'add',
       spawn: function (j, r) { var a = r() * 6.283, v = (1 + r() * 2.5) * s; return { p: [c.x, 0.3 * s, c.z], v: [Math.cos(a) * v, (1.5 + r() * 2.5) * s, Math.sin(a) * v] }; } })); });
     tintDie(x.die, '#a060ff', 0.08 * x.night);
@@ -243,7 +243,7 @@ var geode = stage({ sub: 'GEODE', color: '#e2c4ff', ink: '#f4e8ff', key: '#b47af
 } });
 // Another 20: crystals sprout in a path from the throne to it, and a pillar grows under it and lifts it too.
 var geodeEcho = echoStage(function (x) {
-  var s = x.s, N = 24, cr = crystals(x, N, '#b98aff', '#5a1ab0'), list = [], from = new T.Vector3(x.gc.x, 0, x.gc.z);
+  var s = x.s, N = 24, cr = crystals(x, N, '#8a3aff', '#4a0aa0'), list = [], from = new T.Vector3(x.gc.x, 0, x.gc.z);
   for (var i = 0; i < N; i++) { var u = i < 18 ? (i + 1) / 19 : 1, P = from.clone().lerp(new T.Vector3(x.p0.x, 0, x.p0.z), u).addScaledVector(x.side, (rnd() - 0.5) * 0.9 * s);
     if (i >= 18) { var a = rnd() * 6.283; P = new T.Vector3(x.p0.x + Math.cos(a) * 0.3 * s, 0, x.p0.z + Math.sin(a) * 0.3 * s); }
     list.push({ p: P, d: new T.Vector3((rnd() - 0.5) * 0.6, 1, (rnd() - 0.5) * 0.6).normalize(), len: (i >= 18 ? 0.34 : 0.3 + rnd() * 0.5) * s, w: (i >= 18 ? 0.45 : 0.15 + rnd() * 0.12) * s, at: i >= 18 ? 0.75 : u * 0.7 }); }
@@ -271,10 +271,16 @@ function shaft(x, rTop, rBot, h, color) {
 var dawn = stage({ sub: 'DAWN HALO', color: '#ffe6a8', ink: '#fff6dc', key: '#ffe2a0', build: function (x) {
   var c = x.c, s = x.s, sh = shaft(x, 1.6 * s, 1.5 * s, 12 * s, '#ffd78a'), core = shaft(x, 0.8 * s, 0.75 * s, 12 * s, '#fff2d0');
   sh.position.set(c.x, 0, c.z); core.position.set(c.x, 0, c.z);
-  var halo = x.add(new T.Mesh(new T.TorusGeometry(0.85 * s, 0.07 * s, 12, 64), new T.MeshStandardMaterial({ color: '#ffd36a', emissive: '#ffc04a', emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.3 })));
+  // The halo is a solid gold ring wider than the die, so from above it frames the die instead of covering
+  // it; its glow stays a thin band on the ring, never a wash over the number.
+  var halo = x.add(new T.Mesh(new T.TorusGeometry(1.2 * s, 0.09 * s, 14, 72), new T.MeshStandardMaterial({ color: '#ffcf5a', emissive: '#ffb83a', emissiveIntensity: 1.6, metalness: 0.8, roughness: 0.22 })));
   halo.rotation.x = Math.PI / 2; halo.castShadow = true;
-  var hg = x.add(glowSprite('#ffd890', 3.2 * s));
-  var pool = x.add(decal(spriteTex(T), 5.5 * s, true)); pool.material.color.set('#ffcf7a'); pool.position.set(c.x, 0.006, c.z);
+  var band = x.add(new T.Mesh(new T.TorusGeometry(1.2 * s, 0.22 * s, 8, 72), addMat({ color: '#ffd890', opacity: 0 }))); band.rotation.x = Math.PI / 2;
+  // Sparks that run round the ring.
+  var SN = 24, sp = new Float32Array(SN * 3), sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
+  var sm = new T.PointsMaterial({ map: spriteTex(T), color: '#fff4d0', size: x.st.ptSize(s * 0.14), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }); Object.assign(sm, ADD);
+  var sparks = x.add(new T.Points(sg, sm)); sparks.frustumCulled = false;
+  var pool = x.add(decal(spriteTex(T), 3.6 * s, true)); pool.material.color.set('#ffcf7a'); pool.position.set(c.x, 0.006, c.z);
   var sh2 = x.add(shade(10 * s)); sh2.position.set(c.x, 0.003, c.z);
   var fe = cloud(x.st, { n: 26, tex: PIC.feather, color: '#fff6e6', add: true, center: 0.5, drag: 0.4, g: -0.05 * s, fade: 0.6,
     spawn: function () { var a = rnd() * 6.283, r = rnd() * 2.2 * s; return { p: [c.x + Math.cos(a) * r, (3 + rnd() * 3) * s, c.z + Math.sin(a) * r], v: [(rnd() - 0.5) * 0.4 * s, -0.5 * s, (rnd() - 0.5) * 0.4 * s], size: (0.35 + rnd() * 0.25) * s, life: 4 + rnd() * 2, delay: rnd() * 2.5, spin: (rnd() - 0.5) * 1.2, f0: rnd() * 16, rate: 0 }; } });
@@ -291,14 +297,16 @@ var dawn = stage({ sub: 'DAWN HALO', color: '#ffe6a8', ink: '#fff6dc', key: '#ff
     sh.material.opacity = 0.3 * beam; core.material.opacity = 0.45 * beam * (0.9 + 0.1 * Math.sin(x.t * 2)); 
     var y = x.rest + 0.65 * s * up * x.k + 0.05 * s * Math.sin(x.t * 1.4) * up;
     x.die.group.position.y = y; x.die.group.quaternion.copy(x.q0).premultiply(new T.Quaternion().setFromAxisAngle(UP, 0.6 * smooth(0, 4, e)));
-    var hk = backOut(clamp01((e - 0.6) / 0.6)) * x.k; halo.position.set(c.x, y + (1.25 + 0.06 * Math.sin(x.t * 1.8)) * s, c.z); halo.scale.setScalar(Math.max(0.001, hk)); halo.rotation.z = x.t * 0.4;
-    hg.position.copy(halo.position); hg.material.opacity = 0.45 * hk;
-    pool.material.opacity = 0.55 * beam; sh2.material.opacity = 0.75 * x.night;
+    var hk = backOut(clamp01((e - 0.6) / 0.6)) * x.k; halo.position.set(c.x, y + (0.95 + 0.06 * Math.sin(x.t * 1.8)) * s, c.z); halo.scale.setScalar(Math.max(0.001, hk)); halo.rotation.z = x.t * 0.4;
+    band.position.copy(halo.position); band.scale.setScalar(Math.max(0.001, hk)); band.material.opacity = 0.16 * hk * (0.85 + 0.15 * Math.sin(x.t * 2.6));
+    for (var j = 0; j < SN; j++) { var sa = j / SN * 6.283 + x.t * (j % 2 ? 1.1 : -0.7), sr = 1.2 * s * hk + 0.04 * s * Math.sin(x.t * 5 + j); sp[j * 3] = c.x + Math.cos(sa) * sr; sp[j * 3 + 1] = halo.position.y + 0.05 * s * Math.sin(x.t * 3 + j * 1.7); sp[j * 3 + 2] = c.z + Math.sin(sa) * sr; }
+    sg.attributes.position.needsUpdate = true; sm.opacity = 0.9 * hk * smooth(0.9, 1.4, e);
+    pool.material.opacity = 0.35 * beam; sh2.material.opacity = 0.75 * x.night;
     fe.step(x.dt, x.k * smooth(0.3, 1.2, e), true);
     ms.forEach(function (q, i) { var hh = (q.h + x.t * q.v) % (5 * s), aa = q.a + x.t * q.w; V.set(Math.cos(aa) * q.r, hh, Math.sin(aa) * q.r).applyMatrix4(tilt); mp[i * 3] = c.x + V.x; mp[i * 3 + 1] = V.y; mp[i * 3 + 2] = c.z + V.z; });
     mg.attributes.position.needsUpdate = true; mm.opacity = 0.8 * beam;
-    x.key.position.set(c.x, 4 * s, c.z - 3 * s); x.key.intensity = 40 * beam;
-    tintDie(x.die, '#ffd070', 0.1 * beam);
+    x.key.position.set(c.x, 4 * s, c.z - 3 * s); x.key.intensity = 24 * beam;
+    tintDie(x.die, '#ffd070', 0.05 * beam);
   };
 } });
 // Another 20: a thinner shaft finds it, and it rises into the light beside the first.

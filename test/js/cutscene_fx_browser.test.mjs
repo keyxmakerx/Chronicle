@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { pw, chromePath, skip } from './_browser_env.mjs';
@@ -125,7 +125,7 @@ const lit = async (pg, spots) => {
 
 // Every layer on its own: its shader builds, and only its own pictures load.
 const WANT = {
-  embers: [], fog: [], rain: [], snow: [], sigil: [], letterbox: [],
+  embers: [], fog: ['paint_fog_s.webp'], rain: [], snow: ['paint_fog_s.webp'], sigil: [], letterbox: [],
   dust: ['smoke.webp'], stars: ['milky.webp'], lightning: ['storm.webp'],
   firelight: ['fire_bed.webp', 'fire_m.png', 'fire_s.webp']
 };
@@ -171,6 +171,11 @@ test('a fire out of sight still lights the screen and loads no picture of a fire
   assert.ok(await lit(pg, [[0.5, 0.97]]), 'the lower edge is lit');
   assert.deepEqual(asked, []);
   assert.deepEqual(errors, []);
+});
+
+test('every painting a scene can ask for is there, small and large', () => {
+  const names = /var PAINTS = \[([^\]]+)\]/.exec(readFileSync(new URL('../../static/js/fx/cutscene_fx.js', import.meta.url), 'utf8'))[1].match(/\w+/g);
+  for (const n of names) for (const s of ['', '_s']) assert.ok(existsSync(new URL(`../../static/js/fx/cut_tex/paint_${n}${s}.webp`, import.meta.url)), n + s);
 });
 
 test('a scene whose pictures never load plays on without them', { skip }, async (t) => {
