@@ -93,6 +93,8 @@ templ BenchesCard(b *BenchBoard) {
 		class="cbl-board"
 		hx-get={ fmt.Sprintf("/campaigns/%s/crafting/benches/live", b.CampaignID) }
 		hx-trigger="crafting-benches from:body"
+		hx-sync="this:replace"
+		hx-disinherit="hx-sync"
 		hx-swap="outerHTML"
 	>
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/crafting/css/benches_live.css") }/>
@@ -131,6 +133,8 @@ templ BenchesGone(campaignID string) {
 		class="cbl-board"
 		hx-get={ fmt.Sprintf("/campaigns/%s/crafting/benches/live", campaignID) }
 		hx-trigger="crafting-benches from:body"
+		hx-sync="this:replace"
+		hx-disinherit="hx-sync"
 		hx-swap="outerHTML"
 	>
 		<p class="dms-small">Nobody has a crafting turn. Each respite gives every project a roll.</p>

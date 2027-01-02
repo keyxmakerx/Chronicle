@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/a-h/templ"
 )
 
 type fakeTeller struct {
@@ -266,5 +268,22 @@ func TestTurnSlipMarkup(t *testing.T) {
 	h = render(&BenchTurn{Hero: "Mira", Project: "Sword", Rolls: 2, Goal: 60, Draws: true, Roll: true})
 	if strings.Contains(h, `data-crt="work"`) || !strings.Contains(h, "Draw a card") || !strings.Contains(h, "Mira’s crafting turn") || !strings.Contains(h, "2 draws ready") {
 		t.Errorf("a card draw's slip: %s", h)
+	}
+}
+
+// Two heroes can move at the same moment. A second live message that arrives
+// while the card is still reading the first must not be dropped, or the card
+// stays a step behind.
+func TestBenchesCard_ReadsAgainForEveryMove(t *testing.T) {
+	for name, card := range map[string]templ.Component{
+		"with turns": BenchesCard(&BenchBoard{CampaignID: "c"}), "with none": BenchesGone("c"),
+	} {
+		var b bytes.Buffer
+		if err := card.Render(context.Background(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), `hx-sync="this:replace"`) || !strings.Contains(b.String(), `hx-disinherit="hx-sync"`) {
+			t.Errorf("%s: a move during a read is lost: %s", name, b.String())
+		}
 	}
 }
