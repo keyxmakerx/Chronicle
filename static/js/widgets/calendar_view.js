@@ -5791,9 +5791,10 @@
       return false;
     },
 
-    // The bell in a day card's event row.
+    // The bell in a day card's event row. An answered event never asks again,
+    // so it has none.
     _bellHTML: function (e) {
-      if (!this._canSetToday() || this.cal.ask_when_day_passes === false) return '';
+      if (!this._canSetToday() || this.cal.ask_when_day_passes === false || (e.status && e.status !== 'planned')) return '';
       var on = !!e.ask_after;
       return '<button type="button" class="evbell" data-bell aria-pressed="' + on + '" aria-label="Ask me what became of ' + esc(e.name) + '" title="' + (on ? 'Asks you once its day has passed. Press to silence it.' : 'Silent. Press to be asked what became of it.') + '">' +
         (on ? '<span>Asks you</span>' : '') + '<i class="' + (on ? 'fa-solid' : 'fa-regular') + ' fa-bell" aria-hidden="true"></i></button>';

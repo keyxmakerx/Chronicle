@@ -270,6 +270,10 @@ test('the bell in the day card rings and silences an event without opening it', 
   await p.waitForSelector(bell + '[aria-pressed="false"]');
   assert.deepEqual(writes, [true, false].map((ask_after) => ({ method: 'PUT', tail: '/events/m3', body: { ask_after } })));
   assert.equal(await p.$('.evp.open'), null);
+  await p.keyboard.press('Escape');
+  await p.click('#cal5-stage .day[data-key="100_1_10"]');
+  await p.waitForSelector('.evd[data-ev="m1"]');
+  assert.equal(await p.$('.evd[data-ev="m1"] [data-bell]'), null, 'an answered event has no bell');
 });
 
 test('Tab stays inside the sheet', { skip }, async (t) => {
