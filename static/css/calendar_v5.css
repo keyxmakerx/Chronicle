@@ -424,10 +424,13 @@ html[data-theme="dark"] .calv5 {
 @media (max-width: 640px) {
   .calv5-wrap { padding: 12px 12px 32px; }
   .calv5-cards { grid-template-columns: 1fr; grid-auto-rows: 128px; gap: 12px; }
-  .calv5-tiles, .calv5-presets, .calv5-report, .calv5-rv { grid-template-columns: 1fr; }
+  .calv5-tiles, .calv5-presets, .calv5-report, .calv5-rv { grid-template-columns: minmax(0, 1fr); }
   .calv5-panel { max-width: 100% !important; }
   .calv5-brow { flex-wrap: wrap; }
   .calv5-brow input[type="text"].nm { flex-basis: 100%; }
+  /* A row that is only a name and its length stays on one line. */
+  .calv5-brow:has(> .calv5-meta):not(:has(select, .num)) { flex-wrap: nowrap; }
+  .calv5-brow:has(> .calv5-meta):not(:has(select, .num)) input[type="text"].nm { flex-basis: 0; min-width: 0; }
   .calv5-bhead { display: none; }
   .calv5-step { flex-wrap: wrap; }
 }
