@@ -40,7 +40,7 @@ type draftEnv struct {
 func newDraftEnv() *draftEnv {
 	env := &draftEnv{repo: newMemDraftRepo(), audit: &auditRecorder{}}
 	env.h = &Handler{}
-	env.h.SetCustomizeDrafts(NewCustomizeDraftService(env.repo))
+	env.h.SetCustomizeDrafts(&customizeDraftService{repo: env.repo, firstVersion: func() int { return 1 }})
 	env.h.SetAuditLogger(env.audit)
 	return env
 }

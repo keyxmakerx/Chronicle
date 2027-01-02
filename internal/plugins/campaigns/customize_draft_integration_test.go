@@ -38,21 +38,22 @@ func TestCustomizeDraft_Integration(t *testing.T) {
 		t.Fatalf("no draft yet: %v, %v", d, err)
 	}
 	v, err := svc.Save(ctx, campaignID, owner, 0, json.RawMessage(`{"look":{"a":1}}`), keys)
-	if err != nil || v != 1 {
+	if err != nil || v < 1 {
 		t.Fatalf("first save = %d, %v", v, err)
 	}
+	first := v
 	// A second tab that never saw the draft loses the insert race.
 	if _, err := svc.Save(ctx, campaignID, owner, 0, json.RawMessage(`{"look":{"a":9}}`), keys); apperror.SafeCode(err) != http.StatusConflict {
 		t.Fatalf("second insert err = %v, want conflict", err)
 	}
-	if v, err = svc.Save(ctx, campaignID, owner, 1, json.RawMessage(`{"look":{"a":2},"categories":{"items":{}}}`), keys); err != nil || v != 2 {
+	if v, err = svc.Save(ctx, campaignID, owner, first, json.RawMessage(`{"look":{"a":2},"categories":{"items":{}}}`), keys); err != nil || v != first+1 {
 		t.Fatalf("update = %d, %v", v, err)
 	}
-	if _, err := svc.Save(ctx, campaignID, owner, 1, json.RawMessage(`{"look":{"a":3}}`), keys); apperror.SafeCode(err) != http.StatusConflict {
+	if _, err := svc.Save(ctx, campaignID, owner, first, json.RawMessage(`{"look":{"a":3}}`), keys); apperror.SafeCode(err) != http.StatusConflict {
 		t.Fatalf("stale update err = %v, want conflict", err)
 	}
 	d, err := svc.Get(ctx, campaignID, owner)
-	if err != nil || d == nil || d.Version != 2 || string(d.Draft) != `{"look":{"a":2},"categories":{"items":{}}}` {
+	if err != nil || d == nil || d.Version != first+1 || string(d.Draft) != `{"look":{"a":2},"categories":{"items":{}}}` {
 		t.Fatalf("stored = %+v, %v", d, err)
 	}
 	if d.UpdatedAt.IsZero() {
@@ -62,11 +63,13 @@ func TestCustomizeDraft_Integration(t *testing.T) {
 		t.Fatalf("another user sees the draft: %+v", got)
 	}
 
-	if err := svc.Discard(ctx, campaignID, owner, 1); apperror.SafeCode(err) != http.StatusConflict {
-		t.Fatalf("stale discard err = %v, want conflict", err)
+	for _, v := range []int{0, first} {
+		if err := svc.Discard(ctx, campaignID, owner, v); apperror.SafeCode(err) != http.StatusConflict {
+			t.Fatalf("discarding an unseen draft as version %d: %v, want conflict", v, err)
+		}
 	}
 	// An empty object removes the row and reports version 0.
-	if v, err = svc.Save(ctx, campaignID, owner, 2, json.RawMessage(`{}`), keys); err != nil || v != 0 {
+	if v, err = svc.Save(ctx, campaignID, owner, first+1, json.RawMessage(`{}`), keys); err != nil || v != 0 {
 		t.Fatalf("clearing = %d, %v", v, err)
 	}
 	if d, _ := svc.Get(ctx, campaignID, owner); d != nil {

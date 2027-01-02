@@ -15,15 +15,15 @@ import (
 type CustomizeDraftRepository interface {
 	// Get returns the draft, or nil, nil when there is none.
 	Get(ctx context.Context, campaignID, userID string) (*CustomizeDraft, error)
-	// Insert creates the first version of a draft. It reports false, nil
+	// Insert creates a draft at the given version. It reports false, nil
 	// when a row already exists, which is how a second tab's "no draft yet"
 	// write loses the race.
-	Insert(ctx context.Context, campaignID, userID string, draft []byte) (bool, error)
+	Insert(ctx context.Context, campaignID, userID string, version int, draft []byte) (bool, error)
 	// Update replaces the draft and bumps its version, only while the stored
 	// version is still the one given. It reports false, nil on a mismatch.
 	Update(ctx context.Context, campaignID, userID string, version int, draft []byte) (bool, error)
-	// Delete removes the draft while its stored version matches; version 0
-	// removes it whatever its version. It reports whether a row was removed.
+	// Delete removes the draft while its stored version matches. It reports
+	// whether a row was removed.
 	Delete(ctx context.Context, campaignID, userID string, version int) (bool, error)
 }
 
@@ -51,10 +51,10 @@ func (r *customizeDraftRepository) Get(ctx context.Context, campaignID, userID s
 	return &d, nil
 }
 
-func (r *customizeDraftRepository) Insert(ctx context.Context, campaignID, userID string, draft []byte) (bool, error) {
+func (r *customizeDraftRepository) Insert(ctx context.Context, campaignID, userID string, version int, draft []byte) (bool, error) {
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO customize_drafts (campaign_id, user_id, draft_json, version)
-		 VALUES (?, ?, ?, 1)`, campaignID, userID, string(draft))
+		 VALUES (?, ?, ?, ?)`, campaignID, userID, string(draft), version)
 	if err != nil {
 		var me *mysql.MySQLError
 		if errors.As(err, &me) && me.Number == 1062 {
@@ -81,13 +81,9 @@ func (r *customizeDraftRepository) Update(ctx context.Context, campaignID, userI
 }
 
 func (r *customizeDraftRepository) Delete(ctx context.Context, campaignID, userID string, version int) (bool, error) {
-	q := `DELETE FROM customize_drafts WHERE campaign_id = ? AND user_id = ?`
-	args := []any{campaignID, userID}
-	if version > 0 {
-		q += ` AND version = ?`
-		args = append(args, version)
-	}
-	res, err := r.db.ExecContext(ctx, q, args...)
+	res, err := r.db.ExecContext(ctx,
+		`DELETE FROM customize_drafts WHERE campaign_id = ? AND user_id = ? AND version = ?`,
+		campaignID, userID, version)
 	if err != nil {
 		return false, fmt.Errorf("deleting customize draft: %w", err)
 	}
