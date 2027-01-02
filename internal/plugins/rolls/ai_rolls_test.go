@@ -57,6 +57,9 @@ func TestAIRolls(t *testing.T) {
 			want: []string{"Old roll", "20:05"}, notWant: []string{"Might test"}},
 		{name: "who keeps one roller", actor: kai, fields: map[string]any{"who": "mara"},
 			want: []string{"Mara jump"}, notWant: []string{"Might test"}},
+		{name: "a game night runs past midnight", actor: kai, fields: map[string]any{"night": "2026-10-28"},
+			want: []string{"Might test", "the night of 2026-10-28"}, notWant: []string{"Old roll"}},
+		{name: "night and date together are refused", actor: kai, fields: map[string]any{"night": "2026-10-28", "date": "2026-10-28"}, wantErr: true},
 		{name: "a bad day is refused", actor: kai, fields: map[string]any{"date": "last tuesday"}, wantErr: true},
 		{name: "a day with no rolls says so", actor: kai, fields: map[string]any{"date": "2020-01-01"}, want: []string{"No rolls to show"}},
 	}

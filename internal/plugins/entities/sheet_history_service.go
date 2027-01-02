@@ -153,6 +153,14 @@ func (s *SheetHistoryService) List(ctx context.Context, entityID string) ([]Shee
 	return s.store.List(ctx, entityID, sheetHistoryShown)
 }
 
+// ListBefore is List for the rows before one row's id; 0 starts at the newest.
+func (s *SheetHistoryService) ListBefore(ctx context.Context, entityID string, id int64) ([]SheetHistoryEntry, error) {
+	if id <= 0 {
+		return s.List(ctx, entityID)
+	}
+	return s.store.Before(ctx, entityID, id, sheetHistoryShown)
+}
+
 // putBackContext marks the write as a person's put-back from the history.
 func putBackContext(ctx context.Context, userID string) context.Context {
 	ctx = WithActor(ctx, userID)

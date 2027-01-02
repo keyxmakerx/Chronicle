@@ -74,6 +74,9 @@ func (f *fakeRepo) Search(_ context.Context, campaignID string, _ Viewer, fl Fil
 		if r.CampaignID != campaignID {
 			continue
 		}
+		if !fl.From.IsZero() && (r.CreatedAt.Before(fl.From) || !r.CreatedAt.Before(fl.To)) {
+			continue
+		}
 		if !fl.Day.IsZero() && r.CreatedAt.UTC().Format("2006-01-02") != fl.Day.Format("2006-01-02") {
 			continue
 		}
@@ -319,6 +322,21 @@ func TestReportFromFoundry(t *testing.T) {
 		r := repo.rolls[0]
 		if r.Source != SourceFoundry || r.Modifier != 1 || r.Label != "2d10+1" {
 			t.Fatalf("stored %+v", r)
+		}
+	})
+
+	t.Run("keeps the outcome Foundry names, hidden with a blind roll", func(t *testing.T) {
+		s, repo, _ := newTestService()
+		in := good
+		in.Mode, in.Outcome = ModeBlind, "Tier 1"
+		if _, _, err := s.Report(ctx, "c1", in); err != nil {
+			t.Fatal(err)
+		}
+		if repo.rolls[0].Outcome != "Tier 1" {
+			t.Fatalf("stored %+v", repo.rolls[0])
+		}
+		if v := viewOf(repo.rolls[0], Viewer{UserID: "u-player"}); v.Outcome != "" {
+			t.Errorf("the roller of a blind roll read %q", v.Outcome)
 		}
 	})
 

@@ -332,10 +332,10 @@ func (d *aiDeps) plugged() []aiplug.Lookup {
 		}))
 	}
 	if d.FightLog != nil {
-		out = append(out, encounters.NewAIFights(d.FightLog))
+		out = append(out, encounters.NewAIFights(d.FightLog).WithNightZone(nightZone(d.Sessions)))
 	}
 	if d.RollLog != nil {
-		out = append(out, rolls.NewAIRolls(d.RollLog))
+		out = append(out, rolls.NewAIRolls(d.RollLog).WithNightZone(nightZone(d.Sessions)))
 	}
 	if d.SystemState != nil {
 		out = append(out, systemstate.NewAIPageState(d.SystemState, aiEnabledSystem{systems: d.Systems}))

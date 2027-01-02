@@ -3,10 +3,13 @@ package encounters
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/keyxmakerx/chronicle/internal/apperror"
 )
 
 // FightRecordService keeps the log of played fights. It takes no viewer: who
@@ -21,6 +24,9 @@ type FightRecordService interface {
 	SaveRun(ctx context.Context, campaignID string, run *Run, endedAt time.Time) error
 	// Find lists records newest first, up to limit.
 	Find(ctx context.Context, campaignID string, f FightFilter, limit int) ([]FightRecord, error)
+	// SetOutcome keeps how a fight ended, one of FightOutcomes, or "" to take
+	// it back.
+	SetOutcome(ctx context.Context, campaignID, id, outcome string) error
 }
 
 type fightRecordService struct {
@@ -103,6 +109,20 @@ func (s *fightRecordService) Find(ctx context.Context, campaignID string, f Figh
 		out = append(out, rec)
 	}
 	return out, nil
+}
+
+func (s *fightRecordService) SetOutcome(ctx context.Context, campaignID, id, outcome string) error {
+	if outcome != "" && !slices.Contains(FightOutcomes, outcome) {
+		return errFightInput("that is not one of the ways a fight can end")
+	}
+	found, err := s.repo.SetOutcome(ctx, campaignID, id, outcome)
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	if !found {
+		return apperror.NewNotFound("that fight is no longer in the log")
+	}
+	return nil
 }
 
 // fightFromRun reads a fight the Fight tab ran as a record: the heroes and

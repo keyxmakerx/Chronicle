@@ -5348,6 +5348,7 @@ func (a *App) RegisterRoutes() {
 	// Tests for the Foundry module; attached once the Tests plugin is built
 	// below, so a degraded plugin leaves its routes answering not found.
 	testsSyncAPI := &syncTestsAdapter{}
+	eveningSyncAPI := &syncEveningAdapter{sessions: sessionsService, camps: campaignService, announce: sessionsHandler.AnnounceNextNight}
 
 	decksSyncAPI := &syncDecksAdapter{}
 	if a.PluginHealth.IsHealthy(decks.PluginSlug) {
@@ -5355,7 +5356,7 @@ func (a *App) RegisterRoutes() {
 	}
 
 	if a.PluginHealth.IsHealthy("syncapi") {
-		syncapi.RegisterAPIRoutes(e, syncAPIHandler, calendarAPIHandler, mediaAPIHandler, mapAPIHandler, noteAPIHandler, tagAPIHandler, syncMappingHandler, syncChangesHandler, stashAPIHandler, syncService, addonService, authService, campaignService, syncapi.WithSyncHistory(syncHistoryHandler), syncapi.WithQuests(syncapi.NewQuestAPIHandler(questAPI, campaignService, "armory")), syncapi.WithEncounters(syncapi.NewEncounterAPIHandler(encounterAPI, campaignService)), syncapi.WithCrafting(syncapi.NewCraftingAPIHandler(craftingAPI, crafting.AddonSlug)), syncapi.WithCutscenes(cutsceneSyncHandler), syncapi.WithVendoredAssets(vendoredAssets), syncapi.WithHomebrewAsks(syncapi.NewHomebrewAskAPIHandler(homebrewAskAPI, campaignService)), syncapi.WithTrackersBoard(syncapi.NewTrackersBoardAPIHandler(trackersBoardAPI, campaignService)), syncapi.WithRollTables(syncapi.NewRollTablesAPIHandler(&syncRollTablesAdapter{svc: rolltables.NewService(rolltables.NewRepository(a.DB))}, campaignService)), syncapi.WithDecks(syncapi.NewDecksAPIHandler(decksSyncAPI, campaignService)), syncapi.WithTests(syncapi.NewTestsAPIHandler(testsSyncAPI, campaignService)))
+		syncapi.RegisterAPIRoutes(e, syncAPIHandler, calendarAPIHandler, mediaAPIHandler, mapAPIHandler, noteAPIHandler, tagAPIHandler, syncMappingHandler, syncChangesHandler, stashAPIHandler, syncService, addonService, authService, campaignService, syncapi.WithSyncHistory(syncHistoryHandler), syncapi.WithQuests(syncapi.NewQuestAPIHandler(questAPI, campaignService, "armory")), syncapi.WithEncounters(syncapi.NewEncounterAPIHandler(encounterAPI, campaignService)), syncapi.WithCrafting(syncapi.NewCraftingAPIHandler(craftingAPI, crafting.AddonSlug)), syncapi.WithCutscenes(cutsceneSyncHandler), syncapi.WithVendoredAssets(vendoredAssets), syncapi.WithHomebrewAsks(syncapi.NewHomebrewAskAPIHandler(homebrewAskAPI, campaignService)), syncapi.WithTrackersBoard(syncapi.NewTrackersBoardAPIHandler(trackersBoardAPI, campaignService)), syncapi.WithRollTables(syncapi.NewRollTablesAPIHandler(&syncRollTablesAdapter{svc: rolltables.NewService(rolltables.NewRepository(a.DB))}, campaignService)), syncapi.WithDecks(syncapi.NewDecksAPIHandler(decksSyncAPI, campaignService)), syncapi.WithTests(syncapi.NewTestsAPIHandler(testsSyncAPI, campaignService)), syncapi.WithEvening(syncapi.NewEveningAPIHandler(eveningSyncAPI, campaignService, sessions.SessionsAddonSlug)))
 		syncapi.RegisterSyncHistoryPageRoutes(e, syncHistoryHandler, campaignService, authService)
 		syncapi.RegisterFoundryPageRoutes(e, syncHistoryHandler, campaignService, authService)
 		syncapi.RegisterAdminSyncFlowRoute(adminGroup, syncHistoryHandler)
@@ -8269,6 +8270,11 @@ func (a *App) RegisterRoutes() {
 		}); ok {
 			d.SetSceneDirectory(scenes)
 		}
+		if d, ok := encounterSvc.(interface {
+			SetMonsterDirectory(encounters.MonsterDirectory)
+		}); ok {
+			d.SetMonsterDirectory(encountersMonsterAdapter{repo: foundryMonsterRepo, matcher: foundryMatcher})
+		}
 		if r, ok := runSvc.(interface {
 			SetShowing(encounters.SceneDirectory, encounters.ShownRepository, encounters.ShowPublisher)
 		}); ok {
@@ -8312,6 +8318,13 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("encounters plugin degraded — routes not registered")
 	}
+
+	// Ending a game night reads the fights, tests and rolls of its evening, so
+	// it is wired once all three exist. The handler answers 404 without it.
+	eveningSyncAPI.evenings = sessions.NewEveningService(nightEntries, sessionsService,
+		sessions.NewNightLineRepository(a.DB), sessions.NewEveningRepository(a.DB),
+		eveningSource{fights: fightLog, tests: pageTests, rolls: aiRollLog})
+	sessionsHandler.SetEveningService(eveningSyncAPI.evenings)
 
 	// AI Import's record kinds and lookups: the features beyond pages it may
 	// write and read. Wired here, after the rulebook and rolling tables exist.

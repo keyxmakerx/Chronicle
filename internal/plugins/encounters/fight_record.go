@@ -29,6 +29,10 @@ const (
 	FightEnded   = "ended"
 )
 
+// FightOutcomes are the ends the Director picks from when nothing has said
+// how a fight ended. The table reads an outcome, so these give nothing away.
+var FightOutcomes = []string{"The heroes won", "They got away", "The heroes lost", "Left unfinished"}
+
 // SideOthers is a combatant on neither the heroes' nor the enemies' side.
 const SideOthers = "others"
 

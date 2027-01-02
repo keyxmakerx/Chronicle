@@ -284,6 +284,11 @@ func (r *nightLineRepository) MoveNightLog(ctx context.Context, fromSessionID, f
 		WHERE session_id = ? AND occurrence_date = ?`, toSessionID, toDate, fromSessionID, fromDate); err != nil {
 		return fmt.Errorf("moving night notes: %w", err)
 	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE IGNORE session_evenings SET session_id = ?, night_date = ?
+		WHERE session_id = ? AND night_date = ?`, toSessionID, toDate, fromSessionID, fromDate); err != nil {
+		return fmt.Errorf("moving the night's evening: %w", err)
+	}
 	return nil
 }
 
@@ -297,6 +302,11 @@ func (r *nightLineRepository) MoveNightLogFrom(ctx context.Context, fromSessionI
 		UPDATE IGNORE session_night_notes SET session_id = ?
 		WHERE session_id = ? AND occurrence_date >= ?`, toSessionID, fromSessionID, fromDate); err != nil {
 		return fmt.Errorf("handing night notes on: %w", err)
+	}
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE IGNORE session_evenings SET session_id = ?
+		WHERE session_id = ? AND night_date >= ?`, toSessionID, fromSessionID, fromDate); err != nil {
+		return fmt.Errorf("handing evenings on: %w", err)
 	}
 	return nil
 }

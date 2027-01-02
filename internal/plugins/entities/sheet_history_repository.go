@@ -23,6 +23,8 @@ type SheetHistoryStore interface {
 	Delete(ctx context.Context, id int64) error
 	// List returns the page's rows, newest first, at most limit.
 	List(ctx context.Context, entityID string, limit int) ([]SheetHistoryEntry, error)
+	// Before is List for the rows older than the row id.
+	Before(ctx context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error)
 	// ListCampaign returns the newest limit rows across a campaign's sheets.
 	ListCampaign(ctx context.Context, campaignID string, limit int) ([]SheetHistoryEntry, error)
 	// Get returns one row of the page, or a nil entry when it is not there.
@@ -130,6 +132,11 @@ func (r *sheetHistoryRepository) Delete(ctx context.Context, id int64) error {
 func (r *sheetHistoryRepository) List(ctx context.Context, entityID string, limit int) ([]SheetHistoryEntry, error) {
 	return r.list(ctx, `SELECT `+sheetHistoryCols+sheetHistoryFrom+
 		` WHERE h.entity_id = ? ORDER BY h.id DESC LIMIT ?`, entityID, limit)
+}
+
+func (r *sheetHistoryRepository) Before(ctx context.Context, entityID string, id int64, limit int) ([]SheetHistoryEntry, error) {
+	return r.list(ctx, `SELECT `+sheetHistoryCols+sheetHistoryFrom+
+		` WHERE h.entity_id = ? AND h.id < ? ORDER BY h.id DESC LIMIT ?`, entityID, id, limit)
 }
 
 func (r *sheetHistoryRepository) ListCampaign(ctx context.Context, campaignID string, limit int) ([]SheetHistoryEntry, error) {

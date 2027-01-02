@@ -2,6 +2,7 @@ package encounters
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -158,6 +159,9 @@ func (m *memFightRepo) Find(_ context.Context, _ string, f FightFilter, limit in
 		if f.Name != "" && !strings.Contains(strings.ToLower(r.Name), strings.ToLower(f.Name)) {
 			continue
 		}
+		if !f.From.IsZero() && (r.StartedAt.Before(f.From) || !r.StartedAt.Before(f.To)) {
+			continue
+		}
 		if !f.Day.IsZero() && r.StartedAt.Format("2006-01-02") != f.Day.Format("2006-01-02") {
 			continue
 		}
@@ -167,6 +171,23 @@ func (m *memFightRepo) Find(_ context.Context, _ string, f FightFilter, limit in
 		}
 	}
 	return out, nil
+}
+
+func (m *memFightRepo) SetOutcome(_ context.Context, _, id, outcome string) (bool, error) {
+	for i, r := range m.rows {
+		if r.ID != id {
+			continue
+		}
+		var d fightDoc
+		if err := json.Unmarshal(r.Data, &d); err != nil {
+			return false, err
+		}
+		d.Outcome = outcome
+		var err error
+		m.rows[i].Data, err = json.Marshal(d)
+		return true, err
+	}
+	return false, nil
 }
 
 func newFightSvc() (*fightRecordService, *memFightRepo) {
