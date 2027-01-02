@@ -166,10 +166,11 @@
 [data-cz-page="annals"] .jot-tab > i { color: var(--kit-acc, var(--color-accent-link, var(--color-accent))); }
 [data-cz-page="annals"] .jot-tab-count { background: color-mix(in srgb, currentColor 12%, transparent); }
 
-/* The slip and the card it grows into open over the page, so they are the
-   kit's own paper, as the Jot tab and quick search are. Fills keep the site's
+/* The slip, the card it grows into and the ask-at-the-button card open over
+   the page, so they are the kit's own paper, as the Jot tab and quick search are. Fills keep the site's
    colours: their words are only checked against those. */
-[data-cz-page="annals"][data-cz-kit] :is(.tt-island, .tt-isl-detail) {
+[data-cz-page="annals"][data-cz-kit] :is(.tt-island, .tt-isl-detail, .ask-here) {
+  --surface-bg: var(--k-paper);
   --color-bg-secondary: var(--k-paper);
   --color-card-bg: var(--k-paper);
   --color-bg-tertiary: color-mix(in srgb, var(--k-ink) 6%, var(--k-paper));
