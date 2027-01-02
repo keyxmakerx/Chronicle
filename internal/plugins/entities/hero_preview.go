@@ -64,6 +64,7 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 	var plan *HeroPlan
 	var et *EntityType
 	var rebuilt *Entity
+	var hidden map[string]bool
 	var err error
 	hero, practice := c.QueryParam("hero"), c.QueryParam("practice") != ""
 	switch {
@@ -82,7 +83,7 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 		if terr != nil {
 			return terr
 		}
-		hidden := heroHiddenKeys(e, types, cc.CanAuthorDmOnly())
+		hidden = heroHiddenKeys(e, types, cc.CanAuthorDmOnly())
 		for k, v := range e.FieldsData {
 			if !hidden[k] {
 				had[k] = v
@@ -131,9 +132,9 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 		}
 	} else {
 		dropStartingSums(plan, had, fields)
-		whole := settleRebuild(plan, req, had, fields, asks, rebuildFields(rebuilt, et), nil)
-		had = takeOffHero(plan, had, req.Dropped)
-		for k, v := range heroBuildPatch(had, fields, nil, whole) {
+		// The sheet shows what a save would leave, refused changes included.
+		patch, _ := rebuildPatch(plan, req, rebuilt, fields, asks, rebuildFields(rebuilt, et), hidden)
+		for k, v := range patch {
 			had[k] = v
 		}
 		fields = had

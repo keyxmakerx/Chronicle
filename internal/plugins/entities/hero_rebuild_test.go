@@ -90,7 +90,8 @@ func TestHeroBuildAPI_KeepsWhatPlayChanged(t *testing.T) {
 	plan.Steps[1].Choices[0].Properties = map[string]any{"kits": float64(2)}
 	plan.Steps[0].Choices[0].Properties["stamina"] = float64(21)
 	plan.Steps[0].Choices[1].Properties = map[string]any{"stamina": float64(30)}
-	plan.Numbers = &HeroNumbers{Sums: []HeroSum{{Fields: []string{"stamina_max", "stamina_current"}, Parts: []HeroSumPart{{Step: "ancestry", Property: "stamina"}}}}}
+	plan.Numbers = &HeroNumbers{Sums: []HeroSum{{Fields: []string{"stamina_max", "stamina_current"}, Parts: []HeroSumPart{{Step: "ancestry", Property: "stamina"}}},
+		{Fields: []string{"winded"}, Parts: []HeroSumPart{{Step: "ancestry", Property: "stamina"}}, Half: true}}}
 	r := newPracticeRig()
 	r.planner.plan = plan
 	owner := vPat.id
@@ -125,6 +126,7 @@ func TestHeroBuildAPI_KeepsWhatPlayChanged(t *testing.T) {
 		{"never set starts full", map[string]any{"stamina_current": nil}, human(), "", map[string]any{"stamina_current": float64(21)}, nil},
 		{"a maximum the player can't write holds the amount", nil, dwarf, "", map[string]any{"ancestry": "Dwarf"}, []any{"stamina_max"}},
 		{"a new maximum keeps the damage taken", nil, dwarf, "owner", map[string]any{"ancestry": "Dwarf", "stamina_max": float64(30), "stamina_current": float64(17)}, nil},
+		{"a maximum raised by hand is no change of theirs", map[string]any{"stamina_max": float64(25)}, human(), "", map[string]any{}, nil},
 		{"a kit the list lacks stays", map[string]any{"kit": "Homemade, Panther"}, with(human(), "Panther"), "", map[string]any{}, nil},
 		{"and stays beside a new one", map[string]any{"kit": "Panther, Homemade"}, with(human(), "Mountain"), "", map[string]any{"kit": "Mountain, Homemade"}, nil},
 		{"a trait is taken off", map[string]any{"ancestry_choices_json": `["Tough","Quick"]`}, human("Quick"), "", map[string]any{"ancestry_choices_json": `["Quick"]`}, nil},
@@ -160,6 +162,25 @@ func TestHeroBuildAPI_KeepsWhatPlayChanged(t *testing.T) {
 			}
 			if left, _ := out["left"].([]any); len(left) != len(tc.left) || len(left) > 0 && !reflect.DeepEqual(left, tc.left) {
 				t.Errorf("left = %v, want %v", left, tc.left)
+			}
+			// The sheet drawn while choosing is the hero after that save.
+			rec, err = r.call(t, vPat, http.MethodPost, "/campaigns/camp-1/characters/new/preview?hero=e1", map[string]any{"picks": picks}, "",
+				func(h *Handler, c *echo.Context) error { return h.HeroPreviewAPI(c) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pre struct{ Fields map[string]any }
+			if err := json.Unmarshal(rec.Body.Bytes(), &pre); err != nil {
+				t.Fatal(err)
+			}
+			after := map[string]any{}
+			for _, m := range []map[string]any{hero.FieldsData, tc.want} {
+				for k, v := range m {
+					after[k] = v
+				}
+			}
+			if !reflect.DeepEqual(pre.Fields, after) {
+				t.Errorf("preview = %v, want %v", pre.Fields, after)
 			}
 		})
 	}

@@ -195,9 +195,38 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 		return err
 	}
 	typeFields := rebuildFields(e, et)
+	patch, left := rebuildPatch(plan, req, e, fields, asks, typeFields, hidden)
+	left = withoutUntouchedSums(plan, e.FieldsData, hidden, fields, left)
+	sort.Strings(left)
+	labels := map[string]string{}
+	for _, f := range typeFields {
+		if slices.Contains(left, f.Key) && f.Label != "" {
+			labels[f.Key] = f.Label
+		}
+	}
+	for _, st := range plan.Steps {
+		if k := st.FieldKey + heroOptionsSuffix; slices.Contains(left, k) {
+			labels[k] = st.Label + " choices"
+		}
+	}
+	for f, kind := range heroGrantFields(plan) {
+		if slices.Contains(left, f) {
+			labels[f] = kind + "s"
+			if stem, ok := strings.CutSuffix(kind, "y"); ok {
+				labels[f] = stem + "ies"
+			}
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]any{"patch": patch, "left": left, "labels": labels})
+}
+
+// rebuildPatch is what saving the built hero writes, and the keys the fields
+// door would refuse its player, which are left as they were. fields is settled
+// to the hero on the way.
+func rebuildPatch(plan *HeroPlan, req HeroRequest, e *Entity, fields map[string]any, asks []HeroAsk, typeFields []FieldDefinition, hidden map[string]bool) (patch map[string]any, left []string) {
 	had := takeOffHero(plan, e.FieldsData, req.Dropped)
 	whole := settleRebuild(plan, req, e.FieldsData, fields, asks, typeFields, hidden)
-	patch := heroBuildPatch(had, fields, hidden, whole)
+	patch = heroBuildPatch(had, fields, hidden, whole)
 	// A list that only lost names has nothing built to change it.
 	for f := range heroGrantFields(plan) {
 		if _, ok := patch[f]; !ok && !hidden[f] && !sameFieldValue(e.FieldsData[f], had[f]) {
@@ -212,7 +241,7 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 		}
 	}
 
-	left := []string{}
+	left = []string{}
 	for k := range ownerFieldVerdicts(e, patch, typeFields, builderPicksFrom(plan), false) {
 		delete(patch, k)
 		left = append(left, k)
@@ -227,19 +256,29 @@ func (h *Handler) HeroBuildAPI(c *echo.Context) error {
 			left = slices.DeleteFunc(left, func(k string) bool { return k == f.Key })
 		}
 	}
-	sort.Strings(left)
-	labels := map[string]string{}
-	for _, f := range typeFields {
-		if slices.Contains(left, f.Key) && f.Label != "" {
-			labels[f.Key] = f.Label
+	return patch, left
+}
+
+// withoutUntouchedSums drops from left the worked-out figures the player's
+// changes didn't move, and halves of another figure: naming those would read
+// as something they had tried to change.
+func withoutUntouchedSums(plan *HeroPlan, had map[string]any, hidden map[string]bool, built map[string]any, left []string) []string {
+	if plan.Numbers == nil {
+		return left
+	}
+	picks, _ := practiceCopyFields(plan, had, hidden)
+	before := map[string]any{}
+	if err := addHeroNumbers(plan, HeroRequest{Picks: picks}, before); err != nil {
+		before = map[string]any{}
+	}
+	for _, s := range plan.Numbers.Sums {
+		for _, f := range s.Fields {
+			if was, ok := before[f]; s.Half || ok && sameFieldValue(was, built[f]) {
+				left = slices.DeleteFunc(left, func(k string) bool { return k == f })
+			}
 		}
 	}
-	for _, st := range plan.Steps {
-		if k := st.FieldKey + heroOptionsSuffix; slices.Contains(left, k) {
-			labels[k] = st.Label + " choices"
-		}
-	}
-	return c.JSON(http.StatusOK, map[string]any{"patch": patch, "left": left, "labels": labels})
+	return left
 }
 
 // rebuildFields is the fields the hero's page has: its category's and its own.

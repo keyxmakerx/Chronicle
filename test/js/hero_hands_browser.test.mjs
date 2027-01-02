@@ -293,7 +293,7 @@ test('a finished hero says which parts stay as they are', { skip }, async (t) =>
   const plan = () => { const p = PLAN(); p.steps[0].choices[0].properties = { signature_points: 2, traits: [{ name: 'Tough', cost: 1 }, { name: 'Quick', cost: 1 }] }; return p; };
   const pre = { name: 'Ada', picks: { ancestry: { name: 'Dwarf', options: ['Tough'] }, class: { name: 'Fury' }, kit: { name: 'Cloak' } }, held: { ability: ['Roar'] }, kept: { kit: ['Homemade'] }, fixed: ['ability'] };
   const { pg, seen } = await open(t, { plan, attrs: `data-preload='${JSON.stringify(pre)}' data-build-url="${C}/build" data-fields-url="${C}/fields" data-hero-url="${C}/entities/e1"`,
-    build: () => ({ patch: {}, left: ['abilities_json'], labels: { abilities_json: 'Abilities' } }) });
+    build: () => ({ patch: {}, left: ['abilities_json'], labels: { abilities_json: 'abilities' } }) });
   const body = () => pg.locator('[data-hh-body]').innerText();
   await list(pg, 's:kit');
   assert.match(await body(), /Your hero also has Homemade, which isn’t on this list\. It stays when you save\./);
@@ -301,13 +301,25 @@ test('a finished hero says which parts stay as they are', { skip }, async (t) =>
   await list(pg, abil);
   assert.match(await body(), /A hero already made keeps its \S+( \S+)?\. Ask your Director to change them on its page\./);
   assert.doesNotMatch(await body(), /Choose 1/);
+  assert.equal(await pg.locator('[data-hh-body] .hh-ic, [data-hh-body] .hh-do').count(), 0, 'nothing to add or take off');
+  await pg.locator('.hh-rb').first().click();
+  await pg.locator('.hh-row').first().press('+').catch(() => {});
+  assert.equal(await pg.locator('[data-hh-body] .hh-do').count(), 0);
+  assert.match(await pg.locator('.hh-abs').innerText(), /Roar/);
+  await list(pg, 's:class');
+  await pg.locator('.hh-row.is-on .hh-ic').click();
+  await plus(pg, 'Fury');
+  assert.match(await pg.locator('.hh-abs').innerText(), /^\S+\s+Roar\s*$/, 'its own again: no empty place, and nothing suggested');
+  assert.doesNotMatch(await pg.locator('.hh-foot').innerText(), /choose:.*abilit/);
+  assert.equal(await pg.locator('[data-hh-tab="abil"] small').count(), 0);
   await list(pg, 'buy:ancestry');
   assert.doesNotMatch(await body(), /already made|also has/);
   await plus(pg, 'Tough');
   await pg.click('.hh-make');
+  await pg.waitForSelector('.hc-error.is-saved:not([hidden])');
   await pg.waitForSelector('[data-error]:not([hidden])');
   assert.deepEqual(seen.sent[0].body.picks.ancestry, { name: 'Dwarf', options: [] }, 'the last trait taken off is sent as none');
-  assert.match(await pg.locator('[data-error]').innerText(), /^Saved, but some things stay as they were: Abilities\. Ask your Director/);
+  assert.match(await pg.locator('[data-error]').innerText(), /^Saved, but some things stay as they were: abilities\. Ask your Director/);
   assert.deepEqual(seen.errors, []);
 });
 

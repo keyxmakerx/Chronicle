@@ -190,6 +190,9 @@
     };
 
     // A piece is { t: 'pick'|'buy'|'ans'|'score', st, c, name, ... }.
+    // A list only the Director changes on a hero already made (its abilities).
+    P.stuck = function (kind) { return !!(this.rebuild && kind && this.preload && has(this.preload.fixed || [], kind)); };
+    P.stuckWhy = function (st, kind) { return 'A hero already made keeps its ' + (NOUNS[kind] || st.levelNoun)[1] + '. Ask your ' + gm() + ' to change them on its page'; };
     P.isOn = function (it) {
       if (it.t === 'pick') return has(this.namesOf(it.st.fieldKey), it.name);
       if (it.t === 'buy') return has(this.mine(it.st.fieldKey, it.c), it.name);
@@ -202,6 +205,7 @@
     P.refuse = function (it, over) {
       if (it.t === 'score') return '';
       var by = this.givenBy(it);
+      if (it.t === 'ans' && this.stuck(it.kind)) return this.stuckWhy(it.st, it.kind);
       if (this.isOn(it)) return 'You already have ' + it.name + (by ? ', from ' + by : '');
       if (it.t === 'pick') {
         if (this.locked(it.st)) return 'Your ' + gm() + ' set the ' + lower(it.st.label) + ' for everyone';
@@ -308,6 +312,8 @@
         });
       });
       ['ability'].concat(POOLS).forEach(function (kind) {
+        // A class taken off and put back finds the hero's own again.
+        if (self.stuck(kind)) { ((self.held0 || {})[kind] || []).forEach(function (h) { if (!has(self.chosen(kind), h.name)) self.assign(kind, h.name); }); return; }
         (sug[kind] || []).forEach(function (n) {
           if (!self.givenOf(kind)[lower(n)] && !has(self.chosen(kind), n)) self.assign(kind, n);
         });
@@ -332,7 +338,7 @@
         var k = st.fieldKey, names = self.namesOf(k);
         if (st.levelAsk) {
           var short = st.levelAsk.count - names.length, kind = st.levelAsk.kind;
-          if (short <= 0) return;
+          if (short <= 0 || self.stuck(kind)) return;
           if (POOLS.indexOf(kind) >= 0) { if (!open[kind]) { open[kind] = { n: 0, list: 'k:' + kind }; out.push(open[kind]); } open[kind].n += short; open[kind].w = open[kind].n + ' ' + NOUNS[kind][open[kind].n === 1 ? 0 : 1]; return; }
           var w = (st.levelAsk.grant && st.levelAsk.short !== st.levelBy ? st.levelAsk.short + ' ' : '') + st.levelNoun[short === 1 ? 0 : 1];
           out.push({ w: short === 1 ? an(w) + ' ' + w : short + ' ' + w, list: 'a:' + st.levelAsk.id });
@@ -509,7 +515,7 @@
     };
     P.rowHTML = function (it, n) {
       var on = this.isOn(it), by = this.givenBy(it), open = this.openKey === lower(it.name), no = on ? '' : this.refuse(it), bare = it.group && !this.find[this.cur().fieldKey], i = this.items.push(it) - 1;
-      var end = by ? '<small class="hh-from">from ' + esc(by) + '</small>'
+      var end = it.t === 'ans' && this.stuck(it.kind) ? (on ? '<small class="hh-from">on your hero</small>' : '') : by ? '<small class="hh-from">from ' + esc(by) + '</small>'
         : on ? (it.t === 'pick' && this.locked(it.st) ? '<small class="hh-from">set for everyone</small>' : '<button type="button" class="hh-ic is-on" data-hh-off="' + i + '" tabindex="' + (n ? -1 : 0) + '" aria-label="Take ' + esc(it.name) + ' off" title="Take it off">' + fa('check') + fa('xmark') + '</button>')
           : '<button type="button" class="hh-ic" data-hh-add="' + i + '" tabindex="' + (n ? -1 : 0) + '" aria-label="Add ' + esc(it.name) + '"' + (no ? ' aria-disabled="true" title="' + esc(no) + '"' : ' title="Add"') + '>' + fa('plus') + '</button>';
       return '<div class="hh-row' + (on ? ' is-on' : '') + (no ? ' is-no' : '') + (open ? ' is-open' : '') + (bare ? ' is-bare' : '') + '" data-hh-i="' + i + '"><button type="button" class="hh-rb" data-hh-open="' + i + '" tabindex="' + (n ? -1 : 0) + '" aria-expanded="' + open + '">' + (bare ? '' : this.pic(it)) +
@@ -518,7 +524,7 @@
     // A piece's whole entry, in the frame its card wears.
     P.openHTML = function (it, on, by, i) {
       var h = it.t === 'buy' ? '<div class="hc-det"><p>' + kit.inline(it.text, this.terms) + '</p></div>' : this.detHTML(it.c, it.st), st = it.st;
-      if (!by && !(on && it.t === 'pick' && this.locked(st))) h += '<p class="hh-do"><button type="button" class="hh-word" data-hh-' + (on ? 'off' : 'add') + '="' + i + '">' + (on ? 'Take ' + esc(it.name) + ' off' : it.t === 'pick' && it.c.state === 'ask_first' && !this.practice ? 'Ask for ' + esc(it.name) : 'Add ' + esc(it.name)) + '</button></p>';
+      if (!by && !(it.t === 'ans' && this.stuck(it.kind)) && !(on && it.t === 'pick' && this.locked(st))) h += '<p class="hh-do"><button type="button" class="hh-word" data-hh-' + (on ? 'off' : 'add') + '="' + i + '">' + (on ? 'Take ' + esc(it.name) + ' off' : it.t === 'pick' && it.c.state === 'ask_first' && !this.practice ? 'Ask for ' + esc(it.name) : 'Add ' + esc(it.name)) + '</button></p>';
       return '<div class="hc-gcard hh-open"' + (it.t === 'pick' ? this.cardAttrs(it.c) : '') + '>' + h + '</div>';
     };
     // Inside an opened entry its traits are read; they are bought from their own list.
@@ -541,8 +547,8 @@
     P.stayHTML = function (id, st) {
       var pre = this.preload || {}, kind = id.indexOf('k:') === 0 ? id.slice(2) : st.levelAsk ? st.levelAsk.kind : '', kept = id.indexOf('s:') === 0 && (pre.kept || {})[st.fieldKey];
       if (!this.rebuild) return '';
-      if (has(pre.fixed || [], kind)) return '<p class="hh-lead">A hero already made keeps its ' + esc((NOUNS[kind] || st.levelNoun)[1]) + '. Ask your ' + esc(gm()) + ' to change them on its page.</p>';
-      return kept ? '<p class="hh-lead">Your hero also has ' + esc(listing(kept)) + ', which isn’t on this list. It stays when you save.</p>' : '';
+      if (this.stuck(kind)) return '<p class="hh-lead">' + esc(this.stuckWhy(st, kind)) + '.</p>';
+      return kept ? '<p class="hh-lead">Your hero also has ' + esc(listing(kept)) + (kept.length > 1 ? ', which aren’t on this list. They stay' : ', which isn’t on this list. It stays') + ' when you save.</p>' : '';
     };
     P.bodyHTML = function () {
       var self = this, id = this.list, st = this.cur(), h = '', grp = '', q;
@@ -678,7 +684,7 @@
       this.write('[data-hh-abs]', this.plan.steps.map(function (st) {
         if (!st.levelAsk || POOLS.indexOf(st.levelAsk.kind) >= 0) return '';
         var id = 'a:' + st.levelAsk.id, got = self.namesOf(st.fieldKey), lbl = st.levelAsk.grant && st.levelAsk.short !== st.levelBy ? cap(st.levelAsk.short) : st.label, h = '';
-        for (var i = 0; i < st.levelAsk.count; i++) { var c = got[i] && self.choice(st.fieldKey, got[i]); h += self.sock(id, c && { t: 'ans', kind: st.levelAsk.kind, only: st, st: st, c: c, name: c.name }, lbl); }
+        for (var i = 0; i < st.levelAsk.count; i++) { var c = got[i] && self.choice(st.fieldKey, got[i]); if (c || !self.stuck(st.levelAsk.kind)) h += self.sock(id, c && { t: 'ans', kind: st.levelAsk.kind, only: st, st: st, c: c, name: c.name }, lbl); }
         return h;
       }).join(''));
       this.write('[data-hh-pips]', this.pipsHTML());
@@ -708,7 +714,7 @@
       });
       var know = POOLS.map(function (k) {
         var need = 0, got = self.chosen(k).length + Object.keys(self.givenOf(k)).length;
-        self.asksOf(k).forEach(function (a) { need += a.levelAsk.count - self.namesOf(a.fieldKey).length; });
+        if (!self.stuck(k)) self.asksOf(k).forEach(function (a) { need += a.levelAsk.count - self.namesOf(a.fieldKey).length; });
         return need || got ? '<span data-hh-sock="k:' + k + '">' + word('k:' + k, got + ' ' + NOUNS[k][got === 1 ? 0 : 1]) + (need ? word('k:' + k, need + ' to choose', 'is-todo') : '') + '</span>' : '';
       }).join('');
       if (know) h += '<div><small>Knows</small>' + know + '</div>';
@@ -944,6 +950,7 @@
     };
     P.off = function (it) {
       if (it.t === 'pick' && this.locked(it.st)) { this.tell('Your ' + gm() + ' set this for everyone.'); return; }
+      if (it.t === 'ans' && this.stuck(it.kind)) { this.tell(this.stuckWhy(it.st, it.kind) + '.'); return; }
       this.change(function () { return this.takeOff(it); });
     };
     P.numbersRefresh = function () {};

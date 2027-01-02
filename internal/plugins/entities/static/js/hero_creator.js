@@ -3150,6 +3150,7 @@
     if (!name) { fail('Give your hero a name first.'); this.root.querySelector('[data-name]').focus(); return; }
     btn.disabled = true;
     err.hidden = true;
+    err.classList.remove('is-saved');
     var picks = {}, lv = this.levelPicks();
     if (lv.short) {
       var ask = lv.short.levelAsk, noun = lv.short.levelNoun;
@@ -3257,6 +3258,7 @@
       return saved.then(function () {
         if (!left.length) { home(); return; }
         var err = self.root.querySelector('[data-error]'), btn = self.root.querySelector('[data-act="create"]');
+        err.classList.add('is-saved');
         err.innerHTML = esc('Saved, but some things stay as they were: ' + left.join(', ') + '. Ask your ' + gm() + ' to change them on your hero’s page.') +
           ' <a class="hc-link" href="' + esc(self.heroUrl) + '">Back to your hero</a>';
         err.hidden = false;
