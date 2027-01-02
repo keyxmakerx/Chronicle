@@ -424,7 +424,7 @@
       sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
       cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
-      landSeed: model.landSeed, land: cal.sky_land, winter: wintry(cal), overlay: overlay, fxItems: [], eve: eve,
+      landSeed: model.landSeed, land: cal.sky_land, season: seasonOf(cal), overlay: overlay, fxItems: [], eve: eve,
       weatherLabel: place && !place.weather ? place.label + ' · ' + (weatherSpec.label || 'Clear skies') : weatherSpec.label || 'Clear skies',
       // How fast the sky is moving: below 1 while it comes to rest, when lightning fades rather than freezing mid-flash.
       motion: window.MotionRest ? window.MotionRest.speed() : 1
@@ -462,13 +462,14 @@
     if (gliding && st.pace) st.pace = 2;
     return st;
   }
-  // wintry(cal): whether the land lies in its winter on the day shown, by the spans the server worked out.
-  function wintry(cal) {
-    var day = cal.current_month * 10000 + cal.current_day;
-    return (cal.sky_winter || []).some(function (w) {
+  // seasonOf(cal): the season the land wears on the day shown ('autumn', 'winter', or '' for its everyday look), by the
+  // spans the server worked out.
+  function seasonOf(cal) {
+    var day = cal.current_month * 10000 + cal.current_day, now = (cal.sky_seasons || []).filter(function (w) {
       var from = w.start_month * 10000 + w.start_day, to = w.end_month * 10000 + w.end_day;
       return from <= to ? day >= from && day <= to : day >= from || day <= to;
     });
+    return now.length ? now[now.length - 1].season : '';
   }
   // motionOf(st): how much the painted sky moves — 2 when something visibly
   // moves (particles, rain and snow, meteors, a storm, aurora, a bleeding moon), 1 when only clouds drift and stars twinkle, 0 under reduced

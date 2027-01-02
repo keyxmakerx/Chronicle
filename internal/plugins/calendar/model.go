@@ -144,10 +144,22 @@ type Calendar struct {
 	// switch for placing a day in its week; week-based repeats follow the
 	// same weeks (occursOnGridWeek), so the two can never disagree.
 	MonthStartsNewWeek bool `json:"month_starts_new_week"`
-	// AskWhenDayPasses opens the sheet that asks what became of the events
-	// on the days the Director moves today past (event_outcome.go). On by
+	// AskWhenDayPasses lets the events whose bell is rung (Event.AskAfter)
+	// wait to be answered once today moves past them (look_back.go). On by
 	// default; the owner turns it off in Calendar settings.
 	AskWhenDayPasses bool `json:"ask_when_day_passes"`
+	// AskAtNightEnd holds those events back until a game night is marked
+	// played, and then asks about them all at once.
+	AskAtNightEnd bool `json:"ask_at_night_end"`
+	// LookedBack* is the day the Director has looked back up to, nil until
+	// today first moves forward. LookBackTo* is today as it stood when a
+	// game night was last marked played. Server-side bookkeeping only.
+	LookedBackYear  *int `json:"-"`
+	LookedBackMonth *int `json:"-"`
+	LookedBackDay   *int `json:"-"`
+	LookBackToYear  *int `json:"-"`
+	LookBackToMonth *int `json:"-"`
+	LookBackToDay   *int `json:"-"`
 	// Per-calendar visibility, mirroring the event model: Visibility is
 	// "everyone" | "dm_only"; VisibilityRules is the optional
 	// {allowed_users,denied_users} JSON allow/deny override. Resolved by
@@ -180,9 +192,10 @@ type Calendar struct {
 	// SkyLand is the painted land behind the sky pane for the viewer who
 	// asked: one of SkyLands. Worked out per request, never stored.
 	SkyLand string `json:"sky_land,omitempty"`
-	// SkyWinter is when that land lies in its winter, for whatever day the
-	// sky shows. Empty where it never snows. Worked out per request.
-	SkyWinter []SkyWinterSpan `json:"sky_winter,omitempty"`
+	// SkySeasons is when that land wears its autumn and its winter, for
+	// whatever day the sky shows. Empty where it is always warm. Worked out
+	// per request.
+	SkySeasons []SkySeasonSpan `json:"sky_seasons,omitempty"`
 	// SkyPlace is the sky the party's place always has, nil for the world's
 	// own. It changes what the sky draws, never the weather or the date.
 	SkyPlace *PlaceSky `json:"sky_place,omitempty"`
@@ -1311,12 +1324,16 @@ type Event struct {
 	Outcome *string `json:"outcome,omitempty"`
 	// MovedFrom* is the day a moved event was planned for, so the calendar
 	// keeps a dashed mark there; nil unless Status is EventStatusMoved.
-	MovedFromYear  *int      `json:"moved_from_year,omitempty"`
-	MovedFromMonth *int      `json:"moved_from_month,omitempty"`
-	MovedFromDay   *int      `json:"moved_from_day,omitempty"`
-	CreatedBy      *string   `json:"created_by,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	MovedFromYear  *int `json:"moved_from_year,omitempty"`
+	MovedFromMonth *int `json:"moved_from_month,omitempty"`
+	MovedFromDay   *int `json:"moved_from_day,omitempty"`
+	// AskAfter is the event's bell: once its day passes, the calendar asks
+	// the Director what became of it. Off is silent. Players are never told
+	// (redactHiddenEntityLinks clears it).
+	AskAfter  bool      `json:"ask_after,omitempty"`
+	CreatedBy *string   `json:"created_by,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 
 	// Joined fields for display (populated by some queries).
 	EntityName  string `json:"entity_name,omitempty"`
@@ -1635,6 +1652,9 @@ type CreateEventInput struct {
 	Status    string
 	Outcome   *string
 	MovedFrom *DayDate
+	// AskAfter rings the event's bell. Ignored from an author who may not
+	// write Director-only content.
+	AskAfter bool
 	// CanAuthorDmOnly is set by the handler from the request viewer
 	// (v.SkipsPerUserRules(), true for an Owner or a granted co-DM) before
 	// this reaches the service: CreateEvent has no stored row to compare a
@@ -1695,6 +1715,8 @@ type UpdateEventInput struct {
 	// mergeEventStatus for how a move keeps the day it was planned for.
 	Status  patch.Field[string]
 	Outcome patch.Field[string]
+	// AskAfter rings or silences the event's bell; Directors only.
+	AskAfter patch.Field[bool]
 }
 
 // MonthInput is the input for creating/updating a month.

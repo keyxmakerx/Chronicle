@@ -50,6 +50,7 @@ function load(answers) {
     DOMParser: FakeDOMParser,
     Chronicle: {
       escapeHtml,
+      gmTerm: () => 'GM',
       apiFetch(url, opts) {
         calls.push({ url, opts });
         const a = typeof answers === 'function' ? answers(url, opts) : answers.shift();
@@ -298,4 +299,13 @@ test('a slow answer to an older read never undoes a newer one', async () => {
   release();
   await first;
   assert.deepEqual(log.items.map((x) => x.id), ['new']);
+});
+
+test('a line for the GM never reads as Party', async () => {
+  const { log } = load([tonight([line('g', '2026-10-10T21:00:00Z', 'worry', 'gm', false, 'Devin')])]);
+
+  await log.load();
+  const h = log.html();
+  assert.match(h, /fa-user-shield[^<]*<\/i> For GM/);
+  assert.doesNotMatch(h, /<\/i> Party<\/span>/);
 });

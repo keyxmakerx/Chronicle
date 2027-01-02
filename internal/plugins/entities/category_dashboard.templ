@@ -175,7 +175,7 @@ templ defaultCategoryDashboard(cc *campaigns.CampaignContext, et *EntityType, en
 				<div x-show="view === 'table'" x-cloak>
 					<ul class="el-list">
 						for _, entity := range entities {
-							@EntityRow(&entity, cc)
+							@EntityRow(&entity, cc, et)
 						}
 					</ul>
 				</div>

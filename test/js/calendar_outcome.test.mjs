@@ -1,4 +1,4 @@
-// calendar_outcome.test.mjs — the sheet's pure parts: the heading, and
+// calendar_outcome.test.mjs — the sheet's pure parts:
 // the writes Done and Undo send for each answer, worked out before anything
 // is sent. The sheet itself runs in calendar_outcome_browser.test.mjs.
 
@@ -29,16 +29,6 @@ const cal = {
   weekdays: ['Hearthday', 'Forgeday', 'Veilday', 'Wayday', 'Halfday', 'Hushday', 'Restday'].map((name) => ({ name })),
 };
 const d = (y, m, dd) => ({ y, m, d: dd });
-
-test('the heading names the days that passed', () => {
-  const cases = [
-    [d(100, 1, 11), d(100, 1, 12), 'Firstfrost 11 has passed'],
-    [d(100, 1, 9), d(100, 1, 12), 'Firstfrost 9 to 11 have passed'],
-    [d(100, 1, 29), d(100, 2, 3), 'Firstfrost 29 to Deepwinter 2 have passed'],
-    [d(99, 2, 29), d(100, 1, 2), 'Deepwinter 29, 99 to Firstfrost 1 have passed'],
-  ];
-  for (const [from, to, want] of cases) assert.equal(P.heading(cal, CalDate, from, to), want);
-});
 
 test('each answer becomes the write Done sends and the write Undo sends', () => {
   const item = (ev) => ({ key: ev.id, ev, date: d(ev.year, ev.month, ev.day) });

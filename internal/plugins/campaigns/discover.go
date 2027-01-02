@@ -41,6 +41,15 @@ type DiscoverView struct {
 	Lead  *Campaign
 	Pages []DiscoverPage
 	More  []Campaign
+	// SkyCalendarID is the leading world's calendar when a visitor may see
+	// it: its sky is then drawn over the page. Empty for a world with none,
+	// and for one with its own cover picture, which keeps the picture.
+	SkyCalendarID string
+}
+
+// WantsSky reports whether the page has room for the leading world's sky.
+func (v DiscoverView) WantsSky() bool {
+	return v.Lead != nil && campaignCardOf(v.Lead, nil).Cover == ""
 }
 
 // worlds is every world on the page, in order.

@@ -85,3 +85,12 @@ func TestEffectLooksSection_TellsFoundryOnSave(t *testing.T) {
 		t.Errorf("payload = %#v, want only the campaign id", m.Payload)
 	}
 }
+
+func TestTableRulesChanged_TellsFoundry(t *testing.T) {
+	bus := &effectLooksBus{}
+	(&effectLooksLive{bus: bus}).TableRulesChanged("camp-1")
+	(&effectLooksLive{}).TableRulesChanged("camp-1") // no socket yet: tells nobody, no panic
+	if len(bus.msgs) != 1 || bus.msgs[0].Type != ws.MsgTableRulesChanged || !bus.msgs[0].RequiresDM || bus.msgs[0].CampaignID != "camp-1" {
+		t.Fatalf("messages = %+v", bus.msgs)
+	}
+}

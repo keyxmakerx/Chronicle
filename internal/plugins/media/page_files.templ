@@ -56,10 +56,13 @@ templ PageFilesSection(campaignID, entityID string, listing *PageFileListing, fi
 		class={ "pf-section mt-8", templ.KV("pf-first", first) }
 		data-pf
 		data-base={ pageFilesBase(campaignID, entityID) }
+		if len(listing.Files) == 0 && listing.CanAttach {
+			data-part-empty="a file"
+		}
 		aria-labelledby="page-files-title"
 	>
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3">
-			<h2 id="page-files-title" class="text-lg font-semibold text-fg flex items-center gap-2">
+			<h2 id="page-files-title" class="cb-head text-lg font-semibold text-fg flex items-center gap-2">
 				<i class="fa-solid fa-paperclip text-sm text-fg-muted" aria-hidden="true"></i>
 				Files
 				if len(listing.Files) > 0 {
@@ -75,7 +78,7 @@ templ PageFilesSection(campaignID, entityID string, listing *PageFileListing, fi
 							{ layouts.GMTerm(ctx) } only
 						</label>
 					}
-					<button type="button" class="btn-primary btn-sm" data-pf-attach onclick={ pfPickCall }>
+					<button type="button" class="btn-primary btn-sm" data-pf-attach data-part-start="press" onclick={ pfPickCall }>
 						<i class="fa-solid fa-plus word-ic" aria-hidden="true"></i>
 						Attach a file
 					</button>

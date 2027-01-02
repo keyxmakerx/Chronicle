@@ -371,6 +371,7 @@ func (s *Service) renderCategory(
 				return "", fmt.Errorf("session %q recap: %w", s2.Name, err)
 			}
 			list[i].Recap, list[i].RecapHTML = night.Recap, night.RecapHTML
+			list[i].NightRecaps = night.NightRecaps
 			a, err := s.Sessions.ListAttendees(ctx, s2.ID)
 			if err != nil {
 				return "", fmt.Errorf("session %q attendees: %w", s2.Name, err)
@@ -388,6 +389,9 @@ func (s *Service) renderCategory(
 		texts := make([]*string, 0, len(list))
 		for i := range list {
 			texts = append(texts, list[i].RecapHTML)
+			for _, n := range list[i].NightRecaps {
+				texts = append(texts, n.RecapHTML)
+			}
 		}
 		opts.VisiblePages = s.visiblePages(ctx, campaignID, role, ownerID, opts, texts...)
 		return RenderSessions(ctx, list, attendees, linked, opts)

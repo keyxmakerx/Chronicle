@@ -654,15 +654,17 @@
   function gnInitials(name) {
     return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
   }
-  // Who can read an item on a night's log: the two words a line can carry,
-  // and for a note the sharing it already has. A note for the Director
-  // carries the Director's amber.
+  // Who can read an item on a night's log: the words a line can carry, and
+  // for a note the sharing it already has. An item for the Director carries
+  // the Director's amber.
   function gnAudWords(a) {
     if (a === 'party') return { icon: 'fa-users', text: 'Party' };
     if (a === 'me') return { icon: 'fa-eye-slash', text: 'Just me' };
     if (a === 'gm') return { icon: 'fa-user-shield', text: Chronicle.gmTerm() + ' only', dm: true };
     return { icon: 'fa-user-group', text: 'Specific people' };
   }
+  // A line someone else wrote for the Director.
+  function gnForGM(x) { return x.kind === 'line' && x.audience === 'gm' && !x.mine; }
   // "9:12pm": when an item was written, in the viewer's own zone. Something
   // written on another day than the night (and not in its small hours) shows
   // that day instead, "13 Dec", so a note from later doesn't read as played.
@@ -1741,6 +1743,7 @@
       this.renderLegend();
       this._openFromLink();
       this.loadWaiting();
+      this._loadLookBack();
       this._zoneCheck();
 
       // Hand the instance to calendar_editor.js (loaded only for an
@@ -1814,6 +1817,7 @@
                 '<button type="button" class="tbtn" id="cal5-moonbtn" aria-haspopup="dialog" aria-expanded="false"' + (this.showNights ? ' hidden' : '') + '><i class="fa-solid fa-moon"></i><span>Moons</span></button>' +
               '</div>' +
             '</div>' +
+            (this.role >= ROLE_OWNER ? '<div class="h-look"><button type="button" class="lookback" id="cal5-lookback" aria-haspopup="dialog" hidden><b></b><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></div>' : '') +
             '<div class="h-row h-mid">' +
               '<h2 class="mtitle" id="cal5-mtitle"></h2>' +
               '<nav class="mnav" aria-label="Change month">' +
@@ -1989,7 +1993,7 @@
           if (Array.isArray(got[1])) { by = {}; got[1].forEach(function (w) { by[w.month + '_' + w.day] = w; }); }
           var evs = Array.isArray(got[0]) && !same(got[0], self.eventsByMonth[key]), wx = by && !same(by, self.weatherByYear[go.y]) || !same(cal.weather, was.weather);
           // What is shown to everyone, and where the party is: its land, its snow, a sky of its own.
-          var skyMoved = ['sky_now', 'sky_place', 'sky_land', 'sky_winter'].filter(function (k) { return !same(cal[k] || null, was[k] || null); });
+          var skyMoved = ['sky_now', 'sky_place', 'sky_land', 'sky_seasons'].filter(function (k) { return !same(cal[k] || null, was[k] || null); });
           if (skyMoved.length) { skyMoved.forEach(function (k) { was[k] = cal[k]; }); self._skyDay(); }
           if (!moved && !evs && !wx) return;
           // A new day can show a player events, moons and weather that were not theirs to see yesterday.
@@ -2057,7 +2061,7 @@
       if (!this.skyDock || !this.eventsByMonth[this.monthKey(c.current_year, c.current_month)]) return;
       var evs = this.eventsOnDay(c.current_year, c.current_month, c.current_day);
       var sig = [this.calendarId, c.current_year, c.current_month, c.current_day, c.current_hour, c.current_minute].join('/') + '|' +
-        evs.map(function (e) { return e.id + ':' + (e.updated_at || ''); }).join(',') + '|' + JSON.stringify([c.sky_now, c.sky_place, c.sky_land, c.sky_winter]);
+        evs.map(function (e) { return e.id + ':' + (e.updated_at || ''); }).join(',') + '|' + JSON.stringify([c.sky_now, c.sky_place, c.sky_land, c.sky_seasons]);
       if (sig === this._skySig) return;
       this._skySig = sig;
       this.skyDock.setDay(c, evs);
@@ -3358,6 +3362,7 @@
           var night = p.night || {};
           self._gnPages[key] = {
             recap: p.recap || '', recapHtml: p.recapHtml || '', links: Array.isArray(p.links) ? p.links : [],
+            recapRev: p.recapRev,
             items: Array.isArray(night.items) ? gnByTime(night.items) : [],
             offers: Array.isArray(night.offers) ? night.offers : [],
             entryId: night.entryId || '',
@@ -3400,20 +3405,20 @@
       return h + '</section>';
     },
 
-    _gnRecapHTML: function (sid, p, scribe, cid) {
+    _gnRecapHTML: function (sid, date, p, scribe, cid) {
       var h = '<section class="eps gnrecap"><h4>Recap</h4>';
       // Editing here is plain text, so a recap with formatting, or any recap
       // written in the page editor (stored as its JSON), is shown but never
       // edited here: saving it would drop the formatting.
       var rich = !!p.recapHtml && (/<(?!\/?p\b|br\b)[a-z]/i.test(p.recapHtml) || /^\s*\{/.test(p.recap || ''));
-      if (this._gnRecapFor === sid && !rich) {
+      if (this._gnRecapFor === sid + '|' + date && !rich) {
         h += '<label class="fld"><span class="sr">Recap</span><textarea data-gn-recap-input rows="6" placeholder="What happened this game night?">' + esc(p.recap) + '</textarea></label>' +
           '<p class="gperr" role="alert" hidden></p>' +
           '<div class="gpa"><button type="button" class="btn sm primary" data-gn-recap="save">Save the recap</button><button type="button" class="btn sm quiet" data-gn-recap="cancel">Cancel</button></div>';
       } else {
         // The server sanitizes recap HTML when it is saved.
         h += p.recapHtml ? '<div class="notes gnrtext">' + p.recapHtml + '</div>' : '<div class="none">No recap yet.</div>';
-        if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/sessions/' + encodeURIComponent(sid) + '"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
+        if (scribe && rich) h += '<a class="lnk" href="/campaigns/' + cid + '/logbook?night=' + encodeURIComponent(sid) + '&date=' + encodeURIComponent(date) + '&write=1"><i class="fa-solid fa-pen"></i> Edit on the page</a>';
         else if (scribe) h += '<button type="button" class="lnk" data-gn-recap="edit"><i class="fa-solid fa-pen"></i> ' + (p.recapHtml ? 'Edit the recap' : 'Write the recap') + '</button>';
       }
       return h + '</section>';
@@ -3435,14 +3440,14 @@
       if (t === 'recap' && showRecap) return t;
       if (t === 'party' || (t === 'mine' && counts.mineTab)) return t;
       if (showRecap && p.recapHtml) return 'recap';
-      if (counts.party) return 'party';
+      if (counts.party || counts.forGM) return 'party';
       return counts.mineTab ? 'mine' : (showRecap ? 'recap' : 'party');
     },
 
     _gnLogHTML: function (sid, date, p, showRecap, scribe, cid) {
       var key = sid + '|' + date, items = p.items || [];
-      var counts = { party: 0, mine: 0 };
-      items.forEach(function (x) { if (x.audience === 'party') counts.party++; if (x.mine) counts.mine++; });
+      var counts = { party: 0, mine: 0, forGM: 0 };
+      items.forEach(function (x) { if (x.audience === 'party') counts.party++; if (x.mine) counts.mine++; if (gnForGM(x)) counts.forGM++; });
       counts.mineTab = !!p.canWrite || counts.mine > 0;
       var tab = this._gnTabFor(key, p, showRecap, counts);
       var defs = [];
@@ -3455,7 +3460,7 @@
           d[1] + (d[2] === '' ? '' : '<small>' + esc(d[2]) + '</small>') + '</button>';
       }).join('') + '</div>';
       h += '<div class="gnl-panel" role="tabpanel" id="gnl-p-' + esc(sid) + '" aria-labelledby="gnl-t-' + tab + '-' + esc(sid) + '">';
-      if (tab === 'recap') h += this._gnRecapHTML(sid, p, scribe, cid);
+      if (tab === 'recap') h += this._gnRecapHTML(sid, date, p, scribe, cid);
       else if (tab === 'party') h += this._gnPartyHTML(sid, date, p);
       else h += this._gnMineHTML(sid, date, p);
       return h + '</div>';
@@ -3463,7 +3468,9 @@
 
     _gnPartyHTML: function (sid, date, p) {
       var self = this, st = this._gnLogState(sid + '|' + date);
-      var list = (p.items || []).filter(function (x) { return x.audience === 'party'; });
+      // Lines others wrote for the Director are only ever sent to whoever may
+      // read them; they sit here, marked, as this is where others' lines are.
+      var list = (p.items || []).filter(function (x) { return x.audience === 'party' || gnForGM(x); });
       if (!list.length) return '<div class="none gnl-none">Nothing has been shared with the party for this night yet.</div>';
       return '<div class="gnl-items">' + list.map(function (x) { return self._gnItemHTML(x, 'party', st, date); }).join('') + '</div>';
     },
@@ -3505,10 +3512,16 @@
       if (isLine) h += '<span class="gnl-tx">' + x.html + '</span>';
       else h += '<span class="gnl-nt"><a href="' + esc(x.noteUrl || ('/campaigns/' + cid + '/journal/' + encodeURIComponent(x.id))) + '"><b><i class="fa-regular fa-file-lines" aria-hidden="true"></i>' + esc(x.title || 'Untitled note') + '</b></a>' +
         (x.excerpt ? '<span>' + esc(x.excerpt) + '</span>' : '') + '</span>';
+      // A player's own line for the Director is read by them too.
       var aw = gnAudWords(x.audience);
-      if (tab === 'party') return h + '<span class="gnl-who">' + esc(x.mine ? 'You' : (x.authorName || 'A member')) + '</span></div>';
+      if (isLine && x.audience === 'gm' && x.mine && !this.canAuthorDmOnly) aw = { icon: aw.icon, text: 'You and ' + Chronicle.gmTerm(), dm: true };
+      var hero = x.characterName ? '<small> · ' + esc(x.characterName) + '</small>' : '';
+      if (tab === 'party') return h + '<span class="gnl-who">' + esc(x.mine ? 'You' : (x.authorName || 'A member')) + hero +
+        (x.audience === 'party' ? '' : '<small> · ' + aw.text + '</small>') + '</span></div>';
       var chip = '<i class="fa-solid ' + aw.icon + '" aria-hidden="true"></i> ' + esc(aw.text);
-      if (isLine) {
+      // Only Party and Just me are switched here: one press must not widen a
+      // line written for the Director.
+      if (isLine && (x.audience === 'party' || x.audience === 'me')) {
         var to = x.audience === 'party' ? 'me' : 'party';
         h += '<button type="button" class="gnl-vis" data-gn-aud="' + id + '" data-gn-to="' + to + '" title="' + esc('Switch to ' + gnAudWords(to).text) + '" aria-label="' + esc('Shared with: ' + aw.text + '. Switch to ' + gnAudWords(to).text) + '">' + chip + '</button>';
       } else {
@@ -3766,21 +3779,40 @@
         $$('button, textarea, input', box).forEach(function (c) { c.disabled = false; });
       };
       var act = t.dataset.gnRecap;
-      if (act === 'edit') { this._gnRecapFor = sid; this._gnRedrawExtra(sid, '[data-gn-recap-input]'); }
-      else if (act === 'cancel') { this._gnRecapFor = null; this._gnRedrawExtra(sid, '[data-gn-recap="edit"]'); }
+      if (act === 'edit') { this._gnRecapFor = sid + '|' + date; this._gnRedrawExtra(sid, '[data-gn-recap-input]'); }
+      else if (act === 'cancel') {
+        this._gnRecapFor = null;
+        var kept = this._gnPages[sid + '|' + date];
+        // After a clash the page is read again, to show the other writer's text.
+        if (kept && kept.clash) this._gnLoadPage(sid, date);
+        else this._gnRedrawExtra(sid, '[data-gn-recap="edit"]');
+      }
       else if (act === 'save') {
         var text = box.querySelector('[data-gn-recap-input]').value;
         // The same shape a night's own page saves: the text, and each line
         // as a paragraph.
         var html = text.split('\n').filter(function (l) { return l.trim(); }).map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('');
         $$('button, textarea', box).forEach(function (c) { c.disabled = true; });
-        Chronicle.apiFetch(base + '/recap', { method: 'PUT', body: { recap: text, recap_html: html } })
+        // Each date of a repeating night has its own recap.
+        var page = this._gnPages[sid + '|' + date], body = { recap: text, recap_html: html };
+        // The version that was loaded, so a newer recap is not overwritten.
+        if (page && typeof page.recapRev === 'number') body.base_rev = page.recapRev;
+        Chronicle.apiFetch(base + '/recap?date=' + encodeURIComponent(date), { method: 'PUT', body: body })
           .then(function (resp) {
-            if (!resp.ok) return Promise.reject();
+            if (!resp.ok) {
+              // A refused date says where the night went.
+              return resp.json().catch(function () { return {}; }).then(function (b) {
+                if (b && b.error === 'edit_conflict') {
+                  if (page) page.clash = true;
+                  return Promise.reject('Someone else saved this recap while you were writing, so yours was not saved. Copy your text, then press Cancel to see theirs.');
+                }
+                return Promise.reject(b && b.error === 'not_saved' ? b.message : '');
+              });
+            }
             self._gnRecapFor = null;
             return reload('Recap saved.');
           })
-          .catch(function () { fail('The recap didn’t save. Try again.'); });
+          .catch(function (why) { fail(typeof why === 'string' && why ? why : 'The recap didn’t save. Try again.'); });
       } else if (t.hasAttribute('data-gn-entry')) {
         // The entry is made here, then opened where it is written.
         t.disabled = true;
@@ -5798,12 +5830,11 @@
     _saveToday: function (d) {
       var self = this;
       var body = { year: d.y, month: d.m, day: d.d, hour: d.h, minute: d.mi };
-      var was = { y: this.cal.current_year, m: this.cal.current_month, d: this.cal.current_day };
       return Chronicle.apiFetch(this.apiBase + '/today', { method: 'PUT', body: body })
         .then(function (resp) {
           if (!resp.ok) return resp.json().then(function (j) { return (j && j.message) || 'Could not set today.'; }, function () { return 'Could not set today.'; });
           Object.assign(self.cal, { current_year: d.y, current_month: d.m, current_day: d.d, current_hour: d.h, current_minute: d.mi });
-          self._askWhatBecame(was, { y: d.y, m: d.m, d: d.d });
+          self._loadLookBack();
           self._anchor = realAnchor(self.cal);
           self.nightsByMonth = {};
           self.renderToday(true);
@@ -5815,18 +5846,75 @@
     },
 
     // --------------------------------------------------------------
-    // When today moves forward past events, the calendar asks once what
-    // became of them (calendar_outcome.js, fetched the first time it is
-    // needed). Only the owner moves today, the calendar's settings can turn
-    // the question off, and a step back in time asks nothing.
+    // Looking back. An event is silent unless its bell is rung in the day
+    // card. Rung events whose day has passed wait as a quiet count under
+    // today's date, which opens the list (calendar_outcome.js). A calendar
+    // that asks at a game night's end opens the list by itself, once per
+    // night. Only the owner is asked; the server decides what waits.
     // --------------------------------------------------------------
-    _askWhatBecame: function (from, to) {
-      var self = this, cal = this.cal;
-      if (cal.ask_when_day_passes === false || this._players || !this._canSetToday()) return;
-      if (CalDate.dayIndex(cal, to.y, to.m, to.d) <= CalDate.dayIndex(cal, from.y, from.m, from.d)) return;
+    _loadLookBack: function () {
+      var self = this, gen = this._lbGen = (this._lbGen || 0) + 1;
+      if (!this._canSetToday() || this.cal.ask_when_day_passes === false) { this._lookBack = null; this._paintLookBack(); return Promise.resolve(); }
+      return Chronicle.apiFetch(this.apiBase + '/look-back').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (got) {
+        if (gen !== self._lbGen || !self.el.isConnected || self._players) return;
+        self._lookBack = got && Array.isArray(got.events) && got.events.length ? got : null;
+        self._paintLookBack();
+        // A night's page links here with ?look=back, which opens the list even
+        // if it was put away once; later reads on this page do not.
+        var asked = !self._lbLinked && /[?&]look=back(&|$)/.test(window.location.search);
+        self._lbLinked = true;
+        if (self._lookBack && ((self.cal.ask_at_night_end && !self._lbShown(got.to)) || asked)) self.openLookBack();
+      });
+    },
+
+    _paintLookBack: function () {
+      var b = $('#cal5-lookback', this.el), n = this._lookBack ? this._lookBack.events.length : 0;
+      if (!b) return;
+      b.hidden = !n;
+      b.querySelector('b').textContent = n + ' to look back on';
+    },
+
+    openLookBack: function () {
+      var self = this, got = this._lookBack;
+      if (!got) return;
       this._withOutcome(function (O) {
         if (self._passes) self._passes.destroy();
-        self._passes = O.open(self, from, to, self._passesKit());
+        self._passes = O.open(self, got, self._passesKit());
+      });
+    },
+
+    // Whether the list for the night that ended on day d has already opened
+    // by itself in this browser; asking marks it.
+    _lbShown: function (d) {
+      var key = 'cal5-night-list:' + this.cal.id, v = d.year + '-' + d.month + '-' + d.day;
+      try {
+        if (localStorage.getItem(key) === v) return true;
+        localStorage.setItem(key, v);
+      } catch (e) { /* no storage: it opens again next visit */ }
+      return false;
+    },
+
+    // The bell in a day card's event row. An answered event never asks again,
+    // so it has none.
+    _bellHTML: function (e) {
+      if (!this._canSetToday() || this.cal.ask_when_day_passes === false || (e.status && e.status !== 'planned')) return '';
+      var on = !!e.ask_after;
+      return '<button type="button" class="evbell" data-bell aria-pressed="' + on + '" aria-label="Ask me what became of ' + esc(e.name) + '" title="' + (on ? 'Asks you once its day has passed. Press to silence it.' : 'Silent. Press to be asked what became of it.') + '">' +
+        (on ? '<span>Asks you</span>' : '') + '<i class="' + (on ? 'fa-solid' : 'fa-regular') + ' fa-bell" aria-hidden="true"></i></button>';
+    },
+
+    _ringBell: function (btn) {
+      var self = this, id = btn.closest('[data-ev]').dataset.ev, on = btn.getAttribute('aria-pressed') !== 'true', bad = 'Could not change the bell. Try again.';
+      btn.disabled = true;
+      Chronicle.apiFetch(this.apiBase + '/events/' + encodeURIComponent(id), { method: 'PUT', body: { ask_after: on } }).then(function (r) { return r.ok; }, function () { return false; }).then(function (ok) {
+        if (!ok) { btn.disabled = false; self.say(bad); return; }
+        Object.keys(self.eventsByMonth).forEach(function (k) {
+          (self.eventsByMonth[k] || []).forEach(function (e) { if (e.id === id) e.ask_after = on; });
+        });
+        self.refreshWing();
+        var again = self.wingEl.querySelector('.evd[data-ev="' + id + '"] [data-bell]');
+        if (again) again.focus({ preventScroll: true });
+        self._loadLookBack();
       });
     },
 
@@ -6736,6 +6824,11 @@
       $('#cal5-prev', this.el).addEventListener('click', function () { self.goMonth(-1); });
       $('#cal5-next', this.el).addEventListener('click', function () { self.goMonth(1); });
       $('#cal5-todaybtn', this.el).addEventListener('click', function () { self.goToday(); });
+      var lookback = $('#cal5-lookback', this.el);
+      if (lookback) lookback.addEventListener('click', function () {
+        // Read again first: an event may have been answered or deleted since.
+        self._loadLookBack().then(function () { if (!self._passes || !self._passes.isOpen()) self.openLookBack(); });
+      });
       $('#cal5-hub', this.el).addEventListener('click', function () { self.toggleHub(); });
       this._bindEras();
       // The owner's Moons button opens the sky's menu, which leads on to the phases.
@@ -6905,6 +6998,8 @@
         if (mv) { self.showPartyMove(mv); return; }
         var mr = e.target.closest('.mrow');
         if (mr) { self.mvMoonId = mr.dataset.moon; self.mvDay = self.wingFor; self.openMoonView(); return; }
+        var bell = e.target.closest('[data-bell]');
+        if (bell) { self._ringBell(bell); return; }
         var evd = e.target.closest('.evd');
         if (evd) self.openEventDetail(evd.dataset.ev);
       });
@@ -7408,6 +7503,7 @@
           self.calEl.classList.toggle('pv', on);
           self.renderMonth();
           self.renderToday();
+          self._loadLookBack();
           self.renderLegend();
           self.fetchMonth(self.cal.current_year, self.cal.current_month).then(function () { self._skyDay(); });
           self.say(on ? 'Showing the calendar as players see it.' : 'Showing everything again.');
@@ -7546,7 +7642,7 @@
           from ? 'planned for ' + self._dateLabel(from.y, from.m, from.d) : '');
         var pill = occ.skipped ? '' : statusPillHTML(e);
         return '<div class="evd go' + hl + (occ.skipped ? ' skip' : '') + (off ? ' off' : '') + '" data-ev="' + esc(e.id) + '">' +
-          '<div class="evh"><span class="ric" style="' + eventColorStyle(e) + '">' + iconHTML(eventGlyph(e)) + '</span><span class="qt0">' + esc(e.name) + '</span></div>' +
+          '<div class="evh"><span class="ric" style="' + eventColorStyle(e) + '">' + iconHTML(eventGlyph(e)) + '</span><span class="qt0">' + esc(e.name) + '</span>' + (occ.skipped ? '' : self._bellHTML(e)) + '</div>' +
           (time || note || pill ? '<div class="evm">' + pill + (time ? '<span>' + esc(time) + '</span>' : '') + (note ? '<span>' + esc(note) + '</span>' : '') + '</div>' : '') +
           (e.outcome && !occ.skipped ? '<div class="evm evwhy">' + esc(e.outcome) + '</div>' : '') +
           (occ.skipped ? '' : self._rollLineHTML(self.rollOn(e.id, d.y, d.m, d.d))) +

@@ -111,7 +111,8 @@
 
   // The look's drawn shapes the basic sky can afford, still and behind the cloud wash and the land: an eruption's
   // cone, crater glow and a leaning plume, and lens clouds over the far ridge's two highest points. Leviathans,
-  // hanging pouches, St Elmo's fire and ball lightning are left to the painted sky.
+  // hanging pouches, St Elmo's fire, ball lightning and the six wonders (the giant to the page storm) are left to the
+  // painted sky.
   function drawLookShapes(ctx, st) {
     var R = st.look; if (!R || !R.shapes) return;
     var P = st.P, Wpx = st.W, H = st.H, seed = st.landSeed || 1, N = Math.max(24, Math.round(Wpx / 6)), night = smooth01(.25, .75, st.dark);

@@ -165,13 +165,13 @@ func TestHeroLog_Panel(t *testing.T) {
 		t.Errorf("director sees %v", got)
 	}
 
-	if err := f.svc.DeleteLogNote(ctx, "camp", robin, "c2", 2); err == nil {
+	if err := f.svc.DeleteLogNote(ctx, "camp", robin, "c2", "2"); err == nil {
 		t.Error("a player cannot reach a Director-only line, let alone remove it")
 	}
-	if err := f.svc.DeleteLogNote(ctx, "camp", robin, "c2", 1); err != nil {
+	if err := f.svc.DeleteLogNote(ctx, "camp", robin, "c2", "1"); err != nil {
 		t.Errorf("author removes own line: %v", err)
 	}
-	if err := f.svc.DeleteLogNote(ctx, "camp", gm, "c2", 2); err != nil {
+	if err := f.svc.DeleteLogNote(ctx, "camp", gm, "c2", "2"); err != nil {
 		t.Errorf("owner removes any line: %v", err)
 	}
 	if len(store.notes) != 0 {
@@ -197,15 +197,15 @@ func TestHeroLog_Renders(t *testing.T) {
 	v := &CharacterPanelView{CampaignID: "camp", Character: EntityRef{ID: "c2", Name: "Orrin"}, HasLog: true, CanDirect: true,
 		Log: []LogNight{{Name: "Night 14", Tonight: true, Entries: []LogEntry{
 			{Before: "Given ", Bold: "Lantern", After: " by Saatraaol."},
-			{Note: true, NoteID: 7, Before: "Hums.", About: "Lantern", DirectorOnly: true, CanDelete: true},
+			{Note: true, NoteID: "7", Before: "Hums.", About: "Lantern", DirectorOnly: true, CanDelete: true},
 		}}}}
 	var sb strings.Builder
 	if err := CharacterPanel(v, "tok").Render(context.Background(), &sb); err != nil {
 		t.Fatal(err)
 	}
 	out := sb.String()
-	for _, want := range []string{"s log</h4>", `hx-post="/campaigns/camp/armory/characters/c2/log"`, "<b>Lantern</b>", "hl-dm-note",
-		"about Lantern", "tonight", `/log/7/delete`, `name="director_only"`, "Money and requests"} {
+	for _, want := range []string{"s log</h4>", `hx-post="/campaigns/camp/armory/characters/c2/log"`, "<b>Lantern</b>", "GM only",
+		"about Lantern", "Night 14", `/log/7/delete`, `name="director_only"`, "Money and requests"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}

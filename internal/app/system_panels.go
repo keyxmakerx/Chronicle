@@ -113,3 +113,37 @@ func withDropsPanel(inner entities.SystemPanelResolver, types panelTypeLister, c
 		return panels
 	}
 }
+
+// tryPanelWidget is the encounters widget that opens a practice fight against
+// the page's creature.
+const tryPanelWidget = "encounter-try"
+
+// withTryPanel puts "Try it in a fight" first on any page that can fight: an
+// NPC or creature page, never a player's character. It mounts for the
+// Director team alone, since practices are theirs (the routes refuse anyone
+// else as well), and only while the encounters plugin is up.
+func withTryPanel(inner entities.SystemPanelResolver, types panelTypeLister, encountersOn func() bool) entities.SystemPanelResolver {
+	return func(ctx context.Context, campaignID string, et *entities.EntityType, claimed bool) []entities.SystemPanel {
+		var panels []entities.SystemPanel
+		if inner != nil {
+			panels = inner(ctx, campaignID, et, claimed)
+		}
+		if et == nil || claimed || encountersOn == nil || !encountersOn() {
+			return panels
+		}
+		npcs, err := types.NPCTypeIDs(ctx, campaignID)
+		if err != nil {
+			slog.Warn("try panel: NPC types unavailable", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			return panels
+		}
+		creatures, err := types.CreatureTypeIDs(ctx, campaignID)
+		if err != nil {
+			slog.Warn("try panel: creature types unavailable", slog.String("campaign_id", campaignID), slog.Any("error", err))
+			return panels
+		}
+		if !slices.Contains(npcs, et.ID) && !slices.Contains(creatures, et.ID) {
+			return panels
+		}
+		return append([]entities.SystemPanel{{Widget: tryPanelWidget, DirectorOnly: true}}, panels...)
+	}
+}

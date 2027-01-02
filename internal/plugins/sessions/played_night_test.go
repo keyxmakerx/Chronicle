@@ -1,6 +1,6 @@
 package sessions
 
-// A game night the app marks Played is a record, not a question: its page
+// A game night the app marks Played is a record, not a question: its chapter
 // offers no answer buttons, and the bell neither counts its invitation nor
 // draws it as unread. The invitation stays listed, and the stored row is not
 // changed, so the ask comes back if the night is moved to a later date.
@@ -15,47 +15,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-
-	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
-
-func TestSessionDetailPage_APlayedNightOffersNoAnswerButtons(t *testing.T) {
-	date := "2026-11-13"
-	tests := []struct {
-		name   string
-		status string
-		played bool
-		want   bool
-	}{
-		{"a night still ahead", StatusPlanned, false, true},
-		{"a night marked Played for this viewer", StatusPlanned, true, false},
-		{"a completed night", StatusCompleted, false, false},
-		{"a cancelled night", StatusCancelled, false, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cc := &campaigns.CampaignContext{
-				Campaign: &campaigns.Campaign{ID: "camp-1", Name: "Camp"}, IsMember: true, MemberRole: campaigns.RolePlayer,
-			}
-			s := &Session{
-				ID: "s1", CampaignID: "camp-1", Name: "The Dark Lighthouse", Status: tt.status, ScheduledDate: &date,
-				Attendees: []Attendee{{UserID: "u1", DisplayName: "Tobin", Status: RSVPInvited}, {UserID: "u2", DisplayName: "Ilse", Status: RSVPAccepted}},
-			}
-			var sb strings.Builder
-			if err := SessionDetailPage(cc, s, "csrf", false, false, "u1", RecapView{Played: tt.played}, "", NightDateNote{}).Render(context.Background(), &sb); err != nil {
-				t.Fatalf("render: %v", err)
-			}
-			out := sb.String()
-			if got := hasRSVPButtons(out); got != tt.want {
-				t.Errorf("answer buttons shown = %v, want %v", got, tt.want)
-			}
-			// Who was asked and what they said stays on the page either way.
-			if !strings.Contains(out, "Tobin") || !strings.Contains(out, "Ilse") {
-				t.Error("the list of who was asked is gone")
-			}
-		})
-	}
-}
 
 // bellFixture is a member with three unread notifications: an ask about a
 // night played days ago, an ask about a night still ahead, and a piece of

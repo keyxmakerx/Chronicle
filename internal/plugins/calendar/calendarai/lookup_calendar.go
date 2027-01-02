@@ -208,6 +208,9 @@ func (run *lookupRun) events(r Record) (LookupAnswer, error) {
 			// What an event block can send back; a player's view (Safe)
 			// carries none of it, as in the export.
 			if run.a.CanAuthorDmOnly() {
+				if e.AskAfter {
+					line += ", asks afterwards"
+				}
 				if e.Tier != nil && *e.Tier != "" {
 					line += ", importance " + *e.Tier
 				}

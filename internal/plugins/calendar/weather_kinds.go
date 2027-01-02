@@ -124,6 +124,12 @@ var weatherPresets = []weatherPreset{
 	{ID: "ball-lightning", Label: "Ball Lightning"},
 	{ID: "eruption", Label: "Eruption"},
 	{ID: "leviathans", Label: "Sky Leviathans"},
+	{ID: "storm-giant", Label: "Storm Giant"},
+	{ID: "held-rain", Label: "Held Rain"},
+	{ID: "blade-rain", Label: "Rain of Blades"},
+	{ID: "cloudfall", Label: "Cloudfall"},
+	{ID: "drowned-sky", Label: "Drowned Sky"},
+	{ID: "page-storm", Label: "Page Storm"},
 }
 
 // weatherEffects is the generator's sky effects in its order.
@@ -216,6 +222,12 @@ var weatherEffects = []weatherEffect{
 	{ID: "ball-lightning", Label: "Ball lightning"},
 	{ID: "volcano", Label: "Eruption"},
 	{ID: "leviathans", Label: "Sky leviathans"},
+	{ID: "storm-giant", Label: "Giant in the storm"},
+	{ID: "held-rain", Label: "Held rain"},
+	{ID: "blade-rain", Label: "Rain of blades"},
+	{ID: "cloudfall", Label: "Cloudfall"},
+	{ID: "drowned-sky", Label: "Drowned sky"},
+	{ID: "page-storm", Label: "Page storm"},
 }
 
 const (

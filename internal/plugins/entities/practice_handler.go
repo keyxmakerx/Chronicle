@@ -157,6 +157,7 @@ func (h *Handler) PracticePlanAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	h.fillBuildPictures(c, cc.Campaign.ID, plan)
 	return c.JSON(http.StatusOK, plan)
 }
 

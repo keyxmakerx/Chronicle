@@ -153,6 +153,8 @@ Chronicle.register('image-upload', {
           bar.style.width = '100%';
           label.textContent = 'Saved';
           Chronicle.notify('Picture changed.', 'success');
+          // A page that can redraw the picture itself cancels the reload.
+          if (!el.dispatchEvent(new CustomEvent('chronicle:picture-saved', { bubbles: true, cancelable: true }))) return;
           // The flash shows before the page reloads to draw the new picture.
           setTimeout(function () { window.location.reload(); }, 700);
         })

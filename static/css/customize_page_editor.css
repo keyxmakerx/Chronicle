@@ -327,6 +327,8 @@ body.cpe-dragging .cpe-tile { animation: none !important; }
 .cpe-ex-h i { color: var(--color-accent-link, var(--cpe-accent)); }
 .cpe-tile .cpe-ex > .cpe-ex-h { display: none; }
 .cpe-ex-title { font-size: 26px; font-weight: 700; line-height: 1.15; color: var(--color-text-primary); }
+.cpe-ex-fit { font-size: 14px; line-height: 1.65; color: var(--color-text-secondary); }
+.cpe-ex-fit b { font-weight: 500; color: var(--annals-link, var(--color-accent-link)); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--annals-link, var(--color-accent-link)) 40%, transparent); text-underline-offset: 3px; }
 .cpe-ex-sub { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--color-text-secondary); font-size: 12.5px; }
 .cpe-ex-chip, .cpe-ex-tags span { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--color-bg-tertiary); color: var(--color-text-body); }
 .cpe-ex-tags { display: flex; flex-wrap: wrap; gap: 6px; }

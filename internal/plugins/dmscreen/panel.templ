@@ -256,6 +256,10 @@ templ sectionBody(v *View, id string, csrf string) {
 			if len(v.Hidden) == 0 {
 				<p class="dms-small">Nothing hidden right now.</p>
 			}
+			if v.CanTell && len(v.Hidden) > 0 {
+				<!-- Chosen each time: dm_screen.js clears it after a reveal. -->
+				<label class="dms-tell"><input type="checkbox" name="tell" value="1" data-dms-tell/> Tell the players now <span class="dms-small">{ fmt.Sprintf("%d here", v.TellHere) }</span></label>
+			}
 			for _, h := range v.Hidden {
 				@HiddenRow(v.CampaignID, h, csrf)
 			}

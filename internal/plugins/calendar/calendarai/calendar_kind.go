@@ -244,6 +244,7 @@ func (CalendarKind) Doc() string {
 		"- `forecasts` (update only): true shows players a weather forecast of the days ahead, false hides it.\n" +
 		"- `month_starts_new_week` (update only, not for a real-world calendar): true makes day 1 of every month the first weekday, with festival days outside any week.\n" +
 		"- `era_look` (update only): how eras are tinted behind the month, as a map of `colors_on` (true/false), `feel` (`still`, `subtle`, `lively` or `custom`), `intensity` (0.5 to 3) and `speed` (0 to 2.5); keys left out keep what is there, and a feel sets intensity and speed itself.\n" +
+		"- `look_back` (update only, not for a real-world calendar): when the calendar asks the owner what became of events whose bell is rung (an event's `ask_after`): `days` keeps a quiet count as days pass, `night` asks once when a game night is marked played, `off` never asks.\n" +
 		"- `tiers` (update only, owner only): the campaign's whole list of event importance levels, as entries of `slug` (lowercase letters, digits, - or _), `name`, `color` (#RRGGBB), `prominence` (0 to 100, how large events of that level draw) and `default: true` on exactly one. It replaces the whole list, and events keep the level they have. Ask `what: calendar` for the current list and send it back with your changes.\n" +
 		"The body is the calendar's description. On update, a `months`, `weekdays`, `seasons` or `moons` list replaces the whole list (events follow a month that keeps its name), and a key left out keeps what is there. Moons and eras are matched by name, and a key left out keeps what is there; a moon hidden from players is never removed here. Eras not listed are kept. An end with only `end_year` runs to the end of that year.\n\n" +
 		"```\n---\nkind: calendar\nname: Calendar of Harptos\nyear_label: DR\ncurrent_year: 1492\ncurrent_month: Hammer\ncurrent_day: 1\nmonths:\n  - {name: Hammer, days: 30, season: Winter}\n  - {name: Midwinter, days: 1, intercalary: true, season: Winter}\n  - {name: Alturiak, days: 30, season: Winter}\nweekdays: [First-day, Second-day, Third-day]\nmoons:\n  - {name: Selune, cycle: 30.4375, phase_offset: 0, color: \"#e8e8f0\", strength: 0.6}\nsun: yellow\neras:\n  - {name: Dalereckoning, start_year: 1, page: The Dalereckoning}\n---\n```"
@@ -824,8 +825,8 @@ func (k CalendarKind) planCreate(ctx context.Context, campaignID string, a Actor
 	if err := k.checkMoves(s); err != nil {
 		return Plan{Error: planError(err)}, nil
 	}
-	if s.opts.tiers != nil || s.opts.needsCalendarUpdate() || s.opts.eraLook != nil {
-		return Plan{Error: "tiers, hemisphere, forecasts, month_starts_new_week and era_look only apply to action: update; make the calendar first, then change them in a second block"}, nil
+	if s.opts.tiers != nil || s.opts.needsCalendarUpdate() || s.opts.eraLook != nil || s.opts.lookBack != "" {
+		return Plan{Error: "tiers, hemisphere, forecasts, month_starts_new_week, era_look and look_back only apply to action: update; make the calendar first, then change them in a second block"}, nil
 	}
 	switch {
 	case s.months == nil:

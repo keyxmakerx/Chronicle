@@ -5,9 +5,8 @@
 // GitHub; with GitHub out of reach the walk is skipped), marks the Time
 // Raider ancestry and the Censor class Not here for everyone through the
 // choice-rules API the Own entries page writes with, and checks:
-//   - a player: the creator's Ancestry and Class steps, in Cards and in List,
-//     leave the entry out, count one fewer to choose from and show
-//     "1 not here"; the builder's panel on their hero does the same, and so
+//   - a player: the creator's Ancestry and Class lists leave the entry out,
+//     hold one fewer and show "1 not here"; the builder's panel on their hero does the same, and so
 //     does the sheet's own picker list;
 //   - the owner with "view as player" on: the same lists as the player;
 //   - the owner in their own view: every entry, and no "not here" line.
@@ -40,31 +39,31 @@ async function heroFor(who, cid, name, take) {
   return made.body.id;
 }
 
-// One creator step in one mode: the "N to choose from" count, the names on
-// the cards or rows, and the foot line.
-async function creatorStep(who, fieldKey, mode) {
+// One of the creator's lists, opened from its place on the hero: the names in
+// it and the foot line.
+async function creatorList(who, fieldKey) {
   const { page } = who;
-  await page.locator(`.hc-rail .hc-row[data-k="${fieldKey}"]`).click();
-  await page.waitForFunction((k) => document.querySelector(`.hc-rail .hc-row[data-k="${k}"]`)?.getAttribute('aria-current') === 'step', fieldKey);
-  await page.locator(`.hc-mode [data-mode="${mode}"]`).click();
-  await page.locator(mode === 'cards' ? '.hc-gcard[data-i]' : '.hc-lrow[data-i]').first().waitFor();
-  return page.evaluate((mode) => {
-    const of = (document.querySelector('.hc-of') || {}).textContent || '';
-    return {
-      count: Number((of.match(/(\d+)\s+to choose from/i) || [])[1]),
-      names: [...document.querySelectorAll(mode === 'cards' ? '.hc-gcard[data-i]' : '.hc-lrow[data-i]')].map((e) => e.textContent),
-      foot: ((document.querySelector('.hc-nh [data-act="nothere"]') || {}).textContent || '').trim(),
-    };
-  }, mode);
+  // A package without creator_build still gets the creator's steps.
+  if (await page.locator('.hh-cols').count()) {
+    await page.locator(`.hh-sock[data-hh-go="s:${fieldKey}"]`).first().click();
+    await page.locator(`.hh-lists [data-hh-list="s:${fieldKey}"][aria-pressed="true"]`).waitFor({ state: 'attached' });
+  } else {
+    await page.locator(`.hc-rail .hc-row[data-k="${fieldKey}"]`).click();
+    await page.locator(`.hc-rail .hc-row[data-k="${fieldKey}"][aria-current="step"]`).waitFor();
+    await page.locator('.hc-mode [data-mode="list"]').click();
+    await page.locator('.hc-lrow[data-i]').first().waitFor();
+  }
+  return page.evaluate(() => ({
+    names: [...document.querySelectorAll('.hh-row .hh-t > b, .hc-lrow[data-i]')].map((e) => e.textContent),
+    foot: ((document.querySelector('[data-act="nothere"]') || {}).textContent || '').trim(),
+  }));
 }
 
 async function creator(who, cid) {
   await who.go(`/campaigns/${cid}/characters/new`);
-  await who.page.locator('.hc-app .hc-rail').waitFor();
+  await who.page.locator('.hc-app').first().waitFor();
   const seen = {};
-  for (const k of Object.keys(MARKED)) {
-    for (const mode of ['cards', 'list']) seen[k + ':' + mode] = await creatorStep(who, k, mode);
-  }
+  for (const k of Object.keys(MARKED)) seen[k] = await creatorList(who, k);
   return seen;
 }
 
@@ -89,13 +88,9 @@ const shows = (names, name) => names.some((n) => n.includes(name));
 
 function assertLimited(tag, full, c, b) {
   for (const [k, m] of Object.entries(MARKED)) {
-    for (const mode of ['cards', 'list']) {
-      const s = c[k + ':' + mode];
-      assert.ok(!shows(s.names, m.name), `${tag}: ${m.name} is on the creator's ${k} step in ${mode}`);
-      assert.equal(s.count, full[k] - 1, `${tag}: the creator's ${k} step counts ${s.count} to choose from in ${mode}`);
-      assert.equal(s.names.length, s.count, `${tag}: the ${k} step's ${mode} do not match its count`);
-      assert.equal(s.foot, '1 not here', `${tag}: no "1 not here" under the creator's ${k} step in ${mode}`);
-    }
+    assert.ok(!shows(c[k].names, m.name), `${tag}: ${m.name} is in the creator's ${k} list`);
+    assert.equal(c[k].names.length, full[k] - 1, `${tag}: the creator's ${k} list holds ${c[k].names.length}`);
+    assert.equal(c[k].foot, '1 not here', `${tag}: no "1 not here" under the creator's ${k} list`);
     assert.ok(!shows(b[k].names, m.name), `${tag}: ${m.name} is in the builder's ${k} panel`);
     assert.equal(b[k].names.length, full[k] - 1, `${tag}: the builder's ${k} panel lists ${b[k].names.length}`);
     assert.equal(b[k].foot, '1 not here', `${tag}: no "1 not here" under the builder's ${k} panel`);
@@ -158,12 +153,9 @@ test('an entry marked Not here leaves the hero builder and creator for a player 
   const c = await creator(owner, cid);
   const b = await builder(owner, cid);
   for (const [k, m] of Object.entries(MARKED)) {
-    for (const mode of ['cards', 'list']) {
-      const s = c[k + ':' + mode];
-      assert.ok(shows(s.names, m.name), `the owner: ${m.name} is missing from the creator's ${k} step in ${mode}`);
-      assert.equal(s.count, full[k], `the owner: the creator's ${k} step counts ${s.count} in ${mode}`);
-      assert.equal(s.foot, '', `the owner: a "not here" line under the creator's ${k} step in ${mode}`);
-    }
+    assert.ok(shows(c[k].names, m.name), `the owner: ${m.name} is missing from the creator's ${k} list`);
+    assert.equal(c[k].names.length, full[k], `the owner: the creator's ${k} list holds ${c[k].names.length}`);
+    assert.equal(c[k].foot, '', `the owner: a "not here" line under the creator's ${k} list`);
     assert.ok(shows(b[k].names, m.name), `the owner: ${m.name} is missing from the builder's ${k} panel`);
     assert.equal(b[k].foot, '', `the owner: a "not here" line under the builder's ${k} panel`);
   }

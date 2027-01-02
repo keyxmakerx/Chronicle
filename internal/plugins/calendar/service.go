@@ -295,11 +295,16 @@ type CalendarService interface {
 	// its route already requires campaigns.CanAuthorDmOnly, but the check
 	// is repeated here (v.SkipsPerUserRules()) rather than trusted blindly.
 	SetEventVisibility(ctx context.Context, eventID, calendarID, campaignID string, input UpdateEventVisibilityInput, v permissions.Viewer) error
-	// ListPassedEvents lists what the calendar asks about when today moves
-	// from from to to (event_outcome.go), filtered for v like a month read.
-	ListPassedEvents(ctx context.Context, calendarID, campaignID string, from, to DayDate, v permissions.Viewer) (*PassedEvents, error)
-	// SetAskWhenDayPasses turns that question on or off for the calendar.
-	SetAskWhenDayPasses(ctx context.Context, calendarID, campaignID string, ask bool) error
+	// ListLookBack lists the rung events waiting to be answered
+	// (look_back.go), filtered for v like a month read.
+	ListLookBack(ctx context.Context, calendarID, campaignID string, v permissions.Viewer) (*LookBack, error)
+	// SetLookedBack records the day the Director has looked back up to.
+	SetLookedBack(ctx context.Context, calendarID, campaignID string, day DayDate) error
+	// SetLookBackSettings turns that asking on or off for the calendar, and
+	// chooses between as days pass and once a game night ends.
+	SetLookBackSettings(ctx context.Context, calendarID, campaignID string, ask, atNightEnd bool) error
+	// NightPlayed hears that a game night was marked played.
+	NightPlayed(ctx context.Context, campaignID string) error
 
 	// Repeat rules and "this one only" (service_recurrence.go). The override
 	// writes are gated like editing the event (Scribe+ at the route, the
@@ -660,8 +665,9 @@ func filterMoonsForViewer(cal *Calendar, moons []Moon, v permissions.Viewer) []M
 	return filtered
 }
 
-// redactHiddenEntityLinks blanks EntityID/EntityName/EntityIcon/EntityColor
-// on any event whose linked entity the viewer isn't separately permitted to
+// redactHiddenEntityLinks clears the Director's bell (AskAfter) on every
+// event, and blanks EntityID/EntityName/EntityIcon/EntityColor on any event
+// whose linked entity the viewer isn't separately permitted to
 // see, mirroring maps.ListMarkers's identical treatment of a marker's linked
 // entity. Owners/co-DMs/system callers are unfiltered. If the gate was never
 // wired (a construction bug, not a policy outcome), this fails CLOSED —
@@ -670,6 +676,9 @@ func filterMoonsForViewer(cal *Calendar, moons []Moon, v permissions.Viewer) []M
 func (s *calendarService) redactHiddenEntityLinks(ctx context.Context, campaignID string, events []Event, v permissions.Viewer) error {
 	if v.SkipsPerUserRules() {
 		return nil
+	}
+	for i := range events {
+		events[i].AskAfter = false
 	}
 	ids := make([]string, 0, len(events))
 	seen := make(map[string]bool, len(events))
@@ -874,7 +883,7 @@ func (s *calendarService) finishCalendarForViewer(ctx context.Context, cal *Cale
 		return nil, err
 	}
 	land, climate := s.skyLand(ctx, cal, v)
-	cal.SkyLand, cal.SkyWinter = land, cal.skyWinter(climate)
+	cal.SkyLand, cal.SkySeasons = land, cal.skySeasons(climate)
 	cal.SkyPlace = s.skyPlace(ctx, cal, v)
 	cal.SkyNow = s.skyShows.get(cal.ID)
 	return cal, nil
@@ -1217,6 +1226,7 @@ func (s *calendarService) UpdateCalendar(ctx context.Context, calendarID, campai
 	cal.Description = description
 	cal.EpochName = epochName
 	cal.Mode = mode
+	wasToday := DayDate{Year: cal.CurrentYear, Month: cal.CurrentMonth, Day: cal.CurrentDay}
 	cal.CurrentYear = input.CurrentYear.Val(cal.CurrentYear)
 	cal.CurrentMonth = input.CurrentMonth.Val(cal.CurrentMonth)
 	cal.CurrentDay = input.CurrentDay.Val(cal.CurrentDay)
@@ -1250,6 +1260,10 @@ func (s *calendarService) UpdateCalendar(ctx context.Context, calendarID, campai
 			cal.TracksRealTime = false
 			cal.RealTimeZone = nil
 		}
+	}
+
+	if wasToday != cal.today() {
+		cal.keepLookedBack(wasToday, s.nothingWaits(ctx, cal, wasToday))
 	}
 
 	if err := s.calRepo.Update(ctx, cal); err != nil {
@@ -1727,6 +1741,7 @@ func (s *calendarService) applyImportedEvent(ctx context.Context, calendarID str
 		AllDay:                   ee.AllDay,
 		Status:                   ee.Status,
 		Outcome:                  ee.Outcome,
+		AskAfter:                 ee.AskAfter,
 	}
 	if ee.MovedFromYear != nil && ee.MovedFromMonth != nil && ee.MovedFromDay != nil {
 		input.MovedFrom = &DayDate{Year: *ee.MovedFromYear, Month: *ee.MovedFromMonth, Day: *ee.MovedFromDay}
@@ -2029,6 +2044,7 @@ func buildValidatedEvent(calendarID string, input CreateEventInput) (*Event, err
 		AllDay:                   input.AllDay,
 		Payload:                  input.Payload,
 		CreatedBy:                createdBy,
+		AskAfter:                 input.AskAfter && input.CanAuthorDmOnly,
 	}
 	if err := buildEventStatus(evt, input); err != nil {
 		return nil, err
@@ -2632,6 +2648,12 @@ func (s *calendarService) mergeEventUpdate(ctx context.Context, cal *Calendar, e
 	}
 	if err := mergeEventStatus(evt, was, input); err != nil {
 		return err
+	}
+	if ask := input.AskAfter.Val(evt.AskAfter); ask != evt.AskAfter {
+		if !v.SkipsPerUserRules() {
+			return apperror.NewForbidden("only the people running the game choose which events ask what became of them")
+		}
+		evt.AskAfter = ask
 	}
 	evt.Visibility = visibility
 	evt.VisibilityRules = visRules

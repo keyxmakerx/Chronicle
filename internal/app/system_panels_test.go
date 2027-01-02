@@ -147,3 +147,46 @@ func TestDropsPanel(t *testing.T) {
 		})
 	}
 }
+
+// TestTryPanel pins where "Try it in a fight" mounts: first, above the
+// system's stat block, on NPC and creature pages only, for the Director team,
+// and only while the encounters plugin is up.
+func TestTryPanel(t *testing.T) {
+	sb := entities.SystemPanel{Widget: "statblock", SystemID: "drawsteel"}
+	sys := func(context.Context, string, *entities.EntityType, bool) []entities.SystemPanel {
+		return []entities.SystemPanel{sb}
+	}
+	up := func() bool { return true }
+	down := func() bool { return false }
+	types := fakeNPCTypes{ids: []int{1}, creatures: []int{5}}
+	try := entities.SystemPanel{Widget: tryPanelWidget, DirectorOnly: true}
+	tests := []struct {
+		name    string
+		inner   entities.SystemPanelResolver
+		types   fakeNPCTypes
+		on      func() bool
+		typeID  int
+		claimed bool
+		want    []entities.SystemPanel
+	}{
+		{"creature page, above the stat block", sys, types, up, 5, false, []entities.SystemPanel{try, sb}},
+		{"NPC page with no game system", nil, types, up, 1, false, []entities.SystemPanel{try}},
+		{"a place cannot fight", nil, types, up, 2, false, nil},
+		{"a player's character", nil, types, up, 1, true, nil},
+		{"encounters down", sys, types, down, 5, false, []entities.SystemPanel{sb}},
+		{"types unreadable", nil, fakeNPCTypes{err: errors.New("down")}, up, 5, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := withTryPanel(tt.inner, tt.types, tt.on)(context.Background(), "c1", &entities.EntityType{ID: tt.typeID}, tt.claimed)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("panel %d: got %+v, want %+v", i, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}

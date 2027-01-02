@@ -18,6 +18,29 @@ type EraLookWriter interface {
 	SaveEraLook(ctx context.Context, calendarID, campaignID string, look calendar.EraLook, eras []calendar.EraLookEra) error
 }
 
+// LookBackWriter saves whether events with a bell ask what became of them,
+// and when. calendar.CalendarService is one.
+type LookBackWriter interface {
+	SetLookBackSettings(ctx context.Context, calendarID, campaignID string, ask, atNightEnd bool) error
+}
+
+// The `look_back` words: as days pass, once a game night ends, or never.
+const (
+	lookBackDays  = "days"
+	lookBackNight = "night"
+	lookBackOff   = "off"
+)
+
+func lookBackWord(cal *calendar.Calendar) string {
+	switch {
+	case !cal.AskWhenDayPasses:
+		return lookBackOff
+	case cal.AskAtNightEnd:
+		return lookBackNight
+	}
+	return lookBackDays
+}
+
 // calOptions are the calendar block's simple stored settings and the
 // campaign's event importance levels. A nil or absent value keeps what is
 // stored; only what the block wrote changes.
@@ -27,6 +50,7 @@ type calOptions struct {
 	forecasts  *bool
 	newWeek    *bool
 	eraLook    *eraLookSpec
+	lookBack   string // "" when the block has no `look_back`
 }
 
 // eraLookSpec is an `era_look` map: only the keys written change.
@@ -95,6 +119,15 @@ func readCalOptions(r Record) (calOptions, error) {
 			return o, err
 		}
 		o.eraLook = l
+	}
+	if r.Has("look_back") {
+		o.lookBack = strings.ToLower(r.Str("look_back"))
+		if v, isBool := r.Fields["look_back"].(bool); isBool && !v {
+			o.lookBack = lookBackOff // YAML reads a bare off as false
+		}
+		if o.lookBack != lookBackDays && o.lookBack != lookBackNight && o.lookBack != lookBackOff {
+			return o, badRequestf("look_back must be days, night or off")
+		}
 	}
 	return o, nil
 }
@@ -267,6 +300,18 @@ func (o calOptions) changes(cal *calendar.Calendar, tiers []campaigns.TierDefini
 			did = append(did, "changes how eras show behind the month")
 		}
 	}
+	if o.lookBack != "" {
+		if cal.UsesRealTime() {
+			return nil, badRequestf("this calendar follows the real-world date, so it never asks what became of events")
+		}
+		if o.lookBack != lookBackWord(cal) {
+			did = append(did, map[string]string{
+				lookBackDays:  "asks about events with a bell as days pass",
+				lookBackNight: "asks about events with a bell once, when a game night ends",
+				lookBackOff:   "stops asking what became of events",
+			}[o.lookBack])
+		}
+	}
 	return did, nil
 }
 
@@ -333,6 +378,15 @@ func (k CalendarKind) applyOptions(ctx context.Context, campaignID string, s *ca
 			return err
 		}
 	}
+	if s.opts.lookBack != "" {
+		w, ok := k.Svc.(LookBackWriter)
+		if !ok {
+			return badRequestf("look_back can't be set here; leave it out")
+		}
+		if err := w.SetLookBackSettings(ctx, cal.ID, campaignID, s.opts.lookBack != lookBackOff, s.opts.lookBack == lookBackNight); err != nil {
+			return err
+		}
+	}
 	if s.opts.tiers != nil {
 		if err := k.Tiers.SetEventTierDefinitions(ctx, campaignID, s.opts.tiers); err != nil {
 			return err
@@ -365,6 +419,7 @@ func optionLines(cal *calendar.Calendar) string {
 	fmt.Fprintf(&b, "forecasts: %t\n", cal.ForecastsEnabled)
 	if !cal.UsesRealTime() {
 		fmt.Fprintf(&b, "month_starts_new_week: %t\n", cal.MonthStartsNewWeek)
+		b.WriteString("look_back: " + lookBackWord(cal) + "\n")
 	}
 	l := cal.EraLook
 	if l.Feel == "" {

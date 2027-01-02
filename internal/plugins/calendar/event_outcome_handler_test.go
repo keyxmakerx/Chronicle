@@ -1,6 +1,6 @@
 // event_outcome_handler_test.go: the routes behind what became of events,
-// through the real router: who may read the passed list and flip the
-// Calendar settings switch, and how status and line bind on an update.
+// through the real router: who may look back on passed events and
+// change Calendar settings' part, and how status and line bind on an update.
 package calendar
 
 import (
@@ -19,37 +19,24 @@ var outcomeRoles = map[string]campaigns.Role{
 	"u-player": campaigns.RolePlayer,
 }
 
-func TestListPassedEventsAPI(t *testing.T) {
-	tests := []struct {
-		name     string
-		user     string
-		query    string
-		wantCode int
-		wantFrom DayDate
-	}{
-		{name: "owner", user: "u-owner", query: "?from=5-1-9&to=5-1-12", wantCode: http.StatusOK, wantFrom: DayDate{5, 1, 9}},
-		{name: "a year before zero", user: "u-owner", query: "?from=-3-1-9&to=-3-1-12", wantCode: http.StatusOK, wantFrom: DayDate{-3, 1, 9}},
-		{name: "a bad date", user: "u-owner", query: "?from=5-1&to=5-1-12", wantCode: http.StatusBadRequest},
-		{name: "scribe is not asked", user: "u-scribe", query: "?from=5-1-9&to=5-1-12", wantCode: http.StatusForbidden},
-		{name: "player is not asked", user: "u-player", query: "?from=5-1-9&to=5-1-12", wantCode: http.StatusForbidden},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e, svc := newAccessTestRouter(false, true, outcomeRoles)
-			rec := doRequest(e, http.MethodGet, "/campaigns/camp-1/calendars/cal-1/events/passed"+tt.query, tt.user)
-			if rec.Code != tt.wantCode {
-				t.Fatalf("code = %d, want %d: %s", rec.Code, tt.wantCode, rec.Body.String())
+func TestLookBackAPI(t *testing.T) {
+	for user, want := range map[string]int{"u-owner": http.StatusOK, "u-scribe": http.StatusForbidden, "u-player": http.StatusForbidden} {
+		e, svc := newAccessTestRouter(false, true, outcomeRoles)
+		rec := doRequest(e, http.MethodGet, "/campaigns/camp-1/calendars/cal-1/look-back", user)
+		if rec.Code != want {
+			t.Errorf("%s reads: code = %d, want %d: %s", user, rec.Code, want, rec.Body.String())
+		}
+		if want == http.StatusOK && (!strings.Contains(rec.Body.String(), `"events":[`) || !strings.Contains(rec.Body.String(), `"to":{"year":5,"month":1,"day":12}`)) {
+			t.Errorf("body = %s", rec.Body.String())
+		}
+		rec = doRequestWithBody(e, http.MethodPut, "/campaigns/camp-1/calendars/cal-1/look-back", user, `{"year":5,"month":1,"day":12}`)
+		if want == http.StatusOK {
+			if rec.Code != http.StatusNoContent || svc.lookedBack == nil || *svc.lookedBack != (DayDate{5, 1, 12}) {
+				t.Errorf("owner writes: code = %d, stored %v", rec.Code, svc.lookedBack)
 			}
-			if tt.wantCode != http.StatusOK {
-				return
-			}
-			if svc.passedFrom != tt.wantFrom {
-				t.Errorf("from = %v, want %v", svc.passedFrom, tt.wantFrom)
-			}
-			if !strings.Contains(rec.Body.String(), `"events":[`) || !strings.Contains(rec.Body.String(), `"truncated":false`) {
-				t.Errorf("body = %s", rec.Body.String())
-			}
-		})
+		} else if rec.Code != want || svc.lookedBack != nil {
+			t.Errorf("%s writes: code = %d, stored %v", user, rec.Code, svc.lookedBack)
+		}
 	}
 }
 
@@ -63,15 +50,17 @@ func doForm(e http.Handler, method, path, userID string, form url.Values) *httpt
 	return rec
 }
 
-func TestSetAskWhenDayPassesAPI(t *testing.T) {
+func TestSetLookBackSettingsAPI(t *testing.T) {
 	tests := []struct {
 		name     string
 		user     string
 		form     url.Values
 		wantCode int
 		wantAsk  *bool
+		night    bool
 	}{
 		{name: "turned on", user: "u-owner", form: url.Values{"ask_sent": {"1"}, "ask": {"on"}}, wantCode: http.StatusOK, wantAsk: ptr(true)},
+		{name: "once a night ends", user: "u-owner", form: url.Values{"ask_sent": {"1"}, "ask": {"on"}, "when": {"night"}}, wantCode: http.StatusOK, wantAsk: ptr(true), night: true},
 		{name: "turned off: the checkbox sends nothing", user: "u-owner", form: url.Values{"ask_sent": {"1"}}, wantCode: http.StatusOK, wantAsk: ptr(false)},
 		{name: "a request without the switch is refused", user: "u-owner", form: url.Values{}, wantCode: http.StatusBadRequest},
 		{name: "scribe may not", user: "u-scribe", form: url.Values{"ask_sent": {"1"}}, wantCode: http.StatusForbidden},
@@ -90,7 +79,7 @@ func TestSetAskWhenDayPassesAPI(t *testing.T) {
 				}
 				return
 			}
-			if svc.askSet == nil || *svc.askSet != *tt.wantAsk {
+			if svc.askSet == nil || *svc.askSet != *tt.wantAsk || svc.nightSet != tt.night {
 				t.Fatalf("saved %v, want %v", svc.askSet, *tt.wantAsk)
 			}
 			body := rec.Body.String()

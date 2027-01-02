@@ -9,6 +9,12 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
 )
 
+// characterPanelEmpty reports whether the panel holds nothing a reader would
+// miss: no item, coin, bench, line in the log or past move.
+func characterPanelEmpty(v *CharacterPanelView) bool {
+	return len(v.Items) == 0 && v.Money == 0 && !v.Bench && len(v.Log) == 0 && len(v.History) == 0
+}
+
 // CharacterPanel shows what a character carries and lets its player move it.
 // The root reloads on the armory-moved event so a move is reflected without a
 // page refresh. The Give box opens in place in the fold above the list, and a
@@ -23,6 +29,9 @@ templ CharacterPanel(v *CharacterPanelView, csrfToken string) {
 			hx-get={ benchPanelURL(v.CampaignID, v.Character.ID) }
 		} else {
 			hx-get={ panelURL(v.CampaignID, v.Character.ID) }
+		}
+		if characterPanelEmpty(v) {
+			data-part-empty="items and money"
 		}
 		hx-trigger="armory-moved from:body"
 		hx-swap="outerHTML"
@@ -40,6 +49,7 @@ templ CharacterPanel(v *CharacterPanelView, csrfToken string) {
 						type="button"
 						class="btn-secondary text-xs"
 						data-open-give
+						data-part-start="press"
 						aria-expanded="false"
 						onclick={ giveOpenOnClick(giveDialogURL(v.CampaignID, "character", v.Character.ID)) }
 					><i class="fa-solid fa-gift"></i>Give an item</button>
@@ -371,26 +381,46 @@ templ heldCopies(copies []Copy, total int) {
 // written, newest first under each game night. The panel reloads itself after
 // a line is added or removed (armory-moved), so the form only posts.
 templ heroLog(v *CharacterPanelView) {
-	<div class="hero-log" data-hero-log>
+	<div class="hero-log" data-hero-log data-widget="hero-log" data-hero-id={ v.Character.ID }>
 		<h4 class="hl-lab">{ v.Character.Name }'s log</h4>
 		<form
 			class="hl-write"
 			hx-post={ logURL(v.CampaignID, v.Character.ID) }
 			hx-swap="none"
 		>
-			<input type="text" name="body" maxlength="500" autocomplete="off" placeholder="Write a line for tonight…" aria-label="Write a line in the log" required/>
-			if len(v.Items) > 0 {
-				<select name="item_id" aria-label="About an item (optional)">
-					<option value="">About…</option>
-					for _, it := range v.Items {
-						<option value={ it.ItemID }>{ it.Name }</option>
-					}
-				</select>
-			}
-			if v.CanDirect {
-				<label class="hl-dm"><input type="checkbox" name="director_only" value="1"/>{ layouts.GMTerm(ctx) } only</label>
-			}
+			<div class="hl-line">
+				// A textarea so the prompt wraps on a phone; hero_log.js sends on Enter.
+				<textarea name="body" rows="1" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder={ logPlaceholder(v.Write) } aria-label={ "Write a line about " + v.Write.First } required></textarea>
+				if v.Write.Night != nil {
+					<label class="hl-pick">
+						<select name="audience" aria-label="Who can read this line">
+							<option value="party">The party</option>
+							if v.CanDirect {
+								<option value="gm">{ layouts.GMTerm(ctx) } only</option>
+							} else {
+								<option value="gm">You and { layouts.GMTerm(ctx) }</option>
+							}
+							<option value="me">Only you</option>
+						</select>
+						<i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+					</label>
+				} else if v.CanDirect {
+					<label class="hl-dm"><input type="checkbox" name="director_only" value="1"/>{ layouts.GMTerm(ctx) } only</label>
+				}
+			</div>
+			<div class="hl-under">
+				<p class="hl-help">{ logHelp(v.Write) }</p>
+				if len(v.Items) > 0 {
+					<select class="hl-item" name="item_id" aria-label="About an item (optional)">
+						<option value="">About an item…</option>
+						for _, it := range v.Items {
+							<option value={ it.ItemID }>{ it.Name }</option>
+						}
+					</select>
+				}
+			</div>
 		</form>
+		<p class="sr-only" role="status" data-hl-said></p>
 		if len(v.Log) == 0 {
 			<p class="hl-empty">Nothing in the log yet. Items gained, given or crafted appear here, and so do your lines.</p>
 		}
@@ -401,9 +431,6 @@ templ heroLog(v *CharacterPanelView) {
 						Before the first night
 					} else {
 						{ n.Name }
-						if n.Tonight {
-							<br/>tonight
-						}
 					}
 				</span>
 				<div>
@@ -419,15 +446,23 @@ templ heroLog(v *CharacterPanelView) {
 templ heroLogEntry(v *CharacterPanelView, e LogEntry) {
 	<div class={ logEntryClass(e) }>
 		<span>
-			{ logLead(e, layouts.GMTerm(ctx)) }
+			if e.HTML != "" {
+				// Sanitised by the sessions plugin when stored and filtered for this reader.
+				@templ.Raw(e.HTML)
+			} else {
+				{ logLead(e, layouts.GMTerm(ctx)) }
+			}
 			if e.Bold != "" {
 				<b>{ e.Bold }</b>{ e.After }
+			}
+			if e.Writer != "" {
+				<small class="hl-by">{ e.Writer }</small>
 			}
 			if e.About != "" {
 				<small class="hl-about">about { e.About }</small>
 			}
-			if e.DirectorOnly {
-				<small class="hl-about">{ layouts.GMTerm(ctx) } only</small>
+			if who := logReaders(e, v.CanDirect, layouts.GMTerm(ctx)); who != "" {
+				<small class="hl-about">{ who }</small>
 			}
 		</span>
 		if e.CanDelete {

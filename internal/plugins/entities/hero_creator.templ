@@ -33,6 +33,9 @@ type HeroCreatorView struct {
 	BuildURL  string
 	FieldsURL string
 	HeroURL   string
+	// PreviewURL answers the fields of the hero as it stands, for the sheet
+	// the hands-on look draws.
+	PreviewURL string
 	Preload   string
 }
 
@@ -75,6 +78,7 @@ templ heroLookLinks(look string) {
 	if look == HeroLookStage {
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/hero_stage.css") }/>
 		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/hero_borders.css") }/>
+		<link rel="stylesheet" href={ layouts.AssetURL("/static/plugins/entities/css/hero_hands.css") }/>
 	}
 }
 
@@ -106,6 +110,7 @@ templ HeroCreatorPage(cc *campaigns.CampaignContext, view HeroCreatorView) {
 				if view.TermsURL != "" {
 					data-terms-url={ view.TermsURL }
 				}
+				data-preview-url={ view.PreviewURL }
 				if view.BuildURL != "" {
 					data-build-url={ view.BuildURL }
 					data-fields-url={ view.FieldsURL }

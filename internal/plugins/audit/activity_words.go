@@ -21,6 +21,7 @@ var campaignWords = map[string]string{
 	"campaign.event_tier_definitions.updated": "changed the calendar's event tiers",
 	"campaign.handover_setting.updated":       "changed who can be handed a page",
 	"campaign.hero_changes.updated":           "changed what players may change on their heroes",
+	"campaign.table_rules.updated":            "changed the table rules",
 	"campaign.system.updated":                 "changed the game system",
 	"campaign.welcome_message.updated":        "changed the welcome message",
 	"campaign.join_code.generated":            "made a new join code",

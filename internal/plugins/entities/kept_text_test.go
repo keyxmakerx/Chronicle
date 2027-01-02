@@ -221,7 +221,7 @@ func TestKeptText_EveryAddress(t *testing.T) {
 			p := *page
 			p.ImagePath = nil
 			list := []Entity{p}
-			h.addOpenings(c, cc, list)
+			h.addOpenings(c.Request().Context(), cc, "u1", list)
 			return list[0].Opening
 		},
 		"a save's answer": func(t *testing.T, h *Handler, page *Entity, r keptReader) string {
@@ -233,6 +233,43 @@ func TestKeptText_EveryAddress(t *testing.T) {
 			c, _, rec := keptContext(r, http.MethodGet, "/", "")
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e2"}})
 			if err := h.BacklinksFragment(c); err != nil {
+				t.Fatal(err)
+			}
+			return rec.Body.String()
+		},
+		// Quick search's line for the page itself.
+		"quick search": func(t *testing.T, h *Handler, _ *Entity, r keptReader) string {
+			c, _, rec := keptContext(r, http.MethodGet, "/", "")
+			if err := h.TiesAPI(c); err != nil {
+				t.Fatal(err)
+			}
+			return rec.Body.String()
+		},
+		// Its line for a page another one is tied to, and whether it names a
+		// page whose mention sits in kept text.
+		"quick search, from another page": func(t *testing.T, h *Handler, _ *Entity, r keptReader) string {
+			c, _, rec := keptContext(r, http.MethodGet, "/", "")
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e2"}})
+			if err := h.TiesAPI(c); err != nil {
+				t.Fatal(err)
+			}
+			return rec.Body.String()
+		},
+		"what's next, from the page beside it": func(t *testing.T, h *Handler, _ *Entity, r keptReader) string {
+			h.SetMenuRows(menuRowStub{{ID: "e2", Name: "a"}, {ID: "e1", Name: "b"}})
+			c, _, rec := keptContext(r, http.MethodGet, "/", "")
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "c1"}, {Name: "eid", Value: "e2"}})
+			if err := h.WhatsNextFragment(c); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(rec.Body.String(), "Duke Varrin") {
+				t.Fatalf("the page beside it is gone: %s", rec.Body)
+			}
+			return rec.Body.String()
+		},
+		"glimpse": func(t *testing.T, h *Handler, _ *Entity, r keptReader) string {
+			c, _, rec := keptContext(r, http.MethodGet, "/", "")
+			if err := h.GlimpseAPI(c); err != nil {
 				t.Fatal(err)
 			}
 			return rec.Body.String()
@@ -379,5 +416,18 @@ func TestKeptText_StartHereViewedAsPlayer(t *testing.T) {
 	}
 	if got := h.loadHomePage(c, cc, "e1"); got.Entity == nil || strings.Contains(got.HTML, keptWords) {
 		t.Errorf("start page as a player: %+v", got)
+	}
+}
+
+// The owner viewing as a player gets a player's line in quick search.
+func TestKeptText_QuickSearchViewedAsPlayer(t *testing.T) {
+	h, _ := keptHarness(t, entryInDMArea)
+	c, _, rec := keptContext(keptReaders[0], http.MethodGet, "/", "")
+	c.Request().AddCookie(&http.Cookie{Name: "chronicle_view_as_player", Value: "c1"})
+	if err := h.TiesAPI(c); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rec.Body.String(), keptWords) {
+		t.Errorf("the line as a player: %s", rec.Body)
 	}
 }

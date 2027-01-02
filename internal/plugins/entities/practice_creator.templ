@@ -37,6 +37,7 @@ templ PracticeCreatorPage(cc *campaigns.CampaignContext, view PracticeCreatorVie
 				data-plan-url={ view.PlanURL }
 				data-create-url={ view.CreateURL }
 				data-update-url={ view.UpdateURL }
+				data-preview-url={ "/campaigns/" + cc.Campaign.ID + "/characters/new/preview?practice=1" }
 				data-preload={ view.Preload }
 				data-csrf={ view.CSRFToken }
 				data-type-name="practice hero"

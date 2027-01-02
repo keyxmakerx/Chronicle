@@ -40,17 +40,17 @@ var _ aiplug.Lookup = (*AISettings)(nil)
 func (*AISettings) LookupInfo() aiplug.LookupInfo {
 	return aiplug.LookupInfo{
 		What: "settings", Aliases: []string{"campaign-settings", "features"}, Keys: "none",
-		Brief: "the campaign's name, description and game system, and for the Director team which add-ons are on or off and the names of the event importance levels",
+		Brief: "the campaign's name, description, game system and table rules (house rules such as riding size), and for the Director team which add-ons are on or off and the names of the event importance levels",
 		Tool: aiplug.Tool{
 			Name: "campaign_settings", Title: "Campaign settings", Did: "Looked at the campaign's settings",
-			Desc:       "The campaign's name, description and game system, and for the Director team which add-ons (features) are switched on and which are off and the names of the calendar's event importance levels. Nothing about people, invites, codes or keys.",
-			PlayerDesc: "The campaign's name, description and game system.",
+			Desc:       "The campaign's name, description, game system and table rules (house rules where the table plays differently from the book, such as riding size), and for the Director team which add-ons (features) are switched on and which are off and the names of the calendar's event importance levels. Nothing about people, invites, codes or keys.",
+			PlayerDesc: "The campaign's name, description, game system and table rules.",
 		},
 	}
 }
 
-// Answer reads as the Actor. Everyone gets the name, description and game
-// system. Only the Director team (owner or co-DM) also gets the add-ons on and
+// Answer reads as the Actor. Everyone gets the name, description, game
+// system and table rules. Only the Director team (owner or co-DM) also gets the add-ons on and
 // off and the importance levels: an enabled add-on may have no player screen,
 // so listing them would tell a player's key (or Safe privacy) more than the
 // player can see.
@@ -74,8 +74,17 @@ func (s *AISettings) Answer(ctx context.Context, campaignID string, a aiplug.Act
 	if c.Description != nil && strings.TrimSpace(*c.Description) != "" {
 		fmt.Fprintf(&b, "Description: %s\n", aiplug.OneLine(*c.Description, 600))
 	}
-	if sys := gameSystemName(c.ParseSettings().SystemID, hub); sys != "" {
+	settings := c.ParseSettings()
+	if sys := gameSystemName(settings.SystemID, hub); sys != "" {
 		fmt.Fprintf(&b, "Game system: %s\n", sys)
+	}
+	// Table rules are what the players play by, so everyone gets them. A
+	// changed rule says so, which lets an AI suggest a house-rules line.
+	b.WriteString("\nTable rules (set on Game & features; Foundry follows them):\n")
+	if settings.TableRules != nil && settings.TableRules.RideSameSize {
+		b.WriteString("- Riding: a mount may be the same size as its rider, or bigger. Changed from the book, which needs the mount to be bigger.\n")
+	} else {
+		b.WriteString("- Riding: a mount must be bigger than its rider (the book's rule).\n")
 	}
 
 	var on, off []string

@@ -157,7 +157,8 @@ test('4. Item fields add a creature link and a select; the link only offers crea
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${ids['Wolf Pelt']}`);
   // Empty fields show only while editing.
-  await page.locator('[data-widget="attributes"] .chronicle-editor__edit-btn', { hasText: 'Edit' }).click();
+  // Wolf Pelt has no values yet, so the block is one quiet line whose Add word opens the form.
+  await page.locator('[data-widget="attributes"] .attr-empty-add').click();
   const box = page.locator('#attr-source_creature');
   await box.waitFor();
   await page.locator('#attr-remnant_kind').waitFor();

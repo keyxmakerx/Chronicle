@@ -26,6 +26,9 @@ type EventRepository interface {
 	GetEventsByIDs(ctx context.Context, calendarID string, ids []string) ([]Event, error)
 	UpdateEvent(ctx context.Context, evt *Event) error
 	DeleteEvent(ctx context.Context, id string) error
+	// HasOpenBells reports whether any event of the calendar could still ask
+	// what became of it: its bell is rung and it repeats or is unanswered.
+	HasOpenBells(ctx context.Context, calendarID string) (bool, error)
 	ListEventsForMonth(ctx context.Context, calendarID string, year, month int, role int) ([]Event, error)
 	ListEventsForYear(ctx context.Context, calendarID string, year int, role int) ([]Event, error)
 	ListEventsForDateRange(ctx context.Context, calendarID string, year, startMonth, startDay, endMonth, endDay int, role int) ([]Event, error)
@@ -114,7 +117,7 @@ const eventCols = `e.id, e.calendar_id, e.entity_id, e.name, e.description, e.de
        e.visibility, e.visibility_rules, e.kind_id, e.announced, e.tier,
        e.color, e.icon, e.all_day, e.payload,
        e.created_by, e.created_at, e.updated_at,
-       e.status, e.outcome, e.moved_from_year, e.moved_from_month, e.moved_from_day,
+       e.status, e.outcome, e.moved_from_year, e.moved_from_month, e.moved_from_day, e.ask_after,
        COALESCE(ent.name, ''), COALESCE(et.icon, ''), COALESCE(et.color, ''),
        COALESCE(k.name, ''), COALESCE(k.slug, ''), COALESCE(k.icon, ''), COALESCE(k.color, '')`
 
@@ -221,7 +224,7 @@ func insertEvent(ctx context.Context, ex dbExecutor, evt *Event) error {
 		        recurrence_rule,
 		        visibility, visibility_rules, kind_id, announced, tier,
 		        color, icon, all_day, payload, created_by,
-		        status, outcome, moved_from_year, moved_from_month, moved_from_day)
+		        status, outcome, moved_from_year, moved_from_month, moved_from_day, ask_after)
 		 SELECT ?, c.id, ?, ?, ?, ?,
 		        ?, ?, ?, ?, ?,
 		        ?, ?, ?, ?, ?,
@@ -231,7 +234,7 @@ func insertEvent(ctx context.Context, ex dbExecutor, evt *Event) error {
 		        ?,
 		        ?, ?, ?, ?, ?,
 		        ?, ?, ?, ?, ?,
-		        ?, ?, ?, ?, ?
+		        ?, ?, ?, ?, ?, ?
 		 FROM calendars c
 		 WHERE c.id = ?
 		   AND (? IS NULL OR EXISTS (SELECT 1 FROM calendar_event_kinds k WHERE k.id = ? AND k.campaign_id = c.campaign_id))
@@ -245,7 +248,7 @@ func insertEvent(ctx context.Context, ex dbExecutor, evt *Event) error {
 		ruleValue(evt.RecurrenceRule),
 		evt.Visibility, evt.VisibilityRules, evt.KindID, evt.Announced, evt.Tier,
 		evt.Color, evt.Icon, evt.AllDay, evt.Payload, evt.CreatedBy,
-		storedStatus(evt.Status), evt.Outcome, evt.MovedFromYear, evt.MovedFromMonth, evt.MovedFromDay,
+		storedStatus(evt.Status), evt.Outcome, evt.MovedFromYear, evt.MovedFromMonth, evt.MovedFromDay, evt.AskAfter,
 		evt.CalendarID,
 		evt.KindID, evt.KindID,
 		evt.EntityID, evt.EntityID,
@@ -279,7 +282,7 @@ func eventDests(evt *Event) []any {
 		&evt.Visibility, &evt.VisibilityRules, &evt.KindID, &evt.Announced, &evt.Tier,
 		&evt.Color, &evt.Icon, &evt.AllDay, &evt.Payload,
 		&evt.CreatedBy, &evt.CreatedAt, &evt.UpdatedAt,
-		&evt.Status, &evt.Outcome, &evt.MovedFromYear, &evt.MovedFromMonth, &evt.MovedFromDay,
+		&evt.Status, &evt.Outcome, &evt.MovedFromYear, &evt.MovedFromMonth, &evt.MovedFromDay, &evt.AskAfter,
 		&evt.EntityName, &evt.EntityIcon, &evt.EntityColor,
 		&evt.KindName, &evt.KindSlug, &evt.KindIcon, &evt.KindColor,
 	}
@@ -386,7 +389,7 @@ func updateEventRow(ctx context.Context, ex dbExecutor, evt *Event) error {
 		     recurrence_rule = ?,
 		     visibility = ?, visibility_rules = ?, kind_id = ?, announced = ?, tier = ?,
 		     color = ?, icon = ?, all_day = ?, payload = ?,
-		     status = ?, outcome = ?, moved_from_year = ?, moved_from_month = ?, moved_from_day = ?
+		     status = ?, outcome = ?, moved_from_year = ?, moved_from_month = ?, moved_from_day = ?, ask_after = ?
 		 WHERE id = ?`,
 		evt.Name, evt.Description, evt.DescriptionHTML, evt.EntityID,
 		evt.Year, evt.Month, evt.Day,
@@ -398,10 +401,20 @@ func updateEventRow(ctx context.Context, ex dbExecutor, evt *Event) error {
 		ruleValue(evt.RecurrenceRule),
 		evt.Visibility, evt.VisibilityRules, evt.KindID, evt.Announced, evt.Tier,
 		evt.Color, evt.Icon, evt.AllDay, evt.Payload,
-		storedStatus(evt.Status), evt.Outcome, evt.MovedFromYear, evt.MovedFromMonth, evt.MovedFromDay,
+		storedStatus(evt.Status), evt.Outcome, evt.MovedFromYear, evt.MovedFromMonth, evt.MovedFromDay, evt.AskAfter,
 		evt.ID,
 	)
 	return err
+}
+
+// HasOpenBells reports whether any rung event could still ask.
+func (r *eventRepo) HasOpenBells(ctx context.Context, calendarID string) (bool, error) {
+	var found bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM calendar_events
+		  WHERE calendar_id = ? AND ask_after = 1 AND (is_recurring = 1 OR status = ?))`,
+		calendarID, EventStatusPlanned).Scan(&found)
+	return found, err
 }
 
 // DeleteEvent removes an event (cascades entity_event_links via FK).

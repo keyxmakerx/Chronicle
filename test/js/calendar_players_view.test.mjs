@@ -40,7 +40,7 @@ function load(answer) {
     apiBase: BASE, cal: dmCal, canAuthorDmOnly: true, freeDirector: false, showFree: false,
     _players: false, _audGen: 0, eventsByMonth: { '100_2': ['dm event'] }, rollsByMonth: {}, weatherByYear: { 100: {} }, _evPages: { e: {} }, _eventIndex: [],
     calEl: { classList: { toggle(c, on) { if (on) classes.add(c); else classes.delete(c); } } },
-    closeAllPanels() { drawn.push('closed'); }, renderMonth() { drawn.push('month'); }, renderToday() {}, renderLegend() {},
+    closeAllPanels() { drawn.push('closed'); }, renderMonth() { drawn.push('month'); }, renderToday() {}, renderLegend() {}, _loadLookBack() {},
     _skyDay() {}, say() {}, monthKey: (y, m) => y + '_' + m,
   });
   return { v, reads, drawn, classes };

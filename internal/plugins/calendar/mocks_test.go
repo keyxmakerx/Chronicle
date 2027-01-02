@@ -20,7 +20,8 @@ type fakeCalendarRepo struct {
 	getDefaultFn       func(ctx context.Context, campaignID string) (*Calendar, error)
 	listByCampaignFn   func(ctx context.Context, campaignID string) ([]Calendar, error)
 	setDefaultFn       func(ctx context.Context, campaignID, calendarID string) error
-	setAskFn           func(ctx context.Context, calendarID string, ask bool) error
+	setAskFn           func(ctx context.Context, calendarID string, ask, atNightEnd bool) error
+	lookedBack         *DayDate
 	updateFn           func(ctx context.Context, cal *Calendar) error
 	deleteFn           func(ctx context.Context, id string) error
 	updateVisibilityFn func(ctx context.Context, calendarID, visibility string, visRules *string) error
@@ -83,12 +84,19 @@ func (m *fakeCalendarRepo) SetDefault(ctx context.Context, campaignID, calendarI
 	}
 	return nil
 }
-func (m *fakeCalendarRepo) SetAskWhenDayPasses(ctx context.Context, calendarID string, ask bool) error {
+func (m *fakeCalendarRepo) SetLookBackSettings(ctx context.Context, calendarID string, ask, atNightEnd bool) error {
 	if m.setAskFn != nil {
-		return m.setAskFn(ctx, calendarID, ask)
+		return m.setAskFn(ctx, calendarID, ask, atNightEnd)
 	}
 	return nil
 }
+
+func (m *fakeCalendarRepo) SetLookedBack(_ context.Context, _ string, day DayDate) error {
+	m.lookedBack = &day
+	return nil
+}
+
+func (m *fakeCalendarRepo) MarkNightEnd(context.Context, string) error { return nil }
 func (m *fakeCalendarRepo) Update(ctx context.Context, cal *Calendar) error {
 	if m.updateFn != nil {
 		return m.updateFn(ctx, cal)
@@ -349,6 +357,10 @@ func (m *fakeEventRepo) UpdateEvent(ctx context.Context, evt *Event) error {
 	}
 	return nil
 }
+
+// HasOpenBells says yes, so a test's list is always walked.
+func (m *fakeEventRepo) HasOpenBells(context.Context, string) (bool, error) { return true, nil }
+
 func (m *fakeEventRepo) DeleteEvent(ctx context.Context, id string) error {
 	if m.deleteEventFn != nil {
 		return m.deleteEventFn(ctx, id)

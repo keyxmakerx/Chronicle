@@ -19,11 +19,11 @@ func TestGameNightsTarget(t *testing.T) {
 		cal, sid, date, want string
 	}{
 		{"no calendar, the Calendar app", "", "", "", "/campaigns/c1/apps/calendar"},
-		{"no calendar, the session's own page", "", "s1", "2026-10-08", "/campaigns/c1/sessions/s1"},
+		{"no calendar, the night's chapter", "", "s1", "2026-10-08", "/campaigns/c1/logbook?night=s1&date=2026-10-08"},
 		{"a night opens its day", "k1", "s1", "2026-10-08", "/campaigns/c1/calendars/k1/view?date=2026-10-08&night=s1"},
 		{"no night named opens the calendar as it is", "k1", "", "", "/campaigns/c1/calendars/k1/view"},
-		{"a session with no date opens its own page", "k1", "s1", "", "/campaigns/c1/sessions/s1"},
-		{"a bad date opens the session's own page", "k1", "s1", "Thursday", "/campaigns/c1/sessions/s1"},
+		{"a session with no date opens its chapter", "k1", "s1", "", "/campaigns/c1/logbook?night=s1"},
+		{"a bad date opens the night's chapter", "k1", "s1", "Thursday", "/campaigns/c1/logbook?night=s1"},
 		{"ids are escaped", "k/1", "s&x", "2026-10-08", "/campaigns/c1/calendars/k%2F1/view?date=2026-10-08&night=s%26x"},
 	}
 	for _, tt := range tests {
@@ -73,11 +73,11 @@ func TestGameNightsLink_NoRealWorldCalendar(t *testing.T) {
 		{"the owner is offered a real-world calendar", "", "", campaigns.RoleOwner, "/campaigns/c1/calendars?wizard=reallife"},
 		{"a player gets the Calendar app", "", "", campaigns.RolePlayer, "/campaigns/c1/apps/calendar"},
 		{"a visitor goes to the campaign", "k1", "", campaigns.RoleNone, "/campaigns/c1"},
-		{"a visitor's named session opens its own page", "k1", "?session=s1&date=2026-10-08", campaigns.RoleNone, "/campaigns/c1/sessions/s1"},
+		{"a visitor's named session opens its chapter", "k1", "?session=s1&date=2026-10-08", campaigns.RoleNone, "/campaigns/c1/logbook?night=s1"},
 		{"the old list address opens the calendar", "k1", "", campaigns.RolePlayer, "/campaigns/c1/calendars/k1/view"},
 		{"a trashed night's Undo notice rides along", "k1", "?trashed=s1&kind=game-night", campaigns.RolePlayer, "/campaigns/c1/calendars/k1/view?kind=game-night&trashed=s1"},
 		{"and onto a target that already has a query", "", "?trashed=s1&kind=game-night", campaigns.RoleOwner, "/campaigns/c1/calendars?wizard=reallife&kind=game-night&trashed=s1"},
-		{"a named session still opens its own page", "", "?session=s1&date=2026-10-08", campaigns.RoleOwner, "/campaigns/c1/sessions/s1"},
+		{"a named session still opens its chapter", "", "?session=s1&date=2026-10-08", campaigns.RoleOwner, "/campaigns/c1/logbook?night=s1&date=2026-10-08"},
 		{"with a calendar, the calendar", "k1", "", campaigns.RoleOwner, "/campaigns/c1/calendars/k1/view"},
 	}
 	for _, tt := range tests {

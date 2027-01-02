@@ -890,6 +890,8 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 /* v6 adds Edit and the gear to the actions: they span the whole first row, so their width never narrows the title's. */
 .cal-v5 .h-acts{grid-area:auto;grid-row:1;grid-column:1 / -1;justify-self:end}
 .cal-v5 .todaypill{grid-area:pill;justify-self:start;margin:6px 0 2px;max-width:100%}
+.cal-v5 .head .h-look{grid-column:1/-1;justify-content:flex-start}
+.cal-v5 .head .lookback{margin-top:0}
 .cal-v5 .dow span{padding:0 0 8px;text-align:center}
 .cal-v5 .dow .f{display:none}
 .cal-v5 .dow .s{display:inline}
@@ -2824,11 +2826,24 @@ html[data-motion="off"] .cal-v5 .yt-tk.kept::before, html[data-motion="off"] .ca
 /* Look mode reads; changing what became of an event is Edit's. */
 .cal-v5 .cal.decked:not(.editing) .evochg, .cal-v5 .cal.decked:not(.editing) .evoform{display:none}
 
-/* The sheet that asks once today moves past events. On a computer it hangs
-   under the today pill, inside the calendar, and grows out of it; on a
-   phone it is a drawer at the bottom edge. The scrim only dims: answering
-   is optional, so Not now, Escape or the close mark put it away, and a
-   stray press on the month does not throw the answers away. */
+/* The count of events to look back on, a quiet word under today's date. */
+.cal-v5 .h-look{display:flex;justify-content:flex-end}
+.cal-v5 .lookback{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:2px 4px;border-radius:4px;font:600 12.5px/1.4 var(--sans);color:var(--ink2)}
+.cal-v5 .lookback b{font-weight:inherit}
+.cal-v5 .lookback i{font-size:9px}
+.cal-v5 .lookback:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .lookback:focus-visible, .cal-v5 .evbell:focus-visible, .cal-v5 .dpsum:focus-visible{outline:1.5px solid var(--ink);outline-offset:2px}
+/* An event row's bell: an outline while silent, filled with its words when it asks. */
+.cal-v5 .evbell{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:26px;height:26px;margin:-4px 0 -4px auto;padding:0 6px;border-radius:8px;font:600 11.5px/1 var(--sans);color:var(--mut)}
+.cal-v5 .evbell i{font-size:13px}
+.cal-v5 .evbell:hover, .cal-v5 .evbell[aria-pressed="true"]{color:var(--ink)}
+.cal-v5 .evbell:hover{background:var(--hair)}
+
+/* The list of events to look back on. On a computer it hangs under
+   that count, inside the calendar, and grows out of it; on a phone it is a
+   drawer at the bottom edge. The scrim only dims: answering is optional, so
+   Not now, Escape or the close mark put it away, and a stray press on the
+   month does not throw the answers away. */
 .cal-v5 .dpscrim{position:absolute;inset:0;z-index:var(--z-popup,50);border-radius:inherit;background:var(--scrim);opacity:0}
 .cal-v5 .dpscrim.on{opacity:.6}
 .cal-v5 .dpsheet{position:absolute;z-index:var(--z-sheet,60);display:flex;flex-direction:column;background:var(--paper);color:var(--ink);border:1px solid var(--edge);border-radius:var(--shape-r-panel,14px);box-shadow:var(--shadow-l);overflow:hidden}
@@ -2840,15 +2855,23 @@ html[data-motion="off"] .cal-v5 .yt-tk.kept::before, html[data-motion="off"] .ca
 .cal-v5 .dphead h2:focus{outline:none}
 .cal-v5 .dphead p{margin:4px 0 0;font:500 12.5px/1.35 var(--sans);color:var(--mut)}
 .cal-v5 .dprows{list-style:none;margin:0;padding:4px 16px;overflow:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain}
-.cal-v5 .dprow{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:12px 0 13px}
+.cal-v5 .dprow{position:relative}
+.cal-v5 .dpsum{display:flex;align-items:center;gap:10px;width:100%;padding:11px 0;border-radius:6px;text-align:left;color:var(--ink)}
+.cal-v5 .dpname{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cal-v5 .dpname b{font:600 13.5px/1.3 var(--sans);overflow-wrap:anywhere}
+.cal-v5 .dpst{display:inline-flex;align-items:center;gap:6px;flex:none;font:600 12.5px/1.3 var(--sans);color:var(--mut)}
+.cal-v5 .dpst i{font-size:11px}
+.cal-v5 .dpst.other{color:var(--ink)}
+.cal-v5 .dpst.other i{display:none}
+.cal-v5 .dpsum:hover .dpst{text-decoration:underline;text-underline-offset:3px}
+.cal-v5 .dpbody{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0 0 13px}
+.cal-v5 .dpbody[hidden]{display:none}
 .cal-v5 .dprow+.dprow{border-top:1px solid var(--hair)}
 /* A Director-only event carries the calendar's amber "only you" mark and a leading edge. */
 .cal-v5 .dprow.dm::before{content:"";position:absolute;left:-16px;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--gold)}
-.cal-v5 .dphd{display:flex;align-items:baseline;gap:8px;width:100%;min-width:0}
-.cal-v5 .dphd b{flex:1;min-width:0;font:600 13.5px/1.3 var(--sans);color:var(--ink);overflow-wrap:anywhere}
 .cal-v5 .dponly{display:inline-flex;align-items:center;gap:4px;flex:none;padding:3px 6px;border-radius:var(--shape-r-tag,5px);background:var(--goldBg);color:var(--gold);font:650 9.5px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase}
 .cal-v5 .dponly i{font-size:9px}
-.cal-v5 .dpwhen{margin:-4px 0 0;font:500 11.5px/1.35 var(--sans);color:var(--mut)}
+.cal-v5 .dpwhen{font:500 11.5px/1.35 var(--sans);color:var(--mut)}
 .cal-v5 .dpmv{display:flex;flex-direction:column;gap:8px;width:100%}
 .cal-v5 .dpother{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.7fr) minmax(0,1fr);gap:8px}
 .cal-v5 .dpln{width:100%}
@@ -2866,6 +2889,8 @@ html[data-motion="off"] .cal-v5 .yt-tk.kept::before, html[data-motion="off"] .ca
 @media (pointer:coarse){
   .cal-v5 .evochip, .cal-v5 .dpchip, .cal-v5 .dpacts .btn{min-height:44px}
   .cal-v5 .dpch{gap:8px}
+  .cal-v5 .evbell{min-width:44px;height:44px;margin:-13px 0 -13px auto}
+  .cal-v5 .lookback, .cal-v5 .dpsum{min-height:44px}
   .cal-v5 .dpchip{flex:1;justify-content:center}
   .cal-v5 .qword{min-height:44px;display:inline-flex;align-items:center}
 }

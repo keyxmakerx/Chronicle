@@ -3790,6 +3790,7 @@ func (s *entityService) GetBacklinksWithSnippets(ctx context.Context, campaignID
 				ID:        bl.ID,
 				Name:      bl.Name,
 				TypeName:  bl.TypeName,
+				TypeSlug:  bl.TypeSlug,
 				TypeIcon:  bl.TypeIcon,
 				TypeColor: bl.TypeColor,
 			},

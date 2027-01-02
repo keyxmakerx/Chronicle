@@ -66,15 +66,16 @@ test('the old land stays drawn until a new one\'s picture is in', () => {
   assert.deepEqual(drawn(env, state(env, 'coast')), ['land_coast'], 'with its picture in, the coast is drawn');
 });
 
-test('in winter the mountains lie under snow, on the same skyline; other lands keep their one picture', () => {
-  const env = load(), winter = [{ start_month: 12, start_day: 1, end_month: 2, end_day: 30 }];
-  const on = (land, month, day = 12) => state(env, land, { calendar: Object.assign({}, CAL, { sky_land: land, sky_winter: winter, current_month: month, current_day: day }) });
-  assert.deepEqual(drawn(env, on('mountains', 6)), ['land_mountains']);
-  const line = env.SkyReal.ridgeAt(0, 200, W, H);
-  for (const [m, d] of [[12, 1], [1, 15], [2, 30]]) assert.deepEqual(drawn(env, on('mountains', m, d)), ['land_mountains_winter'], m + '/' + d);
-  assert.equal(env.SkyReal.ridgeAt(0, 200, W, H), line, 'the hills stay where they are');
-  assert.deepEqual(drawn(env, on('mountains', 3, 1)), ['land_mountains'], 'the snow is gone the day after');
-  assert.deepEqual(drawn(env, on('forest', 1)), ['land_forest']);
+test('every land has its autumn and its winter, on the same skyline', () => {
+  const env = load(), sky_seasons = [{ season: 'autumn', start_month: 9, start_day: 1, end_month: 11, end_day: 30 }, { season: 'winter', start_month: 12, start_day: 1, end_month: 2, end_day: 30 }];
+  const on = (land, month, day = 12) => state(env, land, { calendar: Object.assign({}, CAL, { sky_land: land, sky_seasons, current_month: month, current_day: day }) });
+  for (const land of LANDS) {
+    assert.deepEqual(drawn(env, on(land, 6)), ['land_' + land]);
+    const line = env.SkyReal.ridgeAt(0, 200, W, H);
+    for (const [m, d, s] of [[9, 1, 'autumn'], [11, 30, 'autumn'], [12, 1, 'winter'], [1, 15, 'winter'], [2, 30, 'winter']]) assert.deepEqual(drawn(env, on(land, m, d)), ['land_' + land + '_' + s], m + '/' + d);
+    assert.equal(env.SkyReal.ridgeAt(0, 200, W, H), line, 'the hills stay where they are');
+    assert.deepEqual(drawn(env, on(land, 3, 1)), ['land_' + land], 'spring has the everyday land');
+  }
 });
 
 test('ridges a lens cloud or a tree fire stands on are the drawn land\'s, whatever the size of the pane', () => {
@@ -105,7 +106,7 @@ test('every picture a sky asks for is kept, no other is, and V is theirs', () =>
   const src = readFileSync(join(dir, 'sky_real.js'), 'utf8');
   for (const f of files) {
     const name = f.replace(/\.webp$/, '');
-    assert.ok(LANDS.includes(name.replace(/^land_/, '')) || src.includes("'" + name + "'"), f + ' is used');
+    assert.ok(LANDS.includes(name.replace(/^land_/, '').replace(/_(autumn|winter)$/, '')) || src.includes("'" + name + "'"), f + ' is used');
   }
   for (const [, name] of src.matchAll(/'((?:sky|fx|land)_[a-z_]+|milky)'/g)) assert.ok(files.includes(name + '.webp'), name + ' is there');
   for (const land of LANDS) assert.ok(files.includes('land_' + land + '.webp'), land);
