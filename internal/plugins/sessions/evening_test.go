@@ -251,7 +251,7 @@ func TestEveningRecapLines(t *testing.T) {
 		{Kind: MomentTest, Name: "The climb", Answer: NotPlayed},
 		{Kind: MomentFight, Name: "The secret duel", Answer: "Lost", LeftOut: true},
 	}}
-	want := []string{"Ambush at the gate. They got away.", "Who goes there?", "The party stopped at the gatehouse."}
+	want := []string{"Ambush at the gate. They got away.", "Who goes there?", "Where the party stopped: The gatehouse."}
 	if got := ev.recapLines(); !slices.Equal(got, want) {
 		t.Errorf("recapLines = %q, want %q", got, want)
 	}

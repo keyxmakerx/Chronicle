@@ -109,11 +109,8 @@ func (e *Evening) recapLines() []string {
 		out = append(out, line)
 	}
 	if e.Where != "" {
-		where := e.Where
-		if rest, ok := strings.CutPrefix(where, "The "); ok {
-			where = "the " + rest
-		}
-		out = append(out, sentence("The party stopped at "+where))
+		// Written as a label, since it may be a place's name or a phrase.
+		out = append(out, sentence("Where the party stopped: "+e.Where))
 	}
 	return out
 }

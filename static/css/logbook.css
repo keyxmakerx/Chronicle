@@ -209,6 +209,7 @@
 .lb-margin .lb-cap { margin: 0; padding-bottom: 10px; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); }
 .lb-margin ul { list-style: none; margin: 0; padding: 0; }
 .lb-margin .lb-kept { margin-bottom: 28px; }
+.lb-kept .lb-by { justify-content: flex-end; }
 .lb-say { padding: 12px 0; border-bottom: var(--shape-rule, 1px) solid var(--lb-line); }
 .lb-words { margin: 0; font-size: 15px; line-height: 1.6; color: var(--color-text-body); overflow-wrap: anywhere; }
 .lb-words p { margin: 0; }
