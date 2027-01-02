@@ -27,7 +27,7 @@ func renderEntityCardOnCampaign(t *testing.T, entity *Entity, role campaigns.Rol
 		MemberRole: role,
 	}
 	var buf bytes.Buffer
-	if err := EntityRow(entity, cc).Render(context.Background(), &buf); err != nil {
+	if err := EntityRow(entity, cc, nil).Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render row: %v", err)
 	}
 	return buf.String()

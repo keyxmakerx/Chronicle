@@ -27,9 +27,14 @@ type RunService interface {
 	End(ctx context.Context, campaignID string, v Viewer) (*EndReport, error)
 	// Show shows one row of the running scene to its players.
 	Show(ctx context.Context, campaignID string, v Viewer, in RunShowInput) (*RunView, error)
-	// Shown lists what scenes showed since, as this viewer may see it: the
-	// DM team sees every row, a player the rows for everyone or for them.
-	// Unlike every other method it answers any member.
+	// ShowPage shows every player a page they may open, scene or no scene.
+	ShowPage(ctx context.Context, campaignID string, v Viewer, entityID string) error
+	// PlayersHere counts the players whose screens a shown page reaches now.
+	PlayersHere(ctx context.Context, campaignID string, v Viewer) (int, error)
+	// Shown lists what was shown since, as this viewer may see it: the DM
+	// team sees every row, a player the rows for everyone or for them whose
+	// page they may still open. Unlike every other method it answers any
+	// member.
 	Shown(ctx context.Context, campaignID string, v Viewer, since time.Time) ([]ShownItem, error)
 }
 
@@ -540,6 +545,52 @@ func (s *runService) Show(ctx context.Context, campaignID string, v Viewer, in R
 	return s.Current(ctx, campaignID, v)
 }
 
+// ShowPage refuses a page some player can't open, so its name never leaves
+// before the page does.
+func (s *runService) ShowPage(ctx context.Context, campaignID string, v Viewer, entityID string) error {
+	if err := requireDM(v); err != nil {
+		return err
+	}
+	if s.shown == nil || s.pub == nil || s.scenes == nil {
+		return apperror.NewConflict("showing things to players isn’t available right now")
+	}
+	names, err := s.pages.Names(ctx, campaignID, []string{entityID}, v)
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	name, ok := names[entityID]
+	if entityID == "" || !ok {
+		return errNotFound("page")
+	}
+	can, err := s.scenes.PlayerCanView(ctx, campaignID, entityID, "")
+	if err != nil {
+		return apperrorInternal(err)
+	}
+	if !can {
+		return errInvalid(name + " is hidden from some players, so nobody was told.")
+	}
+	item := ShownItem{ID: s.newID(), Kind: ShowPage, Label: name, EntityID: entityID, ShownAt: s.now().UTC()}
+	if err := s.shown.AddShown(ctx, campaignID, item, v.UserID); err != nil {
+		return apperrorInternal(err)
+	}
+	s.pub.Shown(campaignID, item)
+	return nil
+}
+
+func (s *runService) PlayersHere(ctx context.Context, campaignID string, v Viewer) (int, error) {
+	if err := requireDM(v); err != nil {
+		return 0, err
+	}
+	if s.scenes == nil {
+		return 0, nil
+	}
+	n, err := s.scenes.PlayersHere(ctx, campaignID)
+	if err != nil {
+		return 0, apperrorInternal(err)
+	}
+	return n, nil
+}
+
 func (s *runService) Shown(ctx context.Context, campaignID string, v Viewer, since time.Time) ([]ShownItem, error) {
 	if s.shown == nil {
 		return []ShownItem{}, nil
@@ -552,10 +603,28 @@ func (s *runService) Shown(ctx context.Context, campaignID string, v Viewer, sin
 		return all, nil
 	}
 	out := make([]ShownItem, 0, len(all))
+	// A page hidden again leaves the list whole, name and all.
+	open := map[string]bool{}
 	for _, it := range all {
-		if it.To == "" || it.To == v.UserID {
-			out = append(out, it)
+		if it.To != "" && it.To != v.UserID {
+			continue
 		}
+		if it.EntityID != "" {
+			can, asked := open[it.EntityID]
+			if !asked {
+				if s.scenes != nil {
+					if can, err = s.scenes.PlayerCanView(ctx, campaignID, it.EntityID, v.UserID); err != nil {
+						slog.Warn("encounters: a shown page's access wasn't read; it is left out", slog.String("campaign_id", campaignID), slog.Any("error", err))
+						can = false
+					}
+				}
+				open[it.EntityID] = can
+			}
+			if !can {
+				continue
+			}
+		}
+		out = append(out, it)
 	}
 	return out, nil
 }

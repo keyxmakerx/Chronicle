@@ -266,6 +266,13 @@ const MsgEffectLooksChanged MessageType = "effect_looks.changed"
 // GET /campaigns/:id/level-ups/mine instead.
 const MsgLevelUpReady MessageType = "levelup.ready"
 
+// MsgBellRang tells one person's open pages that their bell has a new row,
+// whose id is the resource. It carries no words: AllowedUsers is that one
+// person with StrictAudience, and the page reads the row through GET
+// /notifications, which answers for the signed-in person only. Not a
+// change-feed type; the bell's own minute check covers a closed socket.
+const MsgBellRang MessageType = "bell.rang"
+
 // MsgTalkChanged tells open pages that the talk with an NPC moved, so each
 // asks GET /campaigns/:id/talk for what its own viewer may see. It carries
 // nothing: not who the talk is with, and not what changed. RequiresDM when

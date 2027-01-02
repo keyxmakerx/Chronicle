@@ -52,17 +52,7 @@
   function isOpen() { var f = $('pk-fold'); return !!f && f.classList.contains('is-open'); }
   function regrow() { var f = $('pk-fold'); if (f && isOpen()) f.style.height = 'auto'; }
 
-  function toast(msg) {
-    var old = document.querySelector('.ag-toast');
-    if (old) old.remove();
-    var t = document.createElement('div');
-    t.className = 'ag-toast';
-    t.setAttribute('role', 'status');
-    t.innerHTML = '<i class="fa-solid fa-circle-check"></i><span></span>';
-    t.querySelector('span').textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(function () { t.remove(); }, 3200);
-  }
+  function toast(msg) { Chronicle.notify(msg, 'success'); }
 
   // The amber bar is the one place an error shows; it clears on the next try.
   function warn(msg) {

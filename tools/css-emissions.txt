@@ -15,7 +15,6 @@
 .ce-img--w25
 .en-seg
 .en-callout
-.en-toast
 
 # Widget styles that used to be injected at runtime (unlayered, at the end of
 # input.css).

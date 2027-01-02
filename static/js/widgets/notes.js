@@ -1792,14 +1792,9 @@ Chronicle.register('notes', {
       });
     }
 
-    /** Show a brief lock error toast in the notes panel. */
+    /** Say that someone else holds the jot. */
     function showLockError() {
-      var toast = document.createElement('div');
-      toast.className = 'notes-lock-toast';
-      toast.setAttribute('role', 'status');
-      toast.textContent = 'This jot is being edited by someone else';
-      panel.appendChild(toast);
-      setTimeout(function () { toast.remove(); }, 3000);
+      Chronicle.notify('This jot is being edited by someone else', 'warning');
     }
 
     /**

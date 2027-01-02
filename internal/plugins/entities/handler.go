@@ -150,6 +150,7 @@ type Handler struct {
 	widgetBlockLister  WidgetBlockLister
 	contentTemplateSvc ContentTemplateService
 	sidebarNodeRepo    SidebarNodeRepository
+	menuRows           MenuRowRepository // Optional: the What's next block; see page_next.go.
 	folders            FolderService
 	favoriteRepo       FavoriteRepository
 	savedFilterRepo    SavedFilterRepository
@@ -442,7 +443,7 @@ func (h *Handler) Index(c *echo.Context) error {
 		}
 	}
 
-	h.addOpenings(c, cc, entities)
+	h.addOpenings(c.Request().Context(), cc, userID, entities)
 
 	csrfToken := middleware.GetCSRFToken(c)
 
@@ -521,33 +522,6 @@ func (h *Handler) NewForm(c *echo.Context) error {
 	}
 	// ?name= comes from quick search's "Create a page named …" row.
 	return middleware.Render(c, http.StatusOK, EntityNewPage(cc, entityTypes, preselect, variants, parentEntity, prefillName(c.QueryParam("name")), csrfToken, "", draft))
-}
-
-// addOpenings gives each listed page with no picture its first words, for the
-// Gallery tile that stands in for the picture. The words go through
-// servedText first, so a reader never gets a secret or the name of a page
-// they can't open that a row would not have shown.
-func (h *Handler) addOpenings(c *echo.Context, cc *campaigns.CampaignContext, entities []Entity) {
-	var opening []*Entity
-	for i := range entities {
-		e := &entities[i]
-		if (e.ImagePath != nil && *e.ImagePath != "") || e.EntryHTML == nil || *e.EntryHTML == "" {
-			continue
-		}
-		opening = append(opening, e)
-	}
-	var kept map[string]bool
-	if !cc.CanAuthorDmOnly() {
-		kept = h.service.KeptFromPlayers(c.Request().Context(), entryBlock, opening...)
-	}
-	for _, e := range opening {
-		if kept[e.ID] {
-			continue
-		}
-		if _, served, _ := h.servedText(c, cc, nil, e.EntryHTML); served != nil {
-			e.Opening = previewExcerpt(*served)
-		}
-	}
 }
 
 // prefillName is a name to start the create form with, trimmed and cut to the

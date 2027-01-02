@@ -46,7 +46,7 @@ async function createNight(owner, cid, name) {
   return owner.page.evaluate(async ({ cid, name }) => {
     const body = new FormData(); body.append('name', name); body.append('scheduled_date', '2031-06-14');
     const r = await Chronicle.apiFetch(`/campaigns/${cid}/sessions`, { method: 'POST', body, headers: { 'HX-Request': 'true' } });
-    return ((r.headers.get('HX-Redirect') || '').match(/sessions\/([0-9a-f-]{36})/) || [])[1];
+    return ((r.headers.get('HX-Redirect') || '').match(/night=([0-9a-f-]{36})/) || [])[1];
   }, { cid, name });
 }
 
@@ -91,7 +91,7 @@ test('the player banner: timezone offer, unanswered night, answer clears it, no 
 
   // Answering clears it.
   await tz.getByRole('link', { name: 'Answer now' }).click();
-  await havana.page.waitForURL(/\/sessions\//);
+  await havana.page.waitForURL((u) => u.pathname.endsWith('/logbook') && u.searchParams.get('night') === w.sid);
   // Wait for the saved answer, not for the word "Going" on the page, which
   // can be there before the answer is stored.
   const answered = havana.page.waitForResponse((r) => /\/sessions\/[^/]+\/rsvp$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
@@ -108,11 +108,14 @@ test('a member who joins after the night was made still gets RSVP buttons', asyn
   const late = await person({ tag: 'late', name: 'Pell Rook' });
   await addMember(w.owner, w.cid, late, 'player');
   await late.go(`/campaigns/${w.cid}/sessions/${w.sid}`);
-  for (const label of [/Going/, /Maybe/, /Can't/]) {
+  for (const label of [/Going/, /Maybe/, /Can’t/]) {
     assert.ok(await late.page.getByRole('button', { name: label }).count(), `no ${label} button for a late joiner`);
   }
+  const answered = late.page.waitForResponse((r) => /\/sessions\/[^/]+\/rsvp$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
   await late.page.getByRole('button', { name: /Going/ }).click();
-  await late.page.locator('#attendee-list').getByText('Pell Rook').waitFor();
+  assert.ok((await answered).ok(), 'the late joiner\'s answer was not saved');
+  await w.owner.go(`/campaigns/${w.cid}/sessions/${w.sid}`);
+  assert.match(await w.owner.page.locator(`#night-${w.sid}`).innerText(), /Pell Rook[^.]* (is|are) coming/, 'the night does not say the late joiner is coming');
   w.late = late;
   late.assertClean();
 });

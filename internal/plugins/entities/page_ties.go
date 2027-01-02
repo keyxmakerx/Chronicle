@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -211,28 +210,16 @@ func (h *Handler) TiesAPI(c *echo.Context) error {
 	})
 }
 
-// firstLines answers a page's first paragraph as this viewer may read it: the
-// version for the calendar's era, with secrets and hidden names left out, and
-// nothing for a page that keeps its text out of its hover card or whose layout
-// keeps it for the Director's team.
+// firstLines answers a page's first line as this viewer may read it. The ties
+// it is asked about were already filtered to pages they may open.
 func (h *Handler) firstLines(ctx context.Context, cc *campaigns.CampaignContext, userID string) func(id string) string {
-	era := sync.OnceValue(func() int { return h.currentEraID(ctx, cc, userID) })
+	l := h.newPageLiner(ctx, cc, userID)
 	return func(id string) string {
 		e, err := h.service.GetByID(ctx, id)
-		if err != nil || e.CampaignID != cc.Campaign.ID {
+		if err != nil {
 			return ""
 		}
-		if et, err := h.service.GetEntityTypeByID(ctx, e.EntityTypeID); err == nil && h.wearsEras(ctx, cc, e, et) {
-			e = h.inEra(ctx, e, era())
-		}
-		if e.EntryHTML == nil || !e.EffectivePopupConfig().ShowEntry {
-			return ""
-		}
-		if !cc.CanAuthorDmOnly() && h.service.KeptFromPlayers(ctx, entryBlock, e)[e.ID] {
-			return ""
-		}
-		_, served, _ := serveText(ctx, h.service, cc.Campaign.ID, cc.VisibilityRole(), userID, nil, e.EntryHTML)
-		return startHereFirstLine(deref(served))
+		return l.line(ctx, e)
 	}
 }
 

@@ -138,4 +138,6 @@ type SceneDirectory interface {
 	// Reveal un-hides an NPC or creature page of the campaign and returns
 	// its name; any other page is not found.
 	Reveal(ctx context.Context, campaignID, entityID string) (string, error)
+	// PlayersHere counts the players with one of the campaign's pages open.
+	PlayersHere(ctx context.Context, campaignID string) (int, error)
 }

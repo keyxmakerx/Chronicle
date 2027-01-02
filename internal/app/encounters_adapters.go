@@ -14,6 +14,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/permissions"
 	"github.com/keyxmakerx/chronicle/internal/plugins/ai_workspace/records"
 	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
+	"github.com/keyxmakerx/chronicle/internal/plugins/dmscreen"
 	"github.com/keyxmakerx/chronicle/internal/plugins/encounters"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/syncapi"
@@ -628,11 +629,37 @@ type encountersSceneAdapter struct {
 	svc     entities.EntityService
 	cards   entities.PageCards
 	reveal  *dmHiddenAdapter
+	hub     dmBrowserHub
 }
 
 // campaignMemberLister is the one campaigns method the scene adapter needs.
 type campaignMemberLister interface {
 	ListMembers(ctx context.Context, campaignID string) ([]campaigns.CampaignMember, error)
+	IsUserDmGranted(ctx context.Context, campaignID, userID string) (bool, error)
+}
+
+// PlayersHere counts open browser sockets only: a shown page goes out over
+// them, and never into Foundry.
+func (a *encountersSceneAdapter) PlayersHere(ctx context.Context, campaignID string) (int, error) {
+	if a.hub == nil {
+		return 0, nil
+	}
+	ms, err := a.members.ListMembers(ctx, campaignID)
+	if err != nil {
+		return 0, err
+	}
+	open := a.hub.BrowserUserIDs(campaignID)
+	n := 0
+	for _, m := range ms {
+		if m.Role >= campaigns.RoleOwner || !slices.Contains(open, m.UserID) {
+			continue
+		}
+		if granted, err := a.members.IsUserDmGranted(ctx, campaignID, m.UserID); err == nil && granted {
+			continue
+		}
+		n++
+	}
+	return n, nil
 }
 
 func (a *encountersSceneAdapter) Players(ctx context.Context, campaignID string) ([]encounters.Player, error) {
@@ -686,7 +713,25 @@ func (p *encountersShowPublisher) Shown(campaignID string, item encounters.Shown
 	} else {
 		msg.AllowedUsers = []string{item.To}
 	}
+	// A page shown outside a scene is for Chronicle's own screens.
+	if item.Scene == "" {
+		msg.Sources = []string{ws.BrowserSource}
+	}
 	p.bus.Publish(msg)
+}
+
+// dmPageTeller lets the DM Screen's Reveal tell the players, through the same
+// service the page's own tick uses.
+type dmPageTeller struct {
+	run encounters.RunService
+}
+
+func (a dmPageTeller) TellPlayers(ctx context.Context, campaignID, entityID string, v dmscreen.Viewer) error {
+	return a.run.ShowPage(ctx, campaignID, encounters.Viewer{UserID: v.UserID, VisibilityRole: v.Role}, entityID)
+}
+
+func (a dmPageTeller) PlayersHere(ctx context.Context, campaignID string, v dmscreen.Viewer) (int, error) {
+	return a.run.PlayersHere(ctx, campaignID, encounters.Viewer{UserID: v.UserID, VisibilityRole: v.Role})
 }
 
 // publishFightChanged tells the DMs' open screens, and nobody else.

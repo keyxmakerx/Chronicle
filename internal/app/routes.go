@@ -3515,6 +3515,7 @@ func (a *App) RegisterRoutes() {
 		practiceRepo = entities.NewPracticeRepository(a.DB)
 	}
 	entityHandler.SetSidebarNodeRepo(sidebarNodeRepo)
+	entityHandler.SetMenuRows(entities.NewMenuRowRepository(a.DB))
 	folderService := entities.NewFolderService(sidebarNodeRepo, entityRepo, entityTypeRepo, entities.NewChildOrderRepository(a.DB), entities.NewSidebarPinRepository(a.DB))
 	entityHandler.SetFolderService(folderService)
 	entityHandler.SetFavoriteRepo(favoriteRepo)
@@ -8243,6 +8244,7 @@ func (a *App) RegisterRoutes() {
 		scenes := &encountersSceneAdapter{
 			members: campaignService, svc: entityService, cards: entities.NewPageCards(a.DB),
 			reveal: &dmHiddenAdapter{entities: entityService, lists: characterListService},
+			hub:    wsHub,
 		}
 		if d, ok := encounterSvc.(interface {
 			SetSceneDirectory(encounters.SceneDirectory)
@@ -8281,6 +8283,7 @@ func (a *App) RegisterRoutes() {
 		// The Fight tab of the Foundry frame's DM Screen.
 		if a.PluginHealth.IsHealthy(dmscreen.PluginSlug) {
 			encounters.RegisterRunAppRoutes(notesApp, runHandler)
+			dmScreenHandler.SetPageTeller(dmPageTeller{run: runSvc})
 		}
 	} else {
 		slog.Warn("encounters plugin degraded — routes not registered")
@@ -8421,6 +8424,7 @@ func (a *App) RegisterRoutes() {
 	decksLive.bus = wsEventBus
 	cutsceneLive.bus = wsEventBus
 	levelUpLive.bus = wsEventBus
+	sessions.ConfigureBellRinger(sessionsService, &bellRinger{bus: wsEventBus})
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)
@@ -8529,6 +8533,7 @@ var editorScripts = []string{
 	"/static/js/widgets/editor_image.js",
 	"/static/js/widgets/editor_rolltable.js",
 	"/static/js/widgets/editor_diagram.js",
+	"/static/js/widgets/editor_phone.js",
 }
 
 // withEditor lists the editor's parts, then a widget's own scripts.
@@ -8584,6 +8589,9 @@ var coreWidgets = []PluginWidget{
 	{Name: "relation-graph", Scripts: []string{"/static/js/widgets/relation_graph.js"}},
 	{Name: "db-explorer", Scripts: []string{"/static/js/widgets/db_explorer.js"}},
 	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
+	// The bell slides out what it rings for through arrivals.js.
+	{Name: "notification-bell", Scripts: []string{"/static/js/arrivals.js", "/static/js/widgets/notification_bell.js"}},
+	{Name: "empty-parts", Scripts: []string{"/static/js/widgets/empty_parts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},
 	{Name: "cutscene-stage", Scripts: []string{"/static/js/widgets/cutscene_stage.js"}},

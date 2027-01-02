@@ -301,6 +301,7 @@ Chronicle.register('attributes', {
           });
         } else {
           editBtn.className = 'chronicle-editor__edit-btn';
+          editBtn.setAttribute('data-part-start', 'press');
           editBtn.innerHTML = '<i class="fa-solid fa-pen word-ic" style="font-size:11px"></i> Edit';
           editBtn.addEventListener('click', function () {
             if (state.loadingChoices) return;
@@ -345,6 +346,7 @@ Chronicle.register('attributes', {
         if (!state.error && !card.querySelector('.ag-rules')) {
           if (!canEdit()) return;
           card.setAttribute('data-empty-box', '');
+          card.setAttribute('data-part-empty', 'attributes');
         }
       }
 
