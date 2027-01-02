@@ -109,6 +109,8 @@ func (h *AppGrantHandler) ShowAllow(c *echo.Context) error {
 	view := AllowAppView{
 		Origin:        origin,
 		OriginAllowed: ok,
+		Build:         c.QueryParam("build") == "1",
+		CanRun:        cc.CanAuthorDmOnly(),
 	}
 	if s := auth.GetSession(c); s != nil {
 		view.DisplayName = s.Name
@@ -127,6 +129,7 @@ func (h *AppGrantHandler) Allow(c *echo.Context) error {
 	}
 	var req struct {
 		Origin string `json:"origin"`
+		Build  bool   `json:"build"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return apperror.NewBadRequest("invalid request")
@@ -145,7 +148,7 @@ func (h *AppGrantHandler) Allow(c *echo.Context) error {
 		}
 	}
 	userID := auth.GetUserID(c)
-	token, g, err := h.grants.Issue(c.Request().Context(), cc.Campaign.ID, userID, origin)
+	token, g, err := h.grants.Issue(c.Request().Context(), cc.Campaign.ID, userID, origin, req.Build)
 	if err != nil {
 		return err
 	}
@@ -156,6 +159,7 @@ func (h *AppGrantHandler) Allow(c *echo.Context) error {
 		"userId":     userID,
 		"campaignId": cc.Campaign.ID,
 		"origin":     origin,
+		"mayBuild":   g.MayBuild,
 	})
 }
 
@@ -277,7 +281,35 @@ func RequireAppGrant(grants AppGrantService, gate AppGate) echo.MiddlewareFunc {
 			// A session carrying only the user id: never site admin, so the
 			// campaign check below grants exactly the player's membership.
 			auth.SetSession(c, &auth.Session{UserID: g.UserID})
+			c.Set(mayBuildKey, g.MayBuild)
 			c.Response().Header().Set("Cache-Control", "no-store")
+			return next(c)
+		}
+	}
+}
+
+// mayBuildKey holds the grant's MayBuild for RequireBuildGrant.
+const mayBuildKey = "notes_grant_may_build"
+
+// BuildNotAllowedReason is the code an app reads to offer "Allow building
+// too" instead of showing a plain refusal.
+const BuildNotAllowedReason = "build_not_allowed"
+
+// RequireBuildGrant refuses a grant that was not given building. Every route
+// that makes or changes something for a builder, and every one that only a
+// builder reads, sits behind it; the site's own gates still follow. Anything
+// but a marked grant is refused, so a route mounted without RequireAppGrant
+// fails shut.
+func RequireBuildGrant() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			if may, _ := c.Get(mayBuildKey).(bool); !may {
+				return &apperror.AppError{
+					Code:    http.StatusForbidden,
+					Type:    BuildNotAllowedReason,
+					Message: "this connection wasn't allowed to build; allow building from Foundry first",
+				}
+			}
 			return next(c)
 		}
 	}

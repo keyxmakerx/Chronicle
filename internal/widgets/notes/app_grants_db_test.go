@@ -16,7 +16,7 @@ func TestDB_AppGrantRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	svc := NewAppGrantService(NewAppGrantRepository(db))
 
-	token, g, err := svc.Issue(ctx, campaignID, users["ana"], "https://foundry.example")
+	token, g, err := svc.Issue(ctx, campaignID, users["ana"], "https://foundry.example", false)
 	if err != nil {
 		t.Fatalf("issue: %v", err)
 	}

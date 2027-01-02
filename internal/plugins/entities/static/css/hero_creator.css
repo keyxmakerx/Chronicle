@@ -587,3 +587,7 @@ button.hc-char:active { transform: scale(.97); }
 .hc-mark.is-own, .hc-gcard--own .hc-ft b { color: color-mix(in srgb, var(--hc-link) 62%, var(--hc-text)); }
 /* Fitting one card never lays out the whole hand. */
 .hc-hand .hc-card { contain: layout paint; }
+
+/* In an outside app's window the window's own close is the way out. */
+[data-hero-frame] .hc-lv,
+[data-hero-frame] .hc-abar > .hc-ibtn:first-child { display: none; }

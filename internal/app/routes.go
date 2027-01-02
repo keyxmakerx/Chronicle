@@ -1227,7 +1227,11 @@ func (a *connectedNoteApps) ListForUser(ctx context.Context, userID string) ([]a
 		if g.LastUsedAt != nil && g.LastUsedAt.After(last) {
 			last = *g.LastUsedAt
 		}
-		out = append(out, auth.ConnectedApp{ID: g.ID, Name: "Foundry (notes, calendar and screen)", Place: name, Origin: g.Origin, LastUsed: last})
+		what := "Foundry (notes, calendar and screen)"
+		if g.MayBuild {
+			what = "Foundry (notes, calendar, screen and building)"
+		}
+		out = append(out, auth.ConnectedApp{ID: g.ID, Name: what, Place: name, Origin: g.Origin, LastUsed: last})
 	}
 	return out, nil
 }
@@ -5632,6 +5636,13 @@ func (a *App) RegisterRoutes() {
 	// The editor's @ page picker, as the player sees pages.
 	notesApp.GET("/entities/search", entityHandler.SearchAPI, campaigns.RequireViewAccess())
 	notesApp.GET("/entities/:eid/preview", entityHandler.PreviewAPI, campaigns.RequireViewAccess())
+	// Building monsters and heroes over a grant marked for it: every route
+	// below and the game system's, further down, carries mayBuild.
+	mayBuild := notes.RequireBuildGrant()
+	noteGrantHandler.AllowEmbedMode("monster")
+	noteGrantHandler.AllowEmbedMode("hero")
+	entities.RegisterBuildAppRoutes(notesApp, entityHandler, mayBuild)
+	syncapi.RegisterBuildAppRoutes(notesApp, syncAPIHandler, mayBuild)
 	// The Foundry calendar window: the calendar page over the same grant,
 	// each route at its site gate, only while the calendar plugin is healthy.
 	if a.PluginHealth.IsHealthy(calendar.PluginSlug) {
@@ -6631,6 +6642,8 @@ func (a *App) RegisterRoutes() {
 	systemHandler.SetAddonLister(&addonListerAdapter{svc: addonService})
 	systemHandler.SetBookEdits(systems.NewBookEditService(systems.NewBookEditRepository(a.DB)))
 	systems.RegisterRoutes(e, systemHandler, addonService, authService, campaignService)
+	systems.RegisterBuildAppRoutes(notesApp, systemHandler, addonService, mayBuild)
+	syncAPIHandler.SetBuildPages(&buildPagesAdapter{pages: &encountersPageAdapter{svc: servedEntities, lists: characterListService, sys: systemHandler}})
 	systems.RegisterHouseRulesRoute(e, systemHandler, authService, campaignService)
 	// Fill the shelves: a Director's draft of a shop's stock, kept in one batch.
 	shopStockSvc := armory.NewShopStockService(
@@ -6725,7 +6738,9 @@ func (a *App) RegisterRoutes() {
 	systemHandler.SetRulesPages(rulesPages)
 	systemHandler.SetRulePageLinks(rulePagesAdapter{entities: entityService})
 	systemSearch.SetRulesPages(rulesPages)
-	systems.RegisterSystemEntryRoutes(e, systems.NewSystemEntryHandler(systemEntrySvc), authService, campaignService)
+	systemEntryHandler := systems.NewSystemEntryHandler(systemEntrySvc)
+	systems.RegisterSystemEntryRoutes(e, systemEntryHandler, authService, campaignService)
+	systems.RegisterSystemEntryBuildRoutes(notesApp, systemEntryHandler, mayBuild)
 	// Foundry fills the items it makes for these entries from the player view.
 	syncAPIHandler.SetSystemEntryLister(systemEntrySvc)
 	characterChoiceHandler := systems.NewCharacterChoiceHandler(characterChoiceSvc)
@@ -7504,9 +7519,9 @@ func (a *App) RegisterRoutes() {
 			&systemStateSystemChecker{systems: systemHandler},
 			&systemStatePublisher{bus: wsEventBus},
 		)
-		systemstate.RegisterRoutes(e,
-			systemstate.NewHandler(systemStateSvc, &entityAccessAdapter{svc: entityService}),
-			campaignService, authService)
+		systemStateHandler := systemstate.NewHandler(systemStateSvc, &entityAccessAdapter{svc: entityService})
+		systemstate.RegisterRoutes(e, systemStateHandler, campaignService, authService)
+		systemstate.RegisterBuildAppRoutes(notesApp, systemStateHandler, mayBuild, syncAPIHandler.RequireBuildPage())
 		systemStateSync := &systemStateSyncReader{svc: systemStateSvc}
 		syncAPIHandler.SetSystemStateReader(systemStateSync)
 		syncAPIHandler.SetSystemStateWriter(systemStateSync)

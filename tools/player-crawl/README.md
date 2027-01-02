@@ -8,6 +8,9 @@ fragment, for each viewer, signed-out visitors included, and fails if a marker
 comes back. Each viewer also holds a live connection open while the owner edits
 hidden things.
 
+Each of them also allows building from an outside app once, and the walk asks the
+`/api/notes-app/` routes with that grant and no cookie.
+
 `talk.mjs` runs last: it starts a talk with the hidden NPC and asks for it as each
 viewer. The numbers, what moves the NPC and its page stay the Director's. It also
 asks for a pause: a player's talk and roll must be the same before and after.

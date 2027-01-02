@@ -157,7 +157,7 @@ func requireSystemAddon(addonSvc addons.AddonService, cmm *CampaignSystemManager
 			}
 
 			// System not enabled and not a custom system.
-			if middleware.IsHTMX(c) {
+			if middleware.IsHTMX(c) || middleware.IsAPIRequest(c) {
 				return apperror.NewNotFound(sysID + " system is not enabled for this campaign")
 			}
 			return c.Redirect(303, "/campaigns/"+campaignID)

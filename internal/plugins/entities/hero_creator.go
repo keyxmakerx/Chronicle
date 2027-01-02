@@ -72,6 +72,10 @@ type HeroChoice struct {
 	// so a hero that already holds it stays editable. Never served, and never
 	// a valid new pick.
 	Held bool `json:"-"`
+	// Everyone says any reader of the campaign may see the entry, so its name
+	// can be shown to the other players. A player's own draft, an entry kept to
+	// the Directors or to one hero, and one inside such an entry never have it.
+	Everyone bool `json:"everyone,omitempty"`
 }
 
 // HeroLook is the border a card is drawn in (a key of the cardborders

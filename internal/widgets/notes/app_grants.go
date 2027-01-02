@@ -40,10 +40,14 @@ const maxAppGrantsPerUser = 10
 // AppGrant is one player's grant, as shown back to them. The token is never
 // part of it.
 type AppGrant struct {
-	ID         string     `json:"id"`
-	CampaignID string     `json:"campaignId"`
-	UserID     string     `json:"userId"`
-	Origin     string     `json:"origin"`
+	ID         string `json:"id"`
+	CampaignID string `json:"campaignId"`
+	UserID     string `json:"userId"`
+	Origin     string `json:"origin"`
+	// MayBuild lets the app make and change what its holder could on the
+	// site's builders. It is asked for on its own and never added to a grant
+	// already made.
+	MayBuild   bool       `json:"mayBuild"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	RevokedAt  *time.Time `json:"-"`
@@ -80,8 +84,10 @@ type AppGrantRepository interface {
 type AppGrantService interface {
 	// Issue makes a grant for userID in campaignID and returns the token,
 	// which is not stored and cannot be recovered. origin must already have
-	// been checked against the allowed origins by the caller.
-	Issue(ctx context.Context, campaignID, userID, origin string) (token string, g *AppGrant, err error)
+	// been checked against the allowed origins by the caller. With mayBuild
+	// the new grant takes the place of the holder's plain ones at that
+	// origin, which are revoked.
+	Issue(ctx context.Context, campaignID, userID, origin string, mayBuild bool) (token string, g *AppGrant, err error)
 
 	// Authenticate returns the live grant for token, or an Unauthorized error.
 	Authenticate(ctx context.Context, token string) (*AppGrant, error)
@@ -164,7 +170,7 @@ func newAppGrantToken() (string, error) {
 	return appGrantTokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func (s *appGrantService) Issue(ctx context.Context, campaignID, userID, origin string) (string, *AppGrant, error) {
+func (s *appGrantService) Issue(ctx context.Context, campaignID, userID, origin string, mayBuild bool) (string, *AppGrant, error) {
 	if campaignID == "" || userID == "" || origin == "" {
 		return "", nil, apperror.NewBadRequest("campaign, user and origin are required")
 	}
@@ -178,24 +184,43 @@ func (s *appGrantService) Issue(ctx context.Context, campaignID, userID, origin 
 		CampaignID: campaignID,
 		UserID:     userID,
 		Origin:     origin,
+		MayBuild:   mayBuild,
 		CreatedAt:  now,
 	}
 	if err := s.repo.Create(ctx, g, hashAppGrantToken(token)); err != nil {
 		return "", nil, apperror.NewInternal(err)
 	}
 
-	// Keep the newest few; the oldest past the cap are revoked so a grant
-	// left in a forgotten browser doesn't stay valid forever.
+	// A building grant replaces the plain ones it was asked from, and only
+	// the newest few are kept, so a grant left in a forgotten browser doesn't
+	// stay valid forever.
 	live, err := s.repo.ListLive(ctx, campaignID, userID)
-	if err == nil && len(live) > maxAppGrantsPerUser {
-		for _, old := range live[maxAppGrantsPerUser:] {
-			_ = s.repo.Revoke(ctx, old.ID, now)
+	if err != nil {
+		// The new grant stands; the next Allow clears what was missed.
+		slog.Warn("listing notes app grants to replace failed", slog.Any("error", err))
+	}
+	revoked := false
+	kept := 0
+	for _, old := range live {
+		if old.ID == g.ID {
+			kept++
+			continue
 		}
-		// Sockets aren't tied to one grant, so all the player's frames drop;
-		// those still holding a live grant reconnect on their own.
-		if s.conns != nil {
-			s.conns.RevokeNotesAppClients(campaignID, userID)
+		replaced := mayBuild && !old.MayBuild && old.Origin == origin
+		if !replaced && kept < maxAppGrantsPerUser {
+			kept++
+			continue
 		}
+		if err := s.repo.Revoke(ctx, old.ID, now); err != nil {
+			slog.Warn("revoking a replaced notes app grant failed", slog.Any("error", err))
+			continue
+		}
+		revoked = true
+	}
+	// Sockets aren't tied to one grant, so all the player's frames drop;
+	// those still holding a live grant reconnect on their own.
+	if revoked && s.conns != nil {
+		s.conns.RevokeNotesAppClients(campaignID, userID)
 	}
 	return token, g, nil
 }
@@ -366,15 +391,15 @@ func NewAppGrantRepository(db *sql.DB) AppGrantRepository {
 	return &appGrantRepository{db: db}
 }
 
-const appGrantColumns = `id, campaign_id, user_id, origin, created_at, last_used_at, revoked_at`
+const appGrantColumns = `id, campaign_id, user_id, origin, may_build, created_at, last_used_at, revoked_at`
 
 // appGrantColumnsG is appGrantColumns qualified for a query joining users.
-const appGrantColumnsG = `g.id, g.campaign_id, g.user_id, g.origin, g.created_at, g.last_used_at, g.revoked_at`
+const appGrantColumnsG = `g.id, g.campaign_id, g.user_id, g.origin, g.may_build, g.created_at, g.last_used_at, g.revoked_at`
 
 func scanAppGrant(row interface{ Scan(...any) error }) (*AppGrant, error) {
 	var g AppGrant
 	var lastUsed, revoked sql.NullTime
-	if err := row.Scan(&g.ID, &g.CampaignID, &g.UserID, &g.Origin, &g.CreatedAt, &lastUsed, &revoked); err != nil {
+	if err := row.Scan(&g.ID, &g.CampaignID, &g.UserID, &g.Origin, &g.MayBuild, &g.CreatedAt, &lastUsed, &revoked); err != nil {
 		return nil, err
 	}
 	if lastUsed.Valid {
@@ -390,9 +415,9 @@ func scanAppGrant(row interface{ Scan(...any) error }) (*AppGrant, error) {
 
 func (r *appGrantRepository) Create(ctx context.Context, g *AppGrant, tokenHash string) error {
 	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO notes_app_grants (id, campaign_id, user_id, token_hash, origin, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		g.ID, g.CampaignID, g.UserID, tokenHash, g.Origin, g.CreatedAt)
+		`INSERT INTO notes_app_grants (id, campaign_id, user_id, token_hash, origin, may_build, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		g.ID, g.CampaignID, g.UserID, tokenHash, g.Origin, g.MayBuild, g.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("creating notes app grant: %w", err)
 	}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities"
 	"github.com/keyxmakerx/chronicle/internal/plugins/entities/cardborders"
@@ -43,7 +44,32 @@ func (a heroPlannerAdapter) HeroPlan(ctx context.Context, campaignID, userID str
 		}
 		out.Steps = append(out.Steps, step)
 	}
+	keepInsidePrivate(out.Steps)
 	return out, nil
+}
+
+// keepInsidePrivate takes the Everyone mark from a choice that lives inside
+// one that isn't for everyone (a subclass of a class kept to one hero): its
+// name would give the other away.
+func keepInsidePrivate(steps []entities.HeroStep) {
+	private := map[string]map[string]bool{}
+	for _, st := range steps {
+		for _, c := range st.Choices {
+			if !c.Everyone {
+				if private[st.FieldKey] == nil {
+					private[st.FieldKey] = map[string]bool{}
+				}
+				private[st.FieldKey][strings.ToLower(c.Name)] = true
+			}
+		}
+	}
+	for _, st := range steps {
+		for i := range st.Choices {
+			if p := st.Choices[i].Parent; p != "" && private[st.Parent][strings.ToLower(p)] {
+				st.Choices[i].Everyone = false
+			}
+		}
+	}
 }
 
 // heroBuild copies the system's hands-on look into the plan.
@@ -110,6 +136,7 @@ func heroChoices(ctx context.Context, in []systems.Choice) []entities.HeroChoice
 			Status: c.Status, Mine: c.Mine, EntryID: c.EntryID, State: c.State, Parent: c.Parent, At: c.At, Pinned: c.Pinned,
 			StandsFor:  c.StandsForName,
 			PlayersOff: c.PlayersOff, PlayersOffReason: c.PlayersOffReason,
+			Everyone: !c.PlayersOff && systems.ChoiceForEveryone(c),
 		})
 	}
 	return out

@@ -240,3 +240,35 @@ func TestHeroPickChecker(t *testing.T) {
 		})
 	}
 }
+
+// A choice's name may reach the other players only when every reader of the
+// campaign may see its entry, and never through what it belongs to.
+func TestHeroPlanMarksWhatEveryoneMaySee(t *testing.T) {
+	camp := systems.ChoiceSourceCampaign
+	got := heroChoices(context.Background(), []systems.Choice{
+		{Name: "Fury", Source: systems.ChoiceSourcePackage},
+		{Name: "Mothfolk", Source: camp},
+		{Name: "My draft", Source: camp, Mine: true, Status: "draft"},
+		{Name: "Another draft", Source: camp, Status: "draft"},
+		{Name: "Directors only", Source: camp, Visibility: systems.EntryVisibilityDirectors},
+		{Name: "One hero's", Source: camp, Visibility: systems.EntryVisibilityCharacter, ForName: "Ash"},
+		{Name: "Switched off", Source: camp, PlayersOff: true},
+	})
+	want := map[string]bool{"Fury": true, "Mothfolk": true}
+	for _, c := range got {
+		if c.Everyone != want[c.Name] {
+			t.Errorf("%s: everyone = %v, want %v", c.Name, c.Everyone, want[c.Name])
+		}
+	}
+
+	steps := []entities.HeroStep{
+		{FieldKey: "class", Choices: []entities.HeroChoice{{Name: "Fury", Everyone: true}, {Name: "Hollow King"}}},
+		{FieldKey: "subclass", Parent: "class", Choices: []entities.HeroChoice{
+			{Name: "Reaver", Parent: "fury", Everyone: true}, {Name: "Crown Eater", Parent: "hollow king", Everyone: true},
+		}},
+	}
+	keepInsidePrivate(steps)
+	if sub := steps[1].Choices; !sub[0].Everyone || sub[1].Everyone {
+		t.Errorf("subclasses: %+v", sub)
+	}
+}

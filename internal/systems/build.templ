@@ -1,0 +1,14 @@
+// build.templ renders the mount point of a game system's monster maker for an
+// outside app's frame.
+
+package systems
+
+templ monsterEmbedMount(campaignID, entityID, widget string) {
+	<div
+		class="h-full"
+		data-widget={ widget }
+		data-app-frame="true"
+		data-campaign-id={ campaignID }
+		data-entity-id={ entityID }
+	></div>
+}
