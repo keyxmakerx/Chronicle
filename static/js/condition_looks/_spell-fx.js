@@ -361,6 +361,45 @@ export function strikeClock(look, t) {
   return h < hold ? hit + h * 0.12 : t - hold * 0.88;
 }
 
+/** About when a matter bolt (spellScore) lands. */
+export const MATTER_HIT = 0.92;
+/** How long before its hit a later target's turn begins, how long after it an earlier one gives way, and how long that takes to fade. */
+const TURN_LEAD = 0.24, TURN_TAIL = 0.62, TURN_FADE = 0.18;
+
+/**
+ * The part of a cast one target's turn plays, in seconds: the first winds up
+ * in full, each after it starts just before its hit, and only the last is
+ * left to fade by itself. A lone target plays the whole of it.
+ * @param {number} hit  when it lands
+ * @param {number} length
+ * @param {number} index
+ * @param {number} count
+ * @returns {[number, number]}
+ */
+export function turnSpan(hit, length, index, count) {
+  return [index > 0 ? Math.max(0, hit - TURN_LEAD) : 0, index < count - 1 ? Math.min(length, hit + TURN_TAIL) : length];
+}
+
+/** How much of the picture shows as a turn gives way to the next: 1, then down to 0. */
+export function turnFade(t, to) {
+  return Math.max(0, Math.min(1, (to - t) / TURN_FADE));
+}
+
+/**
+ * Where an area with several targets is aimed: a burst at the middle of
+ * them, a line or a cone at the farthest. One target is aimed at itself.
+ * @param {string} shape
+ * @param {{center: {x: number, y: number}}} caster
+ * @param {object[]} targets  placed tokens, at least one
+ */
+export function areaAim(shape, caster, targets) {
+  if (targets.length < 2) return targets[0];
+  const far = (t) => Math.hypot(t.center.x - caster.center.x, t.center.y - caster.center.y);
+  if (shape !== 'burst') return targets.reduce((a, b) => (far(b) > far(a) ? b : a));
+  const sum = targets.reduce((m, t) => ({ x: m.x + t.center.x, y: m.y + t.center.y }), { x: 0, y: 0 });
+  return { center: { x: sum.x / targets.length, y: sum.y / targets.length } };
+}
+
 /** A token's radius in the comet and lance's own units, the size they were drawn at. */
 export const STRIKE_TOKEN = 34;
 /** Where the caster sits in those units: where it stood on the approved page, so its noise falls the same. */
@@ -459,7 +498,7 @@ export function spellGeometry({ gridSize, caster, target = caster, stage, view, 
 
 /**
  * The backing pixels per CSS pixel for a canvas of this size: sharp on a
- * dense screen, held down so one spell never costs more than `maxPixels`.
+ * dense screen, held down so one spell never costs more than its level's cap.
  * @param {number} width
  * @param {number} height
  * @param {number} dpr

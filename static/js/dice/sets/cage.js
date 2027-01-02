@@ -11,33 +11,35 @@ import {
 // catches it), style is the leaf's shape ('ivy' three-lobed, 'oval' pointed, 'thorn' narrow, with thorns on
 // the stem), berry (optional) hangs small clusters at some leaf joints.
 // fey: the colour of the plant the Overgrow show grows; it glows in burn.
+// finish: how the metal was worked, 'hammer' (shallow dents) or 'brush' (fine lines). A colour's tex
+// names a picture the engine loads, and the portrait waits for it, so the finish has its own name.
 var CAGE_COLOURS = [
   { key: 'bronze', name: 'Bronze and jade', note: 'Dark antique bronze, jade ivy, a moonstone orb',
-    burn: '#8dffc0', ink: '#f6e6c0', grow: '#3f9a66', band: ['#24170c', '#0f0904'], liner: '#6e5232', tex: 'hammer',
+    burn: '#8dffc0', ink: '#f6e6c0', grow: '#3f9a66', band: ['#24170c', '#0f0904'], liner: '#6e5232', finish: 'hammer',
     base: { grad: ['#7f5c36', '#382414'], rough: 0.4 },
     vine: { stem: '#4f4a2c', leaf: ['#173d2a', '#3a8060', '#8cc9a5'], style: 'ivy' },
     fey: '#2e8a5c',
     orb: { kind: 'moon', col: '#8e9ec4', glow: '#8fb8ff', k: 0.3, rough: 0.2, iri: 0.5, sheen: '#7fa8ff', ior: 1.55, env: 1.1 } },
   { key: 'iron', name: 'Black iron and thorn', note: 'Blackened iron, blood-red thorn vines, a ruby orb',
-    burn: '#ff5a4a', ink: '#f8eadd', grow: '#a3202b', band: ['#141317', '#060607'], liner: '#4c4e57', tex: 'hammer',
+    burn: '#ff5a4a', ink: '#f8eadd', grow: '#a3202b', band: ['#141317', '#060607'], liner: '#4c4e57', finish: 'hammer',
     base: { grad: ['#46474f', '#1a1b20'], rough: 0.44 },
     vine: { stem: '#3e1d16', leaf: ['#3a0910', '#821a22', '#cc5054'], style: 'thorn' },
     fey: '#8f1c27',
     orb: { kind: 'ruby', col: '#d8606c', glow: '#ff2a3c', k: 0.4, rough: 0.07, iri: 0, sheen: '#ff6a7a', ior: 1.77, env: 1.2 } },
   { key: 'silver', name: 'Silver and moss', note: 'Old, darkened silver, moss-green ivy, a pearl orb',
-    burn: '#d8ff9a', ink: '#f6f8f0', grow: '#5f8a2e', band: ['#1e2823', '#0c120e'], liner: '#7d838f', tex: 'brush',
+    burn: '#d8ff9a', ink: '#f6f8f0', grow: '#5f8a2e', band: ['#1e2823', '#0c120e'], liner: '#7d838f', finish: 'brush',
     base: { grad: ['#b3b8c1', '#5a5f6a'], rough: 0.36 },
     vine: { stem: '#4a5030', leaf: ['#2c3f17', '#5f822e', '#adc672'], style: 'ivy' },
     fey: '#5f8a2e',
     orb: { kind: 'pearl', col: '#cfc6c0', glow: '#ffe6f2', k: 0.14, rough: 0.22, iri: 1, sheen: '#ffc8e4', ior: 1.5, env: 1.0 } },
   { key: 'gold', name: 'Gold and emerald', note: 'Old, dark gold, emerald leaves, an amber orb',
-    burn: '#ffd76a', ink: '#fff0c0', grow: '#1a7a45', band: ['#0e1f16', '#050d08'], liner: '#8a6c34', tex: 'brush',
+    burn: '#ffd76a', ink: '#fff0c0', grow: '#1a7a45', band: ['#0e1f16', '#050d08'], liner: '#8a6c34', finish: 'brush',
     base: { grad: ['#ad873a', '#553810'], rough: 0.34 },
     vine: { stem: '#38452a', leaf: ['#0a3a20', '#1c7444', '#63b986'], style: 'oval' },
     fey: '#1a7a45',
     orb: { kind: 'amber', col: '#e09a3c', glow: '#ff9a1a', k: 0.4, rough: 0.1, iri: 0, sheen: '#ffd27a', ior: 1.55, env: 1.1 } },
   { key: 'pewter', name: 'Pewter and nightshade', note: 'Dark pewter, violet nightshade with black berries, an amethyst orb',
-    burn: '#caa2ff', ink: '#f4eeff', grow: '#5a2f8a', band: ['#16142a', '#080712'], liner: '#5e6578', tex: 'hammer',
+    burn: '#caa2ff', ink: '#f4eeff', grow: '#5a2f8a', band: ['#16142a', '#080712'], liner: '#5e6578', finish: 'hammer',
     base: { grad: ['#737a8d', '#2f3443'], rough: 0.38 },
     vine: { stem: '#3d2f47', leaf: ['#2a1645', '#5b3488', '#a07ccf'], style: 'oval', berry: '#1c1029' },
     fey: '#5a2f8a',
@@ -350,7 +352,7 @@ function cageMetal(g, lay, c, geo) {
   g.save(); try { g.filter = 'blur(' + (13 * k) + 'px)'; } catch (e) {}
   for (i = 0; i < 9; i++) { g.fillStyle = hexA(c.base.grad[1], 0.2 + rnd() * 0.2); g.beginPath(); g.arc(rnd() * cv, rnd() * cv, (26 + rnd() * 44) * k, 0, 7); g.fill(); }
   g.restore();
-  if (c.tex === 'brush') {
+  if (c.finish === 'brush') {
     g.lineCap = 'round';
     for (i = 0; i < 420; i++) {
       var x = rnd() * cv, y = rnd() * cv, ln = (40 + rnd() * 120) * k;
@@ -424,7 +426,7 @@ function cagePaint(g, lay, c) {
 function cageHeight(g, lay, c) {
   var geo = cageGeom(lay, c), cv = lay.cv, k = geo.k, sc = g.getTransform ? g.getTransform().a : 1, win = geo.win;
   // Hammering: shallow dents. Brushing: faint fine ridges.
-  if (c.tex === 'brush') {
+  if (c.finish === 'brush') {
     var rnd = mulberry(cageHash('b' + c.key + lay.label)); g.lineCap = 'round';
     for (var i = 0; i < 260; i++) {
       var x = rnd() * cv, y = rnd() * cv, ln = (40 + rnd() * 110) * k; g.strokeStyle = rnd() > 0.5 ? '#ececec' : '#f8f8f8'; g.lineWidth = 0.9 * k;

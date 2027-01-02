@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,6 +14,7 @@ type fakeRolls struct {
 	gotCampaign, gotMember string
 	got                    *RollReport
 	dup                    bool
+	members                []MemberRollLook
 }
 
 func (f *fakeRolls) Report(_ context.Context, campaignID, memberID string, in RollReport) (string, bool, error) {
@@ -92,7 +94,12 @@ func TestReportRoll(t *testing.T) {
 
 func (f *fakeRolls) Look(_ context.Context, campaignID string) (RollLook, error) {
 	f.gotCampaign = campaignID
-	return RollLook{DiceSet: "ember", DiceColour: "ash"}, nil
+	return RollLook{DiceSet: "ember", DiceColour: "ash", CritSucc: "thunder", CritFail: "pit"}, nil
+}
+
+func (f *fakeRolls) MembersDice(_ context.Context, campaignID string) ([]MemberRollLook, error) {
+	f.gotCampaign = campaignID
+	return f.members, nil
 }
 
 // The module's Dice So Nice "Sync with Chronicle" reads this route with its
@@ -116,8 +123,41 @@ func TestRollSettings(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		if out["diceSet"] != "ember" || out["diceColour"] != "ash" || len(out) != 2 {
+		if out["diceSet"] != "ember" || out["diceColour"] != "ash" || out["critSucc"] != "thunder" || out["critFail"] != "pit" || len(out) != 4 {
 			t.Fatalf("body = %v", out)
 		}
 	})
+}
+
+// Foundry reads each member's own dice so a linked player's roll is thrown in
+// their look from the start; nobody with a pick is an empty list, not null.
+func TestMembersDice(t *testing.T) {
+	t.Run("not wired is 404", func(t *testing.T) {
+		h := NewAPIHandler(nil, nil, nil, nil)
+		c, _ := dmScreenContext(http.MethodGet, "", 5)
+		if got := dmStatusOf(t, h.MembersDice(c)); got != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", got)
+		}
+	})
+	for _, tt := range []struct {
+		name    string
+		members []MemberRollLook
+		want    string
+	}{
+		{"nobody picked", nil, "[]"},
+		{"one member", []MemberRollLook{{UserID: "u1", Set: "vampire", Colour: "night", CritSucc: "bloodcrown", CritFail: "coffin"}},
+			`[{"userId":"u1","set":"vampire","colour":"night","critSucc":"bloodcrown","critFail":"coffin"}]`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h, rolls := NewAPIHandler(nil, nil, nil, nil), &fakeRolls{members: tt.members}
+			h.SetRolls(rolls, fakeRollPlayers{})
+			c, rec := dmScreenContext(http.MethodGet, "", 5)
+			if err := h.MembersDice(c); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tt.want {
+				t.Fatalf("body = %s, want %s", got, tt.want)
+			}
+		})
+	}
 }

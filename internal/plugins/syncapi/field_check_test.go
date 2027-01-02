@@ -22,6 +22,7 @@ func TestCheckFieldPatch(t *testing.T) {
 		{"number as text", map[string]any{"ev": "16"}, nil},
 		{"emptied number box", map[string]any{"ev": ""}, nil},
 		{"null clears anything", map[string]any{"bogus": nil, "ev": nil}, nil},
+		{"mount mark, declared by no category", map[string]any{"rideable": true}, nil},
 		{"system sheet key", map[string]any{"stamina_max": float64(40)}, nil},
 		{"unchanged stored values resent", map[string]any{"legacy_junk": "kept", "ev": float64(12)}, nil},
 		{"unknown keys", map[string]any{"bogus_key": 1, "made_up": "x"}, []string{`"bogus_key" is not one`, `"made_up" is not one`}},
