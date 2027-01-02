@@ -248,6 +248,12 @@ const MsgTrackersChanged MessageType = "trackers.changed"
 // nothing and goes only to those who can see the tracker that changed.
 const MsgTrackersStale MessageType = "trackers.stale"
 
+// MsgWorkedOutChanged tells the GM client that what players have worked out may
+// read differently. The payload is {"campaignId"} and never a mystery's words:
+// the module reads each player's block again. Always published RequiresDM, and
+// not a change-feed type: an open panel reads the block when it connects.
+const MsgWorkedOutChanged MessageType = "worked_out.changed"
+
 // MsgFightChanged tells a DM's other screens to read the running fight again.
 // It carries nothing and goes to DMs only.
 const MsgFightChanged MessageType = "fight.changed"

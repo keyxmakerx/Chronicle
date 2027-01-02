@@ -5187,6 +5187,8 @@ func (a *App) RegisterRoutes() {
 	campaignHandler.RegisterDeskProvider(homebrewAskDesk{asks: homebrewAskAPI})
 	// Page trackers for the same card; the trackers service attaches below.
 	trackersBoardAPI := &syncTrackersBoardAdapter{}
+	// What players have worked out; the mysteries service attaches below.
+	workedOutAPI := &syncWorkedOutAdapter{}
 	// Crafting for the Foundry module; the service attaches below, once the
 	// crafting plugin is built.
 	craftingAPI := &syncCraftingAPIAdapter{actors: stashAPI}
@@ -5355,7 +5357,7 @@ func (a *App) RegisterRoutes() {
 	}
 
 	if a.PluginHealth.IsHealthy("syncapi") {
-		syncapi.RegisterAPIRoutes(e, syncAPIHandler, calendarAPIHandler, mediaAPIHandler, mapAPIHandler, noteAPIHandler, tagAPIHandler, syncMappingHandler, syncChangesHandler, stashAPIHandler, syncService, addonService, authService, campaignService, syncapi.WithSyncHistory(syncHistoryHandler), syncapi.WithQuests(syncapi.NewQuestAPIHandler(questAPI, campaignService, "armory")), syncapi.WithEncounters(syncapi.NewEncounterAPIHandler(encounterAPI, campaignService)), syncapi.WithCrafting(syncapi.NewCraftingAPIHandler(craftingAPI, crafting.AddonSlug)), syncapi.WithCutscenes(cutsceneSyncHandler), syncapi.WithVendoredAssets(vendoredAssets), syncapi.WithHomebrewAsks(syncapi.NewHomebrewAskAPIHandler(homebrewAskAPI, campaignService)), syncapi.WithTrackersBoard(syncapi.NewTrackersBoardAPIHandler(trackersBoardAPI, campaignService)), syncapi.WithRollTables(syncapi.NewRollTablesAPIHandler(&syncRollTablesAdapter{svc: rolltables.NewService(rolltables.NewRepository(a.DB))}, campaignService)), syncapi.WithDecks(syncapi.NewDecksAPIHandler(decksSyncAPI, campaignService)), syncapi.WithTests(syncapi.NewTestsAPIHandler(testsSyncAPI, campaignService)))
+		syncapi.RegisterAPIRoutes(e, syncAPIHandler, calendarAPIHandler, mediaAPIHandler, mapAPIHandler, noteAPIHandler, tagAPIHandler, syncMappingHandler, syncChangesHandler, stashAPIHandler, syncService, addonService, authService, campaignService, syncapi.WithSyncHistory(syncHistoryHandler), syncapi.WithQuests(syncapi.NewQuestAPIHandler(questAPI, campaignService, "armory")), syncapi.WithEncounters(syncapi.NewEncounterAPIHandler(encounterAPI, campaignService)), syncapi.WithCrafting(syncapi.NewCraftingAPIHandler(craftingAPI, crafting.AddonSlug)), syncapi.WithCutscenes(cutsceneSyncHandler), syncapi.WithVendoredAssets(vendoredAssets), syncapi.WithHomebrewAsks(syncapi.NewHomebrewAskAPIHandler(homebrewAskAPI, campaignService)), syncapi.WithTrackersBoard(syncapi.NewTrackersBoardAPIHandler(trackersBoardAPI, campaignService)), syncapi.WithWorkedOut(syncapi.NewWorkedOutAPIHandler(workedOutAPI, campaignService)), syncapi.WithRollTables(syncapi.NewRollTablesAPIHandler(&syncRollTablesAdapter{svc: rolltables.NewService(rolltables.NewRepository(a.DB))}, campaignService)), syncapi.WithDecks(syncapi.NewDecksAPIHandler(decksSyncAPI, campaignService)), syncapi.WithTests(syncapi.NewTestsAPIHandler(testsSyncAPI, campaignService)))
 		syncapi.RegisterSyncHistoryPageRoutes(e, syncHistoryHandler, campaignService, authService)
 		syncapi.RegisterFoundryPageRoutes(e, syncHistoryHandler, campaignService, authService)
 		syncapi.RegisterAdminSyncFlowRoute(adminGroup, syncHistoryHandler)
@@ -7816,11 +7818,19 @@ func (a *App) RegisterRoutes() {
 		if a.PluginHealth.IsHealthy(rumours.PluginSlug) {
 			clues = &mysteryRumours{svc: rumours.NewService(rumours.NewRepository(a.DB))}
 		}
-		mysterySvc := mysteries.NewService(mysteries.NewRepository(a.DB),
+		var mysterySvc mysteries.Service = mysteries.NewService(mysteries.NewRepository(a.DB),
 			&mysteryPages{turn: worldTurnPages{svc: entityService, cards: entities.NewPageCards(a.DB)}},
 			&mysteryNights{seen: sessions.NewSeenPages(a.DB)},
 			clues,
 			&mysterySwitch{addons: addonService})
+		workedOut := &workedOutLive{Service: mysterySvc, bus: wsEventBus}
+		mysterySvc = workedOut
+		if o, ok := addonService.(interface {
+			SetToggleObserver(func(campaignID, slug string))
+		}); ok {
+			o.SetToggleObserver(workedOut.addonToggled)
+		}
+		workedOutAPI.svc = mysterySvc
 		mysterySrc.svc = mysterySvc
 		mysteryHandler := mysteries.NewHandler(mysterySvc, blockPlacement)
 		mysteries.RegisterRoutes(e, mysteryHandler, campaignService, authService, addonService)

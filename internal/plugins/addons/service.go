@@ -129,6 +129,7 @@ type addonService struct {
 	systemFinder   SystemManifestFinder
 	setupProviders map[string]SetupProvider // addon slug -> settings/onboarding provider
 	connRevoker    ConnectionRevoker        // Drops live Sync API sockets on disable/delete. May be nil until wiring reaches it.
+	toggled        func(campaignID, slug string)
 }
 
 // NewAddonService creates a new addon service.
@@ -153,6 +154,10 @@ func (s *addonService) SetPresetApplier(applier PresetApplier) {
 func (s *addonService) SetConnectionRevoker(cr ConnectionRevoker) {
 	s.connRevoker = cr
 }
+
+// SetToggleObserver has fn told after a campaign turned an addon on or off. It
+// must not block. It is set once, while the routes are wired.
+func (s *addonService) SetToggleObserver(fn func(campaignID, slug string)) { s.toggled = fn }
 
 // CountAddons returns the total number of registered addons.
 func (s *addonService) CountAddons(ctx context.Context) (int, error) {
@@ -595,6 +600,10 @@ func (s *addonService) EnableForCampaign(ctx context.Context, campaignID string,
 		}
 	}
 
+	if s.toggled != nil {
+		s.toggled(campaignID, addon.Slug)
+	}
+
 	slog.Info("addon enabled for campaign",
 		slog.String("campaign_id", campaignID),
 		slog.String("addon_slug", addon.Slug),
@@ -636,11 +645,16 @@ func (s *addonService) DisableForCampaign(ctx context.Context, campaignID string
 		return apperror.NewInternal(fmt.Errorf("disabling addon: %w", err))
 	}
 
-	if s.connRevoker != nil {
+	if s.connRevoker != nil || s.toggled != nil {
 		// Best-effort lookup: a failure here only costs the live-drop
 		// nicety, not the disable itself, which already succeeded above.
-		if addon, err := s.repo.FindByID(ctx, addonID); err == nil && addon != nil && addon.Slug == syncAPIAddonSlug {
-			s.connRevoker.RevokeAPIKeyClients(campaignID)
+		if addon, err := s.repo.FindByID(ctx, addonID); err == nil && addon != nil {
+			if s.connRevoker != nil && addon.Slug == syncAPIAddonSlug {
+				s.connRevoker.RevokeAPIKeyClients(campaignID)
+			}
+			if s.toggled != nil {
+				s.toggled(campaignID, addon.Slug)
+			}
 		}
 	}
 
