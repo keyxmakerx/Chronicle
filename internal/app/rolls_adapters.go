@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -66,7 +67,23 @@ func (a *rollsSyncAdapter) Look(ctx context.Context, campaignID string) (syncapi
 	if err != nil || s == nil {
 		return syncapi.RollLook{}, err
 	}
-	return syncapi.RollLook{DiceSet: s.DiceSet, DiceColour: s.DiceColour}, nil
+	// The module reads one crit name per kind, so a mix goes out as its first;
+	// each roll still carries the one it played.
+	l := rolls.CampaignDice(*s)
+	return syncapi.RollLook{DiceSet: l.Set, DiceColour: l.Colour, CritSucc: rolls.FirstCrit(l.CritSucc), CritFail: rolls.FirstCrit(l.CritFail)}, nil
+}
+
+func (a *rollsSyncAdapter) MembersDice(ctx context.Context, campaignID string) ([]syncapi.MemberRollLook, error) {
+	m, err := a.svc.MembersDice(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]syncapi.MemberRollLook, 0, len(m))
+	for id, l := range m {
+		out = append(out, syncapi.MemberRollLook{UserID: id, Set: l.Set, Colour: l.Colour, CritSucc: rolls.FirstCrit(l.CritSucc), CritFail: rolls.FirstCrit(l.CritFail)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UserID < out[j].UserID })
+	return out, nil
 }
 
 // craftingRollLog adds each crafting project roll to the roll log. A roll

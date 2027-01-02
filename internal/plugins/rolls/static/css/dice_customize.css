@@ -74,6 +74,19 @@
 .dcz-ctile { padding: 8px 8px 10px; }
 .dcz-cpic { display: block; width: 88px; height: 88px; border-radius: calc(var(--dcz-r) - 2px); overflow: hidden; background: #0d0c12; }
 .dcz-cpic-img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+/* A theme is a tile with a line of what it brings. A crit's tick says it is in the mix; the ones a
+   theme brings carry its name in the Vampire set's blood red, lighter in dark to stay readable. */
+.dcz-themes { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.dcz-themes .dcz-what { font-size: 12px; line-height: 1.35; }
+.dcz-ctile.is-on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; background: var(--color-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat; }
+.dcz-ctile:not(.is-on) .dcz-cpic-img { filter: saturate(.35) brightness(.7); }
+/* The dimming filter lifts the picture into its own layer; the box stays on top to take the press. */
+.dcz-ctile .dcz-tile-in { z-index: 1; }
+:root { --dcz-tag: #b01828; }
+.dark { --dcz-tag: #f08a94; }
+.dcz-tag { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; color: color-mix(in srgb, var(--dcz-tag) 75%, var(--color-text-secondary)); }
+.dcz-count { white-space: nowrap; color: var(--color-text-primary); }
+.dcz-back { align-self: flex-start; }
 
 .dcz-chk:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 /* The forms plugin paints a checked box in its own blue (its colour, not
@@ -109,6 +122,11 @@
   .dcz-pic, .dcz-pic-img { width: 60px; height: 60px; }
   .dcz-stage { height: 200px; }
   .dcz-still { width: 120px; height: 120px; }
+  /* On a phone the themes stack as rows, the die beside its words, as on the Table. */
+  .dcz-themes { grid-template-columns: minmax(0, 1fr); }
+  .dcz-theme { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; row-gap: 0; align-items: center; justify-items: start; padding: 8px 12px; text-align: left; }
+  .dcz-theme .dcz-pic { grid-row: 1 / span 2; }
+  .dcz-theme .dcz-pic, .dcz-theme .dcz-pic-img { width: 48px; height: 48px; }
 }
 @media (pointer: coarse) { .dcz-word { min-height: 44px; padding-inline: 6px; } }
 

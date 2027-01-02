@@ -46,7 +46,8 @@
  *   Chronicle.diceTable        optional { set, colour, succ, fail, quality (a string), crits }: the look of
  *                     this person's own rolls on the page, set by the Table tab. An empty or missing
  *                     name means the default. crits: false is the person's "Crit animations: Off":
- *                     no die of any roll on the page plays a crit, even one marked by the server.
+ *                     no die of any roll on the page plays a crit, even one marked by the server,
+ *                     nor the small show a d10 gets on landing 10 or 1.
  *   Chronicle.dice.stop(host)   clear the page's table, or the dice thrown into host
  *   Chronicle.dice.portrait({ set, colour, value, px }) -> Promise<data URL>   a still picture of one
  *                     d20 of that set and colour, value up, drawn by the same engine as a throw, for
@@ -146,6 +147,10 @@
       });
     });
   }
+
+  // The engine's small show for a d10 landing on 10 or 1 is a crit animation too, so the person's
+  // "Crit animations: Off" turns it off, whatever the roll's own dice say.
+  function flourishOn(opts) { return !opts.critsOff; }
 
   // An advantage roll: a group of exactly two d20s where one counts and beats the other. Gives their places among all the
   // roll's dice, or null. No duel on a roll with a crit, or with crits turned off.
@@ -330,7 +335,7 @@
           return E.roll({
             dice: dice, duel: duel, succFx: succ, failFx: fail, quality: opts.quality || { mode: DEFAULTS.quality },
             from: from, padTop: host ? 0 : topClear(), still: still, skippable: opts.skippable !== false,
-            host: host || undefined, keep: !!(host && opts.keep), onSettle: settle
+            host: host || undefined, keep: !!(host && opts.keep), flourish: flourishOn(opts), onSettle: settle
           }).then(function () { end(); measureLater(E, opts.quality); });
         });
       }).catch(function () { clearTimeout(timer); end(); });
@@ -367,6 +372,6 @@
     portrait: portrait,
     defaults: Object.assign({}, DEFAULTS),
     // Exposed for test/js/dice.test.mjs.
-    _internal: { engineSrc: function () { return ENGINE_SRC; }, decide: decide, critsOf: critsOf, duelOf: duelOf, forceCrit: forceCrit, engineDice: engineDice, withTable: withTable }
+    _internal: { engineSrc: function () { return ENGINE_SRC; }, decide: decide, critsOf: critsOf, duelOf: duelOf, forceCrit: forceCrit, engineDice: engineDice, withTable: withTable, flourishOn: flourishOn }
   };
 })();

@@ -1,8 +1,9 @@
 /**
  * dice_customize.js — the Dice tab on the Customize page.
  *
- * The owner picks the campaign's die (set and colour), the detail, the crit
- * success and crit fail animations, whether players may pick their own and
+ * The owner picks a theme or none (a themed set brings its own 20s and 1s),
+ * the campaign's die (set and colour), the detail, the mix of crit success
+ * and crit fail animations each roll plays one of, whether players may pick their own and
  * which sets they may pick from, and the table's look (what a player who
  * hasn't picked starts on). Each pick saves the moment it is made with a
  * partial PUT to /campaigns/:id/rolls/settings; a failed save puts the pick
@@ -12,7 +13,8 @@
  * Each set is a tile with a picture of its own d20, drawn once by the dice
  * engine (Chronicle.dice.portrait) and kept for the page; without WebGL the
  * tile shows a flat d20 in the set's colours. The crits sit on two shelves of
- * still pictures: only one thing ever plays, in the tray. The tray beside the
+ * still pictures, each ticked into the mix or not: only one thing ever plays,
+ * in the tray. The tray beside the
  * tiles shows the chosen die and throws it inside itself whenever a set,
  * colour or crit is picked, a crit is pointed at for a moment, or Roll again,
  * Crit or Fumble is pressed. Its dice are given the
@@ -163,8 +165,41 @@
     var want = this.defaults().colour;
     return set.colours.filter(function (c) { return c.key === want; })[0] || set.colours[0];
   };
+  // ---------- Themes and crit mixes (the server's rules in themes.go) ----------
+
+  // The theme a set belongs to, from the settings answer, or null.
+  Dice.prototype.themeOf = function (key) {
+    return (this.s.themes || []).filter(function (t) { return t.set === key; })[0] || null;
+  };
+  // Whether a crit may play on a set: a crit kept to a theme plays only on that theme's set.
+  Dice.prototype.critAllowed = function (key, set) {
+    return !(this.s.themes || []).some(function (t) {
+      return t.only && t.set !== set && ((t.succ || []).indexOf(key) >= 0 || (t.fail || []).indexOf(key) >= 0);
+    });
+  };
+  function mixKeys(v) {
+    var out = [];
+    String(v || '').split(',').forEach(function (k) { if (k && out.indexOf(k) < 0) out.push(k); });
+    return out;
+  }
+  // The campaign's own mix of kind, where it may play on its set.
+  Dice.prototype.ownMix = function (kind) {
+    var self = this, set = this.curSet().key;
+    return mixKeys(kind === 'succ' ? this.s.critSucc : this.s.critFail).filter(function (k) { return self.critAllowed(k, set); });
+  };
+  // What plays with no mix of the campaign's own: a themed set's own crits, else the default.
+  Dice.prototype.baseMix = function (kind) {
+    var th = this.themeOf(this.curSet().key);
+    return th ? (th[kind] || []).slice() : [this.defaults()[kind]].filter(Boolean);
+  };
+  // The crits one of which plays on each roll, as the shelves tick them.
+  Dice.prototype.mixOf = function (kind) {
+    var own = this.ownMix(kind);
+    return own.length ? own : this.baseMix(kind);
+  };
+  // One crit of the mix, at random, as a roll plays one.
   Dice.prototype.curCrit = function (kind) {
-    var list = this.cat.crits[kind], want = kind === 'succ' ? this.s.critSucc || this.defaults().succ : this.s.critFail || this.defaults().fail;
+    var list = this.cat.crits[kind], mix = this.mixOf(kind), want = mix[Math.floor(Math.random() * mix.length)];
     return list.filter(function (c) { return c.key === want; })[0] || list[0];
   };
   Dice.prototype.offeredKeys = function () {
@@ -256,12 +291,33 @@
 
   Dice.prototype.tiles = function () {
     var cur = this.curSet().key, self = this;
-    return this.cat.sets.map(function (x) {
+    return this.cat.sets.filter(function (x) { return !self.themeOf(x.key); }).map(function (x) {
       var on = x.key === cur, col = self.tileColour(x), key = picKey(x.key, col.key, 20, TILE_PX);
       return '<label class="dcz-tile' + (on ? ' is-on' : '') + '"><input class="dcz-tile-in" type="radio" name="dcz-set" value="' + esc(x.key) + '" data-dcz-set="' + esc(x.key) + '"' + (on ? ' checked' : '') + '>' +
         '<span class="dcz-pic">' + img(key, self.pic(x, col, 20, TILE_PX), 'dcz-pic-img') + '</span>' +
         '<span class="dcz-tile-nm">' + esc(x.name) + '</span></label>';
     }).join('');
+  };
+
+  // The themes as tiles: "No theme" first, then each themed set with what it brings.
+  var NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  function countOf(n, what) { return (NUMBER[n] || String(n)) + ' ' + what + (n === 1 ? '' : 's'); }
+  Dice.prototype.themeTiles = function () {
+    var self = this, th = this.themeOf(this.curSet().key);
+    var tile = function (key, on, set, name, what) {
+      var col = self.tileColour(set), pk = picKey(set.key, col.key, 20, TILE_PX);
+      return '<label class="dcz-tile dcz-theme' + (on ? ' is-on' : '') + '"><input class="dcz-tile-in" type="radio" name="dcz-theme" value="' + esc(key) + '" data-dcz-theme="' + esc(key) + '"' + (on ? ' checked' : '') + '>' +
+        '<span class="dcz-pic">' + img(pk, self.pic(set, col, 20, TILE_PX), 'dcz-pic-img') + '</span>' +
+        '<span class="dcz-tile-nm">' + esc(name) + '</span><span class="dcz-what">' + esc(what) + '</span></label>';
+    };
+    var plain = th ? this.setOf(this.defaults().set) : this.curSet();
+    var out = tile('', !th, plain, 'No theme', 'Any die, with the campaign’s own 20s and 1s');
+    (this.s.themes || []).forEach(function (t) {
+      var set = self.cat.sets.filter(function (x) { return x.key === t.set; })[0];
+      if (!set) return;
+      out += tile(t.set, !!th && th.set === t.set, set, set.name, (t.note ? t.note + ' · ' : '') + countOf((t.succ || []).length, '20') + ', ' + countOf((t.fail || []).length, '1'));
+    });
+    return out;
   };
 
   Dice.prototype.colourButtons = function () {
@@ -271,18 +327,25 @@
     }).join('');
   };
 
-  // A shelf of crits, each a still picture of it at its height; the chosen one's words sit below.
+  // A shelf of crits, each a still picture of it at its height, ticked into the mix or not. Only
+  // crits that may play on the set are offered; a theme's own come first, named by the theme. At
+  // least one stays ticked.
   Dice.prototype.critShelf = function (kind, label) {
-    var cur = this.curCrit(kind), name = 'dcz-' + kind;
-    var tiles = this.cat.crits[kind].map(function (c) {
-      var on = c.key === cur.key;
+    var self = this, set = this.curSet(), th = this.themeOf(set.key), mine = th ? th[kind] || [] : [], mix = this.mixOf(kind);
+    var list = this.cat.crits[kind].filter(function (c) { return self.critAllowed(c.key, set.key); });
+    list = list.filter(function (c) { return mine.indexOf(c.key) >= 0; }).concat(list.filter(function (c) { return mine.indexOf(c.key) < 0; }));
+    var ticked = list.filter(function (c) { return mix.indexOf(c.key) >= 0; }).length;
+    var tiles = list.map(function (c) {
+      var on = mix.indexOf(c.key) >= 0, last = on && ticked === 1;
       return '<label class="dcz-tile dcz-ctile' + (on ? ' is-on' : '') + '" data-dcz-point="' + kind + '" data-dcz-key="' + esc(c.key) + '">' +
-        '<input class="dcz-tile-in" type="radio" name="' + name + '" value="' + esc(c.key) + '" data-dcz-' + kind + '="' + esc(c.key) + '"' + (on ? ' checked' : '') + '>' +
+        '<input class="dcz-tile-in" type="checkbox" value="' + esc(c.key) + '" data-dcz-' + kind + '="' + esc(c.key) + '"' + (on ? ' checked' : '') + (last ? ' aria-disabled="true"' : '') + '>' +
         '<span class="dcz-cpic">' + (c.still ? '<img class="dcz-cpic-img" alt="" src="' + esc(c.still) + '" loading="lazy" draggable="false">' : '') + '</span>' +
-        '<span class="dcz-tile-nm">' + esc(c.name) + '</span></label>';
+        '<span class="dcz-tile-nm">' + esc(c.name) + (mine.indexOf(c.key) >= 0 ? '<span class="dcz-tag">' + esc(set.name) + '</span>' : '') + '</span></label>';
     }).join('');
-    return '<div class="dcz-tiles dcz-shelf" role="radiogroup" aria-label="' + esc(label) + '">' + tiles + '</div>' +
-      '<p class="dcz-hint"><span class="dcz-strong">' + esc(cur.name) + ':</span> ' + esc(cur.what) + '</p>';
+    var own = this.ownMix(kind).length > 0;
+    return '<p class="dcz-hint">Each roll plays one of the ticked ones at random. Tick one to always see it. <span class="dcz-count">Shuffle ' + ticked + ' of ' + list.length + '</span></p>' +
+      '<div class="dcz-tiles dcz-shelf" role="group" aria-label="' + esc(label) + '">' + tiles + '</div>' +
+      (own ? '<button type="button" class="dcz-word dcz-back" data-dcz-mixreset="' + kind + '">' + (th ? 'Back to the theme’s own' : 'Back to the default') + '</button>' : '');
   };
 
   function seg(attr, list, cur, label) {
@@ -336,7 +399,9 @@
 
     this.el.querySelector('[data-dcz-die]').innerHTML =
       '<h2 id="dcz-h-die" class="dcz-h">The campaign’s die</h2>' +
-      '<div class="dcz-tiles" role="radiogroup" aria-labelledby="dcz-h-die">' + this.tiles() + '</div>' +
+      '<p class="dcz-cap" id="dcz-theme-lab">Theme</p>' +
+      '<div class="dcz-tiles dcz-themes" role="radiogroup" aria-labelledby="dcz-theme-lab">' + this.themeTiles() + '</div>' +
+      (this.themeOf(set.key) ? '' : '<p class="dcz-cap" id="dcz-set-lab">Die</p><div class="dcz-tiles" role="radiogroup" aria-labelledby="dcz-set-lab">' + this.tiles() + '</div>') +
       (set.note ? '<p class="dcz-hint"><span class="dcz-strong">' + esc(set.name) + ':</span> ' + esc(set.note) + '</p>' : '') +
       '<div class="dcz-colours"><p class="dcz-cap" id="dcz-colour-lab">Colour</p>' +
       '<div class="dcz-cols" role="group" aria-labelledby="dcz-colour-lab">' + this.colourButtons() + '</div>' +
@@ -371,7 +436,7 @@
   // The attribute and value that name a control, so focus can come back after a redraw. The values
   // are catalogue keys and fixed words, never free text.
   Dice.prototype.focusKey = function (t) {
-    var names = ['data-dcz-set', 'data-dcz-colour', 'data-dcz-quality', 'data-dcz-succ', 'data-dcz-fail', 'data-dcz-picks', 'data-dcz-offer', 'data-dcz-look', 'data-dcz-roll'];
+    var names = ['data-dcz-theme', 'data-dcz-set', 'data-dcz-colour', 'data-dcz-quality', 'data-dcz-succ', 'data-dcz-fail', 'data-dcz-picks', 'data-dcz-offer', 'data-dcz-look', 'data-dcz-roll'];
     for (var i = 0; i < names.length; i++) {
       if (t.hasAttribute && t.hasAttribute(names[i])) return [names[i], t.getAttribute(names[i])];
     }
@@ -425,11 +490,29 @@
     this.throwTray('again');
   };
 
-  // Picking a crit plays it in the tray, so the shelf's pictures never need to move.
-  Dice.prototype.pickCrit = function (kind, key) {
-    this.save(kind === 'succ' ? { critSucc: key } : { critFail: key });
-    this.lastCrit = key;
-    this.throwTray(kind);
+  // A theme brings its own 20s and 1s, so choosing one (or none) starts the mix afresh.
+  Dice.prototype.pickTheme = function (key) {
+    var th = this.themeOf(this.curSet().key);
+    if (key ? th && th.set === key : !th) return;
+    var to = key || this.defaults().set || this.cat.sets[0].key;
+    var change = { diceSet: to, diceColour: '', critSucc: '', critFail: '' };
+    var o = this.s.diceOffered;
+    if (o && o.length && o.indexOf(to) < 0) change.diceOffered = o.concat([to]);
+    this.save(change);
+    this.throwTray('again');
+  };
+
+  // Ticking or unticking a crit. The mix starts from what plays now and keeps at least one; a mix
+  // that is just what plays without one is saved as none. A newly ticked crit plays in the tray,
+  // so the shelf's pictures never need to move.
+  Dice.prototype.toggleCrit = function (kind, key, on) {
+    var cur = this.mixOf(kind), base = this.baseMix(kind);
+    var next = on ? (cur.indexOf(key) < 0 ? cur.concat([key]) : cur) : cur.filter(function (k) { return k !== key; });
+    if (!next.length) { this.render(); return; }
+    var same = next.length === base.length && next.every(function (k) { return base.indexOf(k) >= 0; });
+    var val = same ? '' : this.cat.crits[kind].map(function (c) { return c.key; }).filter(function (k) { return next.indexOf(k) >= 0; }).join(',');
+    this.save(kind === 'succ' ? { critSucc: val } : { critFail: val });
+    if (on) { this.lastCrit = key; this.throwTray(kind, key); }
   };
 
   Dice.prototype.toggleOffer = function (key, on) {
@@ -479,9 +562,10 @@
     this.on('change', function (ev) {
       var t = ev.target, a;
       if (!self.s || !t || !t.getAttribute) return;
-      if ((a = t.getAttribute('data-dcz-set')) !== null) self.pickSet(a);
-      else if ((a = t.getAttribute('data-dcz-succ')) !== null) self.pickCrit('succ', a);
-      else if ((a = t.getAttribute('data-dcz-fail')) !== null) self.pickCrit('fail', a);
+      if ((a = t.getAttribute('data-dcz-theme')) !== null) self.pickTheme(a);
+      else if ((a = t.getAttribute('data-dcz-set')) !== null) self.pickSet(a);
+      else if ((a = t.getAttribute('data-dcz-succ')) !== null) self.toggleCrit('succ', a, !!t.checked);
+      else if ((a = t.getAttribute('data-dcz-fail')) !== null) self.toggleCrit('fail', a, !!t.checked);
       else if (t.hasAttribute('data-dcz-picks')) self.save({ playersPick: !!t.checked });
       else if ((a = t.getAttribute('data-dcz-offer')) !== null) self.toggleOffer(a, !!t.checked);
     });
@@ -492,6 +576,7 @@
       else if ((a = b.getAttribute('data-dcz-quality')) !== null) self.save({ quality: a });
       else if ((a = b.getAttribute('data-dcz-look')) !== null) self.save({ look: a });
       else if ((a = b.getAttribute('data-dcz-roll')) !== null) self.throwTray(a);
+      else if ((a = b.getAttribute('data-dcz-mixreset')) !== null) self.save(a === 'succ' ? { critSucc: '' } : { critFail: '' });
     });
     // A mouse resting on a crit plays it in the tray once, without picking it. Touch and pens pick
     // by tapping, which plays it too.

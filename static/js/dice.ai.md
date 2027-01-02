@@ -23,12 +23,15 @@ file loads only when a roll needs it. Nothing else counts toward the page weight
 - `dice/engine.js`: the physics, the table, the Jewelled, Confetti glass and Acrylic sets, the six
   shows (how a landed number lights up), the crit rules, quality and the catalogue.
 - `dice/settings.js`: the metal and small stones that can hold a gem.
-- `dice/sets/<key>.js`: one file for every other set. Each calls `registerSet`.
+- `dice/sets/<key>.js`: one file for every other set. Each calls `registerSet`. A set's `build` can
+  add its own pieces to a die or, like the Vampire set's bats, to the scene; its `tick` is told when
+  the throw is skipped, and `dispose` must take everything away.
 - `dice/crits/<key>.js`: one file for each crit, loaded by its key. The painted crits each call
   `registerCrit` and share `kit.js`. The 3D crits share a stage: `fx3d.js` (flipbook clouds, title,
   lights) and `stage3d.js` (the room dims, a shadow-casting key light takes over, cleanup, and
   `clearTo`, which stops a pulled die short of every other die). Their key files only import
-  `twenties.js` (natural 20s), `ones.js` (natural 1s) or `feybloom.js`, which register them.
+  `twenties.js` (natural 20s), `ones.js` (natural 1s), `feybloom.js`, `vampcrits.js` or `eyes.js`,
+  which register them. `bat.js` is the bat the Vampire set's throw and its crits share.
   `wyrm.js`, `anvil.js`, `silk.js` and `maelstrom.js` stand alone on that stage and share the
   solid pieces of `bodies.js`. `duel.js` isn't a crit: see below.
 - `dice/tex/`: painted pictures, `grim/` for the painted crits, `fx3d/` for the 3D crits,
@@ -55,10 +58,11 @@ can't be thrown in Foundry.
   see-through table shows outside the opening. Keep pits shallow or the floor shifts off the rim.
   A die that is pulled stops short of every other die (`clearTo`). Additive layers never write the
   canvas's alpha (`ADD`). The key light casts shadows except at Basic quality.
-- **Retired crits.** Twenty-five crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
-  hoard, Thunderstruck, Constellation, Geode, Dawn halo, the Wyrm, the Anvil, Hawking radiation and White hole
-  for a success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void, Bound in chains, Candles
-  snuffed, Void hunger, Silk, the Maelstrom and The hole gets out for a fail. The three black hole
+- **Retired crits.** Thirty-one crits exist: God-light, Dragon's eye, Burning seal, Fey bloom, Dragon's
+  hoard, Thunderstruck, Constellation, Geode, Dawn halo, the Wyrm, the Anvil, Hawking radiation, White hole,
+  The blood crown and The bleeding for a success; Rot, Grasping pit, Rift, Wilting garden, Broken table, From the void,
+  Bound in chains, Candles snuffed, Void hunger, Silk, the Maelstrom, The hole gets out, The coffin, The night cloak,
+  The gorgon's gaze and The blood eyes for a fail. The three black hole
   crits (`crits/blackhole.js`) also drive the hole sealed in a Singularity die when they play on one. An old name
   in a saved pick or roll plays its nearest one
   (`CRIT_MOVED` here, `retiredCrits` in the rolls plugin; keep the two equal).
@@ -95,8 +99,9 @@ colour from the table is used only with the table's set. An empty or unknown nam
 
 `table.js` sets `Chronicle.diceTable` to this person's own dice, so shop, crafting and hero-builder
 rolls that name no look pick them up. `crits: false` there means the person turned crit animations
-off, and no die on the page plays one. A roll from the Table carries the dice the server settled for
-its roller and is thrown with `opts.table` set to those (`Chronicle.rollDice.forRoll`). The rolls
+off, and no die on the page plays one, nor a d10's small show (below). A roll from the Table carries
+the dice the server settled for its roller and is thrown with `opts.table` set to those
+(`Chronicle.rollDice.forRoll`), plus `crits: false` when this person turned them off. The rolls
 plugin's `.ai.md` has the rest: who picks, what is stored and the routes.
 
 ## Crits in one throw
@@ -110,6 +115,28 @@ counting and higher than the other, and neither is a crit: the kept die beats th
 (`duelOf` in `dice.js`, `playDuel` in `engine.js`). It follows the crit animations switch, is on no
 picker, and is left out when no clear lane runs between the two dice. Rolls from Foundry mark the
 kept die; Chronicle's own Table has no advantage roll yet.
+
+## A d10's 10 and 1
+
+Where two d10 are the main dice a real crit is rare, so the engine gives any d10 (not the
+percentile tens die) that lands on its 10 a small flourish and on its 1 a small fumble, in every
+game system. It is only for show: values, crit verdicts, the roll log and what Foundry sync sends
+don't change, and no new field goes over the wire. `flourishes()` in `engine.js` decides it from
+each die's sides, value and crit.
+
+- **Flourish (10)**, about 0.9 s: the number burns a little brighter over its set's show, one soft
+  ring of the set's burn colour spreads across the table, and a few motes rise.
+- **Fumble (1)**, about 0.9 s: in place of the set's show the number dims from a dull ember to ash
+  grey and stays so, the die gives a small heavy shudder that ends exactly at rest, and a low puff
+  of dust settles round it.
+- A die playing a crit or an echo plays that instead. At most four flourishes and four fumbles a
+  throw, in the order the dice came to rest, 0.12 s apart; the rest show only their number.
+- With a grand crit in the throw, a die within three die widths of the grand die shows only its
+  number, and the others wait until the grand is past its height (an ash number starts at once,
+  its shudder and dust wait).
+- Off with "Crit animations: Off" (`E.roll`'s `flourish: false`, which `dice.js` passes from
+  `critsOff`), under Calm (`still`) and with motion off. Basic quality plays it with fewer motes
+  and less dust. A skip ends it at once with the dice at rest, and nothing is left on the table.
 
 ## Motion and skipping
 
@@ -159,8 +186,10 @@ The Dice tray (rolls plugin) builds its own scene from parts the engine exports:
 
 `make dice-vendor` rebuilds three.js and cannon-es at the versions pinned in `package.json`.
 
-- `test/js/dice.test.mjs`: values, crit rules, looks, numbering, symmetry and landing.
-- `test/js/dice_browser.test.mjs` (Chromium): loading, throw, skip, catalogue, every set, portraits.
+- `test/js/dice.test.mjs`: values, crit rules, looks, numbering, symmetry, landing and which d10s
+  play the small show of a 10 or a 1.
+- `test/js/dice_browser.test.mjs` (Chromium): loading, throw, skip, catalogue, every set, portraits,
+  and the d10 show (which dice, the off switch, a crit, skip and stop leave nothing behind).
 - `test/js/dice_crits_succ_browser.test.mjs` and `dice_crits_fail_browser.test.mjs`: every crit, in
   real time, so CI gives each its own runner.
 - `test/e2e/table_dice.spec.mjs` and `dice_customize.spec.mjs`: My dice, the test throw and the Dice

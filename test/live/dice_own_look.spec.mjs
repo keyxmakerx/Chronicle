@@ -98,10 +98,10 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
   const diceBox = mira.page.locator('[data-dms-open="dice"]');
   if (await diceBox.getAttribute('aria-pressed') !== 'true') await diceBox.click();
   await mira.page.locator('[data-tt-look="rune"]:visible').first().click();
-  await mira.page.locator('[data-tt-dpick="set"]:visible').first().waitFor();
-  const sets = await mira.page.$$eval('[data-tt-dpick="set"]:visible option', (os) => os.map((o) => o.value));
-  assert.deepEqual(sets.filter(Boolean).sort(), ['clockwork', 'neon', 'oak'], 'the picker lists only the sets on offer');
-  assert.equal(await mira.page.locator('[data-tt-dpick="set"]:visible').first().inputValue(), 'clockwork', 'the pick came back from the account');
+  await mira.page.locator('[data-tt-die]:visible').first().waitFor();
+  const sets = await mira.page.$$eval('.tt-dgrid:visible [data-tt-die]', (os) => os.map((o) => o.dataset.ttDie));
+  assert.deepEqual(sets.sort(), ['clockwork', 'neon', 'oak'], 'the picker lists only the sets on offer');
+  assert.equal(await mira.page.locator('.tt-dgrid:visible [aria-checked="true"]').first().getAttribute('data-tt-die'), 'clockwork', 'the pick came back from the account');
   await shot(mira.page, 'player-picks-own-dice', mira.page.locator('.tt-picks'));
 
   // Off the offer: the next roll is thrown in Neon, and the pick is kept.

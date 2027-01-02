@@ -137,7 +137,14 @@ func (h *Handler) Settings(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, out)
+	return c.JSON(http.StatusOK, settingsView{out, Themes()})
+}
+
+// settingsView is the settings answer the pickers read: the campaign's dice
+// and the themed sets, so a picker can say what each theme brings.
+type settingsView struct {
+	*Settings
+	Themes []ThemeView `json:"themes"`
 }
 
 // SetSettings changes the campaign's dice. The body is partial: only the keys
@@ -155,7 +162,7 @@ func (h *Handler) SetSettings(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, out)
+	return c.JSON(http.StatusOK, settingsView{out, Themes()})
 }
 
 // MyDice returns the caller's own dice pick and the dice their rolls are

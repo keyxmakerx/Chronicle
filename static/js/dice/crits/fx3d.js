@@ -51,12 +51,13 @@ export function cloud(st, o) {
 }
 
 // The moment's title, the one thing drawn flat: laid over the dice canvas, never over the rest of the
-// page, and never catching a click.
-export function titleCard(st, text, sub, color, fumble) {
+// page, and never catching a click. place: { bottom, still } for a crit that needs the card elsewhere,
+// or held where it is.
+export function titleCard(st, text, sub, color, fumble, place) {
   var cnv = st.canvas, host = (cnv && cnv.parentNode) || document.body, fixed = !cnv || getComputedStyle(cnv).position === 'fixed';
   var d = document.createElement('div');
   d.setAttribute('aria-hidden', 'true');
-  d.style.cssText = (fixed ? 'position:fixed;' : 'position:absolute;') + 'left:0;right:0;bottom:7%;text-align:center;pointer-events:none;z-index:901;font:700 clamp(24px,5vw,52px)/1 Cinzel,Georgia,serif;letter-spacing:.12em;-webkit-text-stroke:1px rgba(0,0,0,.6);color:' + color + ';text-shadow:0 0 18px ' + color + ',0 2px 0 #000;opacity:0';
+  d.style.cssText = (fixed ? 'position:fixed;' : 'position:absolute;') + 'left:0;right:0;bottom:' + ((place && place.bottom) || '7%') + ';text-align:center;pointer-events:none;z-index:901;font:700 clamp(24px,5vw,52px)/1 Cinzel,Georgia,serif;letter-spacing:.12em;-webkit-text-stroke:1px rgba(0,0,0,.6);color:' + color + ';text-shadow:0 0 18px ' + color + ',0 2px 0 #000;opacity:0';
   var big = document.createElement('div'), small = document.createElement('div');
   big.textContent = text; small.textContent = sub;
   small.style.cssText = 'font:600 13px/1.6 Inter,system-ui,sans-serif;letter-spacing:.3em;margin-top:8px;color:#e8e2f0;text-shadow:0 1px 2px #000';
@@ -66,7 +67,7 @@ export function titleCard(st, text, sub, color, fumble) {
   if (st.overlays) st.overlays.push(d);
   return { set: function (u) {
     var a = smooth(0, 0.15, u) * (1 - smooth(0.85, 1, u)), sc = fumble ? 1 : 1 + 0.5 * Math.pow(1 - smooth(0, 0.18, u), 3);
-    d.style.opacity = a; d.style.transform = 'translateY(' + (fumble ? 24 * smooth(0.2, 1, u) : 0) + 'px) scale(' + sc + ')';
+    d.style.opacity = a; d.style.transform = 'translateY(' + (fumble && !(place && place.still) ? 24 * smooth(0.2, 1, u) : 0) + 'px) scale(' + sc + ')';
     if (fumble) d.style.filter = 'saturate(' + (1 - 0.8 * smooth(0.2, 0.8, u)) + ')';
   }, drop: function () { d.remove(); } };
 }

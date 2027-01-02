@@ -4,13 +4,13 @@
    kit also sets the island's corners and edge. The tab itself is styled in
    input.css so it never flashes unstyled. */
 
-:root { --tt-r-ctl: 8px; --tt-dm: rgb(var(--color-warn-rgb)); --td-body: #f3eee2; --td-lit: #fffdf7; --td-shade: #d9d0bb; --td-ink: #2a2418; }
+:root { --tt-r-ctl: 8px; --tt-dm: rgb(var(--color-warn-rgb)); --tt-tag: #b01828; --td-body: #f3eee2; --td-lit: #fffdf7; --td-shade: #d9d0bb; --td-ink: #2a2418; }
 .dark { --td-body: #2b3047; --td-lit: #3a4060; --td-shade: #1d2134; --td-ink: #eef0f8; }
 [data-cz-kit="sharp"] { --tt-r-ctl: 2px; }
 [data-cz-kit="ornate"] { --tt-r-ctl: 10px; }
 
 .tt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.tt-quiet { background: none; border: 0; padding: 4px 2px; min-height: 32px; color: var(--color-accent-link, var(--color-accent)); cursor: pointer; font: inherit; font-size: 13px; }
+.tt-quiet { background: none; border: 0; padding: 4px 2px; min-height: 32px; color: var(--kit-acc, var(--color-accent-link, var(--color-accent))); cursor: pointer; font: inherit; font-size: 13px; }
 .tt-quiet:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tt-icon { width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--color-text-secondary); cursor: pointer; }
 .tt-icon:hover { border-color: var(--color-border); color: var(--color-text-primary); }
@@ -114,12 +114,58 @@
 /* ---------- My dice ---------- */
 .tt-mydice { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .tt-mydice p { margin: 0; }
-.tt-k { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent-link, var(--color-accent)); }
+.tt-k { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--kit-acc, var(--color-accent-link, var(--color-accent))); }
 .tt-from { font-size: 12.5px; color: var(--color-text-secondary); }
 .tt-picks { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; max-width: 100%; }
 .tt-picks p { margin: 0; }
-.tt-pick { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
-.tt-pick .tt-mode { min-width: 12rem; }
+/* Your rune dice: a theme, the die's colour, and the mix of 20s and 1s. --tt-tag names the
+   crits a theme brings, in the Vampire set's blood red, lighter in dark to stay readable.
+   The tiles are see-through so each style kit's own card colour shows under them, and the
+   kit's accent marks what is chosen wherever the card sits, the phone's sheet included. */
+.dark { --tt-tag: #f08a94; }
+.tt-themes { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.tt-theme { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 8px 6px 6px; border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); background: transparent; cursor: pointer; text-align: left; font: inherit; color: var(--color-text-body); }
+.tt-theme img, .tt-dtile img { flex: none; opacity: 0; transition: opacity var(--dur-micro) linear; }
+.tt-theme img { width: 44px; height: 44px; }
+:is(.tt-theme, .tt-dtile) img.tt-in { opacity: 1; }
+.tt-theme span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tt-theme b { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+.tt-theme small { font-size: 11.5px; line-height: 1.35; color: var(--color-text-secondary); }
+.tt-theme:hover, .tt-dtile:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+.tt-theme[aria-checked="true"] { border-color: var(--kit-acc, var(--color-accent)); box-shadow: 0 0 0 1px var(--kit-acc, var(--color-accent)); background: color-mix(in srgb, var(--kit-acc, var(--color-accent)) 7%, transparent); }
+.tt-cols { display: flex; align-items: flex-start; gap: 10px; }
+.tt-cols > .tt-from { flex: none; line-height: 22px; }
+.tt-dots { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.tt-dots button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--color-border); background: var(--c); cursor: pointer; padding: 0; }
+.tt-dots button[aria-pressed="true"] { outline: 2px solid var(--kit-acc, var(--color-accent)); outline-offset: 2px; }
+.tt-try { display: flex; gap: 14px; }
+.tt-try .tt-quiet, .tt-mix, .tt-mixbox .tt-quiet { min-height: 0; padding: 0; }
+.tt-mix span { display: inline-block; margin-left: 2px; transition: transform var(--dur-micro) var(--ease-out); }
+.tt-mix[aria-expanded="true"] span { transform: rotate(90deg); }
+.tt-mixbox { width: 100%; display: flex; flex-direction: column; gap: 10px; border-left: 2px solid color-mix(in srgb, var(--kit-acc, var(--color-accent)) 55%, transparent); padding-left: 10px; }
+.tt-mixbox .tt-quiet:disabled { color: var(--color-text-muted); cursor: default; text-decoration: none; }
+.tt-own { color: var(--color-text-primary); font-weight: 600; }
+.tt-shelf, .tt-dies { width: 100%; }
+.tt-shelf-h { font-size: 12.5px; font-weight: 600; color: var(--color-text-primary); display: flex; justify-content: space-between; margin-bottom: 6px !important; }
+.tt-shelf-h span { font-weight: 400; color: var(--color-text-secondary); }
+.tt-cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.tt-ctile { position: relative; padding: 0; border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); background: transparent; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; text-align: left; font: inherit; }
+.tt-ctile img, .tt-ctile-pic { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; filter: saturate(.35) brightness(.7); background: var(--color-bg-tertiary); }
+.tt-ctile[aria-pressed="true"] { border-color: var(--kit-acc, var(--color-accent)); box-shadow: 0 0 0 1px var(--kit-acc, var(--color-accent)); }
+.tt-ctile[aria-pressed="true"] img { filter: none; }
+.tt-ctile[aria-pressed="true"]::after { content: ''; position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--kit-acc, var(--color-accent)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/11px no-repeat; }
+.tt-ctile[aria-disabled="true"] { cursor: default; }
+.tt-ctile-n { font-size: 11.5px; line-height: 1.2; padding: 3px 4px 4px; min-height: 2.4em; color: var(--color-text-body); overflow-wrap: break-word; }
+.tt-ctile[aria-pressed="false"] .tt-ctile-n { color: var(--color-text-secondary); }
+.tt-ctile-n small { display: block; font-size: 11px; letter-spacing: .04em; color: color-mix(in srgb, var(--tt-tag) 75%, var(--color-text-secondary)); font-weight: 600; }
+.tt-dgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 196px; overflow-y: auto; padding: 1px; mask-image: linear-gradient(to bottom, #000 85%, transparent); }
+.tt-dtile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); background: transparent; cursor: pointer; font: inherit; }
+.tt-dtile img { width: 40px; height: 40px; }
+.tt-dtile span { font-size: 10.5px; line-height: 1.2; color: var(--color-text-body); text-align: center; }
+.tt-dtile[aria-checked="true"] { border-color: var(--kit-acc, var(--color-accent)); box-shadow: 0 0 0 1px var(--kit-acc, var(--color-accent)); }
+.tt-leaf.tt-on-phone .tt-dgrid { grid-template-columns: repeat(4, 1fr); }
+:is(.tt-theme, .tt-dtile, .tt-ctile, .tt-dots button):focus-visible { outline: 2px solid var(--kit-acc, var(--color-accent)); outline-offset: 2px; }
+.tt-dots button:focus-visible { outline-offset: 5px; }
 .tt-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--color-border); border-radius: var(--tt-r-ctl); background: var(--color-bg-secondary); box-shadow: var(--elev-resting); overflow: hidden; }
 .tt-seg button { border: 0; border-left: 1px solid var(--color-border); background: none; padding: 6px 11px; min-height: 32px; cursor: pointer; font: inherit; font-size: 13px; color: var(--color-text-body); }
 .tt-seg button:first-child { border-left: 0; }
@@ -357,6 +403,10 @@ html[data-motion="off"] .tt-island { transform: none; }
   .tt-dbtn { min-width: 44px; }
   .tt-fate .tt-quiet, .tt-fdie { min-height: 44px; }
   .tt-fdie { min-width: 44px; }
+  /* The picker's quiet words and colour dots keep their drawn size; only what answers a touch grows. */
+  .tt-try .tt-quiet, .tt-mix, .tt-mixbox .tt-quiet { min-height: 44px; margin-block: -12px; }
+  .tt-dots button { position: relative; }
+  .tt-dots button::before { content: ''; position: absolute; inset: -11px -3px; }
 }
 
 /* Tonight: what the director has shown. A row is read, not pressed. */
