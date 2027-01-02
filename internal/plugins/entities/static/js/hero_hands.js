@@ -536,6 +536,14 @@
         (own && n > 2 ? this.sortWordHTML() + '<button type="button" class="hc-ibtn hc-die" data-act="die" aria-label="Pick one at random" title="Pick one at random">' + I.die + '</button>' : '') + '</div>';
     };
     P.listName = function () { var id = this.list, t = this.tabOf(id), l = t && t.lists.filter(function (x) { return x.id === id; })[0]; return l ? l.label : ''; };
+    // What a hero already made keeps whatever is picked here, said before the
+    // list so nobody picks for nothing.
+    P.stayHTML = function (id, st) {
+      var pre = this.preload || {}, kind = id.indexOf('k:') === 0 ? id.slice(2) : st.levelAsk ? st.levelAsk.kind : '', kept = id.indexOf('s:') === 0 && (pre.kept || {})[st.fieldKey];
+      if (!this.rebuild) return '';
+      if (has(pre.fixed || [], kind)) return '<p class="hh-lead">A hero already made keeps its ' + esc((NOUNS[kind] || st.levelNoun)[1]) + '. Ask your ' + esc(gm()) + ' to change them on its page.</p>';
+      return kept ? '<p class="hh-lead">Your hero also has ' + esc(listing(kept)) + ', which isn’t on this list. It stays when you save.</p>' : '';
+    };
     P.bodyHTML = function () {
       var self = this, id = this.list, st = this.cur(), h = '', grp = '', q;
       this.items = [];
@@ -546,6 +554,8 @@
         return '<p class="hh-none">' + (want ? 'These come with the rest of your hero. ' + word('s:' + want.fieldKey, 'Choose ' + esc(an(want.label) + ' ' + lower(want.label))) : 'Nothing you have picked asks for these.') + '</p>';
       }
       q = (this.find[st.fieldKey] || '').trim();
+      var stay = this.stayHTML(id, st), stuck = stay && id.indexOf('s:') !== 0;
+      h += stay;
       var ps = this.pieces();
       if (id.indexOf('s:') === 0) {
         var al = this.allowance(st);
@@ -553,11 +563,11 @@
       } else if (id.indexOf('buy:') === 0 && ps[0]) h += '<p class="hh-lead">' + this.left(st, ps[0].c, ps[0].bl) + ' of ' + ps[0].bl.budget + ' points left' +
         ((ps[0].c.properties.quick_build || []).length ? ' <button type="button" class="hh-word" data-act="quick">Use the suggested set</button>' : '') +
         (this.mine(st.fieldKey, ps[0].c).length ? ' <button type="button" class="hh-word" data-act="unbuy">Clear</button>' : '') + '</p>';
-      else if (id.indexOf('k:') === 0) {
+      else if (id.indexOf('k:') === 0 && !stuck) {
         var kind = id.slice(2), n = 0, got = this.chosen(kind).length, gave = Object.keys(this.givenOf(kind)).length;
         this.asksOf(kind).forEach(function (a) { n += a.levelAsk.count; });
         h += '<p class="hh-lead">' + (n > got ? 'Choose ' + (n - got) + (got ? ' more. ' : '. ') : n ? 'All chosen. ' : '') + (gave ? gave + ' given to you.' : '') + '</p>';
-      } else if (id.indexOf('a:') === 0) h += '<p class="hh-lead">Choose ' + st.levelAsk.count + ', from ' + esc(st.levelAsk.src || st.levelBy) + '.</p>';
+      } else if (id.indexOf('a:') === 0 && !stuck) h += '<p class="hh-lead">Choose ' + st.levelAsk.count + ', from ' + esc(st.levelAsk.src || st.levelBy) + '.</p>';
       if (!ps.length) h += q ? '<p class="hh-none">Nothing matches “' + esc(q) + '”. <button type="button" class="hh-word" data-act="clear">Clear the search</button></p>' : id.indexOf('s:') === 0 && (this.showNh(st) || this.canOwn(st)) ? '' : this.emptyHTML();
       ps.forEach(function (it, n) {
         if (!q && it.group && it.group !== grp) { grp = it.group; h += '<h3 class="hh-grp">' + (GROUP[lower(grp).split(' ')[0]] != null ? self.pic(it) : '') + esc(grp) + '</h3>'; }

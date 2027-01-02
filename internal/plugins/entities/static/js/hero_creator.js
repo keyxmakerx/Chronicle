@@ -3252,12 +3252,12 @@
     function home() { if (Chronicle.go) Chronicle.go(self.heroUrl); else window.location.href = self.heroUrl; }
     call(this.buildUrl, 'POST', body).then(function (res) {
       if (res.changed) { self.changedElsewhere(); return null; }
-      var patch = res.patch || {}, left = (res.left || []).map(function (k) { var st = self.stepByKey(k); return st ? lower(st.label) : k; });
+      var patch = res.patch || {}, left = (res.left || []).map(function (k) { var st = self.stepByKey(k); return st ? lower(st.label) : (res.labels || {})[k] || k; });
       var saved = Object.keys(patch).length ? call(self.fieldsUrl, 'PUT', { fields_patch: patch }) : Promise.resolve({});
       return saved.then(function () {
         if (!left.length) { home(); return; }
         var err = self.root.querySelector('[data-error]'), btn = self.root.querySelector('[data-act="create"]');
-        err.innerHTML = esc('Saved. Your ' + left.join(', ') + ' can’t be changed here, so ' + (left.length > 1 ? 'they stay' : 'it stays') + ' as before.') +
+        err.innerHTML = esc('Saved, but some things stay as they were: ' + left.join(', ') + '. Ask your ' + gm() + ' to change them on your hero’s page.') +
           ' <a class="hc-link" href="' + esc(self.heroUrl) + '">Back to your hero</a>';
         err.hidden = false;
         btn.disabled = false;

@@ -63,6 +63,7 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 	had := map[string]any{}
 	var plan *HeroPlan
 	var et *EntityType
+	var rebuilt *Entity
 	var err error
 	hero, practice := c.QueryParam("hero"), c.QueryParam("practice") != ""
 	switch {
@@ -76,6 +77,7 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 		if e, et, err = h.heroRebuild(c, cc, hero); err != nil {
 			return err
 		}
+		rebuilt = e
 		types, terr := h.service.GetEntityTypes(ctx, cc.Campaign.ID)
 		if terr != nil {
 			return terr
@@ -129,11 +131,13 @@ func (h *Handler) HeroPreviewAPI(c *echo.Context) error {
 		}
 	} else {
 		dropStartingSums(plan, had, fields)
+		whole := settleRebuild(plan, req, had, fields, asks, rebuildFields(rebuilt, et), nil)
 		had = takeOffHero(plan, had, req.Dropped)
-		for k, v := range heroBuildPatch(had, fields, nil) {
+		for k, v := range heroBuildPatch(had, fields, nil, whole) {
 			had[k] = v
 		}
 		fields = had
+		asks = nil
 	}
 	for _, a := range asks {
 		fields[a.FieldKey] = a.EntryName
@@ -156,6 +160,10 @@ func takeOffHero(plan *HeroPlan, had map[string]any, dropped map[string][]string
 	for _, st := range plan.Steps {
 		if v, _ := out[st.FieldKey].(string); v != "" && slices.Contains(dropped["step"], st.FieldKey) {
 			out[st.FieldKey] = ""
+			// What the creator couldn't show was not taken off.
+			if st.Multi {
+				out[st.FieldKey] = strings.Join(notOfferedNames(&st, v), ", ")
+			}
 			if _, bought := out[st.FieldKey+heroOptionsSuffix]; bought {
 				out[st.FieldKey+heroOptionsSuffix] = "[]"
 			}
