@@ -36,11 +36,14 @@ function setup() {
 }
 
 const panel = (page) => page.locator('[data-widget="crafting-drops"]');
+// A list with nothing in it waits in the page's quiet line until it is asked for.
+const openEmpty = (page) => page.locator('[data-part-name="drops"]').click();
 
 test('1. a creature with no drops shows an empty Drops panel to the Director', async () => {
   const { owner, cid, stalker } = await setup();
   await owner.go(`/campaigns/${cid}/entities/${stalker}`);
   const p = panel(owner.page);
+  await openEmpty(owner.page);
   await p.getByText('Dry-country Stalker drops nothing yet.').waitFor();
   await p.getByText(/Only the .* sees this/).waitFor();
   owner.assertClean();
@@ -51,6 +54,7 @@ test('2. adding drops on the page saves them, and the Spoils tab agrees', async 
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${stalker}`);
   const p = panel(page);
+  await openEmpty(page);
   await p.getByRole('button', { name: '+ Add a drop' }).click();
   await p.locator('select[data-f="item"]').selectOption(items['Stalker hide']);
   await p.getByText('Saved').waitFor();
@@ -84,6 +88,7 @@ test('3. copying another creature, and dropping what it drops too', async () => 
   const { page } = owner;
   await owner.go(`/campaigns/${cid}/entities/${wolf}`);
   const p = panel(page);
+  await openEmpty(page);
   await p.getByRole('button', { name: 'Copy from another creature' }).click();
   await p.getByRole('button', { name: 'Dry-country Stalker' }).click();
   await p.getByText('Copied 2 lines from Dry-country Stalker.').waitFor();
