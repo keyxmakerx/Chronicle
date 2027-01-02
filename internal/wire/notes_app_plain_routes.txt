@@ -190,6 +190,7 @@ POST /api/notes-app/campaigns/:id/homebrew/asks/:run/roll
 POST /api/notes-app/campaigns/:id/homebrew/asks/:run/take-back
 POST /api/notes-app/campaigns/:id/homebrew/press/:event
 POST /api/notes-app/campaigns/:id/homebrew/recipes
+POST /api/notes-app/campaigns/:id/homebrew/recipes/:rid/off
 POST /api/notes-app/campaigns/:id/homebrew/runs/:run/allow-retry
 POST /api/notes-app/campaigns/:id/homebrew/runs/:run/answer
 POST /api/notes-app/campaigns/:id/homebrew/runs/:run/dismiss
