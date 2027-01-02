@@ -33,6 +33,13 @@
   // The sky's time is the page's rest clock (motion_rest.js): it slows to a
   // standstill when the viewer steps away and resumes where it stopped.
   function clock() { return window.MotionRest ? window.MotionRest.now() : performance.now() / 1000; }
+  // A sky that changed on a page nobody is touching still turns all the way. was and now are the models before and
+  // after; each keeps what it showed, since a page may change its calendar in place.
+  function stirFor(was, now) {
+    var c = now.calendar, key = JSON.stringify([c.current_year, c.current_month, c.current_day, c.current_hour, c.current_minute, now.dayWeather || c.weather, c.sky_now, c.sky_place, c.sky_land]);
+    if (was && was.key !== key && window.MotionRest && window.MotionRest.stir) window.MotionRest.stir(12);
+    now.key = key;
+  }
   function resting() { return !!(window.MotionRest && window.MotionRest.still()); }
 
   // ── One shared render loop for every sky-pane instance on the page, so N
@@ -125,6 +132,62 @@
         return null;
       }, function () { return onFail === undefined ? null : onFail; });
   }
+  // follow(cid, fn) calls fn when the campaign's date or weather may have
+  // moved, and returns a stop. Skies on one page share one socket. Players
+  // hear only calendar.sky.changed; a Director's page also hears its own
+  // calendar messages, so a new event reaches its sky. What can be missed is
+  // read anyway: after a reconnect, every few minutes, and when a page left
+  // in the background for that long is looked at again.
+  var REREAD_MS = 5 * 60 * 1000, FOLLOWS = {};
+  function follow(cid, fn) {
+    if (!cid) return function () {};
+    var F = FOLLOWS[cid] || (FOLLOWS[cid] = openFollow(cid, function () { delete FOLLOWS[cid]; }));
+    return F.add(fn);
+  }
+  function openFollow(cid, onEmpty) {
+    var fns = [], ws = null, dead = false, ever = false, dropped = false, retry = 0, soon = 0, delay = 2000, last = Date.now();
+    function tell() {
+      clearTimeout(soon); soon = 0; last = Date.now();
+      fns.slice().forEach(function (f) { try { f(); } catch (e) { if (window.console) console.warn('[sky] re-read failed', e); } });
+    }
+    // A save can send several messages, and everyone's page hears them at
+    // once: one read a moment later, not in step with the others.
+    function nudge() { if (!soon) soon = setTimeout(tell, 400 + Math.random() * 800); }
+    function stale() { if (!document.hidden && Date.now() - last >= REREAD_MS) tell(); }
+    function connect() {
+      if (dead || typeof WebSocket === 'undefined') return;
+      var s;
+      try { s = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws?campaign=' + encodeURIComponent(cid)); } catch (e) { return; }
+      ws = s;
+      s.addEventListener('open', function () { ever = true; delay = 2000; if (dropped) { dropped = false; nudge(); } });
+      s.addEventListener('message', function (ev) {
+        var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m && m.campaignId === cid && String(m.type).indexOf('calendar.') === 0) nudge();
+      });
+      s.addEventListener('close', function () {
+        if (ws !== s) return;
+        ws = null;
+        // A first socket that never opens means nobody is signed in; the slow re-read still runs.
+        if (dead || !ever) return;
+        dropped = true; retry = setTimeout(connect, delay); delay = Math.min(delay * 2, 60000);
+      });
+    }
+    var beat = setInterval(stale, 30000);
+    document.addEventListener('visibilitychange', stale);
+    connect();
+    return { add: function (fn) {
+      fns.push(fn);
+      return function () {
+        var i = fns.indexOf(fn); if (i < 0) return;
+        fns.splice(i, 1);
+        if (fns.length || dead) return;
+        dead = true; clearInterval(beat); clearTimeout(retry); clearTimeout(soon);
+        document.removeEventListener('visibilitychange', stale);
+        if (ws) { var s = ws; ws = null; try { s.close(); } catch (e) { /* already closed */ } }
+        onEmpty();
+      };
+    } };
+  }
   function hashSeed(s) { s = String(s || ''); var v = 0; for (var i = 0; i < s.length; i++) v = (v * 131 + s.charCodeAt(i)) >>> 0; return v || 1; }
 
   // buildState(model, tSeconds, dt): the per-frame render state both
@@ -142,15 +205,68 @@
   var BLOOD_SIZE = 1.6;
   var BODIES = { funnel: { enter: 'edge', s: 8 }, moonEvent: { enter: 'open', s: 6 } };
   // A body's progress toward being fully here (1) or gone (0). True while it is still on its way.
-  function arrive(b, want, live, dt, s) {
-    b.v = !live ? want : want > b.v ? Math.min(want, b.v + dt / s) : Math.max(want, b.v - dt / s);
-    return b.v !== want;
+  function arrive(b, want, live, dt, s, key) {
+    key = key || 'v';
+    b[key] = !live ? want : want > b[key] ? Math.min(want, b[key] + dt / s) : Math.max(want, b[key] - dt / s);
+    return b[key] !== want;
   }
   function ease(v) { return v * v * (3 - 2 * v); }
+  // ── "Show it now": the sky the Director shows everyone for a while (the calendar's sky_now, sky_show.go) stands in
+  // for the day's weather, its events and its time of day. The sun runs to the shown hour and back, and a shown moon
+  // climbs from where it is to where it can be seen, over SHOW_S each way, so the sky turns rather than jumps. ──
+  var SHOW_S = 6, SHOWN_MOON = { blood: 1, eclipse: 1, harvest: 1, 'hunters-moon': 1, 'blue-moon': 1, magic: 1, conjunction: 1 };
+  // A show whose end never reached this page is over a little after its time; clocks differ by that much.
+  function skyNow(cal) {
+    var n = cal.sky_now;
+    return n && !(Date.parse(n.ends_at) + 120000 < Date.now()) ? n : null;
+  }
+  // hourWhen(cal, skym, when): a word for the time of day (day, dawn, dusk or night) as an hour of 24, from today's sun.
+  function hourWhen(cal, skym, when) {
+    var h = when === 'night' ? 22 : 12, alt = function (t) { return skym.sun(cal.current_year, cal.current_month, cal.current_day, t).alt / SW.D2R; };
+    if (when === 'dawn') { for (h = 3; h < 12 && alt(h) < 2; h += .1); }
+    if (when === 'dusk') { for (h = 21; h > 12 && alt(h) < 0; h -= .1); }
+    return h;
+  }
+  // Moves the show along and says what it is now: {now: the sky shown or, on the way out, the last one; h24; k: how far
+  // its moons are risen}.
+  function showing(model, g, h24, live, dt) {
+    var cal = model.calendar, now = skyNow(cal), s = g.show, place = cal.sky_place;
+    if (!now && !s && !(place && place.when)) return null;
+    if (!s) s = g.show = { h: h24, from: h24, hk: 1, k: 0, hour: null };
+    if (now) s.now = now;
+    var hour = now && now.hour != null ? SW.hour24(cal, now.hour, now.minute || 0) : place && place.when ? hourWhen(cal, model.skym, place.when) : null;
+    if (hour !== s.hour) { s.hour = hour; s.from = s.h; s.hk = 0; }
+    s.hk = live ? Math.min(1, s.hk + dt / SHOW_S) : 1;
+    arrive(s, now ? 1 : 0, live, dt, SHOW_S, 'k');
+    if (!now && s.k <= 0) { s.now = null; if (s.hk >= 1 && hour == null) { g.show = null; return null; } }
+    s.h = s.from + ((hour != null ? hour : h24) - s.from) * ease(s.hk);
+    return { now: s.now, on: !!now, h24: s.h, k: ease(s.k), moving: s.hk < 1 || (s.k > 0 && s.k < 1) };
+  }
+  // The day's events with the lights a place always has (the calendar's sky_place) among them.
+  function withPlace(cal, events) {
+    var p = cal.sky_place;
+    if (!p || !p.event) return events;
+    return (events || []).filter(function (e) { return String(e && e.payload).indexOf('"' + p.event + '"') < 0; }).concat(shownEvent(cal, p));
+  }
+  // A shown sky's event, as the day's list would hold it, at its peak at the hour shown.
+  function shownEvent(cal, now) {
+    return { id: 'sky-now', is_recurring: true, year: cal.current_year, month: cal.current_month, day: cal.current_day, all_day: false,
+      start_hour: now.hour != null ? now.hour : cal.current_hour || 0, start_minute: now.hour != null ? now.minute || 0 : cal.current_minute || 0,
+      payload: JSON.stringify({ type: now.event, moons: now.moons || [] }) };
+  }
+  // A shown moon: full, and on its way to a place high in the south, two that meet side by side.
+  function raise(skym, m, i, n, k) {
+    var alt = m.alt + ((n > 1 ? 34 : 38) * SW.D2R - m.alt) * k, az = m.az * (1 - k) + (i - (n - 1) / 2) * 7 * SW.D2R * k;
+    return Object.assign({}, m, { p: .5, lit: 1, alt: alt, az: az, v: skym.vec(alt, az) });
+  }
+
   function buildState(model, tSeconds, dt) {
-    var cal = model.calendar;
+    var cal = model.calendar, g = model.glide || (model.glide = {}), live = !model.reduced && dt >= 0 && dt < 1;
     var year = cal.current_year, month = cal.current_month, day = cal.current_day;
     var h24 = SW.hour24(cal, cal.current_hour || 0, cal.current_minute || 0);
+    // A page that opens while a sky is shown opens on it.
+    var show = showing(model, g, h24, live && !!g.shown, dt), shown = show && show.now, risen = shown && SHOWN_MOON[shown.event] ? shown.moons || [] : [];
+    if (show) h24 = show.h24;
     var skym = model.skym;
     var sun = skym.sun(year, month, day, h24);
     var tCont = SW.dayIndex(cal, year, month, day) + h24 / 24;
@@ -169,7 +285,7 @@
     // revealed days is missing on every other day.
     // One with no mark yet still comes out, full, on a night that names it: a
     // blood moon needs its moon.
-    var today = Math.floor(tCont), dayEvents = EV.parseDayEvents(model.todayEvents);
+    var today = Math.floor(tCont), dayEvents = EV.parseDayEvents(shown && shown.event ? [shownEvent(cal, shown)] : withPlace(cal, model.todayEvents));
     var astro = (cal.moons || []).map(function (mo) {
       return mo.phase_mode === 'manual' && !SW.handState(cal, mo, today) && EV.namesMoon(dayEvents, mo.id) ? SW.fullByHand(mo) : mo;
     }).filter(function (mo) {
@@ -178,7 +294,8 @@
       var st = SW.handState(cal, mo, today);
       return st && st !== 'vanished';
     }).map(function (mo) {
-      var m = skym.moon(mo, tCont, year, month, day, h24);
+      var m = skym.moon(mo, tCont, year, month, day, h24), nth = risen.indexOf(mo.id);
+      if (nth >= 0) m = raise(skym, m, nth, risen.length, show.k);
       return { mo: mo, m: m, up: m.alt > -6 * SW.D2R };
     });
     var cam = EV.camFor(dayEvents, astro, sun.az / SW.D2R);
@@ -227,7 +344,14 @@
       return { i: i < 4 ? i : -1, extra: i >= 4, mo: mo, m: m, up: up, x: p.x, y: p.y, r: r, sr: sr, rot: rot, spec: window.SkyMoon.specFor(mo), blood: blood, shadow: shadow };
     });
 
-    var weatherSpec = LOOKS.spec(model.dayWeather || cal.weather);
+    // A special sky is shown over a clear one, so cloud never hides it.
+    var reading = model.dayWeather || cal.weather || null;
+    // A place with a weather of its own always looks like it; the day's reading is untouched, and its wind still blows.
+    var place = show && show.on ? null : cal.sky_place;
+    if (place && place.weather) reading = { preset_id: place.weather, preset_label: place.label, wind: reading && reading.wind };
+    if (show && show.on) reading = { preset_id: 'clear', preset_label: shown.label, wind: reading && reading.wind };
+    if (show && show.on && shown.weather) { reading.preset_id = shown.weather.preset_id; reading.preset_label = shown.weather.preset_label; reading.look = shown.weather.look; }
+    var weatherSpec = LOOKS.spec(reading);
     var look = LOOKS.resolve(weatherSpec);
     // A blood moon brings its own weather over whatever the day's already is: a nearly black, dry night with torn cloud
     // and a little red mist in the valleys, so the moon is what is seen.
@@ -236,12 +360,20 @@
       look.dark = Math.max(look.dark, .35); look.stars = Math.min(look.stars, .5); look.fog = Math.max(look.fog, .3);
       look.rain = 0; look.snow = 0; look.hail = 0; look.cloud = .4; look.sky = null; look.fogTint = null; look.rainTint = null;
     }
+    // Cloud draws back from a solar eclipse as the bite grows, and closes again after it, so an overcast day still
+    // shows the day's event. A sun only bitten never brings the night a full one does, but the day goes thin.
+    var bite = SW.smooth01(0, .2, when.ecl || 0);
+    if (bite > 0 && look) {
+      var open = LOOKS.blend(look, LOOKS.blank(), .9 * bite), part = when.eclMoon && when.eclMoon.type === 'total' ? 0 : SW.smooth01(.2, .9, when.ecl);
+      open.cloud = look.cloud + (Math.min(look.cloud, .09) - look.cloud) * bite;
+      open.light *= 1 - .5 * part; open.grey = Math.max(open.grey, .3 * part); look = open;
+    }
     // A change of weather rolls in: the look's layers and its unpaced dials fade across over FADE_S, and each paced
     // dial heads for the new weather itself at its own pace. A first frame, a jump in time or reduced motion shows the
     // new weather at once; a repaint with no time passed holds where it is. g is kept across frames, and across days
     // by the dock.
-    var goal = look || LOOKS.blank(), g = model.glide || (model.glide = {}), live = !model.reduced && dt >= 0 && dt < 1, gliding = false;
-    var key = JSON.stringify(model.dayWeather || cal.weather || null) + (moons.some(function (M) { return M.blood; }) ? ':blood' : '');
+    var goal = look || LOOKS.blank(), gliding = !!(show && show.moving);
+    var key = JSON.stringify(reading) + (moons.some(function (M) { return M.blood; }) ? ':blood' : '');
     if (g.key !== key) { g.from = live && g.shown ? g.shown : null; g.k = 0; g.key = key; }
     if (g.from && live) {
       g.k = Math.min(1, g.k + dt / LOOKS.FADE_S);
@@ -252,6 +384,17 @@
     var wx = g.wx;
     if (!wx || !live) { wx = g.wx = {}; GLIDE.forEach(function (d) { wx[d.n] = goal[d.n]; }); }
     else GLIDE.forEach(function (d) { wx[d.n] += (goal[d.n] - wx[d.n]) * (1 - Math.exp(-dt / d.ease)); if (Math.abs(goal[d.n] - wx[d.n]) > .005) gliding = true; });
+    // How far the wind has carried things, added up as it changes, so a new wind turns the clouds round and never throws
+    // them across the sky: s seconds of a plain breeze, g of this wind, c the same with a gale's extra for cloud, f the
+    // fall of snow and d its drift. It blows the way the day's reading says, seen from where the view faces (the wind's
+    // bearing is where it comes from; the sky's azimuths count from south), and to the right without one.
+    var from = weatherSpec.wind && weatherSpec.wind.from, across = from == null ? 1 : Math.sin((from - cam) * SW.D2R);
+    var side = (across < 0 ? -1 : 1) * (.45 + .55 * Math.abs(across)), run = g.run, went = run ? tSeconds - run.t : -1;
+    if (!run || went < 0) { run = g.run = { t: 0, s: 0, g: 0, c: 0, f: 0, d: 0, side: side }; went = tSeconds; }
+    run.side += (side - run.side) * (live ? 1 - Math.exp(-dt / 1.5) : 1);
+    var gale = 1 + 1.6 * wx.wind, step = went * run.side;
+    run.s += step; run.g += step * wx.wind; run.c += step * (.25 + wx.wind * (1 + 2.5 * wx.wind * wx.wind));
+    run.f += went * gale; run.d += step * gale * (.13 + 1.21 * wx.wind + .25 * ((look || goal).slant || 0)); run.t = tSeconds;
     var Bd = g.bodies || (g.bodies = { funnel: { v: 0, spec: null } }), fun = Bd.funnel;
     // Each moon event showing today opens by its own progress, kept by its kind and moon; asked twice in a frame it
     // answers the same. One no longer showing is forgotten, so it opens again when it comes back.
@@ -277,12 +420,12 @@
     if (overlay.magic) SW.tintPalette(P, '#8a5fe0', .3 * opened('magic'), ['zen', 'mid', 'hor', 'anti', 'clit', 'cshade', 'h0', 'h1', 'h2', 'h3']);
 
     var st = {
-      P: P, L: L, W: model.width, H: model.height, restH: model.restH || 0, wx: wx, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
+      P: P, L: L, W: model.width, H: model.height, restH: model.restH || 0, wx: wx, run: run, t: tSeconds, look: look, rm: !!model.reduced, almanac: false,
       sun: sun, sp: sp, alt: sun.alt, altEff: altDeg, altSun: sunDeg, dark: dark, R: R, sunHue: sunHue, sunStyle: sunStyle, blackSun: blackK,
       cal: cal, tNow: tCont, skym: skym, ecl: when.ecl || 0, eclMoon: when.eclMoon,
       moons: moons, cam: cam, sidereal: SW.mod((sun.H + sun.lon) / SW.D2R, 360),
-      landSeed: model.landSeed, land: cal.sky_land, overlay: overlay, fxItems: [], eve: eve,
-      weatherLabel: weatherSpec.label || 'Clear skies',
+      landSeed: model.landSeed, land: cal.sky_land, winter: wintry(cal), overlay: overlay, fxItems: [], eve: eve,
+      weatherLabel: place && !place.weather ? place.label + ' · ' + (weatherSpec.label || 'Clear skies') : weatherSpec.label || 'Clear skies',
       // How fast the sky is moving: below 1 while it comes to rest, when lightning fades rather than freezing mid-flash.
       motion: window.MotionRest ? window.MotionRest.speed() : 1
     };
@@ -318,6 +461,14 @@
     st.gliding = gliding;
     if (gliding && st.pace) st.pace = 2;
     return st;
+  }
+  // wintry(cal): whether the land lies in its winter on the day shown, by the spans the server worked out.
+  function wintry(cal) {
+    var day = cal.current_month * 10000 + cal.current_day;
+    return (cal.sky_winter || []).some(function (w) {
+      var from = w.start_month * 10000 + w.start_day, to = w.end_month * 10000 + w.end_day;
+      return from <= to ? day >= from && day <= to : day >= from || day <= to;
+    });
   }
   // motionOf(st): how much the painted sky moves — 2 when something visibly
   // moves (particles, rain and snow, meteors, a storm, aurora, a bleeding moon), 1 when only clouds drift and stars twinkle, 0 under reduced
@@ -436,6 +587,7 @@
     this._glChange = function () { if (self.open) self.renderNow(); };
     if (window.SkyGL) window.SkyGL.onChange(this._glChange);
     this.load();
+    this._unfollow = follow(this.el.getAttribute('data-campaign-id'), function () { self.load(); });
     // A slow drift check even while closed, so the chip swatch and caption
     // never go stale across a long-open page (the world clock advances).
     this._refreshTimer = window.setInterval(function () { self.refreshPalette(); }, 60000);
@@ -445,6 +597,8 @@
     this.el.removeEventListener('keydown', this._boundKeydown);
     if (window.SkyGL) { window.SkyGL.offChange(this._glChange); window.SkyGL.release(this); }
     window.removeEventListener('resize', this._boundResize);
+    if (this._unfollow) this._unfollow();
+    this.gone = true;
     if (this.io) this.io.disconnect();
     if (this._refreshTimer) window.clearInterval(this._refreshTimer);
     LOOP.remove(this);
@@ -458,12 +612,16 @@
         fetchJSON('/campaigns/' + cid + '/calendars/' + calid + '/events?year=' + y + '&month=' + m),
         fetchDayWeather(cid, calid, cal)
       ]).then(function (got) {
-        var events = got[0];
+        if (self.gone) return;
+        var events = got[0], prev = self.model;
         var todayEvents = eventsToday(cal, events);
-        self.model = { calendar: cal, todayEvents: todayEvents, dayWeather: got[1], skym: SW.makeSkym(cal), landSeed: hashSeed(calid), width: 0, height: 0 };
+        self.model = { calendar: cal, todayEvents: todayEvents, dayWeather: got[1], skym: SW.makeSkym(cal), landSeed: hashSeed(calid), width: 0, height: 0, glide: prev ? prev.glide : null };
+        stirFor(prev, self.model);
         self.onDataReady();
       });
     }).catch(function (err) {
+      // A re-read that fails leaves the sky that is showing.
+      if (self.gone || self.model) return;
       self.caption.textContent = 'The sky could not be reached.';
       if (window.console) console.error('[sky-pane] load failed', err);
     });
@@ -769,6 +927,7 @@
     // The same day keeps its reading while a fresh one loads.
     var same = prev && prev.calendar.current_year === cal.current_year && prev.calendar.current_month === cal.current_month && prev.calendar.current_day === cal.current_day;
     this.model = { calendar: cal, todayEvents: events || [], dayWeather: same ? prev.dayWeather : null, skym: SW.makeSkym(cal), landSeed: hashSeed(this.o.seed), width: 0, height: 0, reduced: this.rm, glide: glide };
+    stirFor(prev, this.model);
     this.redraw();
     // A new time on the same day (a preview's time of day) keeps the reading it has.
     var day = [cal.current_year, cal.current_month, cal.current_day].join('-');
@@ -780,6 +939,7 @@
     if (this.o.campaignId && this.o.calendarId) fetchDayWeather(this.o.campaignId, this.o.calendarId, cal, failed).then(function (w) {
       if (w === failed || tok !== self._wxTok || !self.model || JSON.stringify(w) === JSON.stringify(self.model.dayWeather)) return;
       self.model.dayWeather = w;
+      stirFor(prev && { key: self.model.key }, self.model);
       // The first reading is what the sky was all along, not a change to roll in.
       if (!prev) self.model.glide = null;
       self.redraw();
@@ -796,6 +956,8 @@
   // Re-reads the model into the chip, the pace and (when it rests open) the sky.
   Dock.prototype.redraw = function () {
     if (this.destroyed) return;
+    // Held still, no frames will carry a change through, so it shows at once.
+    if (this.trouble) this.model.glide = null;
     var m = this.model;
     var st = buildState({ calendar: m.calendar, todayEvents: m.todayEvents, dayWeather: m.dayWeather, skym: m.skym, landSeed: m.landSeed, width: this.W || 640, height: this.H || 120, reduced: this.rm }, 0);
     this.pace = paceOf(st);
@@ -977,7 +1139,7 @@
   window.SkyPane.Scene = {
     state: buildState, paint: paintSky, pace: paceOf, reduced: reducedMotion,
     getJSON: getJSON, dayWeather: fetchDayWeather, seed: hashSeed, describe: describe, eventsToday: eventsToday, IDLE_S: IDLE_S,
-    glHost: glHost, FRAME_S: FRAME_MS / 1000
+    follow: follow, stirFor: stirFor, hourWhen: hourWhen, glHost: glHost, FRAME_S: FRAME_MS / 1000
   };
 
   Chronicle.register('sky-pane', {

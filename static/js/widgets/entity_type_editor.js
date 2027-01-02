@@ -42,7 +42,9 @@
     // A place's climate: the calendar's list, followed by the pages inside it.
     { value: 'climate', label: 'Climate' },
     // The look of the land at a place; the sky pane paints it.
-    { value: 'terrain', label: 'Terrain' }
+    { value: 'terrain', label: 'Terrain' },
+    // The sky a place always has; everyone sees it while the party is there.
+    { value: 'sky', label: 'Sky' }
   ];
   var KEPT_TYPES = { link: 'Link to a page', rule: 'Worked out' };
 

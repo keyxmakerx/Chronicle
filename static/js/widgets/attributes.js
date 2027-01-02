@@ -92,6 +92,7 @@ Chronicle.register('attributes', {
       state.calendar = data.dateBook || null;
       state.climates = data.climateBook || null;
       state.terrains = data.terrainBook || [];
+      state.skies = data.skyBook || [];
       state.ownerFields = data.owner_fields || null;
       // Whether gm_only values were sent to this viewer; absent on an era
       // version's answer, which is read as "unknown".
@@ -960,7 +961,11 @@ Chronicle.register('attributes', {
               break;
 
             case 'terrain':
-              input = buildTerrainPicker(String(currentVal));
+              input = buildLookPicker(String(currentVal), state.terrains, 'None (the climate decides)');
+              break;
+
+            case 'sky':
+              input = buildLookPicker(String(currentVal), state.skies, 'None (as around it)');
               break;
 
             case 'rule':
@@ -1063,17 +1068,17 @@ Chronicle.register('attributes', {
       return wrap;
     }
 
-    // buildTerrainPicker lists the six lands. Empty is "no terrain of its
-    // own": the sky takes the land its climate gives.
-    function buildTerrainPicker(cur) {
+    // buildLookPicker lists the lands or the skies a place can have. Empty is
+    // "none of its own", and noneText says what the sky shows then.
+    function buildLookPicker(cur, list, noneText) {
       var sel = document.createElement('select');
       sel.className = 'input';
       var none = document.createElement('option');
       none.value = '';
-      none.textContent = 'None (the climate decides)';
+      none.textContent = noneText;
       sel.appendChild(none);
       var known = false;
-      (state.terrains || []).forEach(function (t) {
+      (list || []).forEach(function (t) {
         var o = document.createElement('option');
         o.value = t.id;
         o.textContent = t.name;
@@ -1767,7 +1772,7 @@ Chronicle.register('attributes', {
           // Links, rules and local words are worked out by the server, so
           // they are read back too.
           if (config.era || Object.keys(state.shown || {}).length ||
-            state.fields.some(function (f) { return f.type === 'link' || f.type === 'rule' || f.type === 'calendar_date' || f.type === 'climate' || f.type === 'terrain'; })) reload();
+            state.fields.some(function (f) { return f.type === 'link' || f.type === 'rule' || f.type === 'calendar_date' || f.type === 'climate' || f.type === 'terrain' || f.type === 'sky'; })) reload();
           });
         })
         .catch(function (err) {

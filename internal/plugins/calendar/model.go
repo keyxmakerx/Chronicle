@@ -180,6 +180,15 @@ type Calendar struct {
 	// SkyLand is the painted land behind the sky pane for the viewer who
 	// asked: one of SkyLands. Worked out per request, never stored.
 	SkyLand string `json:"sky_land,omitempty"`
+	// SkyWinter is when that land lies in its winter, for whatever day the
+	// sky shows. Empty where it never snows. Worked out per request.
+	SkyWinter []SkyWinterSpan `json:"sky_winter,omitempty"`
+	// SkyPlace is the sky the party's place always has, nil for the world's
+	// own. It changes what the sky draws, never the weather or the date.
+	SkyPlace *PlaceSky `json:"sky_place,omitempty"`
+	// SkyNow is the sky the Director is showing everyone for a while, in
+	// place of the day's own (sky_show.go). Never stored.
+	SkyNow *SkyNow `json:"sky_now,omitempty"`
 
 	// EraLook is how the eras look behind the month (migration 024).
 	EraLook EraLook `json:"era_look"`
@@ -1876,7 +1885,9 @@ type Weather struct {
 	ZoneID             *string        `json:"zone_id,omitempty"`
 	ZoneName           *string        `json:"zone_name,omitempty"`
 	Description        *string        `json:"description,omitempty"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	// Look is how the sky draws an owner's kind; see DayWeather.Look.
+	Look      *WeatherLook `json:"look,omitempty"`
+	UpdatedAt time.Time    `json:"updated_at"`
 }
 
 // Wind describes wind speed and direction.
@@ -1942,10 +1953,22 @@ type DayWeather struct {
 	// weather from a place with its own climate and the viewer may open
 	// that page.
 	Place *string `json:"place,omitempty"`
+	// Look is how the sky draws a day of one of the owner's kinds, read from
+	// the kind at every read so a changed kind changes its past days too.
+	// Absent for a built-in weather, which the sky knows by its id.
+	Look *WeatherLook `json:"look,omitempty"`
 	// Extras is what the day's kind of weather adds on maps (lightning, a
 	// darker frame); set only on the place-weather read the module uses.
 	Extras    *WeatherExtras `json:"extras,omitempty"`
 	UpdatedAt time.Time      `json:"updated_at"`
+}
+
+// WeatherLook is what the sky needs to draw an owner's kind of weather: the
+// built-in weather it is like, and the effect and colour picked for it.
+type WeatherLook struct {
+	Like   string `json:"like"`
+	Effect string `json:"effect,omitempty"`
+	Tint   string `json:"tint,omitempty"`
 }
 
 // WeatherExtras is what an owner's kind of weather adds on Foundry maps.

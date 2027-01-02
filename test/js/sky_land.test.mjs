@@ -66,6 +66,17 @@ test('the old land stays drawn until a new one\'s picture is in', () => {
   assert.deepEqual(drawn(env, state(env, 'coast')), ['land_coast'], 'with its picture in, the coast is drawn');
 });
 
+test('in winter the mountains lie under snow, on the same skyline; other lands keep their one picture', () => {
+  const env = load(), winter = [{ start_month: 12, start_day: 1, end_month: 2, end_day: 30 }];
+  const on = (land, month, day = 12) => state(env, land, { calendar: Object.assign({}, CAL, { sky_land: land, sky_winter: winter, current_month: month, current_day: day }) });
+  assert.deepEqual(drawn(env, on('mountains', 6)), ['land_mountains']);
+  const line = env.SkyReal.ridgeAt(0, 200, W, H);
+  for (const [m, d] of [[12, 1], [1, 15], [2, 30]]) assert.deepEqual(drawn(env, on('mountains', m, d)), ['land_mountains_winter'], m + '/' + d);
+  assert.equal(env.SkyReal.ridgeAt(0, 200, W, H), line, 'the hills stay where they are');
+  assert.deepEqual(drawn(env, on('mountains', 3, 1)), ['land_mountains'], 'the snow is gone the day after');
+  assert.deepEqual(drawn(env, on('forest', 1)), ['land_forest']);
+});
+
 test('ridges a lens cloud or a tree fire stands on are the drawn land\'s, whatever the size of the pane', () => {
   const env = load();
   for (const land of LANDS) for (const [w, h] of [[W, H], [360, 100], [1665, 190]]) {
@@ -96,7 +107,7 @@ test('every picture a sky asks for is kept, no other is, and V is theirs', () =>
     const name = f.replace(/\.webp$/, '');
     assert.ok(LANDS.includes(name.replace(/^land_/, '')) || src.includes("'" + name + "'"), f + ' is used');
   }
-  for (const [, name] of src.matchAll(/'((?:sky|fx|land)_[a-z]+|milky)'/g)) assert.ok(files.includes(name + '.webp'), name + ' is there');
+  for (const [, name] of src.matchAll(/'((?:sky|fx|land)_[a-z_]+|milky)'/g)) assert.ok(files.includes(name + '.webp'), name + ' is there');
   for (const land of LANDS) assert.ok(files.includes('land_' + land + '.webp'), land);
   const h = createHash('sha256');
   for (const f of files) { h.update(f); h.update(readFileSync(join(dir, 'sky_tex', f))); }

@@ -1100,6 +1100,71 @@ func (h *Handler) LockDayWeatherAPI(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]int{"changed": n})
 }
 
+// SkyShowChoicesAPI lists the skies "Show it now" can show.
+// GET /campaigns/:id/calendars/:calid/sky/show
+func (h *Handler) SkyShowChoicesAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	out, err := h.svc.SkyShowChoices(c.Request().Context(), c.Param("calid"), cc.Campaign.ID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// StartSkyShowAPI shows everyone another sky for a while and answers with the
+// show's id, which the page sends to KeepSkyShowAPI while it stays open.
+// POST /campaigns/:id/calendars/:calid/sky/show
+func (h *Handler) StartSkyShowAPI(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	var in SkyShowInput
+	if err := c.Bind(&in); err != nil {
+		return apperror.NewBadRequest("invalid request body")
+	}
+	id, now, err := h.svc.StartSkyShow(c.Request().Context(), c.Param("calid"), cc.Campaign.ID, in)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"id": id, "sky_now": now})
+}
+
+// skyShowID reads the {"id"} body the two routes below share.
+func skyShowID(c *echo.Context) (string, error) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return "", apperror.NewBadRequest("invalid request body")
+	}
+	return req.ID, nil
+}
+
+// KeepSkyShowAPI says the page that started a show is still open.
+// POST /campaigns/:id/calendars/:calid/sky/show/keep
+func (h *Handler) KeepSkyShowAPI(c *echo.Context) error {
+	id, err := skyShowID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.svc.KeepSkyShow(c.Request().Context(), c.Param("calid"), campaigns.GetCampaignContext(c).Campaign.ID, id); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+// StopSkyShowAPI gives everyone the day's own sky back: one show by its id,
+// or without one whatever is showing.
+// POST /campaigns/:id/calendars/:calid/sky/show/stop
+func (h *Handler) StopSkyShowAPI(c *echo.Context) error {
+	id, err := skyShowID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.svc.StopSkyShow(c.Request().Context(), c.Param("calid"), campaigns.GetCampaignContext(c).Campaign.ID, id); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
 // ListWeatherForecastAPI returns the blurred outlook for the days after
 // today, the same for every viewer who can see the calendar.
 // GET /campaigns/:id/calendars/:calid/weather/forecast

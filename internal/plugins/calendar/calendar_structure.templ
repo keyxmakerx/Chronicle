@@ -285,6 +285,14 @@ templ weatherKindsEditor(w WeatherSettings) {
 									}
 								</select>
 							</label>
+							<label class="calv5-toggle-row">
+								<input type="checkbox" x-model="k.tinted"/>
+								Give the effect its own colour
+							</label>
+							<label class="calv5-fld" x-show="k.tinted">
+								<span>Effect colour</span>
+								<input type="color" x-model="k.tint" :id="'calv5-wk-tint-' + k.key"/>
+							</label>
 							<fieldset class="calv5-wk-set">
 								<legend>On Foundry maps</legend>
 								<label class="calv5-toggle-row">

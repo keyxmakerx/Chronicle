@@ -411,6 +411,8 @@ func fieldLines(defs []entities.FieldDefinition, typeNames map[int]string, notes
 			takes = "a climate id from the weather-kinds lookup (desert, cold-coast, ...); leave it out to share the climate of the place around it"
 		case entities.FieldTypeTerrain:
 			takes = "one of mountains, coast, desert, forest, city, swamp; leave it out to let the place's climate decide"
+		case entities.FieldTypeSky:
+			takes = "the sky the place always has, one of " + lookIDs(entities.Skies) + "; leave it out for the world's own sky"
 		case entities.FieldTypeCalendarDate:
 			takes = "a date on the campaign calendar as year-month-day, month by number (1043-3-22)"
 			var picks []string
@@ -446,4 +448,13 @@ func newPagesWords(t entities.EntityType) string {
 		return "hidden from players"
 	}
 	return "visible to players"
+}
+
+// lookIDs lists a fixed set's ids, as a page gives them.
+func lookIDs(list []entities.TerrainChoice) string {
+	ids := make([]string, len(list))
+	for i, c := range list {
+		ids[i] = c.ID
+	}
+	return strings.Join(ids, ", ")
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/keyxmakerx/chronicle/internal/plugins/calendar"
 )
 
 func evFields(extra map[string]any) map[string]any {
@@ -110,5 +112,33 @@ func TestLookups_EventsShowTimesAndAnnounced(t *testing.T) {
 	ans = l.Answer(context.Background(), camp, player, []Record{lookup("events", map[string]any{"year": 1492, "month": 1})})[0]
 	if strings.Contains(ans.Text, "announced") {
 		t.Errorf("a player was shown the announce setting:\n%s", ans.Text)
+	}
+}
+
+// An event's sky reads back as the words and the `sky:` map a change would
+// send; what a payload holds besides, and another feature's payload, do not.
+func TestLookups_EventsShowTheirSky(t *testing.T) {
+	str := func(s string) *string { return &s }
+	tests := []struct {
+		name    string
+		payload *string
+		want    string
+	}{
+		{"a partial eclipse", str(`{"type":"eclipse-solar","moons":[1],"subtype":"partial","magnitude":0.56,"duration_minutes":120,"generated":{"lane":"sky","sig":"x"}}`),
+			"in the sky: a partial solar eclipse (Selune) `sky: {\"duration_minutes\":120,\"magnitude\":0.56,\"moons\":[\"Selune\"],\"subtype\":\"partial\",\"type\":\"eclipse-solar\"}`"},
+		{"no sky", nil, ""},
+		{"another feature's payload", str(`{"type":"harvest","yield":3}`), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := eventsWorld()
+			c := l.Cal.(*fakeCal)
+			c.cal.Moons = []calendar.Moon{{ID: 1, Name: "Selune"}}
+			c.stored[0].Payload = tt.payload
+			ans := l.Answer(context.Background(), camp, player, []Record{lookup("events", map[string]any{"year": 1492, "month": 1})})[0]
+			if tt.want == "" && strings.Contains(ans.Text, "sky") || !strings.Contains(ans.Text, tt.want) {
+				t.Errorf("got:\n%s", ans.Text)
+			}
+		})
 	}
 }

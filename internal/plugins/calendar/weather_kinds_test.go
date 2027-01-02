@@ -77,6 +77,9 @@ func TestValidateWeatherKinds(t *testing.T) {
 		{name: "line at the limit", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Words = []string{strings.Repeat("a", 34)} })}, want: []WeatherKind{kindWith(func(k *WeatherKind) { k.Words = []string{strings.Repeat("a", 34)} })}},
 		{name: "line too long", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Words = []string{strings.Repeat("a", 35)} })}, wantErr: "35 characters"},
 		{name: "unknown effect", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{Effect: "lava"} })}, wantErr: "sky effect"},
+		{name: "a colour alone keeps the look", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{Tint: "#c9a878"} })},
+			want: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{Tint: "#c9a878"} })}},
+		{name: "bad sky colour", in: []WeatherKind{kindWith(func(k *WeatherKind) { k.Look = &WeatherKindLook{Effect: "embers", Tint: "red"} })}, wantErr: "sky colour"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,7 +125,7 @@ func TestParseWeatherKinds(t *testing.T) {
 		{"empty array", "[]", 0, false},
 		{"one kind", `[{"id":"a","name":"A","icon":"rain","color":"#000000","like":"rain","seasons":{"winter":"off"}}]`, 1, false},
 		{"unknown field", `[{"id":"a","name":"A","climates":["tundra"]}]`, 0, true},
-		{"unknown look field", `[{"id":"a","look":{"effect":"rain","tint":"#fff"}}]`, 0, true},
+		{"unknown look field", `[{"id":"a","look":{"effect":"rain","sparkle":"#fff"}}]`, 0, true},
 		{"unknown season", `[{"id":"a","seasons":{"wet":"off"}}]`, 0, true},
 		{"not an array", `{"id":"a"}`, 0, true},
 		{"trailing data", `[] []`, 0, true},
