@@ -2398,6 +2398,14 @@ html[data-motion="calm"] .cal-v5 .gnghost .gnart, html[data-motion="off"] .cal-v
 .cal-v5 .day.ppick::before{opacity:1;background:var(--freeBand);box-shadow:inset 0 0 0 1.5px var(--free)}
 .cal-v5 .fvpoll{margin-top:10px}
 
+/* What an event does to the sky, in the full editor. */
+.cal-v5 .erow.sk2{grid-template-columns:44px minmax(0,1.3fr) minmax(0,1fr)}
+.cal-v5 .skdot{width:9px;height:9px;border-radius:50%;background:var(--mut);box-shadow:inset 0 0 0 1px oklch(0 0 0 / .2)}
+.cal-v5 .chips button .fa-eye-slash{font-size:10px;color:var(--mut)}
+.cal-v5 .skcol{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-v5 .skcol input{width:44px;height:30px;padding:2px;border:1px solid var(--edge);border-radius:8px;background:var(--paper2)}
+.cal-v5 .skcol .rlq{align-self:center}
+
 /* Event rolls. The editor's Roll section and the night results are the
    Director's, so they carry the amber edge; a player's told result is plain. */
 .cal-v5 .rlsec{border-left:3px solid rgb(var(--color-warn-rgb));padding-left:12px;margin-left:-15px}

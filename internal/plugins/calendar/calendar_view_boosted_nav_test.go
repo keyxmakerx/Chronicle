@@ -98,7 +98,7 @@ func TestCalendarScriptsLoadOnSight(t *testing.T) {
 	list, _, _ := strings.Cut(rest, "\n}")
 	last := -1
 	// In this order: the editor reads what the view publishes as it runs.
-	for _, script := range []string{"calendar_era_blend", "calendar_game_night", "calendar_rule", "calendar_event_drawer", "calendar_weather_sheet", "calendar_view", "calendar_editor"} {
+	for _, script := range []string{"calendar_era_blend", "calendar_game_night", "calendar_rule", "calendar_event_sky", "calendar_event_drawer", "calendar_weather_sheet", "calendar_view", "calendar_editor"} {
 		at := strings.Index(list, `"/static/js/widgets/`+script+`.js"`)
 		if at <= last {
 			t.Errorf("calendarViewScripts lacks %s.js or lists it too early", script)

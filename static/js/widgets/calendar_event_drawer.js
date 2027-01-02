@@ -17,6 +17,9 @@
  * calendar_editor.js opens it (Edit on an event, and "Add an event") through Chronicle.calendarEventDrawer.open; it renders nothing
  * by itself. Loaded with the other calendar scripts and inert until opened.
  *
+ * The In the sky section is the Director's too; calendar_event_sky.js holds
+ * its form, and the payload is sent only when that form was changed.
+ *
  * The Roll section (calendar_event_roll.js, loaded on sight) is the
  * Director's: dice or a rolling table each night the event lands on. Its
  * settings save after the event, with the same Save.
@@ -142,6 +145,7 @@
       vis: isNew ? 'everyone' : ev.visibility,
       announced: !isNew && ev.announced ? ev.announced : '',
       rule: rule,
+      sky: view.canAuthorDmOnly && Chronicle.calendarEventSky ? Chronicle.calendarEventSky.fromPayload(isNew ? null : ev.payload, cal.moons || []) : null,
       rep: {
         type: rtype,
         locked: locked,
@@ -237,6 +241,7 @@
       '<div class="repend" id="cal5-edRepEnd"' + (S.rep.type ? '' : ' hidden') + '>' + (S.rep.type ? this._repEndHTML() : '') + '</div></section>';
     h += '<section class="esec"><h4>Details</h4><div class="fld">Kind<div class="chips" id="cal5-edKinds">' + this._kindChips() + '</div></div>' +
       '<label class="fld">Notes<textarea id="cal5-edD" placeholder="Optional. Shows on the event’s card and page.">' + esc(S.isNew ? '' : descriptionText(ev)) + '</textarea></label></section>';
+    if (S.sky) h += '<section class="esec" id="cal5-edSky">' + this._skyHTML() + '</section>';
     if (view.canAuthorDmOnly) {
       h += '<section class="esec"><h4>Who</h4><div class="segs" role="group" aria-label="Who can see it">' + [['everyone', 'Everyone'], ['dm_only', Chronicle.gmTerm() + ' only']].map(function (o) {
         return '<button type="button" data-vis="' + o[0] + '" aria-pressed="' + (S.vis === o[0]) + '">' + o[1] + '</button>';
@@ -258,6 +263,36 @@
     var canDelete = !S.isNew && view.role >= ROLE_OWNER;
     return h + '</div><div class="efoot">' + (canDelete ? '<button type="button" class="btn danger" data-del><i class="fa-solid fa-trash"></i> Delete</button>' : '') +
       '<span class="sp"></span><button type="button" class="btn quiet" data-close>Cancel</button><button type="button" class="btn primary" data-save>Save</button></div>';
+  };
+
+  // ---- what happens in the sky ----
+  Drawer.prototype._skyHTML = function () {
+    return Chronicle.calendarEventSky.html(this.state.sky, this.cal.moons || []);
+  };
+  // Draws the section again after a change, keeping focus where it was.
+  Drawer.prototype._skyChanged = function (focusSel) {
+    var box = $('#cal5-edSky', this.el);
+    box.innerHTML = this._skyHTML();
+    var f = focusSel && $(focusSel, box);
+    if (f) f.focus({ preventScroll: true });
+  };
+  Drawer.prototype._skyField = function (t) {
+    var S = this.state, Sky = Chronicle.calendarEventSky;
+    if (t.id === 'cal5-skyT') {
+      // An event that repeats by a moon is most likely about that moon.
+      var by = S.rep.type === 'rule' && S.rule && S.rule.form ? S.rule.form.conds.filter(function (c) { return c.k === 'moon'; })[0] : null;
+      Sky.setType(S.sky, t.value, this.cal.moons || [], by ? +by.moon : null);
+      this._skyChanged('#cal5-skyT');
+    } else {
+      Sky.set(S.sky, t.dataset.skyf, t.value);
+      this._skyChanged('[data-skyf="' + t.dataset.skyf + '"]');
+    }
+  };
+  Drawer.prototype._skyClick = function (t) {
+    var Sky = Chronicle.calendarEventSky, key = t.dataset.sky, v = t.dataset.v;
+    if (key === 'moon') Sky.toggleMoon(this.state.sky, +v);
+    else Sky.set(this.state.sky, key, v);
+    this._skyChanged('[data-sky="' + key + '"][data-v="' + v + '"]');
   };
 
   // ---- repeating by a rule ----
@@ -698,6 +733,11 @@
     body.recurrence_end_year = until ? until.y : null;
     body.recurrence_end_month = until ? until.m : null;
     body.recurrence_end_day = until ? until.d : null;
+    if (S.sky) {
+      var Sky = Chronicle.calendarEventSky, wrong = Sky.validate(S.sky, cal.moons || []), sky = Sky.toPayload(S.sky);
+      if (wrong) { this._fail(wrong, $('#cal5-skyT', this.el)); return null; }
+      if (sky !== undefined) body.payload = sky;
+    }
     if (view.canAuthorDmOnly) {
       body.visibility = S.vis;
       body.announced = S.announced || null;
@@ -780,6 +820,7 @@
         $('#cal5-' + p + 'D', el).innerHTML = self._dayOptions(y, +t.value, 1);
       }
       if (t.id === 'cal5-edRep') { self._repeatChosen(t.value); return; }
+      if (t.id === 'cal5-skyT' || (t.dataset && t.dataset.skyf)) { self._skyField(t); return; }
       if (t.dataset && (t.dataset.f || t.dataset.rf)) self._ruleFieldChanged(t);
       if (S.rep.type === 'rule' && /^cal5-(es|eu)[MDY]$/.test(t.id)) self._schedulePreview();
     });
@@ -800,6 +841,7 @@
       else if (t.hasAttribute('data-del')) self._delete(t);
       else if (t.hasAttribute('data-kind')) { S.kindId = t.dataset.kind === '' ? null : +t.dataset.kind; press('[data-kind]'); }
       else if (t.hasAttribute('data-vis')) { S.vis = t.dataset.vis; press('[data-vis]'); }
+      else if (t.hasAttribute('data-sky')) self._skyClick(t);
       else if (t.hasAttribute('data-ann')) { S.announced = t.dataset.ann; press('[data-ann]'); }
       else if (t.dataset.e === 'allday') {
         S.allDay = !S.allDay;

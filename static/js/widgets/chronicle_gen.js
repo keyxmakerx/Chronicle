@@ -223,6 +223,18 @@ function fill(tpl, vars) {
 /* ── Colour ── */
 /* Colours are stored as short oklch() strings: Chronicle's old colour columns were VARCHAR(20), and
    "oklch(0.62 0.13 245)" is exactly 20 characters, so lightness and chroma keep two decimals and hue none. */
+/* An 'oklch(L C H)' colour as #rrggbb, the only form a stored calendar keeps (an import turns any other
+   into grey). Anything else comes back as it was. */
+function hexColor(c) {
+  var m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(c || '');
+  if (!m) return c;
+  var L = +m[1], a = m[2] * Math.cos(m[3] * Math.PI / 180), b = m[2] * Math.sin(m[3] * Math.PI / 180);
+  var l = Math.pow(L + 0.3963377774 * a + 0.2158037573 * b, 3), n = Math.pow(L - 0.1055613458 * a - 0.0638541728 * b, 3), s = Math.pow(L - 0.0894841775 * a - 1.2914855480 * b, 3);
+  return '#' + [4.0767416621 * l - 3.3077115913 * n + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * n - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * n + 1.7076147010 * s].map(function (v) {
+    v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    return ('0' + Math.round(clamp(v, 0, 1) * 255).toString(16)).slice(-2);
+  }).join('');
+}
 function oklch(L, C, H) { return 'oklch(' + clamp(L, 0, 1).toFixed(2) + ' ' + clamp(C, 0, 0.37).toFixed(2) + ' ' + Math.round(mod(H, 360)) + ')'; }
 function hexToRgb(hex) {
   var h = String(hex).replace('#', '');
@@ -4881,6 +4893,7 @@ function makeEvent(cal, abs, f) {
   return ev;
 }
 
+var SEASON_TURNS = { winterSolstice: 1, summerSolstice: 1, springEquinox: 1, autumnEquinox: 1 };
 function runEvents(opts) {
   var cats = categoriesOf(opts), mine = eventKindsOf(opts, cats);
   var recipe = resolveRecipe('events', opts.recipe, opts), cal = makeCal(opts.calendar), seed = seedOf(opts), mk = recipe.makes, dt = recipe.details;
@@ -4926,11 +4939,20 @@ function runEvents(opts) {
   }
   if (mk.remembrance !== 'off') fests.push({ anchor: 'remembrance', date: cal.fromAbs(cal.absOf(an.autumnEquinox) + Math.round(cal.refYearLength * 0.14)), lead: 'the dark half of the year' });
   var freqGate = function (key, kindMk) { return makeRng(seed, 'ev-fest-gate', key).chance(Math.min(1, freqMult(kindMk) + 0.35)); };
+  // A festival the calendar itself keeps near a turn of the year is that turn's feast: its own name, day
+  // and words are used, whatever the recipe's odds, and no second one is invented beside it.
+  (cal.raw.festivals || []).forEach(function (own) {
+    if (!own || !own.name || !cal.valid(refYear, own.month, own.day) || cal.isIntercalary(own.month)) return;
+    var fa = cal.abs(refYear, own.month, own.day), best = null;
+    fests.forEach(function (f) { var n = Math.abs(cal.absOf(f.date) - fa), dd = Math.min(n, cal.refYearLength - n); if (dd <= 20 && !f.own && SEASON_TURNS[f.anchor] && (!best || dd < best.dd)) best = { f: f, dd: dd }; });
+    if (best) { best.f.own = own; best.f.date = { year: refYear, month: own.month, day: own.day }; }
+  });
   // Where the calendar already has a festival day between months close to a turn of the year, that day
   // is the festival: it takes the occasion's customs and no second feast is invented beside it.
   var feastDays = cal.months.filter(function (M) { return M.intercalary && M.days >= 1 && M.days <= 5; });
   feastDays.forEach(function (M) { M.anchor = null; });
   if (mk['festival-days'] !== 'off') fests = fests.filter(function (f) {
+    if (f.own) return true;
     var fa = cal.absOf(f.date), best = null;
     feastDays.forEach(function (M) { var ma = cal.abs(refYear, M.index, 1), dd = Math.min(Math.abs(ma - fa), cal.refYearLength - Math.abs(ma - fa)); if (dd <= 20 && !M.anchor && (!best || dd < best.dd)) best = { M: M, dd: dd }; });
     if (best) { best.M.anchor = f.anchor; return false; }
@@ -4940,13 +4962,13 @@ function runEvents(opts) {
     var d = f.date;
     if (cal.isIntercalary(d.month)) { var nxt = cal.fromAbs(regularDay(cal, cal.absOf(d))); d = nxt; }
     var kindMk = f.anchor === 'harvest' ? mk.harvest : f.anchor === 'remembrance' ? mk.remembrance : mk['season-festivals'];
-    if (!freqGate(f.anchor, kindMk)) return;
+    if (!f.own && !freqGate(f.anchor, kindMk)) return;
     while (festivalDays[d.month * 10000 + d.day]) d = cal.fromAbs(cal.absOf(d) + 2);
     festivalDays[d.month * 10000 + d.day] = 1;
     var t = firstIn(d.month, d.day);
     if (t == null || nearLocked('festival', t, 1)) return;
     var r = makeRng(seed, 'ev-fest', f.anchor);
-    var name = nameFestival(td, r, f.anchor, { moon: scope.moons[0] ? scope.moons[0].name : 'the moon' }, used);
+    var name = f.own ? take(used, f.own.name) : nameFestival(td, r, f.anchor, { moon: scope.moons[0] ? scope.moons[0].name : 'the moon' }, used);
     events.push(makeEvent(cal, t, { key: makeKey('ev', seed, 'fest', f.anchor), kind: 'festival', anchor: f.anchor, category: 'festival', repeat: 'yearly', recipeId: rid,
       name: name, brief: cap(f.lead) + '. ' + custom(t, r, f.anchor) }));
   });
@@ -5605,8 +5627,8 @@ var CAL_TEMPLATES = {
 var CAL_YEAR = { pastoral: [1100, 1600], nautical: [300, 700], dwarven: [3000, 5000], elven: [200, 900], desert: [800, 1500], imperial: [600, 1300], fey: [60, 400], grim: [900, 1400] };
 var SEASON_COLOURS = { winter: 'oklch(0.65 0.05 240)', spring: 'oklch(0.65 0.10 140)', summer: 'oklch(0.72 0.12 85)', autumn: 'oklch(0.58 0.12 40)', wet: 'oklch(0.60 0.10 205)', dry: 'oklch(0.70 0.10 80)' };
 var EXPORT_KEYS = {
-  calendar: 'name description mode epoch_name current_year current_month current_day current_hour current_minute hours_per_day minutes_per_hour seconds_per_minute leap_year_every leap_year_offset tracks_real_time real_time_zone month_starts_new_week months weekdays moons seasons eras cycles festivals weather',
-  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color hidden_from_players',
+  calendar: 'name description mode epoch_name current_year current_month current_day current_hour current_minute hours_per_day minutes_per_hour seconds_per_minute leap_year_every leap_year_offset tracks_real_time real_time_zone month_starts_new_week months weekdays moons seasons eras cycles festivals weather sun',
+  month: 'name days sort_order is_intercalary leap_year_days', weekday: 'name sort_order is_rest_day', moon: 'name cycle_days phase_offset color hidden_from_players ref',
   season: 'name start_month start_day end_month end_day description color weather_effect', era: 'name start_year end_year description color sort_order',
   festival: 'name month day after_month description color icon sort_order'
 };
@@ -5687,7 +5709,8 @@ function runCalendarGen(opts) {
     leapEvery = r.chance(0.5) ? r.int(4, 8) : 0; leapMonth = months.length - 1;
   } else if (tpl === 'lunar') {
     for (i = 0; i < 12; i++) months.push({ days: i % 2 === 0 ? 30 : 29 });
-    months.push({ days: 0, leapOnly: 30 });
+    // No month may be empty, so it is a single day between leap years.
+    months.push({ days: 1, leapOnly: 30 });
     week = r.pick([7, 7, 8]); rest = [week - 1];
     leapEvery = 3; leapMonth = months.length - 1;
   } else {
@@ -5714,7 +5737,7 @@ function runCalendarGen(opts) {
   leapMonth = clamp(leapMonth, 0, months.length - 1);
 
   // A draft calendar, to find each month's season before naming it.
-  var draft = { name: 'draft', months: months.map(function (m, k) { return { name: 'M' + k, days: m.leapOnly ? 0 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly || 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }), weekdays: [] };
+  var draft = { name: 'draft', months: months.map(function (m, k) { return { name: 'M' + k, days: m.leapOnly ? 1 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly ? m.leapOnly - 1 : 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }), weekdays: [] };
   var nSeasons = mk.seasons;
   var seasonTypes = nSeasons === 2 ? (dt.theme === 'desert' || tpl === 'wild' && r.chance(0.3) ? ['wet', 'dry'] : ['summer', 'winter']) : null;
   var plan = nSeasons ? seasonPlan(nSeasons, seasonTypes || []) : [];
@@ -5762,7 +5785,7 @@ function runCalendarGen(opts) {
     current_year: year, current_month: 1, current_day: 1, current_hour: 0, current_minute: 0,
     hours_per_day: 24, minutes_per_hour: 60, seconds_per_minute: 60,
     leap_year_every: leapEvery, leap_year_offset: leapOffset, tracks_real_time: false,
-    months: months.map(function (m, k) { return { name: monthNames[k], days: m.leapOnly ? 0 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly || 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }),
+    months: months.map(function (m, k) { return { name: monthNames[k], days: m.leapOnly ? 1 : m.days, sort_order: k, is_intercalary: !!m.intercalary, leap_year_days: (m.leapOnly ? m.leapOnly - 1 : 0) + (leapEvery && k === leapMonth && !m.leapOnly ? 1 : 0) }; }),
     weekdays: wdNames.map(function (n, k) { return { name: n, sort_order: k, is_rest_day: rest.indexOf(k) >= 0 }; }),
     moons: moonRes.moons.map(function (m) { return { name: m.name, cycle_days: m.cycle_days, phase_offset: m.phase_offset, color: m.color }; }),
     seasons: seasonsOut.map(function (s) { return { name: s.name, start_month: s.start_month, start_day: s.start_day, end_month: s.end_month, end_day: s.end_day, color: s.color }; }),
@@ -5780,6 +5803,7 @@ function runCalendarGen(opts) {
     });
     if (fests.length) cal.festivals = fests;
   }
+  [cal.seasons, cal.eras].forEach(function (l) { l.forEach(function (o) { o.color = hexColor(o.color); }); });
   var preset = { format: 'chronicle-calendar-v1', version: 2, calendar: cal };
   var check = validatePreset(preset);
   var reg = cal.months.filter(function (m) { return !m.is_intercalary && m.days > 0; }), feasts = cal.months.filter(function (m) { return m.is_intercalary; });
@@ -5787,7 +5811,7 @@ function runCalendarGen(opts) {
   var summary = calName + ', ' + CAL_TEMPLATES[tpl].phrase + ' in ' + withArticle(THEMES[dt.theme].label.toLowerCase()) + ' voice: ' + count(reg.length, 'month') + ' (' + monthLengths(reg) + ')' +
     (feasts.length ? ' and ' + count(feasts.length, 'festival day') + ' between them (' + joinList(feasts.map(function (m) { return m.name; })) + ')' : '') + ', ' + yl + ' days in a common year. Weeks of ' + numWord(week) + ' days' +
     (rest.length ? ' with ' + joinList(rest.map(function (k) { return cal.weekdays[k].name; })) + ' to rest' : '') + '. ' +
-    (leapEvery ? 'Every ' + ordWord(leapEvery) + ' year is a leap year, adding ' + (months[leapMonth].leapOnly ? 'the whole of ' + cal.months[leapMonth].name : 'a day to ' + cal.months[leapMonth].name) + '. ' : 'No leap years. ') +
+    (leapEvery ? 'Every ' + ordWord(leapEvery) + ' year is a leap year, ' + (months[leapMonth].leapOnly ? 'when ' + cal.months[leapMonth].name + ' runs ' + months[leapMonth].leapOnly + ' days instead of one' : 'adding a day to ' + cal.months[leapMonth].name) + '. ' : 'No leap years. ') +
     (cal.seasons.length ? cap(count(cal.seasons.length, 'season')) + ': ' + joinList(cal.seasons.map(function (s) { return s.name; })) + '. ' : '') +
     (cal.moons.length ? (cal.moons.length === 1 ? 'One moon, ' + cal.moons[0].name + ', full every ' + cal.moons[0].cycle_days + ' days' : cap(numWord(cal.moons.length)) + ' moons: ' + joinList(cal.moons.map(function (m) { return m.name + ' (' + m.cycle_days + ' days)'; }))) + '. ' : '') +
     'The year is ' + year + ' ' + epoch + ', counted from ' + eraName + '. ' + (check.ok ? 'It matches the shape of Chronicle’s presets.' : 'It does not yet match the preset shape: ' + check.errors[0].message);
@@ -5911,6 +5935,7 @@ function runCalendarFromSky(opts) {
     });
     if (fests.length) cal.festivals = fests;
   }
+  [cal.seasons, cal.eras].forEach(function (l) { l.forEach(function (o) { o.color = hexColor(o.color); }); });
   var preset = { format: 'chronicle-calendar-v1', version: 2, calendar: cal };
   var check = validatePreset(preset);
   var reg = cal.months.filter(function (m) { return !m.is_intercalary; }), feasts = cal.months.filter(function (m) { return m.is_intercalary; });
@@ -6165,7 +6190,7 @@ var API = {
   run: run,
   randomSeed: randomSeed,
   generators: generatorList(),
-  cal: { from: makeCal, scope: function (calendar, scope) { var c = makeCal(calendar); var s = resolveScope(c, scope); return { days: s.days.map(c.fromAbs), label: s.label, kind: s.kind }; }, validatePreset: validatePreset, toPreset: toPreset },
+  cal: { from: makeCal, scope: function (calendar, scope) { var c = makeCal(calendar); var s = resolveScope(c, scope); return { days: s.days.map(c.fromAbs), label: s.label, kind: s.kind }; }, validatePreset: validatePreset, toPreset: toPreset, hexColor: hexColor },
   recipes: {
     builtIn: function (generatorId) { return ownKeys(BUILTIN_RECIPES).filter(function (k) { return !generatorId || BUILTIN_RECIPES[k].generator === generatorId; }).map(function (k) { return clone(BUILTIN_RECIPES[k]); }); },
     get: function (id) { return BUILTIN_RECIPES[id] ? clone(BUILTIN_RECIPES[id]) : null; },

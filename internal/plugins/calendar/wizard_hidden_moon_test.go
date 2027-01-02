@@ -200,11 +200,12 @@ type wizardHiddenMoonRig struct {
 	months  []Month
 	events  []Event
 	reveals *memReveals
+	weather *fakeWeatherRepo
 }
 
 func newWizardHiddenMoonRig(t *testing.T, failing bool) (*wizardHiddenMoonRig, *echo.Echo) {
 	t.Helper()
-	rig := &wizardHiddenMoonRig{reveals: &memReveals{failing: failing}}
+	rig := &wizardHiddenMoonRig{reveals: &memReveals{failing: failing}, weather: &fakeWeatherRepo{}}
 	calRepo := &fakeCalendarRepo{
 		createFn: func(_ context.Context, cal *Calendar) error {
 			rig.created++
@@ -247,7 +248,7 @@ func newWizardHiddenMoonRig(t *testing.T, failing bool) (*wizardHiddenMoonRig, *
 			return out, nil
 		},
 	}
-	svc := NewCalendarService(calRepo, evRepo, &fakeEventKindRepo{}, &fakeWeatherRepo{})
+	svc := NewCalendarService(calRepo, evRepo, &fakeEventKindRepo{}, rig.weather)
 	svc.(*calendarService).SetMoonRevealRepository(rig.reveals)
 	e := echo.New()
 	e.Use(emw.Recover())

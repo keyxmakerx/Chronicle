@@ -323,6 +323,9 @@ templ wizardReviewBody(campaignID, source, presetName, importJSON, csrfToken, ba
 					<input class="calv5-inp" type="text" name="name" value={ ir.CalendarName } required maxlength="120"/>
 				</label>
 				@wizardDateFields(ir)
+				if source == "generate" && ir.Today.Year != 0 && (ir.FirstYear != nil || len(ir.Events) > 0) {
+					<p class="calv5-wz-lead" style="margin-top:8px">{ fmt.Sprintf("The first year was made for %d and stays there if you pick another.", ir.Today.Year) }</p>
+				}
 			</div>
 			<div>
 				@wizardStructureSummary(ir)
@@ -403,7 +406,13 @@ templ wizardStructureSummary(ir *ImportResult) {
 		<div class="calv5-rgrp">
 			<h4>Events</h4>
 			<ul>
-				<li><b>{ fmt.Sprintf("%d", len(ir.Events)) }</b> carried over</li>
+				<li><b>{ fmt.Sprintf("%d", len(ir.Events)) }</b> { nounFor(len(ir.Events), "event", "events") }</li>
+				if n := len(ir.Festivals); n > 0 {
+					<li><b>{ fmt.Sprintf("%d", n) }</b> { nounFor(n, "yearly festival", "yearly festivals") }</li>
+				}
+				if ir.FirstYear != nil {
+					<li><b>{ fmt.Sprintf("%d", len(ir.FirstYear.Days)) }</b> days of weather</li>
+				}
 			</ul>
 		</div>
 	</div>

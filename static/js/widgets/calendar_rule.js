@@ -270,14 +270,21 @@
       if (extra) for (var k in extra) f[k] = extra[k];
       out.push({ id: id, label: label, form: f });
     }
-    var m0 = moons[0], mn = m0 ? m0.name : '';
     var wdA = Math.min(3, wl - 1), wdB = Math.min(5, wl - 1), wdC = Math.min(4, wl - 1);
-    if (m0) {
-      add('full-moon', 'Every full moon of ' + mn, [{ k: 'moon', ph: 'full', moon: m0.id }]);
-      add('new-moon', 'Every new moon of ' + mn, [{ k: 'moon', ph: 'new', moon: m0.id }]);
-      add('before-full', 'The day before every full moon of ' + mn, [{ k: 'moon', ph: 'full', moon: m0.id }], { shift: 1, dir: 'earlier' });
-      add('third-full', 'Every 3rd full moon of ' + mn, [{ k: 'moon', ph: 'full', moon: m0.id }], { every: 3 });
-      add('full-on-wd', 'A full moon of ' + mn + ' on a ' + wdName(env, wdB), [{ k: 'moon', ph: 'full', moon: m0.id }, { k: 'wd', wds: [wdB] }]);
+    // Every moon gets the same ready-made rules, the first one's under the
+    // plain ids and the others' with the moon's id after them.
+    moons.forEach(function (m, i) {
+      var mn = m.name, at = i ? '@' + m.id : '';
+      function full() { return { k: 'moon', ph: 'full', moon: m.id }; }
+      add('full-moon' + at, 'Every full moon of ' + mn, [full()]);
+      add('new-moon' + at, 'Every new moon of ' + mn, [{ k: 'moon', ph: 'new', moon: m.id }]);
+      add('before-full' + at, 'The day before every full moon of ' + mn, [full()], { shift: 1, dir: 'earlier' });
+      add('third-full' + at, 'Every 3rd full moon of ' + mn, [full()], { every: 3 });
+      add('full-on-wd' + at, 'A full moon of ' + mn + ' on a ' + wdName(env, wdB), [full(), { k: 'wd', wds: [wdB] }]);
+    });
+    if (moons.length > 1) {
+      add('full-together', 'When ' + moons[0].name + ' and ' + moons[1].name + ' are both full',
+        [{ k: 'moon', ph: 'full', moon: moons[0].id }, { k: 'moon', ph: 'full', moon: moons[1].id }]);
     }
     add('first-wd', 'The first ' + wdName(env, 0) + ' of every month', [{ k: 'nth', n: 1, wd: 0 }]);
     add('nth-wd', 'The 3rd ' + wdName(env, wdA) + ' of each month', [{ k: 'nth', n: 3, wd: wdA }]);

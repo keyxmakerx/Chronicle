@@ -419,3 +419,17 @@ func payloadKeepingMoons(payload *string, keep map[int]bool) *string {
 	s := string(out)
 	return &s
 }
+
+// payloadMoons is the moon ids a payload names, nil when it names none.
+func payloadMoons(payload *string) []int {
+	if payload == nil {
+		return nil
+	}
+	var p struct {
+		Moons []int `json:"moons"`
+	}
+	if json.Unmarshal([]byte(*payload), &p) != nil {
+		return nil
+	}
+	return p.Moons
+}

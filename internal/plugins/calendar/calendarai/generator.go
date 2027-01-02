@@ -541,6 +541,10 @@ func (k GeneratorKind) Apply(ctx context.Context, campaignID string, a Actor, r 
 		have := make(map[string]bool, len(existing))
 		for _, ex := range existing {
 			have[eventKey(ex.Name, ex.Year, ex.Month, ex.Day)] = true
+			// A yearly one already comes round in this year too.
+			if ex.IsRecurring && ex.RecurrenceType != nil && *ex.RecurrenceType == calendar.RecurrenceYearly && ex.Year < year {
+				have[eventKey(ex.Name, year, ex.Month, ex.Day)] = true
+			}
 		}
 		var failed, added, skipped int
 		for _, e := range evs {
