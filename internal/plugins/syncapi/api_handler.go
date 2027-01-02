@@ -75,6 +75,7 @@ type APIHandler struct {
 	cutscenes            *CutsceneAPIHandler
 	vendoredAssets       *VendoredAssetsHandler
 	homebrewAsks         *HomebrewAskAPIHandler
+	heroRequests         *HeroRequestAPIHandler
 	trackersBoard        *TrackersBoardAPIHandler
 	rollTables           *RollTablesAPIHandler
 	decks                *DecksAPIHandler
