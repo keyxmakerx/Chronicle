@@ -4881,6 +4881,7 @@ function makeEvent(cal, abs, f) {
   return ev;
 }
 
+var SEASON_TURNS = { winterSolstice: 1, summerSolstice: 1, springEquinox: 1, autumnEquinox: 1 };
 function runEvents(opts) {
   var cats = categoriesOf(opts), mine = eventKindsOf(opts, cats);
   var recipe = resolveRecipe('events', opts.recipe, opts), cal = makeCal(opts.calendar), seed = seedOf(opts), mk = recipe.makes, dt = recipe.details;
@@ -4926,11 +4927,20 @@ function runEvents(opts) {
   }
   if (mk.remembrance !== 'off') fests.push({ anchor: 'remembrance', date: cal.fromAbs(cal.absOf(an.autumnEquinox) + Math.round(cal.refYearLength * 0.14)), lead: 'the dark half of the year' });
   var freqGate = function (key, kindMk) { return makeRng(seed, 'ev-fest-gate', key).chance(Math.min(1, freqMult(kindMk) + 0.35)); };
+  // A festival the calendar itself keeps near a turn of the year is that turn's feast: its own name, day
+  // and words are used, whatever the recipe's odds, and no second one is invented beside it.
+  (cal.raw.festivals || []).forEach(function (own) {
+    if (!own || !own.name || !cal.valid(refYear, own.month, own.day) || cal.isIntercalary(own.month)) return;
+    var fa = cal.abs(refYear, own.month, own.day), best = null;
+    fests.forEach(function (f) { var n = Math.abs(cal.absOf(f.date) - fa), dd = Math.min(n, cal.refYearLength - n); if (dd <= 20 && !f.own && SEASON_TURNS[f.anchor] && (!best || dd < best.dd)) best = { f: f, dd: dd }; });
+    if (best) { best.f.own = own; best.f.date = { year: refYear, month: own.month, day: own.day }; }
+  });
   // Where the calendar already has a festival day between months close to a turn of the year, that day
   // is the festival: it takes the occasion's customs and no second feast is invented beside it.
   var feastDays = cal.months.filter(function (M) { return M.intercalary && M.days >= 1 && M.days <= 5; });
   feastDays.forEach(function (M) { M.anchor = null; });
   if (mk['festival-days'] !== 'off') fests = fests.filter(function (f) {
+    if (f.own) return true;
     var fa = cal.absOf(f.date), best = null;
     feastDays.forEach(function (M) { var ma = cal.abs(refYear, M.index, 1), dd = Math.min(Math.abs(ma - fa), cal.refYearLength - Math.abs(ma - fa)); if (dd <= 20 && !M.anchor && (!best || dd < best.dd)) best = { M: M, dd: dd }; });
     if (best) { best.M.anchor = f.anchor; return false; }
@@ -4940,13 +4950,13 @@ function runEvents(opts) {
     var d = f.date;
     if (cal.isIntercalary(d.month)) { var nxt = cal.fromAbs(regularDay(cal, cal.absOf(d))); d = nxt; }
     var kindMk = f.anchor === 'harvest' ? mk.harvest : f.anchor === 'remembrance' ? mk.remembrance : mk['season-festivals'];
-    if (!freqGate(f.anchor, kindMk)) return;
+    if (!f.own && !freqGate(f.anchor, kindMk)) return;
     while (festivalDays[d.month * 10000 + d.day]) d = cal.fromAbs(cal.absOf(d) + 2);
     festivalDays[d.month * 10000 + d.day] = 1;
     var t = firstIn(d.month, d.day);
     if (t == null || nearLocked('festival', t, 1)) return;
     var r = makeRng(seed, 'ev-fest', f.anchor);
-    var name = nameFestival(td, r, f.anchor, { moon: scope.moons[0] ? scope.moons[0].name : 'the moon' }, used);
+    var name = f.own ? take(used, f.own.name) : nameFestival(td, r, f.anchor, { moon: scope.moons[0] ? scope.moons[0].name : 'the moon' }, used);
     events.push(makeEvent(cal, t, { key: makeKey('ev', seed, 'fest', f.anchor), kind: 'festival', anchor: f.anchor, category: 'festival', repeat: 'yearly', recipeId: rid,
       name: name, brief: cap(f.lead) + '. ' + custom(t, r, f.anchor) }));
   });
