@@ -61,6 +61,7 @@ func RegisterAppRoutes(g *echo.Group, h *Handler) {
 	g.POST("/level-ups/:lid/later", h.LaterLevelUp)
 
 	g.GET("/player-screen", h.ShowPlayerApp, requirePlayers)
+	g.GET("/player-screen/card/:card", h.ShowPlayerCard, requirePlayers)
 	g.GET("/player-screen/notes", h.ShowPlayerNote, requirePlayers)
 	g.PUT("/player-screen/notes", h.SavePlayerNote, requirePlayers)
 }

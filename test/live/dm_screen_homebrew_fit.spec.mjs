@@ -11,7 +11,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -74,13 +74,13 @@ test('on a computer the Homebrew card fits the screen column', async () => {
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.locator('.dms-rail [data-dms-open="homebrew"]').click();
+  await screenCard(page, 'homebrew');
   await assertFits(page);
   await pictures(page, 'desk', page.locator('.dms-dock'));
   owner.assertClean();
 });
 
-test('on a phone the Homebrew line unfolds to a card that fits', async () => {
+test('on a phone the Homebrew card fits the page', async () => {
   const owner = await person({ tag: 'dmhp', name: 'Mara Vell', context: PHONE });
   const cid = await seed(owner, 'Saltreach brew phone');
   const { page } = owner;
@@ -90,7 +90,7 @@ test('on a phone the Homebrew line unfolds to a card that fits', async () => {
   await page.locator('#tb-shelf').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);
   await page.locator('#tb-shelf .tb-tool', { hasText: 'Screen' }).tap();
-  await page.locator('[data-dms-sec="homebrew"] [data-dms-fold]').tap();
+  await screenCard(page, 'homebrew');
   await assertFits(page);
   await page.locator('[data-dms-sec="homebrew"]').scrollIntoViewIfNeeded();
   await pictures(page, 'phone', page.locator('[data-dms-sec="homebrew"]'));

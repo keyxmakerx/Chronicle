@@ -53,7 +53,6 @@ templ Panel(v *View, csrf string) {
 			</div>
 			<div class="dms-colhead">
 				<span class="dms-count" data-dms-count></span>
-				@trySizes(v.Framed)
 				<button type="button" class="dms-quiet" data-dms-closeall>Close all</button>
 			</div>
 			<div class="dms-strip">
@@ -82,15 +81,6 @@ templ Panel(v *View, csrf string) {
 			</div>
 		</div>
 	</div>
-}
-
-// trySizes turns the new screen on: the bar, the side and the full screen
-// (dm_sizes.js). It is each person's own choice in their browser, and the new
-// screen has its own way back. A frame has one size, so it has no button.
-templ trySizes(framed bool) {
-	if !framed {
-		<button type="button" class="dms-quiet dms-try" data-dms-try>Try the new screen</button>
-	}
 }
 
 // worldAttrs carries the date for the new screen's faces, which the world card

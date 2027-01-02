@@ -267,6 +267,10 @@ type Sources struct {
 	// PlayerParty and PlayerNotes feed the players' screen only.
 	PlayerParty PlayerPartySource
 	PlayerNotes PlayerNotesSource
+	// PlayerFight and PlayerTrackers feed its Turn order and Trackers cards;
+	// nil leaves the card out.
+	PlayerFight    PlayerFightSource
+	PlayerTrackers PlayerTrackersSource
 
 	// Board and Adventures together feed the Adventures tab; with either
 	// missing (the table failed to migrate) the tab is left out.
@@ -301,4 +305,16 @@ type Sources struct {
 	// LevelUpPublisher puts a ready level-up on its player's screen. Nil: the
 	// level-up is stored and the player finds it on the hero's page.
 	LevelUpPublisher LevelUpPublisher
+}
+
+// PlayerFightSource reads the running fight as a player may see it; nil when
+// no fight is on. It filters: nothing here is narrowed again.
+type PlayerFightSource interface {
+	PlayerFight(ctx context.Context, campaignID string, v Viewer) (*FightView, error)
+}
+
+// PlayerTrackersSource lists the trackers this player may see, already
+// filtered.
+type PlayerTrackersSource interface {
+	PlayerTrackers(ctx context.Context, campaignID string, v Viewer) ([]TrackerLine, error)
 }

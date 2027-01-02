@@ -11,7 +11,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, addMember, enableAddons, answerAsk, done, picture, BASE } from './_live.mjs';
+import { person, newCampaign, newPage, addMember, enableAddons, answerAsk, done, picture, BASE, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -191,7 +191,7 @@ test('a hero thread nudges the Director, and its player reads only their own wor
     await page.waitForFunction(() => !!document.querySelector('[data-dms-toggle]'));
     if (!(await page.locator('.dms-dock').isVisible())) await page.evaluate(() => document.querySelector('[data-dms-toggle]').click());
     await page.locator('.dms-dock').waitFor({ state: 'visible' });
-    await page.evaluate(() => { const b = document.querySelector('[data-dms-open="party"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+    await screenCard(page, 'party');
     const lead = page.locator('[data-dms-sec="party"] .sth-lead').first();
     await lead.waitFor({ state: 'visible' });
     return lead;

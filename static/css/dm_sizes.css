@@ -1,7 +1,6 @@
 /* The new DM Screen and players' screen (dm_sizes.js): a bar, a side panel
-   that can sit loose, and a full screen. Loaded only for a person who chose
-   it. Every rule is under [data-dmz], so taking the attribute off gives the
-   docked screen back untouched.
+   that can sit loose, and a full screen. Every rule is under [data-dmz], so
+   taking the attribute off gives the docked screen back untouched.
 
    The colours are the dock's own (--dms-* in input.css), so the bar and the
    side follow the site's style and the campaign's kit. The full screen is
@@ -179,7 +178,7 @@ html[data-dmz="bar"]:has(.dms-dock[data-dmz-face="turns"][data-dmz-tight]:not([d
 .dms-dock[data-dmz="win"] { top: var(--dmz-y, 84px); left: var(--dmz-x, 60vw); right: auto; bottom: auto; width: 328px; height: min(640px, calc(100vh - var(--dmz-y, 84px) - 16px)); z-index: calc(var(--z-tab, 49) - 1); background: var(--surface-raised); border: 1px solid var(--surface-border); border-radius: var(--dms-r); box-shadow: var(--elev-dragged); }
 .dms-dock[data-dmz="win"] .dmz-head { border-radius: var(--dms-r) var(--dms-r) 0 0; }
 .dms-dock[data-dmz-home] { outline: 2px dashed var(--dms-acc); outline-offset: 3px; }
-:is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"]) :is(.dmz-left, .dmz-mid, .dmz-tabs, .dmz-right) { display: none; }
+:is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"], .dms-dock[data-dmz="phone"]) :is(.dmz-left, .dmz-mid, .dmz-tabs, .dmz-right) { display: none; }
 .dmz-head { position: relative; flex: none; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; min-height: 104px; padding: 10px 14px; overflow: hidden; color: #fff; background: linear-gradient(#171b2e, #3c4058); }
 :is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"]) .dmz-head { cursor: grab; touch-action: none; }
 html.dmz-dragging, html.dmz-dragging * { cursor: grabbing !important; user-select: none !important; }
@@ -196,8 +195,8 @@ html.dmz-dragging, html.dmz-dragging * { cursor: grabbing !important; user-selec
 .dmz-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .dmz > .dmz-steps { flex: none; padding: 9px 14px; border-bottom: 1px solid var(--surface-border); }
 .dmz-steps .dmz-steps { padding: 0; border: 0; }
-:is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"]) .dmz-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-:is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"]) .dmz-main { border-bottom: 1px solid var(--surface-border); }
+:is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"], .dms-dock[data-dmz="phone"]) .dmz-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+:is(.dms-dock[data-dmz="side"], .dms-dock[data-dmz="win"], .dms-dock[data-dmz="phone"]) .dmz-main { border-bottom: 1px solid var(--surface-border); }
 .dmz-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 37px; padding: 0 12px 0 14px; text-align: left; border-bottom: 1px solid var(--surface-border) !important; }
 .dmz-row:hover, .dmz-row[aria-expanded="true"] { background: var(--surface-alt); }
 .dmz-row b { flex: none; font-weight: 600; }
@@ -277,7 +276,9 @@ html[data-dmz="full"] { overflow: hidden; }
 .dms-dock[data-dmz-full="dial"] .dmz-ring { position: absolute; inset: 0; }
 .dms-dock[data-dmz-full="dial"] .dmz-when b { font-size: calc(var(--d) * .092); text-wrap: balance; }
 .dms-dock[data-dmz-full="dial"] .dmz-say { max-width: calc(var(--d) * .82); }
-.dms-dock[data-dmz-full="dial"] .dmz-p { --dmz-f: clamp(52px, calc(var(--d) * .2), 88px); position: absolute; left: calc(50% + var(--x) * var(--d) * .69); top: calc(50% + var(--y) * var(--d) * .66); width: 120px; margin: calc(var(--dmz-f) / -2 - 12px) 0 0 -60px; }
+/* A face in the upper half is lifted by its own words, so they end above the
+   marks round the sky; below, the face itself is what comes nearest. */
+.dms-dock[data-dmz-full="dial"] .dmz-p { --dmz-f: clamp(52px, calc(var(--d) * .2), 88px); position: absolute; left: calc(50% + var(--x) * var(--d) * .735); top: calc(50% + var(--y) * var(--d) * .66); width: 120px; margin: calc(var(--dmz-f) / -2 - 12px + min(0, var(--y)) * (var(--dmz-f) * .6 + 30px)) 0 0 -60px; }
 .dms-dock[data-dmz-full="dial"] .is-many .dmz-p { --dmz-f: 48px; width: 84px; margin-left: -42px; font-size: .75rem !important; }
 
 /* Horizon: the sky across the top and the party standing along it. */
@@ -319,6 +320,20 @@ html[data-dmz="bar"] .rh-box { top: calc(var(--dms-top, 56px) + var(--dmz-h, 0px
 html[data-dmz="full"] .rh-box { top: auto; bottom: 20px; right: 50%; transform: translateX(50%); z-index: var(--z-popup, 50); }
 html[data-dmz="side"] .rh-box { right: 340px; }
 html[data-dmz="win"] .rh-box { right: 12px; }
+
+/* ---- A phone: the list over the whole page, and a card over the list ---- */
+.dms-dock[data-dmz="phone"] { left: 0; width: auto; max-width: none; background: var(--surface-raised); }
+.dms-dock[data-dmz="phone"] .dmz-head { min-height: 92px; }
+.dms-dock[data-dmz="phone"] .dmz-head .dmz-ic { width: 44px; height: 44px; font-size: 1rem; }
+.dms-dock[data-dmz="phone"] .dmz-row { min-height: 48px; }
+.dms-dock[data-dmz="phone"] .dmz-row > i { transform: rotate(180deg); }
+.dms-dock[data-dmz="phone"] .dmz-row.is-ed :is(.dmz-grip, .dmz-ic) { width: 44px; height: 44px; }
+.dms-dock[data-dmz="phone"] .dmz-steps .dmz-word { min-height: 32px; }
+.dms-dock[data-dmz="phone"] .dmz-addl .dmz-words .dmz-word { min-height: 44px; }
+.dms-dock[data-dmz="phone"] .dmz-pop { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+.dms-dock[data-dmz="phone"] .dmz-pop-h { min-height: 52px; }
+.dms-dock[data-dmz="phone"] .dmz-pop-h .dmz-ic { width: 44px; height: 44px; }
+html[data-dmz="phone"] .rh-box { top: auto; bottom: calc(var(--bottom-bar, 0px) + 12px); left: 12px; right: 12px; }
 
 @media (max-width: 1100px) {
   .dms-dock[data-dmz="full"][data-dmz-full] .dmz { overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }

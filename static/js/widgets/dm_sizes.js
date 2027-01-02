@@ -9,8 +9,8 @@
  * draws itself is the frame: the date over the sky, the bar's pieces, the
  * faces and the tools.
  *
- * dm_screen.js fetches this file only for a person who chose the new screen,
- * and takes the old one back if anything here throws (api.broke). destroy()
+ * dm_screen.js fetches this file when the screen is first out, and puts the
+ * old one in its place if anything here throws (api.broke). destroy()
  * must therefore undo everything: listeners, attributes on <html>, and every
  * card back in its column.
  *
@@ -26,19 +26,20 @@
   // 'hurt' is the hero with the least left; every other piece is a card.
   var TEMPLATES = {
     dm: [['At the table', ['world', 'hurt', 'fight', 'decks', 'tray', 'rules']], ['Between scenes', ['world', 'worldturn', 'mysteries', 'reveal', 'notes', 'adventures']]],
-    player: [['At the table', ['hero', 'hand', 'tray', 'rolls', 'rules']], ['Between scenes', ['hero', 'world', 'tonight', 'party', 'notes']]]
+    player: [['At the table', ['hero', 'fight', 'trackers', 'hand', 'tray', 'rolls', 'rules']], ['Between scenes', ['hero', 'world', 'tonight', 'party', 'notes']]]
   };
   var AUTO = {
     dm: ['world', 'hurt', 'fight', 'decks', 'tray', 'reveal', 'notes', 'rules', 'adventures', 'worldturn', 'mysteries', 'homebrew'],
-    player: ['hero', 'world', 'hand', 'tonight', 'tray', 'rolls', 'party', 'rules', 'notes']
+    player: ['hero', 'fight', 'world', 'hand', 'trackers', 'tonight', 'tray', 'rolls', 'party', 'rules', 'notes']
   };
+  var ON_SHEET = ['tonight', 'rolls', 'hand', 'dice', 'tray'];
   var AUTO_MAX = 6;
   // The full screen's own tabs; every other card is under More.
   var TABS = { dm: ['rules', 'decks', 'tray', 'notes'], player: ['rules', 'hand', 'tray', 'notes'] };
   // The Horizon's three sets of columns. A card named nowhere joins the last.
   var COLS = {
     dm: { now: [['fight'], ['reveal', 'notes'], ['rules'], ['worldturn']], play: [['decks'], ['tray']], world: [['world'], ['adventures'], ['mysteries'], ['party', 'homebrew']] },
-    player: { now: [['hero'], ['rules'], ['tonight'], ['notes']], play: [['hand'], ['tray'], ['rolls'], ['dice']], world: [['world'], ['party']] }
+    player: { now: [['hero', 'fight'], ['rules'], ['tonight', 'trackers'], ['notes']], play: [['hand'], ['tray'], ['rolls'], ['dice']], world: [['world'], ['party']] }
   };
   var SETS = [['now', 'Tonight'], ['play', 'Cards and dice'], ['world', 'The world']];
   // Short names for the bar and the tabs; a card not listed keeps its title.
@@ -163,11 +164,18 @@
 
     function save() { api.write(api.key, z); }
 
+    // A phone has one size, the list over the whole page; the size kept for a
+    // wider window waits. input.css and dm_sizes.css draw the same line.
+    var small = root.matchMedia('(max-width: 700px)');
+    function sizeNow() { return small.matches ? 'phone' : z.size; }
+
     // ---- What the cards say ------------------------------------------
 
     function have() {
       var r = api.root(), out = [];
       if (r) r.querySelectorAll('[data-dms-open]').forEach(function (b) { out.push(b.getAttribute('data-dms-open')); });
+      // A player's phone has these on the Table's sheet, at its foot.
+      if (api.player && html.hasAttribute('data-tt-sheet')) out = out.filter(function (id) { return ON_SHEET.indexOf(id) < 0; });
       return out;
     }
     function shownIds() { return ordered(have(), z.order).filter(function (id) { return z.hide.indexOf(id) < 0; }); }
@@ -179,7 +187,11 @@
     }
     function summary(id) {
       var f = id === 'fight' && fight();
-      if (f) return 'Round ' + f.round + ', ' + f.name;
+      if (f) {
+        // A player is told who is up; the fight has no name for them.
+        var up = api.player ? (f.lines.filter(function (l) { return l.now; })[0] || {}).name : f.name;
+        return 'Round ' + f.round + (up ? ', ' + up : '');
+      }
       var s = api.sectionEl(id), t = s && s.querySelector('.dms-sec-sum');
       return t ? t.textContent.trim() : '';
     }
@@ -240,9 +252,27 @@
       return (me ? [me] : []).concat(party());
     }
 
-    // fight is the running fight as the Fight card holds it, or null. Players
-    // have no such card, so they never get one here.
+    // turns is the fight as a player's own card was sent it: no numbers but
+    // the ones their heroes already show on this screen.
+    function turns() {
+      var s = api.sectionEl('fight'), b = s && s.querySelector('[data-pls-fight][data-on="true"]');
+      if (!b) return null;
+      var known = {}, me = mine(), pool = b.getAttribute('data-pool');
+      party().forEach(function (h) { known[h.id] = h; });
+      return {
+        name: 'The fight', round: b.getAttribute('data-round'), next: null,
+        pools: pool ? [[b.getAttribute('data-pool-label'), pool]] : [],
+        lines: Array.prototype.map.call(b.querySelectorAll('[data-pf-line]'), function (l) {
+          var name = l.getAttribute('data-name') || '', foe = l.getAttribute('data-foe') === 'true';
+          var h = foe ? {} : known[l.getAttribute('data-entity')] || (me && me.name === name ? me : {});
+          return { id: l.getAttribute('data-pf-line'), name: name, foe: foe, face: h.face || '', num: h.num || '', low: !!h.low, pct: h.pct === undefined ? null : h.pct, now: l.getAttribute('data-now') === 'true', done: l.getAttribute('data-done') === 'true', conds: h.conds || '' };
+        })
+      };
+    }
+
+    // fight is the running fight as the Fight card holds it, or null.
     function fight() {
+      if (api.player) return turns();
       var s = api.sectionEl('fight'), w = s && s.querySelector('.erun'), S = w && w._erun, H = root.EncounterRunHelpers;
       if (!S || !S.run || !H || (S.mode !== 'run' && S.mode !== 'sides')) return null;
       var run = S.run, known = {}, next = null;
@@ -273,15 +303,15 @@
 
     function tools() {
       function size(id, name) {
-        var is = z.size === id || (id === 'side' && z.size === 'win');
-        var words = id === 'side' && z.size === 'win' ? 'Put it back at the side' : name;
+        var is = sizeNow() === id || (id === 'side' && sizeNow() === 'win');
+        var words = id === 'side' && sizeNow() === 'win' ? 'Put it back at the side' : name;
         return '<button type="button" class="dmz-ic" data-z="size:' + id + '" aria-pressed="' + is + '" aria-label="' + words + '" title="' + words + '">' + GLYPH[id] + '</button>';
       }
-      var hand = C.raisedHand && !edit ? C.raisedHand.html('dmz-ic') : '';
+      var hand = C.raisedHand && !edit ? C.raisedHand.html('dmz-ic') : '', one = sizeNow() === 'phone';
       return hand +
-        (edit ? '<button type="button" class="dmz-ic" data-z="look" aria-pressed="' + (pop === 'look') + '" aria-label="Change the look" title="Change the look">' + fa('palette') + '</button>' : '') +
+        (edit && !one ? '<button type="button" class="dmz-ic" data-z="look" aria-pressed="' + (pop === 'look') + '" aria-label="Change the look" title="Change the look">' + fa('palette') + '</button>' : '') +
         '<button type="button" class="dmz-ic" data-z="edit" aria-pressed="' + edit + '" aria-label="' + (edit ? 'Done changing this screen' : 'Change this screen') + '" title="' + (edit ? 'Done' : 'Change this screen') + '">' + fa(edit ? 'check' : 'pencil') + '</button>' +
-        size('bar', 'As a bar') + size('side', 'At the side') + size('full', 'Full screen') +
+        (one ? '' : size('bar', 'As a bar') + size('side', 'At the side') + size('full', 'Full screen')) +
         '<button type="button" class="dmz-ic" data-dms-tuck aria-label="Fold the screen away" title="Fold away">' + fa('minus') + '</button>';
     }
 
@@ -342,8 +372,9 @@
       part('strip').innerHTML = '<div class="dmz-faces" data-part="faces"></div><div class="dmz-tools" data-part="bartools"></div>';
       part('head').innerHTML = '<div class="dmz-sky" data-part="sky" aria-hidden="true"></div><div data-part="when"></div><div class="dmz-tools" data-part="headtools"></div>';
       r.appendChild(frame);
-      // The Fight card's own widget holds the fight, so it starts with the
-      // screen rather than when the card is first opened.
+      // The Fight card's own widget holds the fight (a player's keeps their
+      // turn order fresh), so it starts with the screen rather than when the
+      // card is first opened.
       var f = api.sectionEl('fight');
       if (f && C.mountWidgets) C.mountWidgets(f);
     }
@@ -377,6 +408,9 @@
         if (id === 'hurt') return !api.player && !!low;
         if (id === 'world') return !!w && list.indexOf(id) >= 0;
         if (id === 'hero') return !!mine() && list.indexOf(id) >= 0;
+        // A player's empty cards wait in the list, not on the bar.
+        if (api.player && id === 'fight') return !!fight() && list.indexOf(id) >= 0;
+        if (api.player && id === 'trackers') return list.indexOf(id) >= 0 && !!api.sectionEl(id).querySelector('[data-pls-trackers] li');
         return list.indexOf(id) >= 0;
       };
     }
@@ -414,6 +448,7 @@
         '<div class="dmz-pools">' + f.pools.map(function (p) { return '<span>' + esc(p[0]) + ' <b>' + esc(p[1]) + '</b></span>'; }).join('') + '</div>' + goButton(f);
     }
     function goButton(f) {
+      if (api.player) return '';
       var words = f.next ? textOf(f.next) : 'Open the fight';
       return '<button type="button" class="dmz-go" data-z="' + (f.next ? 'next' : 'to:fight') + '">' + esc(words) + '</button>';
     }
@@ -476,7 +511,7 @@
       if (wide() && !edit) {
         [api.player ? 'hero' : 'party'].concat(z.pin).filter(seen).forEach(function (id) { out[id] = 'main'; });
       }
-      if (z.size === 'full') {
+      if (sizeNow() === 'full') {
         var on = list.filter(function (id) { return z.off.indexOf(id) < 0; });
         if (z.full === 'horizon') {
           var at = columns(who, on);
@@ -495,7 +530,7 @@
       if (isCard(pop) && !out[pop]) out[pop] = 'popb';
       return out;
     }
-    function wide() { return z.size === 'side' || z.size === 'win'; }
+    function wide() { var n = sizeNow(); return n === 'side' || n === 'win' || n === 'phone'; }
     function isCard(id) { return !!id && id !== 'edit' && id !== 'look' && id !== 'more'; }
 
     function place(list, at) {
@@ -503,7 +538,7 @@
         var s = api.sectionEl(id), box = at[id] ? part(at[id]) : null;
         if (!s) return;
         var off = s.querySelector('.dmz-off');
-        var key = box && ((edit && z.size === 'full' && at[id] !== 'right' && at[id] !== 'popb' && 'off') || (wide() && at[id] === 'main' && z.pin.indexOf(id) >= 0 && 'unpin'));
+        var key = box && ((edit && sizeNow() === 'full' && at[id] !== 'right' && at[id] !== 'popb' && 'off') || (wide() && at[id] === 'main' && z.pin.indexOf(id) >= 0 && 'unpin'));
         if (off && off.getAttribute('data-z') !== key + ':' + id) { off.remove(); off = null; }
         if (key && !off) {
           var say = key === 'off' ? 'Take ' + title(id) + ' off' : 'Back to the list';
@@ -573,12 +608,12 @@
 
     // moreHTML lists the cards that have no place of their own just now.
     function moreHTML(list, at) {
-      var l = z.size === 'bar' ? spare : z.size === 'full' ? at._more || [] : have().filter(function (id) { return list.indexOf(id) < 0; });
+      var l = sizeNow() === 'bar' ? spare : sizeNow() === 'full' ? at._more || [] : have().filter(function (id) { return list.indexOf(id) < 0; });
       return l.map(function (id) { return rowHTML('to', id); }).join('');
     }
 
     function foot() {
-      return '<div class="dmz-foot"><span class="dmz-hint">Only your own screen changes.</span><button type="button" class="dmz-word" data-z="old">Go back to the old screen</button></div>';
+      return '<div class="dmz-foot"><span class="dmz-hint">Only your own screen changes.</span></div>';
     }
 
     function lookHTML() {
@@ -597,26 +632,27 @@
       var r = api.root();
       if (!r) return;
       if (!frame || !r.contains(frame)) build(r);
-      if (html.getAttribute('data-dmz') !== z.size) { html.setAttribute('data-dmz', z.size); measure(); }
-      dock.setAttribute('data-dmz', z.size);
-      if (z.size === 'full') dock.setAttribute('data-dmz-full', z.full); else dock.removeAttribute('data-dmz-full');
+      var now = sizeNow();
+      if (html.getAttribute('data-dmz') !== now) { html.setAttribute('data-dmz', now); measure(); }
+      dock.setAttribute('data-dmz', now);
+      if (sizeNow() === 'full') dock.setAttribute('data-dmz-full', z.full); else dock.removeAttribute('data-dmz-full');
       dock.toggleAttribute('data-dmz-edit', edit);
       var list = shownIds();
       if (isCard(pop) && have().indexOf(pop) < 0) pop = popAt = null;
       var f = fight(), at = slots(list);
       dock.toggleAttribute('data-dmz-fight', !!f);
-      if (z.size === 'bar') drawBar(f);
+      if (sizeNow() === 'bar') drawBar(f);
       else {
-        put(part('when'), z.size === 'full' && z.full === 'dial' ? '' : when(world()) || '<div class="dmz-when"><b>' + (api.player ? 'My screen' : esc(gm()) + ' Screen') + '</b></div>');
+        put(part('when'), sizeNow() === 'full' && z.full === 'dial' ? '' : when(world()) || '<div class="dmz-when"><b>' + (api.player ? 'My screen' : esc(gm()) + ' Screen') + '</b></div>');
         put(part('headtools'), tools());
-        put(part('steps'), (z.size === 'full' && z.full === 'dial') || (edit && wide()) ? '' : steps());
-        put(part('rows'), z.size === 'full' ? '' : rows(list, at));
-        put(part('mid'), z.size === 'full' && z.full !== 'folding' ? mid(f) : z.size === 'full' && f ? '<div class="dmz-say is-line"><b>Round ' + f.round + '</b>' + goButton(f) + '</div>' : '');
-        put(part('tabs'), z.size === 'full' ? tabs(at) : '');
-        put(part('add'), z.size === 'full' && edit ? '<b>Add</b><div class="dmz-words">' + (z.off.filter(function (id) { return list.indexOf(id) >= 0; }).map(function (id) { return word('on:' + id, title(id)); }).join('') ||
-          '<span class="dmz-hint">Everything is here. Press × on what you don’t want.</span>') + '</div>' + word('old', 'Go back to the old screen') : '');
+        put(part('steps'), (sizeNow() === 'full' && z.full === 'dial') || (edit && wide()) ? '' : steps());
+        put(part('rows'), sizeNow() === 'full' ? '' : rows(list, at));
+        put(part('mid'), sizeNow() === 'full' && z.full !== 'folding' ? mid(f) : sizeNow() === 'full' && f ? '<div class="dmz-say is-line"><b>Round ' + f.round + '</b>' + goButton(f) + '</div>' : '');
+        put(part('tabs'), sizeNow() === 'full' ? tabs(at) : '');
+        put(part('add'), sizeNow() === 'full' && edit ? '<b>Add</b><div class="dmz-words">' + (z.off.filter(function (id) { return list.indexOf(id) >= 0; }).map(function (id) { return word('on:' + id, title(id)); }).join('') ||
+          '<span class="dmz-hint">Everything is here. Press × on what you don’t want.</span>') + '</div>' : '');
         part('tabs').setAttribute('role', 'tablist');
-        skyInto(z.size === 'full' && z.full === 'dial' ? part('disc') : part('sky'));
+        skyInto(sizeNow() === 'full' && z.full === 'dial' ? part('disc') : part('sky'));
       }
       faces();
       place(list, at);
@@ -650,7 +686,7 @@
       hang(box);
       if (was !== pop) follow();
       if (was !== pop && !api.reduce() && box.animate) {
-        box.animate([{ opacity: 0, transform: z.size === 'bar' || z.size === 'full' ? 'translateY(-8px)' : 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: api.ms(), easing: 'cubic-bezier(.2,.8,.2,1)' });
+        box.animate([{ opacity: 0, transform: sizeNow() === 'bar' || sizeNow() === 'full' ? 'translateY(-8px)' : 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: api.ms(), easing: 'cubic-bezier(.2,.8,.2,1)' });
       }
     }
     function slotOf(id) { var s = api.sectionEl(id), p = s && s.parentNode; return p && p.getAttribute ? p.getAttribute('data-part') : null; }
@@ -660,15 +696,16 @@
     function hang(box) {
       var d = dock.getBoundingClientRect(), from = null;
       box.style.left = box.style.right = box.style.top = box.style.maxHeight = box.style.width = '';
+      if (sizeNow() === 'phone') return; // it covers the list
       if (popAt) from = Array.prototype.filter.call(frame.querySelectorAll('[data-z]'), function (b) { return b.getAttribute('data-z') === popAt; })[0];
-      if (z.size === 'full') {
+      if (sizeNow() === 'full') {
         var t = pop === 'more' && from && from.getBoundingClientRect();
         if (t) { box.style.width = '300px'; box.style.top = Math.round(t.bottom + 6) + 'px'; box.style.right = Math.round(Math.max(16, root.innerWidth - t.right - 120)) + 'px'; }
         return;
       }
       if (pop === 'edit') { box.style.left = '14px'; box.style.width = 'max-content'; return; }
       var f = from ? from.getBoundingClientRect() : null, want = pop === 'fight' || pop === 'decks' || pop === 'look' ? 460 : 360;
-      if (z.size === 'bar') {
+      if (sizeNow() === 'bar') {
         var w = Math.min(want, d.width - 16), left = f ? f.left - d.left : d.width - w - 8;
         box.style.width = w + 'px';
         box.style.left = Math.round(Math.max(8, Math.min(left, d.width - w - 8))) + 'px';
@@ -676,11 +713,11 @@
         return;
       }
       // Loose, it opens on whichever side has the room.
-      var right = z.size === 'win' && d.left < root.innerWidth - d.right, room = (right ? root.innerWidth - d.right : d.left) - 16;
+      var right = sizeNow() === 'win' && d.left < root.innerWidth - d.right, room = (right ? root.innerWidth - d.right : d.left) - 16;
       box.style.width = Math.max(240, Math.min(want, room)) + 'px';
       box.style[right ? 'left' : 'right'] = '100%';
       var h = Math.min(box.scrollHeight, root.innerHeight - 24), top = f ? f.top - 8 : d.top;
-      top = Math.max(z.size === 'side' ? d.top : 8, Math.min(top, root.innerHeight - h - 12));
+      top = Math.max(sizeNow() === 'side' ? d.top : 8, Math.min(top, root.innerHeight - h - 12));
       box.style.top = Math.round(top - d.top) + 'px';
       box.style.maxHeight = Math.round(root.innerHeight - top - 12) + 'px';
     }
@@ -692,8 +729,8 @@
     }
 
     function resize(to) {
-      if (to === 'side' && z.size === 'side') return;
-      if (z.size !== 'full') z.last = z.size;
+      if (to === 'side' && sizeNow() === 'side') return;
+      if (sizeNow() !== 'full') z.last = z.size;
       z.size = to;
       if (to !== 'full') z.last = to;
       edit = false;
@@ -712,10 +749,10 @@
     function open(id, from) {
       if (have().indexOf(id) < 0) return;
       var at = slots(shownIds());
-      if (z.size === 'full' && z.full === 'horizon' && z.off.indexOf(id) < 0) { z.set = columns(who, shownIds())[id].set; pop = popAt = null; save(); }
-      else if (z.size === 'full' && (at._tabs || []).concat(at._more || []).indexOf(id) >= 0) { z.tab = id; pop = popAt = null; save(); }
+      if (sizeNow() === 'full' && z.full === 'horizon' && z.off.indexOf(id) < 0) { z.set = columns(who, shownIds())[id].set; pop = popAt = null; save(); }
+      else if (sizeNow() === 'full' && (at._tabs || []).concat(at._more || []).indexOf(id) >= 0) { z.tab = id; pop = popAt = null; save(); }
       else if (at[id] && at[id] !== 'popb') api.setFolded(id, false);
-      else { pop = id; popAt = from || (z.size === 'bar' ? 'pc:' + id : 'row:' + id); }
+      else { pop = id; popAt = from || (sizeNow() === 'bar' ? 'pc:' + id : 'row:' + id); }
       draw();
       var s = api.sectionEl(id);
       if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
@@ -731,9 +768,8 @@
       var i = key.indexOf(':'), k = i < 0 ? key : key.slice(0, i), v = i < 0 ? '' : key.slice(i + 1);
       if (k === 'size') { resize(v); return; }
       if (k === 'close') { var back = popAt; if (pop === 'look') { act('look'); return; } pop = popAt = null; draw(); focusOn(back || 'edit'); return; }
-      if (k === 'edit') { edit = !edit; pop = edit && z.size === 'bar' ? 'edit' : null; popAt = null; draw(); return; }
-      if (k === 'look') { pop = pop === 'look' ? (z.size === 'bar' ? 'edit' : null) : 'look'; popAt = null; draw(); return; }
-      if (k === 'old') { api.off(); return; }
+      if (k === 'edit') { edit = !edit; pop = edit && sizeNow() === 'bar' ? 'edit' : null; popAt = null; draw(); return; }
+      if (k === 'look') { pop = pop === 'look' ? (sizeNow() === 'bar' ? 'edit' : null) : 'look'; popAt = null; draw(); return; }
       if (k === 'pc') { setPop(b.getAttribute('data-to'), key); draw(); return; }
       if (k === 'row') { setPop(v, key); draw(); return; }
       if (k === 'to') { open(v, pop === 'more' ? popAt : key); return; }
@@ -743,7 +779,7 @@
       if (k === 'face') { z.face = v; pop = popAt = null; save(); draw(); focusOn('face:' + (v === 'act' ? 'turns' : 'act')); return; }
       if (k === 'step') { press(api.sectionEl('world'), '[data-step="' + v + '"]'); return; }
       if (k === 'next') { var f = fight(); if (f && f.next) f.next.click(); return; }
-      if (k === 'line') { if (z.size === 'bar' && pop === 'fight' && popAt === key) { pop = popAt = null; draw(); return; } open('fight', key); toLine(v); return; }
+      if (k === 'line') { if (sizeNow() === 'bar' && pop === 'fight' && popAt === key) { pop = popAt = null; draw(); return; } open('fight', key); toLine(v); return; }
       if (k === 'hero') {
         if (v === 'mine') { open('hero', key); return; }
         open('party', key);
@@ -781,7 +817,7 @@
     }
     // toLine brings a fighter's own line into view on the Fight card.
     function toLine(id) {
-      var S = api.sectionEl('fight').querySelector('.erun'), n = S && S._erun && S._erun.nodes[id];
+      var s = api.sectionEl('fight'), S = s.querySelector('.erun'), n = api.player ? s.querySelector('[data-pf-line="' + id + '"]') : S && S._erun && S._erun.nodes[id];
       if (n && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' });
     }
 
@@ -792,7 +828,7 @@
     function measure() {
       var bar = document.getElementById('app-topbar'), b = bar ? bar.getBoundingClientRect() : { left: 0 };
       html.style.setProperty('--dmz-l', Math.round(Math.max(0, b.left)) + 'px');
-      if (z.size !== 'win') return;
+      if (sizeNow() !== 'win') return;
       var p = z.pos || { x: root.innerWidth - 328 - 72, y: 84 }, w = dock.offsetWidth || 328;
       p = { x: Math.max(8, Math.min(p.x, root.innerWidth - w - 8)), y: Math.max(8, Math.min(p.y, root.innerHeight - 160)) };
       dock.style.setProperty('--dmz-x', Math.round(p.x) + 'px');
@@ -802,7 +838,7 @@
     // The date's row drags: out of the side it comes loose, and loose it goes
     // back when let go at the window's right edge.
     function down(e) {
-      if (e.button !== 0 || (z.size !== 'side' && z.size !== 'win')) return;
+      if (e.button !== 0 || (sizeNow() !== 'side' && sizeNow() !== 'win')) return;
       var h = e.target.closest && e.target.closest('[data-part="head"]');
       if (!h || e.target.closest('button, a, input')) return;
       var r = dock.getBoundingClientRect();
@@ -813,7 +849,7 @@
       if (!drag.on && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
       if (!drag.on) {
         drag.on = true;
-        if (z.size === 'side') { z.size = 'win'; z.last = 'win'; pop = popAt = null; draw(); drag.dx = Math.min(drag.dx, 300); }
+        if (sizeNow() === 'side') { z.size = 'win'; z.last = 'win'; pop = popAt = null; draw(); drag.dx = Math.min(drag.dx, 300); }
         html.classList.add('dmz-dragging');
       }
       e.preventDefault();
@@ -877,10 +913,15 @@
       if (!b || ate) return;
       act(b.getAttribute('data-z'), b);
     });
+    // onPage is the page itself. Questions, toasts and menus lie over it,
+    // and a card in the fold-out may have put them there.
+    function onPage(t) {
+      return t === html || t === document.body || (!!t.closest('#main-content, #sidebar, #app-topbar') && !t.closest('dialog, [role="dialog"]'));
+    }
     // The page is for reading: a press on it puts the fold-out away, but
     // never while something typed in it has the keyboard.
     on(document, 'pointerdown', function (e) {
-      if ((!pop && !edit) || (z.size === 'full') || !e.target.closest || dock.contains(e.target) || e.target.closest('dialog, [role="dialog"], .dms-sheet, .rh-box')) return;
+      if ((!pop && !edit) || (sizeNow() === 'full') || !e.target.closest || dock.contains(e.target) || !onPage(e.target)) return;
       var a = document.activeElement;
       if (a && part('pop').contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.value) return;
       pop = popAt = null;
@@ -904,6 +945,7 @@
     on(root, 'pointercancel', up);
     on(root, 'resize', function () { if (html.hasAttribute('data-dmz')) { measure(); later(); } });
     on(dock, 'encounter-run:drawn', function () { later(); });
+    on(dock, 'dms:card-changed', function () { later(); });
     // The server's fresh markup replaces every card; the painted sky is kept
     // out of the way so it does not start again.
     on(dock, 'htmx:beforeSwap', function (e) { if (e.target === api.root() && sky) sky.remove(); });
@@ -918,7 +960,7 @@
       });
     }
     var watch = null, top = document.getElementById('app-topbar');
-    if (root.ResizeObserver && top) { watch = new root.ResizeObserver(function () { if (html.hasAttribute('data-dmz')) { measure(); if (z.size === 'bar' && frame) fit(); } }); watch.observe(top); }
+    if (root.ResizeObserver && top) { watch = new root.ResizeObserver(function () { if (html.hasAttribute('data-dmz')) { measure(); if (sizeNow() === 'bar' && frame) fit(); } }); watch.observe(top); }
 
     // A card may fetch what it holds after it opened, so the fold-out finds its
     // place again when its card grows.
@@ -963,21 +1005,21 @@
       docked: function (out) {
         // Tucked, the page gets its whole room back.
         if (!out) { html.removeAttribute('data-dmz'); return; }
-        html.setAttribute('data-dmz', z.size);
-        dock.setAttribute('data-dmz', z.size);
+        html.setAttribute('data-dmz', sizeNow());
+        dock.setAttribute('data-dmz', sizeNow());
         measure();
         if (frame) later();
       },
       // away is where the dock goes as it folds away at this size.
       away: function () {
-        return z.size === 'bar' ? { transform: 'translateY(-100%)', opacity: 1 } : z.size === 'side' ? { transform: 'translateX(100%)', opacity: 1 } : { transform: 'none', opacity: 0 };
+        return sizeNow() === 'bar' ? { transform: 'translateY(-100%)', opacity: 1 } : sizeNow() === 'side' ? { transform: 'translateX(100%)', opacity: 1 } : { transform: 'none', opacity: 0 };
       },
       // escape closes the nearest thing first: the fold-out, then the full
       // screen. inside says whether the keyboard is on the screen.
       escape: function (inside) {
         if (pop && inside && pop !== 'edit') { act('close'); return true; }
         if (edit && inside) { act('edit'); return true; }
-        if (z.size === 'full') { resize(z.last); return true; }
+        if (sizeNow() === 'full') { resize(z.last); return true; }
         return false;
       },
       destroy: function () {

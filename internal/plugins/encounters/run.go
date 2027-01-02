@@ -48,6 +48,10 @@ type Run struct {
 	// turn, while the DM types initiative.
 	Turn  string    `json:"turn"`
 	Lines []RunLine `json:"lines"`
+	// HiddenMarked says the lines' Hidden marks were set when the fight was
+	// laid out. Without it nothing says which creatures players may not know
+	// of, so they are shown none. Kept from the stored run.
+	HiddenMarked bool `json:"hiddenMarked,omitempty"`
 	// StartedAt is when the fight was started, for the fight log. It is kept
 	// from the stored run on every save and is nil on a fight begun before
 	// it was kept.
@@ -149,6 +153,9 @@ type RunLine struct {
 	// Waiting is a creature that starts "later": listed, but out of the
 	// turn order until the DM brings it in.
 	Waiting bool `json:"waiting"`
+	// Hidden is a creature that starts hidden from the players; it stays out
+	// of what they are sent. Kept from the stored run.
+	Hidden bool `json:"hidden,omitempty"`
 	// Acted marks a line that has taken its turn this round, in a fight
 	// whose sides take turns.
 	Acted bool `json:"acted,omitempty"`
@@ -488,7 +495,7 @@ func playedRows(e *Encounter) []Creature {
 // rows, each with a full hit point box per copy. "Later" rows wait.
 // applyRules then lays it out the game's way.
 func newRun(e *Encounter) *Run {
-	r := &Run{EncounterID: e.ID, Name: e.Name, Round: 1, Lines: []RunLine{}}
+	r := &Run{EncounterID: e.ID, Name: e.Name, Round: 1, Lines: []RunLine{}, HiddenMarked: true}
 	if e.Kind == KindScene {
 		r.Kind = KindScene
 		r.Shows = make([]RunShow, 0, len(e.Shows))
@@ -507,7 +514,7 @@ func newRun(e *Encounter) *Run {
 		n := min(max(c.Count, 1), MaxCreatureCount)
 		r.Lines = append(r.Lines, RunLine{
 			ID: c.ID, Kind: LineCreature, Name: c.Name, EntityID: c.EntityID, Group: c.Group,
-			HP: make([]*int, n), Conds: []string{}, Waiting: c.Start == StartLater,
+			HP: make([]*int, n), Conds: []string{}, Waiting: c.Start == StartLater, Hidden: c.Start == StartHidden,
 		})
 	}
 	if len(r.Lines) > MaxRunLines {
@@ -670,6 +677,7 @@ func clipLabel(s string) string {
 func keepRules(run, stored *Run) {
 	run.Turns, run.DirectorLabel, run.PartyLabel, run.DirectorGrows = stored.Turns, stored.DirectorLabel, stored.PartyLabel, stored.DirectorGrows
 	run.AwardLabel = stored.AwardLabel
+	run.HiddenMarked = stored.HiddenMarked
 	run.DirectorMax, run.DirectorLasts = stored.DirectorMax, stored.DirectorLasts
 	if stored.Director == nil {
 		run.Director = nil
@@ -692,18 +700,19 @@ func keepRules(run, stored *Run) {
 		run.First, run.Side, run.Last = "", "", ""
 	}
 	type kept struct {
-		squad bool
-		vmax  int
-		twice bool
+		squad  bool
+		vmax   int
+		twice  bool
+		hidden bool
 	}
 	byID := make(map[string]kept, len(stored.Lines))
 	for _, l := range stored.Lines {
-		byID[l.ID] = kept{l.Squad, l.VillainMax, l.Twice}
+		byID[l.ID] = kept{l.Squad, l.VillainMax, l.Twice, l.Hidden}
 	}
 	for i := range run.Lines {
 		k := byID[run.Lines[i].ID]
 		l := &run.Lines[i]
-		l.Squad, l.VillainMax, l.Twice = k.squad, k.vmax, k.twice
+		l.Squad, l.VillainMax, l.Twice, l.Hidden = k.squad, k.vmax, k.twice, k.hidden
 		if !l.Squad {
 			l.Pool = nil
 		}

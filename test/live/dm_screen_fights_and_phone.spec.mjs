@@ -4,20 +4,20 @@
 // The owner makes two Adventures pages, one with a Ready fight and one with a
 // fight still being planned. The Fight card shows the Ready one first with
 // Start and the other under "Still being planned"; "Plan a fight" asks which
-// adventure; on a phone the eleven sections are one named line each and a tap
-// unfolds one in place.
+// adventure; on a phone the screen is one list over the page and a tap opens
+// a card over the list.
 //
 // RUN: tools/live-checks.sh test/live/dm_screen_fights_and_phone.spec.mjs
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const DESK = { viewport: { width: 1280, height: 800 } };
-const LINES = ['The world', 'World turn', 'Mysteries', 'Fight', 'The party', 'Card decks', 'Dice tray', 'Reveal', 'Notes', 'Adventures', 'Homebrew'];
+const LINES = ['The world', 'World turn', 'Mysteries', 'Fight', 'Cards', 'Dice', 'Reveal', 'Notes', 'Adventures', 'Homebrew'];
 
 async function theme(page, dark) {
   await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
@@ -55,7 +55,7 @@ test('the Fight card lists every fight, Ready first with Start, and Plan a fight
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.locator('[data-dms-open="fight"]').click();
+  await screenCard(page, 'fight');
   const card = page.locator('[data-dms-sec="fight"]');
   await card.locator('.erun-none .erun-pick').first().waitFor();
 
@@ -91,14 +91,14 @@ test('the Fight card lists every fight, Ready first with Start, and Plan a fight
   // Tapping a fight opens it on its page.
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-sec="fight"] .erun-open').first().waitFor({ state: 'attached' });
-  await page.evaluate(() => { const b = document.querySelector('[data-dms-open="fight"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+  await screenCard(page, 'fight');
   await page.locator('[data-dms-sec="fight"] .erun-open').first().click();
   await page.locator('.dms-sheet').waitFor();
   await page.locator('.dms-sheet').getByText('Clear the cellar').first().waitFor();
   owner.assertClean();
 });
 
-test('on a phone the DM Screen is eleven named lines and a tap unfolds one in place', async () => {
+test('on a phone the DM Screen is one list, and a tap opens a card over it', async () => {
   const owner = await person({ tag: 'dmp', name: 'Mara Vell', context: PHONE });
   const { cid } = await setup(owner, 'Saltreach phone');
   const { page } = owner;
@@ -112,50 +112,38 @@ test('on a phone the DM Screen is eleven named lines and a tap unfolds one in pl
   await page.locator('#tb-shelf .tb-tool', { hasText: 'Screen' }).tap();
   const dock = page.locator('.dms-dock');
   await dock.waitFor({ state: 'visible' });
-  await page.locator('[data-dms-sec="world"]').waitFor({ state: 'visible' });
+  await dock.locator('.dmz-row').first().waitFor({ state: 'visible' });
 
-  // No icon bar; every section is a line with its name, and it is 44 tall.
-  assert.equal(await dock.locator('.dms-rail').isVisible(), false, 'the icon bar is still on a phone');
-  const names = await dock.locator('[data-dms-sec]:visible .dms-sec-t > span:not(.dms-sec-sum):not(.dms-sec-badge)').allInnerTexts();
-  assert.deepEqual(names.map((n) => n.toLowerCase()), LINES.map((n) => n.toLowerCase()));
-  for (const h of await dock.locator('[data-dms-sec] .dms-sec-t').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
+  // One list over the page: the party, then a line for every other card with
+  // its name and what it holds, tall enough for a finger.
+  assert.equal(await dock.evaluate((d) => d.getBoundingClientRect().width), PHONE.viewport.width, 'the screen does not cover the page');
+  const names = await dock.locator('.dmz-row b').allInnerTexts();
+  assert.deepEqual(names.map((n) => n.toLowerCase()).sort(), LINES.map((n) => n.toLowerCase()).sort());
+  assert.equal(await page.locator('[data-dms-sec="party"]').isVisible(), true);
+  for (const h of await dock.locator('.dmz-row, .dmz-tools button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
     assert.ok(h >= 44, `a line is ${h} tall`);
   }
-
-  // What each folded line holds, from what the screen already has.
-  const sum = async (id) => (await dock.locator(`[data-dms-sec="${id}"] .dms-sec-sum`).innerText()).trim();
+  const sum = async (id) => (await dock.locator(`.dmz-row[data-z="row:${id}"] span`).innerText()).trim();
   assert.equal(await sum('fight'), '1 ready to run');
   assert.equal(await sum('reveal'), 'Nothing hidden');
   assert.equal(await sum('homebrew'), 'House rules');
-
-  // The world starts unfolded; a tap on Reveal unfolds it, a second tap folds it.
   await page.waitForTimeout(300);
-  await pictures(page, 'phone-folded', 'phone', { about: 'The phone DM Screen: named lines, The world unfolded' });
-  const reveal = page.locator('[data-dms-sec="reveal"]');
-  const head = reveal.locator('[data-dms-fold]');
-  assert.equal(await head.getAttribute('aria-expanded'), 'false');
-  await head.tap();
-  await page.waitForFunction(() => document.querySelector('[data-dms-sec="reveal"] [data-dms-fold]').getAttribute('aria-expanded') === 'true');
-  assert.equal(await reveal.locator('.dms-sec-b').isVisible(), true);
+  await pictures(page, 'phone-list', 'phone', { about: 'The phone DM Screen: the party and the list' });
+
+  // A tap opens a card over the list; its close mark brings the list back.
+  await screenCard(page, 'reveal');
   await page.waitForTimeout(300);
-  await pictures(page, 'phone-unfolded', 'phone', { about: 'The phone DM Screen with Reveal unfolded' });
-  await head.tap();
-  await page.waitForFunction(() => document.querySelector('[data-dms-sec="reveal"] [data-dms-fold]').getAttribute('aria-expanded') === 'false');
-  await page.waitForFunction(() => document.querySelector('[data-dms-sec="reveal"] .dms-sec-b').hidden);
+  await pictures(page, 'phone-card', 'phone', { about: 'The phone DM Screen with Reveal open' });
+  await dock.locator('.dmz-pop [data-z="close"]').tap();
+  await page.locator('[data-dms-sec="reveal"]').waitFor({ state: 'hidden' });
 
-  // Dragging a finger to scroll opens nothing.
-  const before = await dock.locator('[data-dms-sec][data-dms-sec] [data-dms-fold][aria-expanded="true"]').count();
-  const box = await dock.locator('.dms-cards').boundingBox();
-  await page.touchscreen.tap(box.x + 5, box.y + 5).catch(() => {});
-  await page.evaluate(() => { const c = document.querySelector('.dms-cards'); c.scrollTop = 40; });
-  assert.equal(await dock.locator('[data-dms-fold][aria-expanded="true"]').count(), before, 'a scroll opened a line');
-
-  // The fight line unfolds to the same card, with Start.
-  await page.locator('[data-dms-sec="fight"] [data-dms-fold]').tap();
+  // The fight is the same card, with Start.
+  await screenCard(page, 'fight');
   await page.locator('[data-dms-sec="fight"] .erun-pick').first().waitFor();
+  await dock.locator('.dmz-pop [data-z="close"]').tap();
 
-  // The screen's own close mark puts the whole screen away.
-  await page.locator('.dms-phonehead-x').tap();
+  // The screen's own mark puts the whole screen away.
+  await page.getByRole('button', { name: 'Fold the screen away' }).tap();
   await dock.waitFor({ state: 'hidden' });
   owner.assertClean();
 });

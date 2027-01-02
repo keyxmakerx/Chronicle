@@ -1,6 +1,8 @@
-// dm_screen_leaves.spec.mjs — dragging a DM Screen section out onto a leaf.
+// dm_screen_leaves.spec.mjs — dragging a DM Screen section out onto a leaf, on
+// the rail-and-column screen that stands in when the new one can't load
+// (dm_sizes.js is cut off here to bring it up).
 //
-// On a computer, a rail icon dragged toward the page opens that section on a
+// There, a rail icon dragged toward the page opens that section on a
 // leaf beside the column, lying over the page; a second icon opens a second
 // leaf. The leaves come back after a reload. With both out, a third icon
 // dropped on a leaf joins it, and one dropped on the column opens there. A
@@ -72,6 +74,7 @@ test('a rail icon dragged toward the page opens its section on a leaf, and the l
   const cid = await newCampaign(owner, 'Saltreach leaves');
   await enableAddons(owner, cid, '*');
   const { page } = owner;
+  await page.route('**/dm_sizes.js*', (r) => r.abort());
   await openDock(owner, cid);
   assert.deepEqual(await column(page), ['party', 'world']);
 
@@ -222,8 +225,8 @@ test('on a phone the leaves stay away and every section is a line', async () => 
   await page.locator('#tb-shelf').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);
   await page.locator('#tb-shelf .tb-tool', { hasText: 'Screen' }).tap();
-  await page.locator('[data-dms-sec="world"]').waitFor({ state: 'visible' });
+  await page.locator('.dmz-row').first().waitFor({ state: 'visible' });
   assert.equal(await page.locator('.dms-leaf').count() === 0 || !(await page.locator('.dms-leaves').isVisible()), true, 'a leaf shows on a phone');
-  assert.equal(await page.locator('[data-dms-cards] > [data-dms-sec="adventures"]').isVisible(), true, 'Adventures is not a line on a phone');
+  assert.equal(await page.locator('.dmz-row[data-z="row:adventures"]').isVisible(), true, 'Adventures is not a line on a phone');
   owner.assertClean();
 });

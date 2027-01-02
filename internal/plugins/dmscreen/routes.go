@@ -80,6 +80,7 @@ func RegisterRoutes(e *echo.Echo, h *Handler, campaignSvc campaigns.CampaignServ
 	cg.POST("/level-ups/:lid/later", h.LaterLevelUp)
 
 	cg.GET("/player-screen", h.ShowPlayer, requirePlayers)
+	cg.GET("/player-screen/card/:card", h.ShowPlayerCard, requirePlayers)
 	cg.GET("/player-screen/notes", h.ShowPlayerNote, requirePlayers)
 	cg.PUT("/player-screen/notes", h.SavePlayerNote, requirePlayers)
 }
