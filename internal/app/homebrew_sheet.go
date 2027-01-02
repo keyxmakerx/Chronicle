@@ -393,9 +393,9 @@ func registerSheetChange(reg *homebrew.Registry, s *sheetChange) error {
 	return reg.RegisterAction(homebrew.ActionDef{
 		Name: sheetChangeAction, Label: "Change the hero's sheet",
 		Fields: []homebrew.Field{
-			{Name: "field", Label: "Field", Type: homebrew.FieldText},
-			{Name: "by", Label: "By", Type: homebrew.FieldWhole, Optional: true},
-			{Name: "condition", Label: "Condition", Type: homebrew.FieldText, Optional: true},
+			{Name: "field", Label: "Field", Type: homebrew.FieldText, From: pickFromPlayFields, Hint: "A counter, resource or conditions field on the hero's sheet."},
+			{Name: "by", Label: "Change a number by", Type: homebrew.FieldWhole, Optional: true},
+			{Name: "condition", Label: "Or give a condition", Type: homebrew.FieldText, Optional: true, From: pickFromConditions, Of: "field"},
 			// A card with several effects keeps them here; the inspector shows
 			// the list and the card's own editor changes it.
 			{Name: "effects", Label: "Effects", Type: homebrew.FieldList, Optional: true},

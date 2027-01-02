@@ -68,6 +68,19 @@ func (h *Handler) Catalog(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// Choices handles GET /campaigns/:id/homebrew/choices/:name.
+func (h *Handler) Choices(c *echo.Context) error {
+	cid, v, err := viewerFrom(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.Choices(c.Request().Context(), cid, c.Param("name"), v)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"data": out})
+}
+
 // List handles GET /campaigns/:id/homebrew/recipes.
 func (h *Handler) List(c *echo.Context) error {
 	cid, v, err := viewerFrom(c)

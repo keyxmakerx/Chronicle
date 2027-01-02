@@ -17,6 +17,7 @@
 .hbd :focus-visible { outline: 2px solid var(--hbd-acc); outline-offset: 2px; }
 .hbd-loading, .hbd-empty, .hbd-muted { color: var(--hbd-muted); font-size: 12.5px; margin: 0; }
 .hbd p { margin: 0; }
+.hbd-warn { margin: 0; padding: 6px 10px; border-left: 2px solid var(--hbd-dm); background: var(--hbd-tint); font-size: 12.5px; }
 .hbd-status { font-size: 12.5px; color: var(--hbd-muted); min-height: 0; }
 .hbd-status:empty { display: none; }
 .hbd-status.err { color: var(--hbd-bad); }

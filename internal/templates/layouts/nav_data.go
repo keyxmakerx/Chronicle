@@ -105,7 +105,7 @@ func NavCommandsJSON(ctx context.Context) string {
 	add("Home", base, "fa-house")
 	for _, sec := range GetNavSections(ctx) {
 		for _, row := range sec.Rows {
-			add(row.Label, row.URL, row.Icon)
+			addWords(&out, row.Label, row.URL, row.Icon, appWords[row.Key])
 			for _, sub := range row.Subs {
 				add(sub.Label, sub.URL, row.Icon)
 			}
@@ -125,6 +125,9 @@ func NavCommandsJSON(ctx context.Context) string {
 		for _, c := range ownerCommands(base) {
 			addWords(&out, c.Label, c.Href, c.Icon, c.Words)
 		}
+	} else if IsDmGranted(ctx) {
+		// A co-Director marks and adds picks too, but has no owner tools.
+		addTool("manage:own-entries", "Own entries", base+"/characters/entries", "fa-user-pen")
 	}
 	b, err := json.Marshal(out)
 	if err != nil || out == nil {
@@ -151,6 +154,11 @@ var manageToolWords = map[string]string{
 	"manage:player-changes": "history changes undo revert",
 	"manage:roll-tables":    "rumours omens random generator roll table builder lines",
 	"manage:own-entries":    OwnEntriesWords,
+}
+
+// appWords are other names for an app's row.
+var appWords = map[string]string{
+	"app:homebrew": "workshop homebrew recipe rules trackers clocks when then own custom make",
 }
 
 // OwnEntriesWords are what an owner types looking for Own entries: hiding or

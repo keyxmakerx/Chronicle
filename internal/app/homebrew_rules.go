@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/keyxmakerx/chronicle/internal/apperror"
@@ -131,7 +133,7 @@ func trackerRun(svc trackers.Service, op, arg string) func(ctx context.Context, 
 		}
 		switch len(views) {
 		case 0:
-			if a.Scope != "" && partLink(a.Part) != "" {
+			if a.Scope != "" {
 				return name + " is not on that page, so nothing changed.", nil
 			}
 			return name + " is on no page yet, so nothing changed.", nil
@@ -142,7 +144,18 @@ func trackerRun(svc trackers.Service, op, arg string) func(ctx context.Context, 
 			}
 			return line + ".", nil
 		default:
-			return fmt.Sprintf("%s changed on %d pages.", name, len(views)), nil
+			// One may have been at its end already, so this says where they
+			// stand rather than that each moved.
+			vals := make([]string, 0, len(views))
+			for _, w := range views {
+				if s := strconv.Itoa(w.Value); !slices.Contains(vals, s) {
+					vals = append(vals, s)
+				}
+			}
+			if len(vals) > 4 {
+				return fmt.Sprintf("%s was updated on %d pages.", name, len(views)), nil
+			}
+			return fmt.Sprintf("%s is now %s on %d pages.", name, strings.Join(vals, " or "), len(views)), nil
 		}
 	}
 }

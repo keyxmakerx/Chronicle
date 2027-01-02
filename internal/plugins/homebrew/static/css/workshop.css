@@ -70,6 +70,8 @@ a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; }
 .hbw-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; font: inherit; font-size: 12.5px;
   border: 1px dashed var(--hb-line); border-radius: 999px; background: var(--hb-panel); color: var(--hb-ink); cursor: pointer; }
 .hbw-chip:hover { border-style: solid; border-color: var(--hb-acc); }
+.hbw-chip[aria-disabled="true"] { opacity: .5; } .hbw-chip[aria-disabled="true"]:hover { border-style: dashed; border-color: var(--hb-line); }
+.hbw-item small.hbw-off { color: var(--hb-dm); }
 .hbw-chip i { color: var(--hb-muted); }
 
 /* Canvas: a dotted sheet the cards sit on. */
@@ -93,7 +95,10 @@ a.hbw-link { display: inline-flex; align-items: center; text-decoration: none; }
 .hbw-part .hbw-card-k { color: var(--hb-acc); }
 .hbw-see { margin-left: auto; color: var(--hb-muted); } .hbw-see.dm { color: var(--hb-dm); }
 .hbw-card-t { padding: 2px 10px 8px; font-weight: 600; font-size: 13.5px; color: var(--hb-ink); overflow-wrap: anywhere; }
-.hbw-card-b { padding: 0 10px 9px; margin-top: -4px; font-size: 12px; color: var(--hb-muted); white-space: pre-line; overflow-wrap: anywhere; }
+/* Two lines, so a step with many settings never covers the card below it; the
+ * rest is a click away in the panel. */
+.hbw-card-b { margin: -4px 10px 9px; font-size: 12px; color: var(--hb-muted); white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .hbw-port { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--hb-panel); border: 2px solid var(--hb-muted); transform: translateY(-50%); }
 .hbw-port.in { left: -6px; } .hbw-port.out { right: -6px; }
 .hbw-hint { position: absolute; left: 12px; bottom: 10px; margin: 0; padding: 4px 8px; font-size: 12px; color: var(--hb-muted);
@@ -114,6 +119,14 @@ textarea.hbw-in { resize: vertical; }
 .hbw-seg button + button { border-left: 1px solid var(--hb-line); }
 .hbw-seg button[aria-pressed="true"] { background: var(--hb-acc); color: #fff; }
 .hbw-seg button:disabled { cursor: default; opacity: .6; }
+
+/* A card's settings, drawn from the catalog's fields. */
+.hbw-fields { display: grid; gap: 12px; min-width: 0; }
+.hbw-field { display: grid; gap: 4px; min-width: 0; }
+.hbw-group { padding-left: 10px; border-left: 2px solid var(--hb-line); }
+.hbw-check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13.5px; color: var(--hb-ink); cursor: pointer; }
+.hbw-check input { width: 16px; height: 16px; accent-color: var(--hb-acc); }
+.hbw-field > .hbw-q { justify-self: start; }
 
 /* Live preview and where it shows up, under the inspector. */
 .hbw-sec { padding: 12px; display: grid; gap: 8px; border-top: 1px solid var(--hb-line); }

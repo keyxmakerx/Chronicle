@@ -328,13 +328,13 @@ func registerCraftingRolls(reg *homebrew.Registry, svc crafting.Service) error {
 		return homebrew.EventDef{Name: name, Label: label, Fields: fields, Carries: craftingCarries(),
 			Check: checkRollNames(names...), Match: craftingMatches}
 	}
-	text := func(name, label string) homebrew.Field {
-		return homebrew.Field{Name: name, Label: label, Type: homebrew.FieldText, Optional: true}
+	text := func(name, label, from, of string) homebrew.Field {
+		return homebrew.Field{Name: name, Label: label, Type: homebrew.FieldText, Optional: true, From: from, Of: of}
 	}
 	for _, e := range []homebrew.EventDef{
-		rolled(craftingCardDrawnEvent, "A card is drawn for a project", text("deck", "Deck"), text("card", "Card"), text("kind", "Kind")),
-		rolled(craftingProjectRolledEvent, "A project roll is made", text("recipe", "Recipe")),
-		finishedEvent(rolled(craftingProjectFinishedEvent, "A project is finished", text("recipe", "Recipe"))),
+		rolled(craftingCardDrawnEvent, "A card is drawn for a project", text("deck", "Deck", pickFromDeckNames, ""), text("card", "Card", pickFromCardNames, "deck"), text("kind", "Kind", "", "")),
+		rolled(craftingProjectRolledEvent, "A project roll is made", text("recipe", "Recipe", pickFromCraftRecipes, "")),
+		finishedEvent(rolled(craftingProjectFinishedEvent, "A project is finished", text("recipe", "Recipe", pickFromCraftRecipes, ""))),
 	} {
 		if err := reg.RegisterEvent(e); err != nil {
 			return err
@@ -384,7 +384,7 @@ func craftingActions(svc crafting.Service) []homebrew.ActionDef {
 				return svc.DrawAnother(ctx, campaignID, p.ProjectID, craftingViewerOf(a.By))
 			}},
 		{Name: craftingTakeMaterialAction, Label: "Take a material from the hero", Waits: true,
-			Fields: []homebrew.Field{{Name: "item", Label: "Item", Type: homebrew.FieldText}, {Name: "qty", Label: "How many", Type: homebrew.FieldWhole}},
+			Fields: []homebrew.Field{{Name: "item", Label: "Item", Type: homebrew.FieldText, From: pickFromItems}, {Name: "qty", Label: "How many", Type: homebrew.FieldWhole}},
 			Says:   "takes {qty} {item} from the hero", Check: checkTakeMaterial, Needs: needsProject,
 			Run: func(ctx context.Context, campaignID string, a homebrew.Act) (string, error) {
 				p, err := craftingProjectOf(a)

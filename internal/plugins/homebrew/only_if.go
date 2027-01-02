@@ -24,8 +24,8 @@ func OnlyIf() ActionDef {
 	return ActionDef{
 		Name: OnlyIfAction, Label: "Only if…",
 		Fields: []Field{
-			{Name: "test", Label: "The value", Type: FieldText},
-			{Name: "is", Label: "Is", Type: FieldText},
+			{Name: "test", Label: "The value", Type: FieldChoice, From: FromCarried},
+			{Name: "is", Label: "Is", Type: FieldText, Hint: `For a number, write 15, "15 or more" or "3 or less".`},
 		},
 		Says:  "only if {test} is {is}",
 		Check: checkOnlyIf,

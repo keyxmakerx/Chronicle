@@ -153,10 +153,19 @@ func (s *calendarService) SetMoonMark(ctx context.Context, calendarID, campaignI
 			return nil, apperror.NewValidation(fmt.Sprintf("a moon keeps at most %d marks; remove old ones first", maxMoonMarks))
 		}
 	}
+	today, was := cal.CurrentDayIndex(), m.StateOn(cal.CurrentDayIndex())
 	if err := s.markRepo.PutMark(ctx, moonID, mark); err != nil {
 		return nil, err
 	}
-	return s.reloadMoon(ctx, calendarID, campaignID, moonID, v)
+	m, err = s.reloadMoon(ctx, calendarID, campaignID, moonID, v)
+	if err != nil {
+		return nil, err
+	}
+	// A mark on a past or coming day may leave today as it was.
+	if now := m.StateOn(today); now != "" && now != was {
+		s.tellToday(ctx, calendarID, campaignID, DayStory{Moons: []MoonChange{m.change(now, today)}})
+	}
+	return m, nil
 }
 
 // DeleteMoonMark: see MoonMarkService.

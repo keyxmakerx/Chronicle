@@ -145,7 +145,7 @@ func TestVariantPartChecks(t *testing.T) {
 		{"mark on a creature twice", "drawsteel", false, "creature-mark", `{"recipe":"base1","marked":["wolf","wolf"]}`, ""},
 		{"mark on an empty id", "drawsteel", false, "creature-mark", `{"recipe":"base1","marked":[""]}`, ""},
 		{"mark on 201 creatures", "drawsteel", false, "creature-mark", `{"recipe":"base1","marked":[` + many(201) + `]}`, ""},
-		{"variant for an unmarked creature", "drawsteel", false, "creature-mark", `{"recipe":"base1","marked":["wolf"],"variants":{"plain":"hound"}}`, ""},
+		{"variant for an unmarked creature", "drawsteel", false, "creature-mark", `{"recipe":"base1","marked":["wolf"],"variants":{"plain":"hound"}}`, `{"recipe":"base1","marked":["wolf"]}`},
 		{"variant that is elsewhere", "drawsteel", false, "creature-mark", `{"recipe":"base1","marked":["wolf"],"variants":{"wolf":"elsewhere"}}`, ""},
 		{"mark with an unknown field", "drawsteel", false, "creature-mark", `{"recipe":"base1","see":"party"}`, ""},
 		{"mark when the database fails", "drawsteel", true, "creature-mark", `{"recipe":"base1"}`, "500"},

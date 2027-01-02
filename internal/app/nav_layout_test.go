@@ -80,7 +80,7 @@ func TestNavAppsFor(t *testing.T) {
 	// Every other app in the catalog has none of its addons on, so it is off.
 	wantOn := map[string]bool{
 		"notes": true, calendar.PluginSlug: true, "sessions": true, "logbook": true, "maps": true,
-		"characters": true, "rulebook": true,
+		"characters": true, "rulebook": true, "homebrew": true,
 	}
 	for _, a := range apps {
 		if a.Enabled != wantOn[a.Slug] {
@@ -665,14 +665,20 @@ func TestBuildNavDrawer_ListsWhatTheViewerMayOpen(t *testing.T) {
 	for _, g := range owner.Groups {
 		groups = append(groups, g.ID)
 	}
-	if !reflect.DeepEqual(groups, []string{"table", "world"}) {
+	if !reflect.DeepEqual(groups, []string{"table", "world", "make"}) {
 		t.Errorf("groups = %v: empty groups are left out", groups)
+	}
+	if h := tiles["app:homebrew"]; h.URL != "/campaigns/camp-1/homebrew" || h.TurnOff != nil {
+		t.Errorf("the Homebrew tile = %+v: open to the owner, with nothing to turn off", h)
 	}
 
 	player := draw(campaigns.RolePlayer, false, nil)
 	pt := drawerTiles(player)
 	if _, ok := pt["app:maps"]; ok {
 		t.Errorf("Maps is hidden from players; a player's drawer must not list it")
+	}
+	if _, ok := pt["app:homebrew"]; ok {
+		t.Errorf("the Workshop turns players away, so their drawer must not list it")
 	}
 	if len(player.Off) != 0 {
 		t.Errorf("a player never sees the turned-off apps")

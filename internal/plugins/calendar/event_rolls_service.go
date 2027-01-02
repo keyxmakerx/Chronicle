@@ -671,8 +671,18 @@ func (s *calendarService) RollEventNights(ctx context.Context, eventID, calendar
 	if len(nights) == 0 && len(targets) > 0 {
 		return nil, apperror.NewValidation("no line of that table can come up on those nights; change the lines' conditions or pick another table")
 	}
+	today := calToday(t.cal)
+	before, err := s.rollRepo.ListNights(ctx, eventID, today, today)
+	if err != nil {
+		return nil, fmt.Errorf("list roll nights: %w", err)
+	}
 	if err := s.rollRepo.PutNights(ctx, eventID, nights, in.OnlyUnrolled); err != nil {
 		return nil, fmt.Errorf("store roll nights: %w", err)
+	}
+	for _, n := range nights {
+		if len(before) == 0 && n.date() == today {
+			s.rollSettledToday(ctx, t, campaignID, cfg, n)
+		}
 	}
 	year := in.Year
 	if len(in.Dates) > 0 {
@@ -751,6 +761,9 @@ func (s *calendarService) SetEventRollNight(ctx context.Context, eventID, calend
 	}
 	if err := s.rollRepo.PutNights(ctx, eventID, []RollNight{n}, false); err != nil {
 		return fmt.Errorf("store roll night: %w", err)
+	}
+	if len(got) == 0 && date == calToday(t.cal) {
+		s.rollSettledToday(ctx, t, campaignID, cfg, n)
 	}
 	return nil
 }

@@ -6,11 +6,11 @@
  * for the selected card.
  *
  * The catalog decides what can be added: nothing here knows a game system,
- * and the server checks every save against the same catalog. Only the
- * tracker and clock shapes have a form of their own, because those two are
- * the everyday widgets the Workshop ships with. A part kind whose catalog
- * entry names a widget is drawn by its own plugin: selecting it opens that
- * widget over the canvas and again in the inspector (see ownerPanel).
+ * and the server checks every save against the same catalog. A card's settings
+ * are drawn from its entry's fields (drawFields); only the tracker and clock
+ * shapes have a form of their own. A part kind whose catalog entry names a
+ * widget is drawn by its own plugin: selecting it opens that widget over the
+ * canvas and again in the inspector (see ownerPanel).
  */
 (function () {
   'use strict';
@@ -20,7 +20,7 @@
   var SEE = [['party', 'Party'], ['name', 'Name only'], ['director', 'Director only']];
   var TIMING = [['now', 'At once'], ['encounter_end', 'When the encounter ends'], ['held', 'Held for the Director']];
   var COL = { when: 40, then: 330, part: 640 };
-  var ROW = 110;
+  var ROW = 124;
 
   // partKey turns a label into a key no other part of the recipe uses.
   function partKey(label, taken) {
@@ -75,12 +75,89 @@
     return 'A number, ' + (d.min == null && d.max == null ? 'no limits' : lo + ' to ' + hi);
   }
 
-  // argsText reads a When's or Then's args back through its catalog fields.
-  function argsText(fields, args) {
+  // argsText reads a When's or Then's args, or a part's data, back through its
+  // catalog fields. nameOf, when given, turns a stored pick (an id) into the
+  // name the Director picked.
+  function argsText(fields, args, nameOf) {
     var a = args || {};
-    return (fields || []).filter(function (f) { return a[f.name] != null && a[f.name] !== '' && !(Array.isArray(a[f.name]) && !a[f.name].length); })
-      .map(function (f) { return Array.isArray(a[f.name]) ? listText(a[f.name]) : f.label + ' ' + a[f.name]; }).join(', ');
+    return (fields || []).filter(function (f) { return fieldShown(f, a) && holds(a[f.name]); })
+      .map(function (f) { return fieldText(f, a[f.name], nameOf); }).filter(Boolean).join(', ');
   }
+
+  function holds(v) { return v != null && v !== '' && v !== false && !(Array.isArray(v) && !v.length); }
+
+  function fieldText(f, v, nameOf) {
+    var named = function (x) {
+      var o = (f.options || []).filter(function (c) { return c.value === x; })[0];
+      return o ? o.label : nameOf ? nameOf(f, x) : String(x);
+    };
+    if (f.type === 'group') return '';
+    if (f.type === 'rows') return plural(v.length, f.row || 'entry');
+    if (f.type === 'yes') return f.label;
+    if (f.type === 'many') return v.length > 3 ? f.label + ': ' + v.length : v.map(named).join(', ');
+    if (f.type === 'lines') return v.join(', ');
+    if (Array.isArray(v)) return listText(v);
+    return f.type === 'choice' || f.type === 'text' || f.type === 'value' ? f.label + ': ' + named(v) : f.label + ' ' + v;
+  }
+
+  // fieldShown says whether a field is asked for, given its siblings' values.
+  function fieldShown(f, args) {
+    return !f.show || f.show['in'].indexOf(String(args[f.show.field] == null ? '' : args[f.show.field])) >= 0;
+  }
+
+  // tidyFields keeps args to the fields that are asked for: one that is hidden
+  // now is cleared, since its owner refuses stray values, and one that has just
+  // come into view gets its starting value.
+  function tidyFields(fields, args) {
+    (fields || []).forEach(function (f) {
+      if (!fieldShown(f, args)) { delete args[f.name]; return; }
+      if (args[f.name] == null && f.show && !f.optional) startField(f, args);
+    });
+  }
+
+  function startField(f, a) {
+    if (f.type === 'whole') a[f.name] = 1;
+    else if (f.type === 'choice' && (f.options || []).length) a[f.name] = f.options[0].value;
+    else if (f.type === 'group') a[f.name] = startArgs(f);
+    else if (f.type === 'rows') a[f.name] = [startArgs(f)];
+  }
+
+  // stepFits says whether a step can go in a rule at place j: some act on what
+  // the When carries (a crafting project, a value to test), so they are no use
+  // under one that carries none.
+  function stepFits(cat, rule, act, j) {
+    if (!act || !rule) return true;
+    if (act.after) return act.after.indexOf(rule.when.event) >= 0;
+    return !act.gate || carriedBefore(cat, rule, j).length > 0;
+  }
+
+  // carriedBefore lists the values a test at place j can read: what the When
+  // carries and what the steps before it add.
+  function carriedBefore(cat, rule, j) {
+    var all = ((findDef(cat, 'events', rule.when.event) || {}).carries || []).slice();
+    rule.then.slice(0, j == null ? rule.then.length : j).forEach(function (d) {
+      all = all.concat((findDef(cat, 'actions', d.action) || {}).gives || []);
+    });
+    return all.filter(function (c) { return !c.id; }).map(function (c) { return { value: c.name, label: c.label || c.name }; });
+  }
+
+  // freeLabel is a new part's name: one no part of the recipe has, nor any
+  // name in taken, so two recipes don't both start with a "New tracker".
+  function freeLabel(label, taken) {
+    var low = taken.map(function (t) { return String(t).toLowerCase(); }), out = label, n = 2;
+    while (low.indexOf(out.toLowerCase()) >= 0) out = label + ' ' + n++;
+    return out;
+  }
+
+  // errorCard is the card a refused save is about ("rule 2, step 1 …"), or ''.
+  function errorCard(doc, msg) {
+    var m = /\brule (\d+)(?:, step (\d+))?/i.exec(msg || ''), r = m && doc.rules[m[1] - 1];
+    if (r) return m[2] && r.then[m[2] - 1] ? 'r' + (m[1] - 1) + '.' + (m[2] - 1) : 'r' + (m[1] - 1);
+    m = /\bpart (\d+)/i.exec(msg || '');
+    return m && doc.parts[m[1] - 1] ? 'p:' + doc.parts[m[1] - 1].key : '';
+  }
+
+  function plural(n, word) { return n + ' ' + (n === 1 ? word : word.replace(/y$/, 'ie') + 's'); }
 
   // listText reads a list-type arg (a card's several sheet effects) as words:
   // "stamina_current +5, conditions_json dazed". The inspector shows it and the
@@ -125,11 +202,11 @@
     return gone;
   }
 
-  // defaultData is what a new part of a known kind starts with.
-  function defaultData(kind) {
+  // defaultData is what a new part of a kind starts with.
+  function defaultData(kind, defn) {
     if (kind === 'clock') return { shape: 'clock', max: 6 };
     if (kind === 'tracker') return { shape: 'count', min: 0, max: 5 };
-    return {};
+    return startArgs(defn);
   }
 
   // freeSpot moves a new card's place down until it covers no other card, so
@@ -141,12 +218,13 @@
     return p;
   }
 
-  // startArgs fills a new When's or Then's whole-number fields with 1, so a
-  // fresh card already saves; the Director changes it in the inspector. An
-  // optional field starts empty, since 1 would mean something there.
+  // startArgs fills a new card's fields with a value that saves where there is
+  // one to choose without asking: a whole number with 1, a choice with its
+  // first. An optional field starts empty, since a value would mean something
+  // there, and so does one picked from the campaign.
   function startArgs(defn) {
     var a = {};
-    ((defn && defn.fields) || []).forEach(function (f) { if (f.type === 'whole' && !f.optional) a[f.name] = 1; });
+    ((defn && defn.fields) || []).forEach(function (f) { if (!f.optional && fieldShown(f, a)) startField(f, a); });
     return a;
   }
 
@@ -465,6 +543,7 @@
     compatible: compatible, removePart: removePart, defaultData: defaultData,
     bounds: bounds, clampV: clampV, nowText: nowText, simStart: simStart, simSync: simSync, simFire: simFire,
     simRunWaiting: simRunWaiting, simNudge: simNudge, simSetTo: simSetTo, firable: firable, offeredEvents: offeredEvents, whenText: whenText, saysText: saysText,
+    fieldShown: fieldShown, tidyFields: tidyFields, stepFits: stepFits, carriedBefore: carriedBefore, freeLabel: freeLabel, errorCard: errorCard,
     crossesMark: crossesMark, linkable: linkable, linkData: linkData, isLinked: isLinked
   };
   if (typeof window !== 'undefined') window.HomebrewWorkshop = H;
@@ -521,7 +600,7 @@
   }
   function input(type, value, onchange, attrs) {
     var i = h('input', 'hbw-in', '', Object.assign({ type: type, value: value == null ? '' : String(value) }, attrs || {}),
-      { change: function () { onchange(i.value); } });
+      { input: function () { onchange(i.value); } });
     return i;
   }
 
@@ -545,15 +624,19 @@
   Chronicle.register('homebrew-workshop', {
     init: function (el, cfg) {
       var S = { el: el, cfg: cfg, catalog: null, list: [], cur: null, sel: null, dirty: false, busy: false,
-        view: { x: 0, y: 0, s: 1 } };
+        edits: 0, picks: {}, view: { x: 0, y: 0, s: 1 } };
       el._hbw = S;
       Promise.all([api(S, '/catalog'), api(S, '/recipes')]).then(function (r) {
         S.catalog = r[0];
         S.list = (r[1] && r[1].data) || [];
         S.kits = {};
         frame(S);
-        if (S.list.length) open(S, S.list[0].id); else fresh(S);
+        var asked = new URLSearchParams(window.location.search).get('recipe');
+        if (!S.list.some(function (r) { return r.id === asked; })) asked = S.list.length ? S.list[0].id : '';
+        if (asked) open(S, asked); else fresh(S);
         loadKits(S);
+        // Read once, so a new tracker starts with a name the campaign doesn't have.
+        pickList(S, 'trackers');
       }).catch(function (e) {
         el.textContent = '';
         el.appendChild(h('p', 'hbw-err', e.message || 'The workshop could not open.'));
@@ -585,6 +668,14 @@
     S.statusEl.classList.toggle('err', !!isErr);
   }
 
+  // remember keeps the open recipe in the address, so a reload or a shared
+  // link opens it again.
+  function remember(id) {
+    var u = new URL(window.location.href);
+    if (id) u.searchParams.set('recipe', id); else u.searchParams.delete('recipe');
+    window.history.replaceState(window.history.state, '', u);
+  }
+
   // The shared leave guard (boot.js) asks for a boosted link and for the
   // browser's own prompt alike.
   function reportDirty(S) {
@@ -594,6 +685,7 @@
 
   function touch(S) {
     S.dirty = true;
+    S.edits++;
     reportDirty(S);
     S.saveBtn.disabled = false;
     setStatus(S, 'Not saved yet');
@@ -613,7 +705,8 @@
 
   function fresh(S) {
     S.cur = { id: null, version: 0, name: 'Untitled recipe', doc: { parts: [], rules: [], layout: {} } };
-    S.sel = null; S.dirty = false;
+    S.sel = null; S.dirty = false; S.stale = false;
+    remember('');
     dropOwners(S);
     S.sim = simStart(S.cur.doc, S.catalog);
     redraw(S, true);
@@ -624,7 +717,8 @@
       r.doc.parts = r.doc.parts || []; r.doc.rules = r.doc.rules || []; r.doc.layout = r.doc.layout || {};
       r.doc.parts.forEach(function (p) { p.data = p.data || {}; });
       r.doc.rules.forEach(function (rule) { rule.when.args = rule.when.args || {}; rule.then.forEach(function (d) { d.args = d.args || {}; }); });
-      S.cur = r; S.sel = null; S.dirty = false; S.where = null;
+      S.cur = r; S.sel = null; S.dirty = false; S.stale = false; S.where = null;
+      remember(r.id);
       dropOwners(S);
       S.sim = simStart(r.doc, S.catalog);
       redraw(S, true);
@@ -635,20 +729,40 @@
   function save(S) {
     if (S.busy) return;
     var c = S.cur, body = { name: c.name, doc: c.doc, version: c.version };
+    var at = S.edits;
     S.busy = true; S.saveBtn.disabled = true; setStatus(S, 'Saving…');
     var req = c.id ? api(S, '/recipes/' + encodeURIComponent(c.id), 'PUT', body) : api(S, '/recipes', 'POST', body);
     req.then(function (r) {
-      S.busy = false; S.dirty = false;
+      S.busy = false;
       // A save can let a recipe's own kind go, so it may be linkable now.
-      S.kinds = null;
-      c.id = r.id; c.version = r.version; c.doc.layout = r.doc.layout || {};
-      setStatus(S, 'Saved');
+      S.kinds = null; S.picks = {}; pickList(S, 'trackers');
+      c.id = r.id; c.version = r.version; c.off = false;
+      if (S.cur === c) remember(c.id);
+      if (S.cur === c && S.edits === at) {
+        c.doc.layout = r.doc.layout || {};
+        S.dirty = false;
+        reportDirty(S);
+        setStatus(S, 'Saved');
+      } else if (S.cur === c) {
+        S.saveBtn.disabled = false;
+        setStatus(S, 'Saved, but not your change since. Save again.');
+      }
       S.where = null;
       drawWhere(S);
       return api(S, '/recipes').then(function (l) { S.list = (l && l.data) || []; drawLibrary(S); });
     }).catch(function (e) {
       S.busy = false; S.saveBtn.disabled = false;
-      setStatus(S, e.status === 409 ? 'Someone else saved this recipe since you opened it. Open it again to see their version.' : e.message, true);
+      if (S.cur !== c) return;
+      if (e.status === 409) {
+        S.stale = true;
+        setStatus(S, 'Someone else saved this recipe since you opened it. ', true);
+        S.statusEl.appendChild(quiet('Open their version', function (ev) { leaveOk(S, ev.currentTarget, function () { open(S, c.id); }); }));
+        return;
+      }
+      setStatus(S, e.message, true);
+      // The message counts rules and steps; show which card it means.
+      var id = errorCard(c.doc, e.message);
+      if (id) { pick(S, id); reveal(S, id); }
     });
   }
 
@@ -751,9 +865,9 @@
     S.list.forEach(function (r) {
       var cur = S.cur.id === r.id;
       list.appendChild(append(h('li'), [append(h('button', 'hbw-item', '', { type: 'button', 'aria-current': cur ? 'true' : 'false' }, {
-        click: function (e) { if (!cur) leaveOk(S, e.currentTarget, function () { open(S, r.id); }); }
+        click: function (e) { if (!cur || S.stale) leaveOk(S, e.currentTarget, function () { open(S, r.id); }); }
       }), [fa('fa-flask-vial'), append(h('span'), [document.createTextNode(cur ? S.cur.name : r.name),
-        h('small', '', plural(r.parts, 'part') + ', ' + plural(r.rules, 'rule'))])])]));
+        h('small', r.off ? 'hbw-off' : '', r.off ? 'Switched off. Open and save it to turn it on.' : plural(r.parts, 'part') + ', ' + plural(r.rules, 'rule'))])])]));
     });
     if (!S.list.length && S.cur.id) list.appendChild(h('li', 'hbw-muted', 'No recipes yet.'));
     lib.appendChild(list);
@@ -765,12 +879,13 @@
     group(lib, 'When', 'Starts a rule. Pick a part first to tie it to that part.', events.map(function (e) {
       return chip(e.label, 'fa-bolt', function () { addRule(S, e); });
     }));
-    group(lib, 'Then', 'Adds a step to the selected rule.', actions.map(function (a) {
-      return chip(a.label, a.gate ? 'fa-check' : 'fa-arrow-right', function () { addStep(S, a); });
+    var rule = S.cur.doc.rules[selectedRule(S)];
+    group(lib, 'Then', rule ? 'Adds a step to the selected rule.' : 'Select a When card first, then pick what it does.', actions.map(function (a) {
+      var c = chip(a.label, a.gate ? 'fa-check' : 'fa-arrow-right', function () { addStep(S, a); });
+      if (!stepFits(S.catalog, rule, a)) { c.setAttribute('aria-disabled', 'true'); c.title = 'Nothing in this rule\u2019s When for it to act on'; }
+      return c;
     }));
   }
-
-  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 
   function group(lib, title, help, chips) {
     if (!chips.length) return;
@@ -798,13 +913,17 @@
   }
 
   function addPart(S, kind) {
-    var doc = S.cur.doc, label = 'New ' + kind.label.toLowerCase();
+    var doc = S.cur.doc, label = freeLabel('New ' + kind.label.toLowerCase(), doc.parts.map(function (p) { return p.label; })
+      .concat(((S.picks.trackers || {}).list || []).map(function (c) { return c.label; })));
     var key = partKey(label, doc.parts.map(function (p) { return p.key; }));
     var spot = freeSpot(doc, near(S, 280));
-    doc.parts.push({ key: key, kind: kind.name, label: label, see: kind.forceSee || 'party', data: defaultData(kind.name) });
+    doc.parts.push({ key: key, kind: kind.name, label: label, see: kind.forceSee || 'party', data: defaultData(kind.name, kind) });
     doc.layout['p:' + key] = spot;
     S.sel = 'p:' + key;
     touch(S); redraw(S); reveal(S, S.sel);
+    // The new part's name is the first thing to change.
+    var first = S.inspEl.querySelector('input');
+    if (first && window.matchMedia('(pointer: fine)').matches) { first.focus(); first.select(); }
   }
 
   function addRule(S, ev) {
@@ -827,6 +946,10 @@
     var doc = S.cur.doc, i = selectedRule(S);
     if (i < 0) { setStatus(S, 'Select a When card first: a Then belongs to a rule.', true); return; }
     var rule = doc.rules[i], fits = compatible(doc, act), part = '';
+    if (!stepFits(S.catalog, rule, act)) {
+      setStatus(S, '\u201c' + act.label + '\u201d can\u2019t follow \u201c' + ((def(S, 'events', rule.when.event) || {}).label || rule.when.event) + '\u201d: that When has nothing for it to act on.', true);
+      return;
+    }
     if ((act.partKinds || []).length) {
       if (!fits.length) { setStatus(S, 'Add a part this can act on first: ' + kindNames(S, act.partKinds) + '.', true); return; }
       part = fits.some(function (p) { return p.key === rule.when.part; }) ? rule.when.part : fits[0].key;
@@ -859,15 +982,15 @@
     if (c.type === 'part') {
       var p = partOf(doc, c.key), k = def(S, 'parts', p.kind);
       return { kind: 'Part · ' + (k ? k.label : p.kind), icon: p.kind === 'clock' ? 'fa-clock' : 'fa-cube', title: p.label,
-        body: p.kind === 'tracker' || p.kind === 'clock' ? shapeText(p.data) : '', see: isLinked(p) ? '' : p.see };
+        body: partText(S, p), see: isLinked(p) ? '' : p.see };
     }
     var rule = doc.rules[c.rule];
     if (c.type === 'when') {
       var ev = def(S, 'events', rule.when.event), wp = partOf(doc, rule.when.part);
-      var lines = [wp ? wp.label : '', argsText(ev && ev.fields, rule.when.args)];
+      var lines = [wp ? wp.label : '', argsText(ev && ev.fields, rule.when.args, nameOf(S))];
       if (rule.timing !== 'now') lines.push(TIMING.filter(function (t) { return t[0] === rule.timing; })[0][1]);
       if (!rule.then.length) lines.push('Does nothing yet');
-      return { kind: 'When', icon: 'fa-bolt', title: ev ? ev.label : rule.when.event, body: lines.filter(Boolean).join('\n'), warn: !rule.then.length };
+      return { kind: 'When \u00b7 rule ' + (c.rule + 1), icon: 'fa-bolt', title: ev ? ev.label : rule.when.event, body: lines.filter(Boolean).join('\n'), warn: !rule.then.length };
     }
     var d = rule.then[c.step], act = def(S, 'actions', d.action), tp = partOf(doc, d.part);
     // A test step reads as what it is, so a rule's "if" stands apart from what it does.
@@ -876,7 +999,11 @@
       return { kind: 'Then', icon: 'fa-flask', title: act.label, body: testSummary(d.args, S.kits && S.kits[d.action]) };
     }
     return { kind: gate ? 'Only if' : 'Then', icon: gate ? 'fa-check' : 'fa-arrow-right', title: act ? act.label : d.action,
-      body: [tp ? tp.label : '', argsText(act && act.fields, d.args)].filter(Boolean).join('\n') };
+      body: [tp ? tp.label : '', argsText(act && act.fields, d.args, nameOf(S))].filter(Boolean).join('\n') };
+  }
+
+  function partText(S, p) {
+    return p.kind === 'tracker' || p.kind === 'clock' ? shapeText(p.data) : argsText((def(S, 'parts', p.kind) || {}).fields, p.data, nameOf(S));
   }
 
   function drawCanvas(S) {
@@ -897,7 +1024,7 @@
         var see = append(h('span', 'hbw-see' + (f.see === 'director' ? ' dm' : ''), '', { title: SEE.filter(function (s) { return s[0] === f.see; })[0][1] }), [fa(SEE_ICON[f.see])]);
         head.appendChild(see);
       }
-      append(card, [h('span', 'hbw-port in'), h('span', 'hbw-port out'), head, h('div', 'hbw-card-t', f.title), f.body ? h('div', 'hbw-card-b', f.body) : null]);
+      append(card, [h('span', 'hbw-port in'), h('span', 'hbw-port out'), head, h('div', 'hbw-card-t', f.title), f.body ? h('div', 'hbw-card-b', f.body, { title: f.body }) : null]);
       card.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(S, c.id); } });
       dragCard(S, card, c);
       cv.appendChild(card);
@@ -913,6 +1040,7 @@
       e.classList.toggle('sel', on);
       e.setAttribute('aria-pressed', String(on));
     });
+    drawLibrary(S);
     drawInspector(S);
   }
 
@@ -1169,26 +1297,9 @@
     append(box, [
       labelled('Recipe name', input('text', c.name, function (v) { c.name = v.trim() || 'Untitled recipe'; changed(S); drawLibrary(S); }, { maxlength: '80' })),
       h('p', 'hbw-muted', 'A recipe is parts, such as a tracker or a clock, and rules that change them. Add a part from the left, then a When to start a rule and a Then for what it does. Click any card to edit it.'),
-      h('p', 'hbw-muted', 'Placing a recipe on pages and running its rules at the table come in later updates.'),
+      h('p', 'hbw-muted', 'Its rules work at the table from the moment you save. What needs your yes waits in the Homebrew drawer on the DM Screen.'),
       append(h('div', 'hbw-row'), [quiet(c.id ? 'Delete this recipe' : 'Discard this recipe', function (e) { remove(S, e.currentTarget); }, 'hbw-danger')])
     ]);
-  }
-
-  // livesAt says where a part with no form of its own is set up, and links
-  // to that spot. It opens in a new tab so the recipe being edited is not lost.
-  // Categories are named in a recipe, not numbered, so field and item parts
-  // link to the category list; a words part links to its place when it has one.
-  function livesAt(S, p) {
-    var m = /^\/campaigns\/([^/]+)\//.exec(S.cfg.endpoint || ''), base = m ? '/campaigns/' + m[1] : '';
-    var d = p.data || {}, cat = d.category ? String(d.category) : '', where, text, href = base + '/entity-types';
-    if (p.kind === 'field') { where = ' is set on the ' + (cat ? cat + ' ' : '') + 'sheet. '; text = 'Open the categories'; }
-    else if (p.kind === 'item') { where = ' is set on the ' + (cat ? cat + ' ' : '') + 'item sheet. '; text = 'Open the categories'; }
-    else if (p.kind === 'words' && d.placeId) { where = ' are set on the place\'s own page. '; text = 'Open the place'; href = base + '/entities/' + encodeURIComponent(d.placeId); }
-    else if (p.kind === 'words') { where = ' are set on a place\'s page. '; text = 'Open the categories'; }
-    else { where = ' is set up where it lives in the campaign. '; text = ''; }
-    var line = h('p', 'hbw-muted', p.label + where);
-    if (text && base) line.appendChild(h('a', 'hbw-q hbw-link', text, { href: href, target: '_blank', rel: 'noopener' }));
-    return line;
   }
 
   function partForm(S, box, p, k) {
@@ -1207,7 +1318,8 @@
         box.appendChild(h('p', 'hbw-muted', 'Saving the recipe saves this as a tracker kind of the same name, kept in step with the recipe.'));
       }
     }
-    else if (!(k && k.widget)) box.appendChild(livesAt(S, p));
+    else if (k && (k.fields || []).length) drawFields(S, box, k.fields, p.data);
+    else if (!(k && k.widget)) box.appendChild(h('p', 'hbw-muted', 'It has no settings here.'));
     if (k && k.widget) box.appendChild(ownerMount(S, p, k, 'inspector'));
     var uses = usesOf(S.cur.doc, p.key);
     append(box, [
@@ -1358,27 +1470,261 @@
     box.appendChild(labelled('Part', select(fits.map(function (p) { return [p.key, p.label]; }), cur, onpick)));
   }
 
-  function argFields(S, box, defn, args) {
-    var list = listField(defn, args);
-    ((defn && defn.fields) || []).forEach(function (f) {
-      // A list is read-only here: the single-value fields would write beside it
-      // and the server refuses both together.
-      if (f.type === 'list' || list) {
-        if (list && f.name === list.name) {
-          box.appendChild(labelled(f.label, h('p', 'hbw-muted', listText(args[f.name]) + '. Change these on the card in the deck editor, or remove this step.')));
-        }
-        return;
+  function argFields(S, box, defn, args, carried) {
+    var list = listField(defn, args), fields = (defn && defn.fields) || [];
+    // A list is read-only here: the single-value fields would write beside it
+    // and the server refuses both together.
+    if (list) {
+      box.appendChild(labelled(list.label, h('p', 'hbw-muted', listText(args[list.name]) + '. Change these on the card in the deck editor, or remove this step.')));
+      return;
+    }
+    fields = fields.filter(function (f) { return f.type !== 'list'; });
+    if (fields.length) drawFields(S, box, fields, args, carried);
+  }
+
+  // ---------- Fields from the catalog ----------
+
+  // LONG_LIST is how many choices a drop-down holds before it becomes a box to
+  // type in that suggests them.
+  var LONG_LIST = 40;
+
+  // pickList is one of the campaign's lists the fields pick from, read once
+  // while a recipe is open. It resolves to the choices, or null when they
+  // can't be read.
+  function pickList(S, name) {
+    var p = S.picks[name];
+    if (!p) {
+      p = S.picks[name] = { list: null };
+      p.ready = api(S, '/choices/' + encodeURIComponent(name)).then(function (r) { p.list = (r && r.data) || []; return p.list; })
+        .catch(function () { if (S.picks[name] === p) delete S.picks[name]; return null; });
+    }
+    return p.ready;
+  }
+
+  // nameOf reads a picked id back as its name on the cards. Until its list is
+  // here the card waits for it, and then the canvas is drawn again.
+  function nameOf(S) {
+    return function (f, v) {
+      if (f.type !== 'choice' && f.type !== 'many') return String(v);
+      if (!f.from || f.from === 'carried') return String(v);
+      var p = S.picks[f.from];
+      if (p && p.list) {
+        var hit = p.list.filter(function (c) { return c.value === String(v); })[0];
+        return hit ? hit.label : 'not found';
       }
-      var ctl = f.type === 'whole'
-        ? input('number', args[f.name], function (v) {
-          var n = num(v);
-          if (Number.isNaN(n)) { setStatus(S, 'Use a whole number for ' + f.label.toLowerCase() + '.', true); return; }
-          if (n == null) delete args[f.name]; else args[f.name] = n;
+      if (!p) pickList(S, f.from).then(function (l) { if (l && S.cur) { drawCanvas(S); drawPreview(S); } });
+      return '\u2026';
+    };
+  }
+
+  // drawFields draws controls for fields, kept in args. carried lists what a
+  // test may read. A field others depend on draws the block again, with the
+  // focus put back where it was.
+  function drawFields(S, box, fields, args, carried) {
+    var host = h('div', 'hbw-fields');
+    box.appendChild(host);
+    var leads = {};
+    fields.forEach(function (f) { if (f.show) leads[f.show.field] = true; if (f.of) leads[f.of] = true; });
+    function again(name) {
+      draw();
+      var el = name && host.querySelector(':scope > [data-f="' + name + '"]');
+      el = el && el.querySelector('select, input, button');
+      if (el) el.focus();
+    }
+    function draw() {
+      host.textContent = '';
+      fields.forEach(function (f) {
+        if (!fieldShown(f, args)) return;
+        var wrap = h('div', 'hbw-field', '', { 'data-f': f.name });
+        var set = function (v) {
+          if (!holds(v)) delete args[f.name]; else args[f.name] = v;
+          if (leads[f.name]) tidyFields(fields, args);
           changed(S);
-        }, f.optional ? { step: '1', placeholder: 'None' } : { step: '1' })
-        : input('text', args[f.name], function (v) { if (v.trim()) args[f.name] = v.trim(); else delete args[f.name]; changed(S); }, { maxlength: '200' });
-      box.appendChild(labelled(f.label, ctl));
+        };
+        // A drop-down's pick is over at once; typing only redraws what depends
+        // on it when the box is left.
+        var pickSet = function (v) { set(v); if (leads[f.name]) again(f.name); };
+        host.appendChild(wrap);
+        oneField(S, wrap, f, args, set, pickSet, carried);
+        if (leads[f.name]) wrap.addEventListener('change', function (e) { if (e.target.tagName === 'INPUT') again(); });
+      });
+    }
+    draw();
+  }
+
+  function oneField(S, wrap, f, args, set, pickSet, carried) {
+    var v = args[f.name], hint = f.hint ? h('p', 'hbw-muted', f.hint) : null, none = f.optional ? 'None' : '';
+    if (f.type === 'group') {
+      if (!args[f.name]) args[f.name] = {};
+      append(wrap, [h('span', 'hbw-lab', f.label), hint]);
+      var inner = h('div', 'hbw-group');
+      wrap.appendChild(inner);
+      drawFields(S, inner, f.fields, args[f.name], carried);
+      return;
+    }
+    if (f.type === 'rows') { rowsField(S, wrap, f, args, hint, carried); return; }
+    if (f.type === 'yes') {
+      append(wrap, [append(h('label', 'hbw-check'), [h('input', '', '', { type: 'checkbox', checked: !!v }, { change: function (e) { pickSet(e.target.checked); } }),
+        document.createTextNode(f.label)]), hint]);
+      return;
+    }
+    if (f.type === 'lines') {
+      var ta = h('textarea', 'hbw-in', '', { rows: '4' }, { input: function () { set(ta.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean)); } });
+      ta.value = (v || []).join('\n');
+      append(wrap, [labelled(f.label + ', one a line', ta), hint]);
+      return;
+    }
+    if (f.type === 'whole' || f.type === 'number') {
+      append(wrap, [labelled(f.label, input('number', v, function (x) {
+        var n = f.type === 'whole' ? num(x) : x.trim() === '' ? null : Number(x);
+        if (Number.isNaN(n)) { setStatus(S, 'Use a ' + (f.type === 'whole' ? 'whole ' : '') + 'number for ' + f.label.toLowerCase() + '.', true); return; }
+        set(n);
+      }, { step: f.type === 'whole' ? '1' : 'any', placeholder: none })), hint]);
+      return;
+    }
+    if (f.type === 'value') {
+      if (v != null && typeof v === 'object') { append(wrap, [labelled(f.label, h('p', 'hbw-muted', 'Set by the sheet; it stays as it is.')), hint]); return; }
+      append(wrap, [labelled(f.label, input('text', v, function (x) {
+        x = x.trim();
+        set(/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x);
+      }, { maxlength: '200' })), hint]);
+      return;
+    }
+    if (!f.from && !f.options) {
+      append(wrap, [labelled(f.label, input('text', v, function (x) { set(x.trim()); }, { maxlength: '300', placeholder: none })), hint]);
+      return;
+    }
+    var fill = function (list) {
+      wrap.textContent = '';
+      if (f.of && list && args[f.of]) list = list.filter(function (c) { return !c.of || c.of.toLowerCase() === String(args[f.of]).toLowerCase(); });
+      if (list) list = once(list);
+      (f.type === 'many' ? manyField : f.type === 'text' ? typedField : choiceField)(S, wrap, f, args, list, pickSet, set, none);
+      if (hint) wrap.appendChild(hint);
+    };
+    if (f.options) { fill(f.options); return; }
+    if (f.from === 'carried') { fill(carried || []); return; }
+    var have = S.picks[f.from];
+    if (have && have.list) { fill(have.list); return; }
+    append(wrap, [labelled(f.label, h('p', 'hbw-muted', 'Reading the list\u2026'))]);
+    pickList(S, f.from).then(fill);
+  }
+
+  // once drops choices that repeat a value: two decks can hold the same card.
+  function once(list) {
+    var seen = {};
+    return list.filter(function (c) { var k = '=' + c.value; if (seen[k]) return false; seen[k] = true; return true; });
+  }
+
+  function byLabel(list, text) {
+    var t = text.trim().toLowerCase();
+    return (list || []).filter(function (c) { return c.label.toLowerCase() === t || c.value.toLowerCase() === t; })[0];
+  }
+
+  // suggestBox is a box that offers a long list as the Director types.
+  function suggestBox(list, attrs, on) {
+    var id = 'hbw-l' + Math.random().toString(36).slice(2, 9);
+    var i = h('input', 'hbw-in', '', Object.assign({ type: 'text', list: id, autocomplete: 'off' }, attrs), on);
+    var d = h('datalist', '', '', { id: id });
+    (list || []).forEach(function (c) { d.appendChild(h('option', '', '', { value: c.label })); });
+    return { box: i, list: d };
+  }
+
+  // choiceField holds one value of a list; what is stored but no longer there
+  // stays picked and says so.
+  function choiceField(S, wrap, f, args, list, set, _, none) {
+    var v = args[f.name] == null ? '' : String(args[f.name]), cur = (list || []).filter(function (c) { return c.value === v; })[0];
+    if (!list) { wrap.appendChild(labelled(f.label, h('p', 'hbw-warn', 'This list could not be read. Select the card again to retry.'))); return; }
+    if (!list.length && !v) { wrap.appendChild(labelled(f.label, h('p', 'hbw-muted', 'The campaign has none yet.'))); return; }
+    if (list.length > LONG_LIST) {
+      var s = suggestBox(list, { value: cur ? cur.label : v ? 'not found' : '', placeholder: 'Type to find one' }, { change: function () {
+        var hit = byLabel(list, s.box.value);
+        if (!hit && s.box.value.trim()) { setStatus(S, 'Pick ' + f.label.toLowerCase() + ' from the list.', true); return; }
+        set(hit ? hit.value : '');
+      } });
+      append(wrap, [labelled(f.label, s.box), s.list]);
+      return;
+    }
+    var opts = list.map(function (c) { return [c.value, c.label]; });
+    if (!cur && v) opts.unshift([v, '(not found)']);
+    if (!v || f.optional) opts.unshift(['', none || 'Pick one']);
+    wrap.appendChild(labelled(f.label, select(opts, v, set)));
+  }
+
+  // typedField holds a name: picked from a short list, or typed when it is long
+  // or the name isn't there yet.
+  function typedField(S, wrap, f, args, list, pickSet, set, none) {
+    var v = args[f.name] == null ? '' : String(args[f.name]), cur = byLabel(list, v);
+    function typed(focus) {
+      wrap.textContent = '';
+      var s = suggestBox(list, { value: v, maxlength: '200', placeholder: none }, { input: function () { v = s.box.value.trim(); set(v); } });
+      append(wrap, [labelled(f.label, s.box), s.list]);
+      if (focus) s.box.focus();
+    }
+    if (!list || !list.length || list.length > LONG_LIST || (v && !cur)) { typed(); return; }
+    var opts = list.map(function (c) { return [c.value, c.label]; });
+    if (!v || f.optional) opts.unshift(['', none || 'Pick one']);
+    opts.push(['\u0000', 'Another name\u2026']);
+    wrap.appendChild(labelled(f.label, select(opts, cur ? cur.value : '', function (x) {
+      if (x === '\u0000') { v = ''; typed(true); } else pickSet(x);
+    })));
+  }
+
+  // manyField holds several values of a list, each a tag that can be removed.
+  function manyField(S, wrap, f, args, list, pickSet) {
+    var have = args[f.name] || [], tags = h('div', 'hbw-tags');
+    var redo = function () { wrap.textContent = ''; manyField(S, wrap, f, args, list, pickSet); var n = wrap.querySelector('select, input'); if (n) n.focus(); };
+    have.forEach(function (v, n) {
+      var c = (list || []).filter(function (x) { return x.value === v; })[0], label = c ? c.label : list ? 'not found' : '\u2026';
+      tags.appendChild(append(h('span', 'hbw-tag'), [document.createTextNode(label + ' '),
+        h('button', 'hbw-tagx', '\u00d7', { type: 'button', 'aria-label': 'Remove ' + label }, { click: function () { pickSet(have.filter(function (_, i) { return i !== n; })); redo(); } })]));
     });
+    wrap.appendChild(h('span', 'hbw-lab', f.label));
+    if (have.length) wrap.appendChild(tags);
+    if (!list) { wrap.appendChild(h('p', 'hbw-warn', 'This list could not be read. Select the card again to retry.')); return; }
+    var rest = list.filter(function (c) { return have.indexOf(c.value) < 0; });
+    if (!rest.length) { wrap.appendChild(h('p', 'hbw-muted', have.length ? 'That is all of them.' : 'The campaign has none yet.')); return; }
+    var add = function (v) { if (v) { pickSet(have.concat([v])); redo(); } };
+    if (rest.length > LONG_LIST) {
+      var s = suggestBox(rest, { placeholder: 'Type to add one', 'aria-label': 'Add to ' + f.label }, { change: function () {
+        var hit = byLabel(rest, s.box.value);
+        if (hit) add(hit.value); else if (s.box.value.trim()) setStatus(S, 'Pick one from the list.', true);
+      } });
+      append(wrap, [s.box, s.list]);
+      return;
+    }
+    var sel = select([['', '+ Add one']].concat(rest.map(function (c) { return [c.value, c.label]; })), '', add);
+    sel.setAttribute('aria-label', 'Add to ' + f.label);
+    wrap.appendChild(sel);
+  }
+
+  // rowsField holds a list of small forms, in an order that can matter.
+  function rowsField(S, wrap, f, args, hint, carried) {
+    var rows = args[f.name] || [], word = f.row || 'entry', Word = word.charAt(0).toUpperCase() + word.slice(1);
+    var redo = function (focus) {
+      changed(S);
+      wrap.textContent = '';
+      rowsField(S, wrap, f, args, hint, carried);
+      var all = wrap.querySelectorAll(':scope > .hbw-res'), el = all[Math.min(focus, all.length - 1)];
+      el = el ? el.querySelector('.hbw-field input, .hbw-field select') : wrap.querySelector('button');
+      if (el) el.focus();
+    };
+    append(wrap, [h('span', 'hbw-lab', f.label), hint]);
+    rows.forEach(function (row, n) {
+      var box = h('div', 'hbw-res');
+      box.appendChild(append(h('div', 'hbw-res-h'), [h('b', 'hbw-sp', Word + ' ' + (n + 1)),
+        n ? iconBtn('fa-arrow-up', 'Move ' + word + ' ' + (n + 1) + ' up', function () { rows.splice(n - 1, 0, rows.splice(n, 1)[0]); redo(n - 1); }) : null,
+        iconBtn('fa-xmark', 'Remove ' + word + ' ' + (n + 1), function () {
+          rows.splice(n, 1);
+          if (!rows.length) delete args[f.name];
+          redo(n);
+        })]));
+      drawFields(S, box, f.fields, row, carried);
+      wrap.appendChild(box);
+    });
+    wrap.appendChild(quiet('+ Add ' + (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word, function () {
+      args[f.name] = rows.concat([startArgs(f)]);
+      redo(rows.length);
+    }));
   }
 
   function whenForm(S, box, i, rule) {
@@ -1394,14 +1740,27 @@
     append(box, [
       seg('Runs', TIMING, rule.timing, function (v) { rule.timing = v; changed(S); drawInspector(S); }),
       h('p', 'hbw-muted', rule.timing === 'held' ? 'It waits in the Homebrew drawer until you run it.'
-        : rule.timing === 'encounter_end' ? 'It waits until the encounter it happened in is over.'
+        : rule.timing === 'encounter_end' ? 'It waits until the fight is over, here or in Foundry, and then runs by itself. Steps that are your call stay in the Homebrew drawer.'
           : waitsForYou(S.catalog, rule) ? 'It waits in the Homebrew drawer until you run it, because one of its steps is your call.' : 'It happens as soon as the When does.'),
       rule.then.length ? null : h('p', 'hbw-warn', 'This rule does nothing yet. Add a Then from the left.'),
-      append(h('div', 'hbw-row'), [quiet('Remove this rule', function () {
+      append(h('div', 'hbw-row'), [i ? quiet('Move up', function () { move(S, S.cur.doc.rules, i, 'r' + (i - 1)); }) : null, quiet('Remove this rule', function () {
         keepPlaces(S.cur.doc, function () { S.cur.doc.rules.splice(i, 1); });
         S.sel = null; touch(S); redraw(S);
       }, 'hbw-danger')])
     ]);
+  }
+
+  // move swaps a rule or step with the one before it, which is the order they
+  // run in. Steps trade places on the canvas too, so it reads top to bottom.
+  function move(S, list, n, id) {
+    var lay = S.cur.doc.layout, at = {};
+    cardsOf(S.cur.doc).forEach(function (c) { at[c.id] = c.pos; });
+    keepPlaces(S.cur.doc, function () { list.splice(n - 1, 0, list.splice(n, 1)[0]); });
+    lay = S.cur.doc.layout;
+    var below = id.replace(/\d+$/, String(n));
+    if (id.indexOf('.') > 0) { lay[id] = at[id]; lay[below] = at[below]; }
+    S.sel = id;
+    touch(S); redraw(S); reveal(S, id);
   }
 
   // ---------- The player makes a test ----------
@@ -1462,7 +1821,8 @@
   // resultBox is one result's steps, with "+ Then" to add one.
   function resultBox(S, box, act, a, r) {
     if (!a.results) a.results = {};
-    var steps = a.results[r.key] || [];
+    var steps = a.results[r.key] || [], rule = S.cur.doc.rules[selectedRule(S)];
+    var carried = carriedBefore(S.catalog, rule).concat((act.gives || []).filter(function (c) { return !c.id; }).map(function (c) { return { value: c.name, label: c.label || c.name }; }));
     var card = h('div', 'hbw-res');
     card.appendChild(append(h('div', 'hbw-res-h'), [h('b', '', r.range || r.words), h('span', 'hbw-muted', r.words)]));
     steps.forEach(function (st, n) {
@@ -1472,7 +1832,7 @@
       if (sd) {
         partChoice(S, row, sd, st.part, function (v) { st.part = v; changed(S); });
         if (sd.inner) row.appendChild(h('p', 'hbw-muted', testSummary(st.args, S.kits && S.kits[sd.name]) + '. Edit its results on a card of its own after saving, or remove it.'));
-        else argFields(S, row, sd, st.args);
+        else argFields(S, row, sd, st.args, carried);
       }
       row.appendChild(quiet('Remove', function () {
         steps.splice(n, 1);
@@ -1481,7 +1841,7 @@
       }, 'hbw-danger'));
       card.appendChild(row);
     });
-    var acts = (S.catalog.actions || []).filter(function (x) { return !x.inner; });
+    var acts = (S.catalog.actions || []).filter(function (x) { return !x.inner && (x.gate || stepFits(S.catalog, rule, x)); });
     var pick = select([['', '+ Then']].concat(acts.map(function (x) { return [x.name, x.label]; })), '', function (v) {
       if (!v) return;
       var nd = def(S, 'actions', v), fits = compatible(S.cur.doc, nd);
@@ -1497,6 +1857,7 @@
 
   function thenForm(S, box, i, j, rule) {
     var d = rule.then[j], acts = S.catalog.actions || [], act = def(S, 'actions', d.action);
+    acts = acts.filter(function (a) { return a.name === d.action || stepFits(S.catalog, rule, a, j); });
     box.appendChild(labelled('Does', select(acts.map(function (a) { return [a.name, a.label]; }), d.action, function (v) {
       var nd = def(S, 'actions', v), fits = compatible(S.cur.doc, nd);
       rule.then[j] = { action: v, part: (nd.partKinds || []).length ? (fits.some(function (p) { return p.key === d.part; }) ? d.part : (fits[0] ? fits[0].key : '')) : '', args: startArgs(nd) };
@@ -1504,14 +1865,14 @@
     })));
     partChoice(S, box, act, d.part, function (v) { d.part = v; changed(S); });
     if (act && act.inner) testForm(S, box, act, d);
-    else argFields(S, box, act, d.args);
+    else argFields(S, box, act, d.args, carriedBefore(S.catalog, rule, j));
     if (act && act.clientRun) box.appendChild(h('p', 'hbw-muted', 'This runs in your browser when you press Run in the Homebrew drawer.'));
     if (act && act.waits) box.appendChild(h('p', 'hbw-muted', 'This is your call: a rule that ends in it waits in the Homebrew drawer until you press Run.'));
     if (act && act.asks) box.appendChild(h('p', 'hbw-muted', 'The rule stops here and asks the Director in the Homebrew drawer. The steps before it have happened; the steps after it run only on Yes, and the Director can change their settings while answering. The player sees the answer.'));
     if (act && act.rolls) box.appendChild(h('p', 'hbw-muted', 'The rule stops here until the player rolls, on their own Your asks page. Chronicle makes the roll and checks it: at or over the target the steps after it run; under it the rule stops and says so. Put it after an Ask the Director step and the Director can change the target while answering Yes.'));
     append(box, [
       h('p', 'hbw-muted', 'Part of the rule that starts on: ' + ((def(S, 'events', rule.when.event) || {}).label || rule.when.event) + '.'),
-      append(h('div', 'hbw-row'), [quiet('Remove this step', function () {
+      append(h('div', 'hbw-row'), [j ? quiet('Move up', function () { move(S, rule.then, j, 'r' + i + '.' + (j - 1)); }) : null, quiet('Remove this step', function () {
         keepPlaces(S.cur.doc, function () { rule.then.splice(j, 1); });
         S.sel = 'r' + i; touch(S); redraw(S);
       }, 'hbw-danger')])
@@ -1591,7 +1952,7 @@
       }
       row.appendChild(head);
       if (st.v[p.key] == null) {
-        row.appendChild(h('p', 'hbw-muted', (k ? k.label : p.kind) + '. Set up where it lives in the campaign.'));
+        row.appendChild(h('p', 'hbw-muted', [k ? k.label : p.kind, partText(S, p)].filter(Boolean).join('. ')));
       } else {
         var v = st.v[p.key], b = bounds(p.data), now = nowText(p.data, v);
         append(head, [h('span', 'hbw-pill', valueText(p.data, v)),

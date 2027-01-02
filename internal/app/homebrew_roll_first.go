@@ -70,7 +70,7 @@ func rollFirstAction(svc rollTable, power rollFirstStats) homebrew.ActionDef {
 	return homebrew.ActionDef{Name: RollFirstAction, Label: "The player rolls first",
 		Fields: []homebrew.Field{
 			{Name: "dice", Label: "Dice", Type: homebrew.FieldText},
-			{Name: "characteristic", Label: "Adds their", Type: homebrew.FieldText, Optional: true},
+			{Name: "characteristic", Label: "Adds their", Type: homebrew.FieldText, Optional: true, From: pickFromCharacteristics},
 			{Name: "target", Label: "Needs at least", Type: homebrew.FieldWhole},
 		},
 		Check: rf.check,
@@ -208,6 +208,21 @@ type homebrewScopePlayers struct {
 	entities interface {
 		GetByID(ctx context.Context, id string) (*entities.Entity, error)
 	}
+}
+
+// homebrewPageNames names a page for the Director's drawer.
+type homebrewPageNames struct {
+	entities interface {
+		GetByID(ctx context.Context, id string) (*entities.Entity, error)
+	}
+}
+
+func (p *homebrewPageNames) PageName(ctx context.Context, campaignID, pageID string) (string, bool) {
+	e, err := p.entities.GetByID(ctx, pageID)
+	if err != nil || e == nil || e.CampaignID != campaignID {
+		return "", false
+	}
+	return e.Name, true
 }
 
 func (p *homebrewScopePlayers) PlayerOf(ctx context.Context, campaignID, pageID string) string {

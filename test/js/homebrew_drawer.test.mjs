@@ -52,6 +52,13 @@ test('statusText and pressLabel read plainly', () => {
   assert.equal(H.pressLabel({ label: 'Log a respite', rules: 3 }), 'Log a respite (3 rules)');
 });
 
+test('the waiting list says what it leaves out', () => {
+  const { H } = load();
+  assert.equal(H.moreWaiting(3, false, 3), '');
+  assert.match(H.moreWaiting(70, false, 50), /^The newest 50 of 70/);
+  assert.match(H.moreWaiting(200, true, 50), /^200 rules are waiting/);
+});
+
 test('a named button posts its name and keeps its spelling', () => {
   const { H } = load();
   const respite = { event: 'respite.logged', label: 'Log a respite', rules: 1 };

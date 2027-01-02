@@ -39,6 +39,7 @@ func RegisterAppRoutes(g *echo.Group, h *Handler) {
 func homebrewRoutes(add func(method, path string, fn echo.HandlerFunc), h *Handler) {
 	add(http.MethodGet, "", h.Page)
 	add(http.MethodGet, "/catalog", h.Catalog)
+	add(http.MethodGet, "/choices/:name", h.Choices)
 	add(http.MethodGet, "/recipes", h.List)
 	add(http.MethodPost, "/recipes", h.Create)
 	add(http.MethodGet, "/recipes/:rid", h.Get)
