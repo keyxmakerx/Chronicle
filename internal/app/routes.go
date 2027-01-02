@@ -3731,6 +3731,7 @@ func (a *App) RegisterRoutes() {
 	// Reuses the same entityVisibilityFilterAdapter sessions, npcs and
 	// armory wire above/below — never a second copy of the predicate.
 	mediaHandler.SetEntityVisibilityFilter(&entityVisibilityFilterAdapter{svc: entityService})
+	mediaHandler.SetPagePictures(entities.NewPagePictures(a.DB, entityService))
 	mediaHandler.AddHiddenPictureUses(media.NewDirectorPictureUses(a.DB))
 	// A degraded plugin has no tables to ask, and its failure must not take
 	// the whole picture list down.
@@ -4820,7 +4821,7 @@ func (a *App) RegisterRoutes() {
 	nightPictures := sessions.NewNightPictures(a.DB)
 	nightPresence := sessions.NewNightPresence(a.DB)
 	sessionsHandler.SetNightPresence(nightPresence)
-	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler}
+	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler, pages: entityService}
 	sessionsHandler.SetNightPictures(nightPictures, nightPicturesFor)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
 	sessionsHandler.SetMailSender(smtpService, a.Config.BaseURL)
