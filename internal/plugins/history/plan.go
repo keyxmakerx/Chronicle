@@ -30,6 +30,9 @@ var notSaved = map[string]bool{
 	"campaign_save_points": true, "campaign_save_point_parts": true,
 	"campaign_rewinds": true, "campaign_history_access": true, "campaign_save_point_occasions": true,
 
+	// Who was told what, so going back never rings anyone twice.
+	"waiting_state": true, "waiting_rings": true, "waiting_started": true,
+
 	// Who may get in, and the keys they use. Going back must never give back
 	// access the Director took away.
 	"campaign_members": true, "campaign_invites": true, "campaign_guest_codes": true,

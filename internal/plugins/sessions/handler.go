@@ -55,6 +55,8 @@ type Handler struct {
 	evenings *EveningService
 	// mentions hides mentions of pages a reader can't open in the recap.
 	mentions sanitize.MentionHider
+	// heroStrip is the member's own unfinished hero for the banner. Nil-safe.
+	heroStrip func(ctx context.Context, userID string) *Callout
 	// heroes tells the Getting started block whether a member plays a hero.
 	heroes HeroChecker
 	// placement tells the home blocks whether the owner placed them on a page
@@ -93,6 +95,11 @@ func (h *Handler) emailWanted(ctx context.Context, userID, category string) bool
 // NewHandler creates a new sessions Handler.
 func NewHandler(svc SessionService) *Handler {
 	return &Handler{svc: svc}
+}
+
+// SetHeroStrip wires the banner's "your hero isn't ready" line.
+func (h *Handler) SetHeroStrip(fn func(ctx context.Context, userID string) *Callout) {
+	h.heroStrip = fn
 }
 
 // SetMemberLister wires a campaign member lister for RSVP invite-all.

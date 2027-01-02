@@ -183,3 +183,14 @@ func (h *Handler) DeskNeedsCount(c *echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "private, no-store")
 	return c.JSON(http.StatusOK, map[string]int{"count": h.desk.NeedsCount(c.Request().Context(), req, in)})
 }
+
+// NeedsYouFor is the owner's "Needs you" rows outside a page, for the list on
+// the bell. The caller has checked that ownerID owns the campaign.
+func (h *Handler) NeedsYouFor(ctx context.Context, campaignID, ownerID string) ([]NeedsYouItem, error) {
+	campaign, err := h.service.GetByID(ctx, campaignID)
+	if err != nil || campaign == nil {
+		return nil, err
+	}
+	in := h.deskInputsFor(ctx, campaign, deskAddons)
+	return h.desk.Needs(ctx, DeskRequest{CampaignID: campaignID, OwnerID: ownerID, Now: time.Now()}, in), nil
+}

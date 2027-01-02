@@ -39,9 +39,9 @@
   // syncMenuCount copies the unread count into the account menu's
   // Notifications row, which stands in for the bell on a narrow phone.
   function syncMenuCount(el) {
-    var badge = $('[data-count]', el);
-    var n = badge ? badge.getAttribute('data-count') : '';
-    var label = badge ? badge.textContent : '';
+    var badge = $('[data-wait-count]', el) || $('[data-count]', el);
+    var n = badge ? badge.textContent : '';
+    var label = n;
     var spots = document.querySelectorAll('[data-notif-menu-count]');
     for (var i = 0; i < spots.length; i++) {
       spots[i].textContent = n ? label : '';
@@ -68,6 +68,32 @@
       .then(function (r) { return r.ok ? r.text() : ''; })
       .then(function (html) { badge.innerHTML = html || ''; syncMenuCount(el); growOnChange(el); })
       .catch(function () { /* non-fatal */ });
+  }
+
+  // refreshWaiting asks for the count of things to do again, past the minute
+  // the server keeps it for: something on the list was just dealt with.
+  function refreshWaiting(el) {
+    var spot = $('[data-wait-badge]', el);
+    if (!spot) return;
+    Chronicle.apiFetch(spot.getAttribute('data-url') + '?fresh=1')
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (html) { spot.innerHTML = html || ''; syncMenuCount(el); })
+      .catch(function () { /* the next poll corrects it */ });
+  }
+
+  // loadWaiting fills the list above the news. Its part of the panel is there
+  // only while something waits.
+  function loadWaiting(el) {
+    var box = $('[data-wait-box]', el);
+    if (!box) return;
+    var list = $('[data-widget="waiting-list"]', box);
+    if (!box._wfyWatched) {
+      box._wfyWatched = true;
+      list.addEventListener('wfy:drawn', function (e) { box.hidden = !e.detail.count; });
+    }
+    // Its script may still be on the way; without this mark it loads on arrival.
+    list.removeAttribute('data-lazy');
+    list.dispatchEvent(new CustomEvent('wfy:load'));
   }
 
   // markRead marks one notification read and refreshes the badge from the
@@ -306,6 +332,7 @@
       }
       function open() {
         clearMotion();
+        loadWaiting(el);
         if (plain()) { panel.hidden = false; loadList(el); return; }
         panel.classList.add('mn-enter', 'mn-from');
         panel.hidden = false;
@@ -342,12 +369,15 @@
         });
       }
       el._notifClose = close;
+      el._waitChanged = function () { refreshWaiting(el); };
+      document.addEventListener('chronicle:waiting-changed', el._waitChanged);
       listen(el);
     },
     destroy: function (el) {
       if (!el) return;
       if (el._notifClose) el._notifClose();
       el._notifGone = true;
+      document.removeEventListener('chronicle:waiting-changed', el._waitChanged);
       window.removeEventListener('chronicle:bell-rang', el._onRang);
       clearTimeout(el._rungWait);
       clearTimeout(el._notifRetry);

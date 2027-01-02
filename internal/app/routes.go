@@ -89,6 +89,7 @@ import (
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
 	"github.com/keyxmakerx/chronicle/internal/plugins/transformations"
 	"github.com/keyxmakerx/chronicle/internal/plugins/vault_import"
+	"github.com/keyxmakerx/chronicle/internal/plugins/waiting"
 	"github.com/keyxmakerx/chronicle/internal/plugins/widgetbindings"
 	"github.com/keyxmakerx/chronicle/internal/plugins/worldturn"
 	"github.com/keyxmakerx/chronicle/internal/sitelook"
@@ -5147,7 +5148,9 @@ func (a *App) RegisterRoutes() {
 	} else {
 		slog.Warn("sheet history schema degraded — sheet changes are not kept and cannot be undone")
 	}
-	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs})
+	waitingFightsSrc := &waitingCreatures{}
+	waitingFolk := &waitingPeople{campaigns: campaignService, users: authService}
+	entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs, waitingFolk})
 	// Companions: pages tied to a hero that follow the hero's player. The table
 	// belongs to its own schema; while that is unhealthy no page is a companion,
 	// the lists stay as they were and the Director's control is absent.
@@ -5772,7 +5775,7 @@ func (a *App) RegisterRoutes() {
 		keepMonths := func(ctx context.Context) int { return settingsService.LongTermTrashMonths(ctx) }
 		playerChangesSvc := playerchanges.NewService(playerchanges.NewRepository(a.DB),
 			&playerChangePages{entities: entityService, safety: pageSafetyService}, keepMonths)
-		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs,
+		entityService.SetFieldChangeObserver(fieldObservers{armoryObserver, heroChangeSvc, sheetHistoryObs, waitingFolk,
 			&playerChangeRecorder{svc: playerChangesSvc, members: campaignService, types: entityService}})
 		playerchanges.RegisterRoutes(e, playerchanges.NewHandler(playerChangesSvc,
 			func(c *echo.Context) int { return keepMonths(c.Request().Context()) },
@@ -7882,6 +7885,34 @@ func (a *App) RegisterRoutes() {
 		slog.Warn("herothreads plugin degraded — story threads are not available")
 	}
 
+	// Waiting for you: what somebody must fix or answer before the game, on the
+	// bell, the DM Screen and in Foundry. Its tables only remember who was told.
+	if a.PluginHealth.IsHealthy(waiting.PluginSlug) {
+		needs := waitingNeeds{sys: systemHandler}
+		src := waiting.Sources{
+			Heroes:    &waitingHeroes{needs: needs, pages: entityService, members: campaignService},
+			Creatures: waitingFightsSrc,
+			Requests:  waitingRequests{needs: campaignHandler.NeedsYouFor},
+			Nights:    waitingNights{nights: sessions.NewNightRecords(a.DB)},
+			People:    waitingFolk,
+			Ringer: &waitingRinger{bell: sessionsService, mail: smtpService, campaigns: campaignService,
+				prefs: authService, baseURL: a.Config.BaseURL},
+		}
+		waitingFightsSrc.needs, waitingFightsSrc.pages = needs, entityService
+		var putter waiting.PutBacker
+		if sheetHistorySvc != nil {
+			sheets := &waitingSheets{needs: needs, pages: entityService, history: sheetHistorySvc}
+			src.Emptied, putter = sheets, sheets
+		}
+		waitingSvc := waiting.NewService(waiting.NewRepository(a.DB), src)
+		waiting.RegisterRoutes(e, waiting.NewHandler(waitingSvc, waitingFolk, putter), campaignService, authService)
+		sessionsHandler.SetHeroStrip(waitingStrip(waitingSvc, waitingFolk))
+		syncAPIHandler.SetWaiting(&waitingSyncAPI{svc: waitingSvc, folk: waitingFolk, putter: putter})
+		go waitingSvc.Run(a.ShutdownCtx)
+	} else {
+		slog.Warn("waiting plugin degraded: the bell lists only notifications")
+	}
+
 	// Rolls: the campaign's roll log behind the header's Table tab. Rolls
 	// made at the Table, reported by Foundry, or made by crafting go live to
 	// the people each roll's mode lets see it.
@@ -8266,6 +8297,7 @@ func (a *App) RegisterRoutes() {
 		fightLog = encounters.NewFightRecordService(encounters.NewFightRecordRepository(a.DB))
 		encounterAPI.attachFights(fightLog)
 		dmFight.svc = encounterSvc
+		waitingFightsSrc.attach(encounterSvc)
 		encounters.RegisterRoutes(e, encounters.NewHandler(encounterSvc), campaignService, authService)
 		runSvc := encounters.NewRunService(encounters.NewRunRepository(a.DB), encounterSvc, encounterPages)
 		// Scenes show things to players: pages they may open, NPCs the
@@ -8639,6 +8671,8 @@ var coreWidgets = []PluginWidget{
 	{Name: "entity-posts", Scripts: withEditor("/static/js/widgets/entity_posts.js")},
 	// The bell slides out what it rings for through arrivals.js.
 	{Name: "notification-bell", Scripts: []string{"/static/js/arrivals.js", "/static/js/widgets/notification_bell.js"}},
+	// "Waiting for you": on the bell, the DM Screen and its own page.
+	{Name: "waiting-list", Scripts: []string{"/static/js/widgets/waiting_list.js"}},
 	{Name: "empty-parts", Scripts: []string{"/static/js/widgets/empty_parts.js"}},
 	{Name: "page-live", Scripts: []string{"/static/js/widgets/page_live.js"}},
 	{Name: "picture-crop", Scripts: []string{"/static/js/widgets/picture_crop.js"}},

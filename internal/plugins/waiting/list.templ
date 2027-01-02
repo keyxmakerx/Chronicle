@@ -1,0 +1,87 @@
+package waiting
+
+import (
+	"fmt"
+
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+)
+
+func badgeText(n int) string {
+	if n > 99 {
+		return "99+"
+	}
+	return fmt.Sprint(n)
+}
+
+// Badge is the bell's count of things to do. It stays until they are done.
+templ Badge(n int) {
+	<span class="hdr-n wfy-n" data-wait-count={ fmt.Sprint(n) } title={ fmt.Sprintf("%d waiting for you", n) }>{ badgeText(n) }</span>
+}
+
+// List is the lines, drawn the same on the bell, on its own page and on the DM
+// Screen. waiting_list.js answers its buttons.
+templ List(gs []Group) {
+	if total(gs) == 0 {
+		<p class="wfy-none" data-wfy-empty>Nothing is waiting for you.</p>
+	}
+	for _, g := range gs {
+		if g.Name != "" {
+			<p class="wfy-camp">{ g.Name }</p>
+		}
+		for _, l := range g.Lines {
+			@line(g.CampaignID, l.Key, l.Title, l.Why, l.Actions)
+		}
+		for _, l := range g.Mine {
+			@line(g.CampaignID, heroKey(l.HeroID), l.Title, l.Why, []Action{{Kind: ActLink, Label: l.Label, URL: l.URL}, hide})
+		}
+	}
+}
+
+templ line(campaignID, key, title, why string, acts []Action) {
+	<div class="wfy" data-wfy={ key } data-wfy-base={ ListURL(campaignID) }>
+		<b class="wfy-t">{ title }</b>
+		<p class="wfy-w">{ why }</p>
+		<div class="wfy-acts">
+			for i, a := range acts {
+				if a.Kind == ActLink {
+					<a class={ "wfy-a", templ.KV("is-main", i == 0) } href={ templ.SafeURL(a.URL) }>{ a.Label }</a>
+				} else {
+					<button type="button" class={ "wfy-a", templ.KV("is-main", i == 0) } data-wfy-act={ a.Kind } data-wfy-url={ a.URL }>{ a.Label }</button>
+				}
+			}
+		</div>
+		<div class="wfy-more" data-wfy-more hidden></div>
+	</div>
+}
+
+// PutBackAsk shows what a put-back will write and asks first.
+templ PutBackAsk(url string, p *PutBack) {
+	<p class="wfy-w">This goes back on { p.Name }’s sheet, and to Foundry with the next sync. Anything filled in since stays as it is.</p>
+	<dl class="wfy-vals">
+		for _, v := range p.Values {
+			<div><dt>{ v.Label }</dt><dd>{ v.Value }</dd></div>
+		}
+	</dl>
+	<div class="wfy-acts">
+		<button type="button" class="wfy-a is-main" data-wfy-act="putback-yes" data-wfy-url={ url }>Put back</button>
+		<button type="button" class="wfy-a" data-wfy-act="putback-no">Leave it blank</button>
+	</div>
+}
+
+// Mount is where a list draws itself in.
+templ Mount(url string) {
+	<div data-widget="waiting-list" data-url={ url }></div>
+}
+
+// Page is the list on its own page.
+templ Page(campaignID string) {
+	@layouts.App("Waiting for you") {
+		@layouts.AppFrame() {
+			<h1 class="cb-title text-2xl font-bold text-fg">Waiting for you</h1>
+			<p class="mt-2 mb-5 max-w-prose text-sm text-fg-secondary">Things only you can fix or answer. A line leaves by itself once it’s done.</p>
+			<div class="wfy-page">
+				@Mount(ListURL(campaignID) + "/list")
+			</div>
+		}
+	}
+}

@@ -183,6 +183,14 @@ templ sectionBody(v *View, id string, csrf string) {
 					}
 				</div>
 			}
+			if v.CampaignID != "" {
+				// The rest of "Waiting for you"; the armory's requests stand below
+				// with their own Allow and Refuse.
+				<div class="dms-blk dms-wfy" data-dms-wfy>
+					<span class="dms-lbl">Waiting for you</span>
+					<div data-widget="waiting-list" data-url={ "/campaigns/" + v.CampaignID + "/waiting/list?without=buying,asks" }></div>
+				</div>
+			}
 			if v.Requests != nil || len(v.LevelUpPicks) > 0 {
 				@waitingBlock(v.CampaignID, v.Requests, v.LevelUpPicks, csrf)
 			}
@@ -425,7 +433,7 @@ templ adventuresPane(campaignID string, a *AdventuresView) {
 // themselves.
 templ waitingBlock(campaignID string, r *RequestsView, picks []LevelUpWaitingView, csrf string) {
 	<div class="dms-blk" data-dms-waiting>
-		<span class="dms-lbl">Waiting on you</span>
+		<span class="dms-lbl">Waiting for you</span>
 		for _, w := range picks {
 			<div class="dms-lu-wait" data-dms-lu-wait>
 				<div class="dms-row dms-req">
