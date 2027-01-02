@@ -43,6 +43,7 @@ func RegisterBuildAppRoutes(g *echo.Group, h *SystemHandler, addonSvc addons.Add
 	g.GET("/systems/:mod/rules-glossary", h.RulesGlossaryAPI, mayBuild, view, on, gz)
 	g.GET("/systems/:mod/data/:file", h.SystemDataAPI, mayBuild, view, on, gz)
 	g.GET("/systems/:mod/hero-pictures/:name", h.HeroPictureAPI, mayBuild, view, on)
+	g.GET("/systems/:mod/told", h.ToldAPI, mayBuild, view, on)
 }
 
 // BuildScripts lists the game system's scripts for a frame, whose page was
@@ -65,7 +66,8 @@ func (h *SystemHandler) BuildScripts(c *echo.Context) error {
 }
 
 // MonsterEmbed is the element that mounts the game system's monster maker, on
-// ?entity='s page when one is given. The page itself is read, and checked, by
+// ?entity='s page when one is given. ?view=pieces is its list of parts alone, to
+// drag onto the app's own page. The page itself is read, and checked, by
 // the maker's own routes.
 //
 // GET /api/notes-app/campaigns/:id/build/monster/embed
@@ -81,5 +83,9 @@ func (h *SystemHandler) MonsterEmbed(c *echo.Context) error {
 	if widget == "" {
 		return apperror.NewNotFound("this campaign's game system can't build monsters from here yet; its package may need an update")
 	}
-	return middleware.Render(c, http.StatusOK, monsterEmbedMount(cc.Campaign.ID, c.QueryParam("entity"), widget))
+	view := ""
+	if c.QueryParam("view") == "pieces" {
+		view = "pieces"
+	}
+	return middleware.Render(c, http.StatusOK, monsterEmbedMount(cc.Campaign.ID, c.QueryParam("entity"), view, widget))
 }

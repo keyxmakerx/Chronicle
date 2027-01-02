@@ -12,7 +12,7 @@
  *
  * Messages, all {type: ...}:
  *   frame -> parent  chronicle:embed-ready     {mode}      ready for a token
- *   parent -> frame  chronicle:notes-token     {token, entityId?}
+ *   parent -> frame  chronicle:notes-token     {token, entityId?, view?}  view 'pieces': the maker's list alone
  *   parent -> frame  chronicle:jots-page       {entityId}  the page in view
  *   parent -> frame  chronicle:jot-target      {entityId, source}  where a new jot goes
  *   parent -> frame  chronicle:open-note       {noteId}    show this note (Journal)
@@ -24,8 +24,10 @@
  *   frame -> parent  chronicle:built           {kind, entityId, name}  saved (builders)
  *   frame -> parent  chronicle:build-dirty     {dirty}     unsaved work (builders)
  *   frame -> parent  chronicle:hero-draft      {name, picks, knows, left}  what others may see
- *   frame -> parent  chronicle:piece           {phase, x, y, ...}  a piece dragged out (monster)
- *   parent -> frame  chronicle:piece-done      {ok, text}  what became of it (monster)
+ *   frame -> parent  chronicle:build-close     {}          the person is done here (builders)
+ *   frame -> parent  chronicle:piece           {phase, id, x, y, ...}  a part dragged out (monster)
+ *   parent -> frame  chronicle:build-ask       {key, act, ...}  do this, the builder's own acts (monster)
+ *   frame -> parent  chronicle:build-answer    {key, ok, text, ...}  what came of it (monster)
  * The token is accepted only from window.parent. Messages to the parent
  * carry no secrets, so they go to '*'.
  */
@@ -40,6 +42,7 @@
   var status = root.querySelector('[data-embed-status]');
   var body = root.querySelector('[data-embed-body]');
   var entityId = '';
+  var view = '';
   var pendingNote = '';
   var loading = 0;
 
@@ -144,8 +147,11 @@
       var d = e.detail || {};
       tell({ type: 'chronicle:hero-draft', name: d.name || '', picks: d.picks || [], knows: d.knows || {}, left: d.left || 0 });
     });
-    document.addEventListener('chronicle:piece', function (e) {
-      if (mode === 'monster' && e.detail) tell(Object.assign({}, e.detail, { type: 'chronicle:piece' }));
+    document.addEventListener('chronicle:build-close', function () { tell({ type: 'chronicle:build-close' }); });
+    ['piece', 'build-answer'].forEach(function (n) {
+      document.addEventListener('chronicle:' + n, function (e) {
+        if (mode === 'monster' && e.detail) tell(Object.assign({}, e.detail, { type: 'chronicle:' + n }));
+      });
     });
   }
 
@@ -285,7 +291,7 @@
     // same grant; the notes modes show the notes fragment.
     var path = mode === 'calendar' ? '/calendars/embed' : mode === 'screen' ? '/screen/embed'
       : mode === 'hero' ? '/build/hero/embed'
-        : mode === 'monster' ? '/build/monster/embed' + (entityId ? '?entity=' + encodeURIComponent(entityId) : '')
+        : mode === 'monster' ? '/build/monster/embed?entity=' + encodeURIComponent(entityId) + '&view=' + view
           : '/notes/embed' + q;
     builderScripts().then(function () {
       return Chronicle.apiFetch('/campaigns/' + encodeURIComponent(cid) + path, { headers: { Accept: 'text/html' } });
@@ -352,11 +358,11 @@
     var d = e.data;
     if (d.type === 'chronicle:notes-token' && typeof d.token === 'string' && d.token) {
       Chronicle.embed = { token: d.token, go: go };
-      var was = entityId;
-      entityId = typeof d.entityId === 'string' ? d.entityId : '';
       // A fresh grant for a builder already open must not throw away what is
       // being made in it.
-      if (builder && was === entityId && body.querySelector('[data-widget]')) return;
+      if (builder && body.querySelector('[data-widget]')) return;
+      entityId = typeof d.entityId === 'string' ? d.entityId : '';
+      view = d.view === 'pieces' ? 'pieces' : '';
       load();
     } else if (d.type === 'chronicle:jots-page' && mode === 'jots' && Chronicle.embed) {
       var next = typeof d.entityId === 'string' ? d.entityId : '';
@@ -378,8 +384,8 @@
       document.documentElement.classList.toggle('dark', d.dark);
     } else if (d.type === 'chronicle:screen-open' && mode === 'screen' && typeof d.section === 'string' && /^[a-z-]{1,32}$/.test(d.section)) {
       openScreenCard(d.section, d.focus === 'search');
-    } else if (d.type === 'chronicle:piece-done' && mode === 'monster') {
-      document.dispatchEvent(new CustomEvent('chronicle:piece-done', { detail: { ok: d.ok === true, text: typeof d.text === 'string' ? d.text.slice(0, 300) : '' } }));
+    } else if (d.type === 'chronicle:build-ask' && mode === 'monster' && typeof d.act === 'string') {
+      document.dispatchEvent(new CustomEvent('chronicle:build-ask', { detail: d }));
     } else if (d.type === 'chronicle:open-note' && mode === 'journal' && typeof d.noteId === 'string' && d.noteId) {
       pendingNote = d.noteId;
       openPending();

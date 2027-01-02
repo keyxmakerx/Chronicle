@@ -3,12 +3,13 @@
 
 package systems
 
-templ monsterEmbedMount(campaignID, entityID, widget string) {
+templ monsterEmbedMount(campaignID, entityID, view, widget string) {
 	<div
 		class="h-full"
 		data-widget={ widget }
 		data-app-frame="true"
 		data-campaign-id={ campaignID }
 		data-entity-id={ entityID }
+		data-view={ view }
 	></div>
 }
