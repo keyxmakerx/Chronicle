@@ -21,6 +21,8 @@ type stubSvcForFields struct {
 	etype  *EntityType
 }
 
+func (*stubSvcForFields) PageLayoutChosen(*Entity) {}
+
 func (*stubSvcForFields) KeptFromPlayers(context.Context, string, ...*Entity) map[string]bool {
 	return nil
 }

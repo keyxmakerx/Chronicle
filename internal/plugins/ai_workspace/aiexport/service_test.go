@@ -20,7 +20,7 @@ import (
 // Mirrors the calendar_api_handler_test pattern (interface-fill stubs
 // rather than mock-library noise).
 type stubEntityLister struct {
-	kept map[string]bool // pages whose layout keeps their text for the Director
+	kept  map[string]bool // pages whose layout keeps their text for the Director
 	ents  []entities.Entity
 	types []entities.EntityType
 }

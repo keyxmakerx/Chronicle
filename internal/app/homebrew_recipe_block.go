@@ -17,7 +17,7 @@ import (
 // recipeBlockType is the page block that shows one saved Homebrew Workshop
 // recipe. The Customizer offers one palette entry per recipe, carrying its
 // id as the block's config.
-const recipeBlockType = "homebrew_recipe"
+const recipeBlockType = entities.RecipeBlock
 
 // recipeBlockParts are the kinds of part the block can show on a page; a
 // recipe with none of them is not offered in the palette.

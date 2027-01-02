@@ -16,6 +16,11 @@ type EntityDirectory interface {
 	// Names gives the names of the campaign's pages among ids; a page that
 	// is missing or trashed is left out.
 	Names(ctx context.Context, campaignID string, ids []string) (map[string]string, error)
+	// LayoutKeeps says whether a page's layout places the block that shows
+	// trackers only where the Directors see it. kindOwner is the kind's
+	// owner: a recipe's trackers follow the recipe's own block where the
+	// layout has one.
+	LayoutKeeps(ctx context.Context, campaignID, entityID, kindOwner string) (bool, error)
 }
 
 // PageAccess is one viewer's standing on one page.

@@ -355,8 +355,8 @@ type armoryHasItemAdapter struct {
 }
 
 const (
-	hasItemType       = "Has Item"
-	inInventoryOfType = "In Inventory Of"
+	hasItemType       = relations.HasItem
+	inInventoryOfType = relations.InInventoryOf
 )
 
 func (a *armoryHasItemAdapter) ListByCharacter(ctx context.Context, campaignID, characterID string) ([]armory.HasItemRelation, error) {

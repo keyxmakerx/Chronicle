@@ -63,6 +63,7 @@ func (f *fakeAccessMediaService) SetStorageLimiter(limiter StorageLimiter)      
 func (f *fakeAccessMediaService) MaxUploadBytes(context.Context, string, string) int64 { return 0 }
 func (f *fakeAccessMediaService) SetMemberChecker(checker MemberChecker)               {}
 func (f *fakeAccessMediaService) SetEntityVisibilityFilter(v EntityVisibilityFilter)   {}
+func (f *fakeAccessMediaService) SetPagePictures(PagePictures)                         {}
 func (f *fakeAccessMediaService) ListCampaignMedia(ctx context.Context, campaignID string, page, perPage int) ([]MediaFile, int, error) {
 	return nil, 0, nil
 }
@@ -96,7 +97,9 @@ func (f *fakeAccessMediaService) TrashFiles(ctx context.Context, batchID string,
 func (f *fakeAccessMediaService) RestoreTrashedFiles(ctx context.Context, batchID string) (int, error) {
 	return 0, nil
 }
-func (f *fakeAccessMediaService) RestoreTrashedFile(context.Context, string, string) error { return nil }
+func (f *fakeAccessMediaService) RestoreTrashedFile(context.Context, string, string) error {
+	return nil
+}
 
 func (f *fakeAccessMediaService) ListTrashedFileIDs(ctx context.Context, batchID string) ([]string, error) {
 	return nil, nil

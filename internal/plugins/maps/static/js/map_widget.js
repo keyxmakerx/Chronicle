@@ -480,7 +480,16 @@
         var lat = imageH - (t.y / 100) * imageH;
         var lng = (t.x / 100) * imageW;
 
-        var icon;
+        var letter = L.divIcon({
+          className: 'chronicle-token',
+          html: '<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent,#3b82f6);' +
+            'display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;' +
+            'border:2px solid rgba(255,255,255,0.8);box-shadow:0 1px 3px rgba(0,0,0,0.4);">' +
+            Chronicle.escapeHtml((t.name || '?').charAt(0).toUpperCase()) + '</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        var icon = letter;
         if (t.image_path) {
           icon = L.icon({
             iconUrl: t.image_path,
@@ -488,19 +497,18 @@
             iconAnchor: [16, 16],
             className: 'chronicle-token'
           });
-        } else {
-          icon = L.divIcon({
-            className: 'chronicle-token',
-            html: '<div style="width:28px;height:28px;border-radius:50%;background:var(--color-accent,#3b82f6);' +
-              'display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;' +
-              'border:2px solid rgba(255,255,255,0.8);box-shadow:0 1px 3px rgba(0,0,0,0.4);">' +
-              Chronicle.escapeHtml((t.name || '?').charAt(0).toUpperCase()) + '</div>',
-            iconSize: [28, 28],
-            iconAnchor: [14, 14]
-          });
         }
 
-        var marker = L.marker([lat, lng], { icon: icon, interactive: true }).addTo(map);
+        var marker = L.marker([lat, lng], { icon: icon, interactive: true, alt: t.name || 'Token' }).addTo(map);
+
+        // A picture this reader may not open, or that is gone, leaves the
+        // letter. It stays unseen until it loads, so no broken icon shows.
+        if (t.image_path) {
+          var img = marker.getElement();
+          img.style.visibility = 'hidden';
+          img.addEventListener('load', function () { img.style.visibility = ''; }, { once: true });
+          img.addEventListener('error', function () { marker.setIcon(letter); }, { once: true });
+        }
 
         // Tooltip with token name.
         var tooltip = '<div class="text-xs"><strong>' + Chronicle.escapeHtml(t.name || 'Token') + '</strong>';

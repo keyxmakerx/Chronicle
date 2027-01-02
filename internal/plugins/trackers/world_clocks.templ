@@ -37,6 +37,9 @@ templ worldClocksBlock(v worldClocksView) {
 								if r.Sub != "" {
 									<span class="block break-words text-xs text-fg-muted">{ r.Sub }</span>
 								}
+								if r.Kept != "" {
+									<span class="block break-words text-xs text-fg-muted">{ r.Kept }</span>
+								}
 								if r.Bounded {
 									<span class="sr-only">{ r.Label }</span>
 								}

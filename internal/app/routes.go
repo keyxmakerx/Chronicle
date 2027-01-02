@@ -1348,6 +1348,9 @@ func (a *relationEventPublisherAdapter) nudgeShop(rel *relations.Relation) {
 // entities.EntityEventPublisher interface.
 type entityEventPublisherAdapter struct {
 	bus ws.EventBus
+	// layouts, when set, names on each page sent what its layout keeps from
+	// players, as the HTTP answers to the same readers do.
+	layouts entities.LayoutAudience
 }
 
 // PublishEntityEvent translates entity domain events into WebSocket messages.
@@ -1383,6 +1386,11 @@ func (a *entityEventPublisherAdapter) PublishEntityEvent(eventType, campaignID, 
 		nudge := ws.NewMessage(ws.MsgPageChanged, campaignID, entityID, nil)
 		nudge.Public = true
 		a.bus.Publish(nudge)
+	}
+	if entity != nil && a.layouts != nil && eventType != "deleted" {
+		named := *entity
+		named.KeptFromPlayers = entities.KeptPartsOf(context.Background(), a.layouts, entity).Names(entity)
+		entity = &named
 	}
 	msg := ws.NewMessage(msgType, campaignID, entityID, entity)
 	msg.RequiresDM = true
@@ -2783,6 +2791,28 @@ func (a *entityAccessAdapter) KeptFromPlayers(ctx context.Context, entityID, blo
 	return a.svc.KeptFromPlayers(ctx, block, ent)[ent.ID], nil
 }
 
+// KeptItemHolders implements relations.ItemKeeper and armory.ItemKeeper. A
+// page that is gone or in another campaign counts as keeping its items.
+func (a *entityAccessAdapter) KeptItemHolders(ctx context.Context, campaignID, userID string, ids []string) (map[string]bool, error) {
+	kept := map[string]bool{}
+	pages := make([]*entities.Entity, 0, len(ids))
+	for _, id := range ids {
+		e, err := a.svc.GetByID(ctx, id)
+		if err != nil && !isNotFound(err) {
+			return nil, err
+		}
+		if err != nil || e.CampaignID != campaignID {
+			kept[id] = true
+			continue
+		}
+		pages = append(pages, e)
+	}
+	for id := range entities.KeptItemHolders(ctx, a.svc, userID, pages...) {
+		kept[id] = true
+	}
+	return kept, nil
+}
+
 // ResolveEditableEntity is ResolveViewableEntity plus whether the caller may
 // edit the page, for the widgets' write routes.
 func (a *entityAccessAdapter) ResolveEditableEntity(ctx context.Context, entityID string, role int, userID string) (string, bool, bool, error) {
@@ -3734,7 +3764,8 @@ func (a *App) RegisterRoutes() {
 	// Reuses the same entityVisibilityFilterAdapter sessions, npcs and
 	// armory wire above/below — never a second copy of the predicate.
 	mediaHandler.SetEntityVisibilityFilter(&entityVisibilityFilterAdapter{svc: entityService})
-	mediaHandler.SetPagePictures(entities.NewPagePictures(a.DB, entityService))
+	pagePictures := entities.NewPagePictures(a.DB, entityService)
+	mediaHandler.SetPagePictures(pagePictures)
 	mediaHandler.AddHiddenPictureUses(media.NewDirectorPictureUses(a.DB))
 	// A degraded plugin has no tables to ask, and its failure must not take
 	// the whole picture list down.
@@ -3752,6 +3783,7 @@ func (a *App) RegisterRoutes() {
 	// Foundry sync API), not just the /media/upload route.
 	mediaService.SetMemberChecker(&mediaMemberCheckerAdapter{svc: campaignService})
 	mediaService.SetEntityVisibilityFilter(&entityVisibilityFilterAdapter{svc: entityService})
+	mediaService.SetPagePictures(pagePictures)
 
 	// Caches the entity-scoped access decision per (file, viewer) so a
 	// lookup isn't repeated on every image request. Nil-safe if Redis init
@@ -4824,7 +4856,7 @@ func (a *App) RegisterRoutes() {
 	nightPictures := sessions.NewNightPictures(a.DB)
 	nightPresence := sessions.NewNightPresence(a.DB)
 	sessionsHandler.SetNightPresence(nightPresence)
-	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler, pages: entityService}
+	nightPicturesFor := &nightPictureAudience{files: mediaService, players: mediaHandler}
 	sessionsHandler.SetNightPictures(nightPictures, nightPicturesFor)
 	sessionsHandler.SetHeroChecker(&heroCheckerAdapter{svc: entityService, addons: addonService})
 	sessionsHandler.SetMailSender(smtpService, a.Config.BaseURL)
@@ -5089,6 +5121,7 @@ func (a *App) RegisterRoutes() {
 		Repo:       stashRepo,
 		Directory:  stashDirectory,
 		Visibility: &entityVisibilityFilterAdapter{svc: entityService},
+		Items:      relEntityGate,
 		Actor:      panelActor,
 		Fields:     &armoryEntityFieldsAdapter{svc: entityService},
 		Relations:  &armoryHasItemAdapter{svc: relService},
@@ -7456,7 +7489,7 @@ func (a *App) RegisterRoutes() {
 
 	// The quests due-date events follow a page's visibility, so the entity
 	// events also reach them once the quests service exists (attached below).
-	questEntityEvts := newQuestEntityEvents(&entityEventPublisherAdapter{bus: wsEventBus})
+	questEntityEvts := newQuestEntityEvents(&entityEventPublisherAdapter{bus: wsEventBus, layouts: entityService})
 	entityService.SetEventPublisher(&decksEntityEvents{next: questEntityEvts, poke: decksWatch.Poke})
 	relService.SetEventPublisher(&relationEventPublisherAdapter{bus: wsEventBus, shares: stashSvc, pages: entityService})
 	// Calendar writes reach the Foundry module live; without this it only

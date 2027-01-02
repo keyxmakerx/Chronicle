@@ -72,8 +72,8 @@ func (h *Handler) MemberCanOpen(ctx context.Context, file *MediaFile, userID str
 }
 
 // ListViewableMedia is the campaign's picture list for one member, paged, with
-// only the pictures that member may open by the media server's rule and that a
-// page shows them. A Director gets the plain list. For
+// only the pictures that member may open: the same per-picture rule the media
+// server applies to an unsigned request. A Director gets the plain list. For
 // anyone else the whole list is walked and filtered before paging, so totals
 // and pages stay right and nothing is capped. Any failure refuses the list.
 func (h *Handler) ListViewableMedia(ctx context.Context, campaignID, userID string, hidden []string, page, perPage int) ([]MediaFile, int, error) {

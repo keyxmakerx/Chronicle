@@ -119,6 +119,7 @@ func (h *Handler) SetPageLayoutAPI(c *echo.Context) error {
 	if err := h.pageLayouts.SetPageLayout(ctx, e, et, key); err != nil {
 		return err
 	}
+	h.service.PageLayoutChosen(e)
 	h.logAuditWithDetails(c, cc.Campaign.ID, "entity.layout_changed", e.ID, e.Name, map[string]any{"layout": pl.Label(et, key)})
 	if c.Request().Header.Get("HX-Request") != "" {
 		c.Response().Header().Set("HX-Refresh", "true")

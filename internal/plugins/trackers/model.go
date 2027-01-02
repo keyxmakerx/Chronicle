@@ -100,7 +100,7 @@ type Tracker struct {
 	Visibility string
 	SortOrder  int
 	// Players is who a SeePlayers tracker is shown to. The repository fills
-	// it on every read, so sees() cannot be asked without it.
+	// it on every read, so shownTo cannot be asked without it.
 	Players []Player
 }
 
@@ -184,6 +184,9 @@ type TrackerView struct {
 	// AlsoSeenBy names the other chosen players, for a chosen player's own
 	// copy, so it can say who else sees it.
 	AlsoSeenBy []string `json:"alsoSeenBy,omitempty"`
+	// LayoutKeeps tells a Director that players don't see this tracker,
+	// whatever Visibility says, because the page's layout keeps it.
+	LayoutKeeps bool `json:"layoutKeeps,omitempty"`
 }
 
 // PlayerView is a chosen player as a Director sees them.

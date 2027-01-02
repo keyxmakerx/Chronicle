@@ -132,6 +132,10 @@ func (h *Handler) visibleRelations(ctx context.Context, cc *campaigns.CampaignCo
 		if err != nil {
 			return nil, err
 		}
+		relations, err = WithoutKeptItems(ctx, h.entityGate, cc.Campaign.ID, userID, relations)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Return empty array instead of null when no relations exist.
@@ -263,6 +267,15 @@ func (h *Handler) requireRelationAccess(c *echo.Context, cc *campaigns.CampaignC
 		return apperror.NewNotFound("relation not found")
 	}
 	userID := auth.GetUserID(c)
+	if cc.MemberRole != campaigns.RoleOwner && !cc.IsSiteAdmin && !cc.IsDmGranted {
+		left, err := WithoutKeptItems(c.Request().Context(), h.entityGate, cc.Campaign.ID, userID, []Relation{*rel})
+		if err != nil {
+			return err
+		}
+		if len(left) == 0 {
+			return apperror.NewNotFound("relation not found")
+		}
+	}
 	for _, id := range []string{rel.SourceEntityID, rel.TargetEntityID} {
 		if err := h.requireViewableEntity(c, cc, id, userID); err != nil {
 			return err
