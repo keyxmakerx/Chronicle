@@ -39,8 +39,9 @@
 .dmz-go { flex: none; min-height: 34px; padding: 0 14px; border-radius: 8px; background: var(--color-accent-fill, var(--dms-acc)); color: var(--color-accent-on-fill, #fff) !important; font-weight: 600 !important; }
 .dmz-go:hover { filter: brightness(1.08); }
 
-/* ---- A card in a slot: the frame already names it ---- */
-.dms-dock[data-dmz] .dms-sec { border: 0; border-radius: 0; box-shadow: none; outline: 0; background: none; height: auto; max-height: none; }
+/* ---- A card in a slot: the frame already names it. The long selector
+   outweighs the boxes each kit gives the docked cards. ---- */
+.dms-dock.dms-dock.dms-dock[data-dmz][data-dmz][data-dmz][data-dmz] .dms-sec { border: 0; border-radius: 0; box-shadow: none; outline: 0; background: none; height: auto; max-height: none; }
 .dms-dock[data-dmz] .dms-sec-b { max-height: none; }
 .dms-dock[data-dmz] :is(.dms-sec-grip, .dms-sec-x, .dms-sec-t > i) { display: none; }
 .dmz :is(.dmz-pop-b, .dmz-right) > .dms-sec > .dms-sec-h { display: none; }
@@ -152,7 +153,7 @@ html[data-dmz="bar"]:has(.dms-dock[data-dmz-face="turns"]) { --dmz-h: 97px; }
 .dmz-who.is-now .dmz-nm { font-weight: 700; }
 .dmz-who.is-done { opacity: .5; }
 .dmz-dot { position: absolute; top: 38px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--dms-warn); box-shadow: 0 0 0 2px var(--surface-raised); }
-.dmz-pools { flex: none; display: grid; gap: 2px; font-size: .8rem; text-align: right; }
+.dmz-pools { flex: none; margin-right: 12px; display: grid; gap: 2px; font-size: .8rem; text-align: right; }
 .dmz-pools b { margin-left: 4px; font-variant-numeric: tabular-nums; }
 
 /* ---- The side, and loose on the page ---- */
@@ -189,12 +190,13 @@ html.dmz-dragging, html.dmz-dragging * { cursor: grabbing !important; user-selec
 
 /* ---- Full screen: always dark, lying over the sky ---- */
 html[data-dmz="full"] { overflow: hidden; }
-.dms-dock.dms-dock[data-dmz="full"] {
+.dms-dock.dms-dock.dms-dock[data-dmz="full"][data-dmz][data-dmz][data-dmz] {
   --dms-leaf: #171923; --dms-leaf-edge: #343848; --dms-ink: #f1eee4; --dms-ink-muted: #b6b5b0; --dms-acc: #a9b0ff; --dms-hinge: #343848;
   --dms-acc-soft: rgb(169 176 255 / .16); --dms-warn: #f0a65a; --dms-ok: #6cc391;
   --surface-raised: #171923; --surface-alt: #222532; --surface-bg: #12131b; --surface-text: #f1eee4; --surface-text-muted: #b6b5b0; --surface-border: #343848;
   --color-card-bg: #171923; --color-bg-primary: #12131b; --color-bg-secondary: #1c1f2b; --color-bg-tertiary: #262a38; --color-border: #343848; --color-border-light: #2a2e3c;
   --color-text-primary: #f1eee4; --color-text-body: #e4e1d8; --color-text-secondary: #c3c1ba; --color-text-muted: #a3a29d; --color-accent-link: #a9b0ff;
+  --color-bad-rgb: 240 132 118; --color-warn-rgb: 240 166 90; --color-ok-rgb: 108 195 145;
   color-scheme: dark;
   top: 0; left: 0; right: 0; bottom: 0; width: auto; z-index: calc(var(--z-tab, 49) - 1); color: var(--dms-ink); background: radial-gradient(120% 90% at 50% 20%, #20222f, #0b0c12 70%); box-shadow: none;
 }
@@ -212,7 +214,7 @@ html[data-dmz="full"] { overflow: hidden; }
 .dmz-tabs button:hover { color: var(--dms-ink) !important; }
 .dmz-tabs button[aria-selected="true"] { color: var(--dms-ink) !important; border-bottom-color: var(--dms-acc) !important; }
 .dmz-say { position: relative; z-index: 1; display: grid; gap: 8px; justify-items: center; text-align: center; }
-.dmz-say .dmz-pools { display: flex; gap: 18px; font-size: .95rem; }
+.dmz-say .dmz-pools { margin: 0; display: flex; gap: 18px; font-size: .95rem; }
 .dmz-say .dmz-when b { font-size: clamp(1.6rem, 2.9vw, 2.7rem); }
 .dmz-say .dmz-when span { font-size: 1.05rem; }
 .dms-dock[data-dmz="full"] .dmz-pop { top: 56px; right: 16px; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 80px); }

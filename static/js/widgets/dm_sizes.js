@@ -555,6 +555,7 @@
       put(part('poph'), '<b>' + esc(pop === 'edit' ? 'Change this screen' : pop === 'look' ? 'The look' : title(pop)) + '</b><button type="button" class="dmz-ic" data-z="close" aria-label="Close" title="Close">' + fa('xmark') + '</button>');
       put(part('popx'), own ? (pop === 'edit' ? editHTML() : lookHTML()) : '');
       hang(box);
+      if (was !== pop) follow();
       if (was !== pop && !api.reduce() && box.animate) {
         box.animate([{ opacity: 0, transform: z.size === 'bar' || z.size === 'full' ? 'translateY(-8px)' : 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: api.ms(), easing: 'cubic-bezier(.2,.8,.2,1)' });
       }
@@ -766,6 +767,16 @@
     var watch = null, top = document.getElementById('app-topbar');
     if (root.ResizeObserver && top) { watch = new root.ResizeObserver(function () { if (html.hasAttribute('data-dmz')) { measure(); if (z.size === 'bar' && frame) fit(); } }); watch.observe(top); }
 
+    // A card may fetch what it holds after it opened, so the fold-out finds its
+    // place again when its card grows.
+    var grown = root.ResizeObserver ? new root.ResizeObserver(function () { if (pop && frame && !part('pop').hidden) hang(part('pop')); }) : null;
+    function follow() {
+      if (!grown) return;
+      grown.disconnect();
+      var s = pop && part('popb').firstElementChild;
+      if (s) grown.observe(s);
+    }
+
     // leave puts every card back in its column and the page as it was; the
     // choice is kept, so draw() brings the new screen up again.
     function leave() {
@@ -821,6 +832,7 @@
         offs.forEach(function (off) { off(); });
         offs = [];
         if (watch) watch.disconnect();
+        if (grown) grown.disconnect();
         if (sky && C.destroyWidget) C.destroyWidget(sky);
         leave();
         sky = null;
