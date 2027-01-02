@@ -447,6 +447,10 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	if tb := api.trackersBoard; tb != nil {
 		cg.GET("/trackers/board", tb.Board, RequirePermission(PermRead))
 	}
+	// What players have worked out, read as one member for that member's screen.
+	if wo := api.workedOut; wo != nil {
+		cg.GET("/worked-out", wo.WorkedOut, RequirePermission(PermRead))
+	}
 	if rt := api.rollTables; rt != nil {
 		cg.GET("/roll-tables", rt.List, RequirePermission(PermRead))
 		cg.POST("/roll-tables/:tableID/roll", rt.Roll, RequirePermission(PermRead))

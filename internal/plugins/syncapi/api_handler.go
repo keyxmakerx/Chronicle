@@ -76,6 +76,7 @@ type APIHandler struct {
 	vendoredAssets       *VendoredAssetsHandler
 	homebrewAsks         *HomebrewAskAPIHandler
 	trackersBoard        *TrackersBoardAPIHandler
+	workedOut            *WorkedOutAPIHandler
 	rollTables           *RollTablesAPIHandler
 	decks                *DecksAPIHandler
 	tests                *TestsAPIHandler
