@@ -321,6 +321,10 @@ type logbookDetail struct {
 	AnswerDate  string
 	// Tools is nil for a reader with nothing to run here.
 	Tools *logbookTools
+	// Kept are sentences from the evening, offered beside the recap while its
+	// Director writes it. They are in the recap only once used, because every
+	// member reads a recap as it is saved.
+	Kept []string
 }
 
 // logbookTools is what a Scribe or co-Director may do on an open night. Each
@@ -350,6 +354,12 @@ type logbookTools struct {
 	EveningURL string
 	// Session is the row, for the edit dialog, without recap or GM notes.
 	Session *Session
+}
+
+// hasMarginTools reports whether an open night's margin offers anything of its
+// own: a line to add, or sentences from the evening.
+func (n logbookEntry) hasMarginTools() bool {
+	return n.Detail != nil && (n.Detail.LineDate != "" || len(n.Detail.Kept) > 0)
 }
 
 // Where the evening stands on an open night.

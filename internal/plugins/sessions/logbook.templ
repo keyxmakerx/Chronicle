@@ -174,9 +174,9 @@ templ logbookNight(v logbookView, n logbookEntry) {
 				@logbookToolsRow(v, n)
 			}
 		</div>
-		if len(n.Margin) > 0 || len(n.Pages) > 0 || (n.Detail != nil && n.Detail.LineDate != "") {
+		if len(n.Margin) > 0 || len(n.Pages) > 0 || n.hasMarginTools() {
 			<div class="lb-side">
-				if len(n.Margin) > 0 || (n.Detail != nil && n.Detail.LineDate != "") {
+				if len(n.Margin) > 0 || n.hasMarginTools() {
 					@logbookMargin(v, n)
 				}
 				if len(n.Pages) > 0 {
@@ -479,6 +479,20 @@ templ logbookToolsRow(v logbookView, n logbookEntry) {
 // reader adds theirs.
 templ logbookMargin(v logbookView, n logbookEntry) {
 	<div class="lb-margin" data-lb-margin>
+		if n.Writing && n.Detail != nil && len(n.Detail.Kept) > 0 {
+			<p class="lb-cap cb-group">From the evening</p>
+			<p class="lb-note">Only the { layouts.GMTerm(ctx) } sees these until you use one.</p>
+			<ul class="lb-kept">
+				for _, words := range n.Detail.Kept {
+					<li class="lb-say" data-lb-say data-kind="evening">
+						<div class="lb-words" data-lb-words><p>{ words }</p></div>
+						<div class="lb-by">
+							<button type="button" class="quiet-word lb-use" data-lb-use>Use</button>
+						</div>
+					</li>
+				}
+			</ul>
+		}
 		if len(n.Margin) > 0 {
 			<p class="lb-cap cb-group">The party’s margin</p>
 			<ul>

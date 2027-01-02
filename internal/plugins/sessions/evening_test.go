@@ -2,11 +2,14 @@ package sessions
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/keyxmakerx/chronicle/internal/patch"
 	"github.com/keyxmakerx/chronicle/internal/permissions"
+	"github.com/keyxmakerx/chronicle/internal/plugins/campaigns"
 )
 
 type fakeEveningRepo struct{ rows map[string]EveningRow }
@@ -236,4 +239,46 @@ func TestEveningEnd(t *testing.T) {
 			t.Errorf("end = %+v, moves %d, %v", out, svc.moves, err)
 		}
 	})
+}
+
+// The recap is offered what was kept, as sentences, and nothing else of the
+// Director's.
+func TestEveningRecapLines(t *testing.T) {
+	ev := &Evening{Where: "The gatehouse", ForNextTime: "The traitor wakes", Moments: []EveningMoment{
+		{Kind: MomentFight, Name: "Ambush at the gate", Answer: "They got away"},
+		{Kind: MomentTest, Name: "Who goes there?"},
+		{Kind: MomentLines, Count: 3},
+		{Kind: MomentTest, Name: "The climb", Answer: NotPlayed},
+		{Kind: MomentFight, Name: "The secret duel", Answer: "Lost", LeftOut: true},
+	}}
+	want := []string{"Ambush at the gate. They got away.", "Who goes there?", "The party stopped at the gatehouse."}
+	if got := ev.recapLines(); !slices.Equal(got, want) {
+		t.Errorf("recapLines = %q, want %q", got, want)
+	}
+}
+
+// The sentences stand beside the editor while a Director writes, and in no one
+// else's page or answer.
+func TestLogbookNight_KeptBesideTheRecap(t *testing.T) {
+	sess := plannedNight()
+	s, _, src, _, _ := eveningRig(sess)
+	src.moments[1].Name, src.moments[1].Answer = "Ambush <b>at</b> the gate", "The heroes won"
+	sess.CampaignID = "camp-1"
+	h := nightHandler(&sess)
+	h.SetEveningService(s)
+	const line = "Ambush &lt;b&gt;at&lt;/b&gt; the gate. The heroes won."
+	for name, tt := range map[string]struct {
+		who  reader
+		want bool
+	}{
+		"owner writing":  {reader{role: campaigns.RoleOwner, user: "gm", write: true}, true},
+		"owner reading":  {reader{role: campaigns.RoleOwner, user: "gm"}, false},
+		"scribe writing": {reader{role: campaigns.RoleScribe, user: "s", write: true}, false},
+		"player":         {reader{role: campaigns.RolePlayer, user: "p", write: true}, false},
+	} {
+		tt.who.date = "2026-10-10"
+		if out := nightFragment(t, h, "s1", tt.who); strings.Contains(out, line) != tt.want {
+			t.Errorf("%s: shown = %v, want %v", name, !tt.want, tt.want)
+		}
+	}
 }

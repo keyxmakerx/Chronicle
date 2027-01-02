@@ -563,6 +563,14 @@ func (r *logbookRead) openNight(e *logbookEntry, asked *Session, askedNight Nigh
 		t.Picture = h.nightPicture(ctx, cid, s.ID, night.Slot)
 		t.Picture.Query = t.Query
 	}
+	if e.Writing && t.EveningURL != "" {
+		// A help beside the editor: the recap is written without it.
+		if ev, err := h.evenings.Read(ctx, s, night.Date, sightingViewer(r.c)); err != nil {
+			slog.Warn("sessions: the evening beside the recap failed", slog.String("campaign_id", cid), slog.Any("error", err))
+		} else {
+			d.Kept = ev.recapLines()
+		}
+	}
 	row := *s
 	row.Recap, row.RecapHTML, row.NightRecaps = nil, nil, nil
 	// The dialog edits neither GM notes nor recap, so neither travels.
