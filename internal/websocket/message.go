@@ -119,11 +119,12 @@ func isNoteMessage(t MessageType) bool {
 
 // isGrantMessage reports whether a notes-grant socket (an outside app's
 // frame) may be sent t: the notes, and what the screens' Table follows (rolls,
-// what was shown, card decks, homebrew asks, the crafting benches). Every other gate in DeliversTo
+// what was shown, card decks, homebrew asks, the crafting benches, the empty notes
+// that a turn order or tracker moved). Every other gate in DeliversTo
 // still applies, so the frame gets no more than its holder's browser would.
 func isGrantMessage(t MessageType) bool {
 	switch t {
-	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered, MsgCraftingBenches:
+	case MsgRollMade, MsgTableShown, MsgDecksChanged, MsgDecksMoment, MsgHomebrewAsk, MsgHomebrewAnswered, MsgCraftingBenches, MsgFightStale, MsgTrackersStale:
 		return true
 	case MsgEntityNoteCreated, MsgEntityNoteUpdated, MsgEntityNoteDeleted:
 		// The notebook lists a page's Player Notes beside its jots.

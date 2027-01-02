@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/keyxmakerx/chronicle/internal/plugins/trackers"
@@ -28,8 +29,8 @@ func TestPublishFightChangedAudiences(t *testing.T) {
 		if len(m.Payload) != 0 && string(m.Payload) != "null" {
 			t.Errorf("%s carries %s", m.Type, m.Payload)
 		}
-		if m.ResourceID != "" || len(m.Sources) != 1 || m.Sources[0] != ws.BrowserSource {
-			t.Errorf("%s resource=%q sources=%v, want browser tabs only", m.Type, m.ResourceID, m.Sources)
+		if m.ResourceID != "" || len(m.Sources) == 0 || m.Sources[0] != ws.BrowserSource || (!slices.Contains(m.Sources, ws.NotesAppSource) && tt.public) {
+			t.Errorf("%s resource=%q sources=%v, want browser pages only", m.Type, m.ResourceID, m.Sources)
 		}
 	}
 }

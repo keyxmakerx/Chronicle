@@ -872,8 +872,8 @@ func (a dmPageTeller) PlayersHere(ctx context.Context, campaignID string, v dmsc
 }
 
 // publishFightChanged tells the DMs' open screens to read the fight again, and
-// everyone else's browser that the turn order they may see is stale. Neither
-// message carries anything, and neither goes to Foundry.
+// everyone else's screen, an app's frame of it included, that the turn order
+// they may see is stale. Neither carries anything or goes to Foundry's module.
 func publishFightChanged(bus ws.EventBus, campaignID string) {
 	msg := ws.NewMessage(ws.MsgFightChanged, campaignID, "", nil)
 	msg.RequiresDM = true
@@ -881,7 +881,7 @@ func publishFightChanged(bus ws.EventBus, campaignID string) {
 	bus.Publish(msg)
 	stale := ws.NewMessage(ws.MsgFightStale, campaignID, "", nil)
 	stale.Public = true
-	stale.Sources = []string{ws.BrowserSource}
+	stale.Sources = []string{ws.BrowserSource, ws.NotesAppSource}
 	bus.Publish(stale)
 }
 
