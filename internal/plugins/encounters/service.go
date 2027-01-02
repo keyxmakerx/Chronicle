@@ -29,8 +29,9 @@ type Service interface {
 	// then the most recently changed, optionally matching q.
 	Search(ctx context.Context, campaignID, q string, limit int, v Viewer) (items []Summary, total int, err error)
 	// Monsters is Foundry's figures for creatures typed by name, keyed by
-	// the name in lower case. Names past MaxMonsterNames are left out.
-	Monsters(ctx context.Context, campaignID string, names []string, v Viewer) (map[string]MonsterFigures, error)
+	// the name in lower case, and for creature pages, keyed by ID. Names and
+	// pages past MaxMonsterNames of each are left out.
+	Monsters(ctx context.Context, campaignID string, names, pageIDs []string, v Viewer) (map[string]MonsterFigures, error)
 }
 
 // MaxMonsterNames bounds one Monsters call: every creature row an encounter
@@ -56,14 +57,14 @@ type service struct {
 func (s *service) SetMonsterDirectory(d MonsterDirectory) { s.foundry = d }
 
 // Monsters implements Service.
-func (s *service) Monsters(ctx context.Context, campaignID string, names []string, v Viewer) (map[string]MonsterFigures, error) {
+func (s *service) Monsters(ctx context.Context, campaignID string, names, pageIDs []string, v Viewer) (map[string]MonsterFigures, error) {
 	if err := requireDM(v); err != nil {
 		return nil, err
 	}
-	if s.foundry == nil || len(names) == 0 {
+	if s.foundry == nil || len(names)+len(pageIDs) == 0 {
 		return map[string]MonsterFigures{}, nil
 	}
-	out, err := s.foundry.Monsters(ctx, campaignID, names[:min(len(names), MaxMonsterNames)])
+	out, err := s.foundry.Monsters(ctx, campaignID, names[:min(len(names), MaxMonsterNames)], pageIDs[:min(len(pageIDs), MaxMonsterNames)])
 	if err != nil {
 		return nil, apperrorInternal(err)
 	}

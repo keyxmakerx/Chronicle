@@ -107,13 +107,14 @@ func (h *Handler) Delete(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// Monsters handles GET /campaigns/:id/encounter-monsters?name=…&name=….
+// Monsters handles GET /campaigns/:id/encounter-monsters?name=…&page=….
 func (h *Handler) Monsters(c *echo.Context) error {
 	cid, v, err := viewerFrom(c)
 	if err != nil {
 		return err
 	}
-	out, err := h.svc.Monsters(c.Request().Context(), cid, c.QueryParams()["name"], v)
+	q := c.QueryParams()
+	out, err := h.svc.Monsters(c.Request().Context(), cid, q["name"], q["page"], v)
 	if err != nil {
 		return err
 	}

@@ -363,7 +363,7 @@ test('scene rows add, move, edit and remove, and save in the server\'s shape', (
   assert.equal(full.shows.length, H.LIM.shows);
 });
 
-test("a creature with no page carries Foundry's figures to the system's budget", () => {
+test("a creature carries Foundry's figures to the system's budget, by page or by typed name", () => {
   const { H } = load();
   const rows = [
     { id: 'r1', entityId: '', name: 'Human Raider ', count: 8 },
@@ -371,9 +371,9 @@ test("a creature with no page carries Foundry's figures to the system's budget",
     { id: 'r3', entityId: '', name: 'human raider', count: 2 },
     { id: 'r4', entityId: '', name: 'Bone Wyrm', count: 1 }
   ];
-  assert.deepEqual(plain(H.typedNames(rows)), ['human raider', 'bone wyrm']);
-  const ev = { level: '1', organization: 'Minion', ev: '3' };
-  const out = plain(H.withFoundry(rows, { 'human raider': ev, 'bone wyrm': null }));
-  assert.deepEqual(out.map((c) => c.foundry), [ev, undefined, ev, undefined]);
+  assert.deepEqual(rows.map(H.monsterKey), ['human raider', 'p1', 'human raider', 'bone wyrm']);
+  const ev = { level: '1', organization: 'Minion', ev: '3' }, byPage = { level: '2', organization: 'Platoon', ev: '8' };
+  const out = plain(H.withFoundry(rows, { 'human raider': ev, p1: byPage, 'bone wyrm': null }));
+  assert.deepEqual(out.map((c) => c.foundry), [ev, byPage, ev, undefined]);
   assert.equal(rows[0].foundry, undefined, 'the draft that saves is untouched');
 });

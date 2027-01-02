@@ -87,7 +87,7 @@ func (a aiFoundryMonstersAdapter) Monsters(ctx context.Context, campaignID strin
 			continue
 		}
 		out.Matches = append(out.Matches, records.CreatureMatch{
-			PageName: c.EntityName, MonsterName: c.Monster.Name, MonsterPack: c.Monster.Pack,
+			PageID: c.EntityID, PageName: c.EntityName, MonsterName: c.Monster.Name, MonsterPack: c.Monster.Pack,
 			Suggested: c.State == syncapi.MatchSuggested, FoundryNumbers: c.Use == syncapi.MatchUseFoundry,
 		})
 	}

@@ -31,7 +31,7 @@ type FoundryMonsterReport struct {
 // looks like, while Suggested). FoundryNumbers says Foundry's numbers play,
 // so the page holds the lore and its stat block is not used in play.
 type CreatureMatch struct {
-	PageName                 string
+	PageID, PageName         string
 	MonsterName, MonsterPack string
 	Suggested                bool
 	FoundryNumbers           bool
@@ -50,9 +50,9 @@ func (r FoundryMonsterReport) MatchFor(m FoundryMonster) *CreatureMatch {
 
 // MatchedTo is the monster a creature page is matched to, or nil; one only
 // suggested doesn't count.
-func (r FoundryMonsterReport) MatchedTo(pageName string) *FoundryMonster {
+func (r FoundryMonsterReport) MatchedTo(pageID string) *FoundryMonster {
 	for _, c := range r.Matches {
-		if c.Suggested || !sameName(c.PageName, pageName) {
+		if c.Suggested || c.PageID != pageID {
 			continue
 		}
 		for i := range r.Monsters {
@@ -133,7 +133,11 @@ func (m FoundryMonster) line() string {
 		}
 	}
 	if m.EV != "" {
-		parts = append(parts, "EV "+m.EV)
+		ev := "EV " + m.EV
+		if isMinion(m.Organization) {
+			ev += fmt.Sprintf(" for %d minions", minionSet)
+		}
+		parts = append(parts, ev)
 	}
 	return strings.Join(parts, " · ") + " (" + m.Where() + ")"
 }

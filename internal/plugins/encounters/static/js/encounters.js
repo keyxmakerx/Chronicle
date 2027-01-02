@@ -9,8 +9,9 @@
  *
  * A game system can add its own panel (Draw Steel's encounter budget): the
  * builder fires `chronicle:encounter-draft` on document after every change,
- * with the draft and an empty element the system may fill. A creature with no
- * page that Foundry has carries `foundry`: {level, organization, ev}.
+ * with the draft and an empty element the system may fill. A creature that
+ * Foundry has, by its page's match or its typed name, carries `foundry`:
+ * {level, organization, ev}.
  *
  * Stages say when something changes mid-fight. The form choices for a
  * creature belong to the game system, so the builder asks for them with
@@ -53,21 +54,17 @@
     return isNaN(v) ? dflt : Math.max(lo, Math.min(hi, v));
   }
 
-  // typedNames is the lower-case names of the creatures with no page.
-  function typedNames(rows) {
-    var out = [];
-    rows.forEach(function (c) {
-      var n = c.entityId ? '' : String(c.name || '').trim().toLowerCase();
-      if (n && out.indexOf(n) < 0) out.push(n);
-    });
-    return out;
+  // monsterKey is how Foundry's figures for a creature are looked up: its
+  // page, or the lower-case name of one typed by hand.
+  function monsterKey(c) {
+    return c.entityId || String(c.name || '').trim().toLowerCase();
   }
 
-  // withFoundry copies the rows, giving each creature with no page what
-  // Foundry says of the monster by that name.
+  // withFoundry copies the rows, giving each creature what Foundry says of
+  // the monster it is there.
   function withFoundry(rows, monsters) {
     return clone(rows).map(function (c) {
-      var m = c.entityId ? null : monsters[String(c.name || '').trim().toLowerCase()];
+      var m = monsters[monsterKey(c)];
       if (m) c.foundry = m;
       return c;
     });
@@ -568,7 +565,7 @@
     keepRow: keepRow, setVersionCount: setVersionCount, versionCount: versionCount, addVersionRow: addVersionRow,
     setVersionRow: setVersionRow, removeVersionRow: removeVersionRow, versionTotal: versionTotal, pickedLine: pickedLine,
     canSwitch: canSwitch, setKind: setKind, addShow: addShow, setShow: setShow, removeShow: removeShow, moveShow: moveShow,
-    typedNames: typedNames, withFoundry: withFoundry
+    monsterKey: monsterKey, withFoundry: withFoundry
   };
 
   if (typeof Chronicle === 'undefined' || typeof document === 'undefined') return;
@@ -621,7 +618,7 @@
         el: el, cfg: cfg, id: 'enc' + (++mounted), list: [], canEdit: false,
         open: null, draft: null, saving: Promise.resolve(), timer: null, status: '', statusErr: false,
         heroes: null, creatureTypes: null, drawer: null, opener: null, formsMap: null, formsKey: '',
-        statBlocks: [], folds: {}, monsters: {}
+        statBlocks: [], folds: {}, monsters: Object.create(null)
       };
       el.classList.add('enc');
       el._enc = S;
@@ -886,18 +883,24 @@
     }).catch(function (err) { setStatus(S, err.message, true); });
   }
 
-  // askMonsters reads Foundry's figures for the creatures typed by name, each
-  // name once, and tells the system again when some arrive. A failed read is
-  // tried again at the next change.
+  // askMonsters reads Foundry's figures for the creatures, each one once, and
+  // tells the system again when some arrive. A failed read is tried again at
+  // the next change.
   function askMonsters(S) {
-    var names = typedNames(S.draft.creatures).filter(function (n) { return !(n in S.monsters); });
-    if (!names.length) return;
-    names.forEach(function (n) { S.monsters[n] = null; });
-    api(S, 'GET', base(S) + '/encounter-monsters?' + names.map(function (n) { return 'name=' + encodeURIComponent(n); }).join('&')).then(function (v) {
+    var keys = [], ask = [];
+    S.draft.creatures.forEach(function (c) {
+      var k = monsterKey(c);
+      if (!k || k in S.monsters) return;
+      S.monsters[k] = null;
+      keys.push(k);
+      ask.push((c.entityId ? 'page=' : 'name=') + encodeURIComponent(k));
+    });
+    if (!keys.length) return;
+    api(S, 'GET', base(S) + '/encounter-monsters?' + ask.join('&')).then(function (v) {
       var got = (v && v.monsters) || {}, any = false;
-      names.forEach(function (n) { if (got[n]) { S.monsters[n] = got[n]; any = true; } });
+      keys.forEach(function (k) { if (got[k]) { S.monsters[k] = got[k]; any = true; } });
       if (any && S.draft) tellSystemLater(S);
-    }).catch(function () { names.forEach(function (n) { delete S.monsters[n]; }); });
+    }).catch(function () { keys.forEach(function (k) { delete S.monsters[k]; }); });
   }
 
   // tellSystem lets a game system add its panel (an encounter budget) to the

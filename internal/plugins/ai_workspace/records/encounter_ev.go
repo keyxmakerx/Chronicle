@@ -106,7 +106,7 @@ func isMinion(organization string) bool {
 func (r *evReader) fromFoundry(c EncounterCreature, p *entities.Entity) (ev float64, organization string, ok bool) {
 	var m *FoundryMonster
 	if p != nil {
-		m = r.foundry.MatchedTo(p.Name)
+		m = r.foundry.MatchedTo(p.ID)
 	} else {
 		m = r.foundry.Find(c.Name)
 	}
@@ -114,7 +114,11 @@ func (r *evReader) fromFoundry(c EncounterCreature, p *entities.Entity) (ev floa
 		return 0, "", false
 	}
 	ev, ok = evOf(map[string]any{evFieldKey: m.EV})
-	return ev, m.Organization, ok
+	organization = m.Organization
+	if organization == "" && p != nil {
+		organization, _ = p.FieldsData[orgFieldKey].(string)
+	}
+	return ev, organization, ok
 }
 
 // line is one creature list's EV as answer lines: the sum, then what is not
@@ -173,7 +177,7 @@ func (r *evReader) line(label string, cs []EncounterCreature) string {
 		b.WriteString("Not counted, no page and no EV from Foundry: " + strings.Join(noPage, ", ") + ".\n")
 	}
 	if len(noEV) > 0 {
-		b.WriteString("Not counted, no EV on the page or from Foundry: " + strings.Join(noEV, ", ") + ".\n")
+		b.WriteString("Not counted, no EV on the page or from Foundry (the encounter builder may price these from the published formula): " + strings.Join(noEV, ", ") + ".\n")
 	}
 	if len(unread) > 0 {
 		why := "the page could not be read"

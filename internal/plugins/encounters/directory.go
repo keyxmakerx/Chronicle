@@ -172,9 +172,11 @@ type SceneDirectory interface {
 // monsters. It is implemented in internal/app; while it is nil no monster is
 // known, and a creature typed by name has no figures.
 type MonsterDirectory interface {
-	// Monsters returns the monster Foundry would place for each name,
-	// keyed by the name in lower case; a name it does not have is absent.
-	Monsters(ctx context.Context, campaignID string, names []string) (map[string]MonsterFigures, error)
+	// Monsters returns the monster Foundry would place for each name, keyed
+	// by the name in lower case, and the one each creature page is matched
+	// to, keyed by the page's ID. One it does not have is absent; a match
+	// only suggested doesn't count.
+	Monsters(ctx context.Context, campaignID string, names, pageIDs []string) (map[string]MonsterFigures, error)
 }
 
 // MonsterFigures is what a game system's encounter budget needs of one of

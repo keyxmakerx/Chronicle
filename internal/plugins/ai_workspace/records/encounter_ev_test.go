@@ -46,8 +46,8 @@ func TestEncounterEV(t *testing.T) {
 			{Name: "Ogre", Pack: "Monsters", Organization: "Elite", EV: "20"},
 		},
 		Matches: []CreatureMatch{
-			{PageName: "Sand Weeper", MonsterName: "Weeper", MonsterPack: "Monsters"},
-			{PageName: "Ogre", MonsterName: "Ogre", MonsterPack: "Monsters", Suggested: true},
+			{PageID: "weeper", PageName: "Sand Weeper", MonsterName: "Weeper", MonsterPack: "Monsters"},
+			{PageID: "ogre", PageName: "Ogre", MonsterName: "Ogre", MonsterPack: "Monsters", Suggested: true},
 		}}
 	tests := []struct {
 		name    string
@@ -61,7 +61,7 @@ func TestEncounterEV(t *testing.T) {
 				"not the party's budget",
 				"EV, added up: 78 (1 × Goblin War Chief at EV 12; 2 × Hobgoblin Soldier at EV 4; 6 × Goblin Runner, minions: 2 sets of 4 at EV 3; 1 × Sand Weeper at EV 30 in Foundry; 8 × Human Raider, minions: 2 sets of 4 at EV 3 in Foundry; 2 × Human Knave at EV 8 in Foundry).",
 				`Not counted, no page and no EV from Foundry: "Bone Wyrm".`,
-				`Not counted, no EV on the page or from Foundry: "Ogre".`,
+				`Not counted, no EV on the page or from Foundry (the encounter builder may price these from the published formula): "Ogre".`,
 				`Not counted, the page could not be read: "Lost Page".`,
 				`EV of "Walls held", added up: 12 (3 × Hobgoblin Soldier at EV 4).`,
 			}},
