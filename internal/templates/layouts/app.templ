@@ -1182,6 +1182,8 @@ templ Topbar() {
 						data-dms-default-open="hero,tonight,rolls,party"
 						data-dms-default-lines="hero"
 						data-dms-lazy="true"
+						data-sizes-src={ AssetURL("/static/js/widgets/dm_sizes.js") }
+						data-sizes-css={ AssetURL("/static/css/dm_sizes.css") }
 					></div>
 				}
 			}
@@ -1240,6 +1242,8 @@ templ Topbar() {
 				     widget docks the panel at the right edge; hidden
 				     under "view as player" because the role reads 1. -->
 				<div data-tb-tool="dms" data-widget="dm-screen" data-url={ fmt.Sprintf("/campaigns/%s/dm-screen", GetCampaignID(ctx)) }
+					data-sizes-src={ AssetURL("/static/js/widgets/dm_sizes.js") }
+					data-sizes-css={ AssetURL("/static/css/dm_sizes.css") }
 					if IsAddonEnabled(ctx, "decks") {
 						data-dkd-src={ AssetURL("/static/plugins/decks/js/deck_draw.js") }
 						data-dkd-cards-src={ AssetURL("/static/plugins/decks/js/deck_cards.js") }

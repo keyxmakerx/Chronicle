@@ -73,7 +73,7 @@
     document.head.appendChild(l);
   }
 
-  C.register('raised-hand', {
+  Chronicle.register('raised-hand', {
     init: function (host) {
       var cid = host.getAttribute('data-campaign-id') || '';
       var uid = host.getAttribute('data-user-id') || '';

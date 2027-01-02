@@ -121,7 +121,9 @@ type Hero struct {
 	Name         string
 	PlayerName   string
 	PlayerUserID string
-	Fields       map[string]any
+	// Portrait is the address of the page's picture, small; empty without one.
+	Portrait string
+	Fields   map[string]any
 	// PageRestricted names the fields added to just this hero's page that
 	// are GM-only or owner-only; a narrower withholds them along with the
 	// category's restricted fields.

@@ -49,13 +49,18 @@ func (a *dmHandsAdapter) HandOwners(ctx context.Context, campaignID string, v dm
 		if !ok || (who.Hero != "" && who.Hero <= e.Name) {
 			continue
 		}
-		who.Hero, who.HeroID, who.Portrait = e.Name, e.ID, ""
-		if e.ImagePath != nil && *e.ImagePath != "" {
-			who.Portrait = layouts.MediaThumbURL(ctx, *e.ImagePath, layouts.AvatarThumbSize)
-		}
+		who.Hero, who.HeroID, who.Portrait = e.Name, e.ID, heroPortrait(ctx, e.ImagePath)
 		out[*e.OwnerUserID] = who
 	}
 	return out, nil
+}
+
+// heroPortrait is the small picture of a hero's page, empty without one.
+func heroPortrait(ctx context.Context, imagePath *string) string {
+	if imagePath == nil || *imagePath == "" {
+		return ""
+	}
+	return layouts.MediaThumbURL(ctx, *imagePath, layouts.AvatarThumbSize)
 }
 
 // handLivePublisher puts a raised hand on the Directors' screens, the

@@ -417,7 +417,7 @@ func (a *dmPartyAdapter) Heroes(ctx context.Context, campaignID string, v dmscre
 	kept := entities.KeptPartsOf(ctx, a.entities, pages...)
 	out := make([]dmscreen.Hero, 0, len(claimed))
 	for _, e := range claimed {
-		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData}
+		h := dmscreen.Hero{ID: e.ID, TypeID: e.EntityTypeID, Name: e.Name, Fields: e.FieldsData, Portrait: heroPortrait(ctx, e.ImagePath)}
 		if e.FieldOverrides != nil {
 			for _, f := range e.FieldOverrides.Added {
 				if f.GMOnly || f.OwnerOnly {

@@ -256,7 +256,10 @@
         // Crossing between phone lines and the icon bar redraws the cards.
         try {
           st.mq = window.matchMedia('(max-width: 700px), (hover: none) and (pointer: coarse)');
-          st.mq.addEventListener('change', function () { applyOpen(); });
+          st.mq.addEventListener('change', function () {
+            // A browser window made wide again has the new screen to fetch.
+            if (sizesWanted() && !sz && !phone()) sizesSet(true); else applyOpen();
+          });
         } catch (e) { /* older browsers redraw on the next open */ }
         // Any strip above the page changing height resizes the flex-1 row, and a
         // page opening or closing beside changes its children; the custom
@@ -269,8 +272,83 @@
         place();
       }
 
+      // ---- The new screen ----------------------------------------------
+      // The same cards as a bar, a side panel, a loose panel or a full screen
+      // (dm_sizes.js). It is off until the person presses "Try the new
+      // screen", and until then none of its code is fetched. If it fails, this
+      // screen comes back by itself.
+
+      var NEW_KEY = PREFIX + 'new.' + cid;
+      var sz = null, szLoad = null;
+      function sizesWanted() { return !EMBED && !!el.getAttribute('data-sizes-src') && readJSON(NEW_KEY, false) === true; }
+      // A phone keeps its named lines, so the new sizes stand aside there.
+      function sizes() { return sz && !phone() ? sz : null; }
+
+      function loadSizes() {
+        if (sz) return Promise.resolve(sz);
+        if (!szLoad) {
+          szLoad = new Promise(function (resolve, reject) {
+            if (Chronicle.dmsSizes) { resolve(); return; }
+            var href = el.getAttribute('data-sizes-css'), waits = 2;
+            function one() { if (!--waits) resolve(); }
+            var l = document.createElement('link');
+            l.rel = 'stylesheet';
+            l.href = href;
+            l.onload = one;
+            l.onerror = function () { reject(new Error('style')); };
+            var s = document.createElement('script');
+            s.src = el.getAttribute('data-sizes-src');
+            s.onload = one;
+            s.onerror = function () { reject(new Error('script')); };
+            document.head.appendChild(l);
+            document.head.appendChild(s);
+          });
+          szLoad.then(null, function () { szLoad = null; });
+        }
+        return szLoad.then(function () {
+          if (!sz && sizesWanted()) {
+            sz = Chronicle.dmsSizes({
+              st: st, dock: st.dock, cid: cid, key: PREFIX + 'size.' + cid, player: el.getAttribute('data-screen') === 'player',
+              root: root, sectionEl: sectionEl, homeCard: homeCard, isFolded: isFolded, setFolded: setFolded, refreshParty: refreshParty,
+              read: readJSON, write: writeJSON, reduce: reduce, ms: standardMs, applyOpen: applyOpen,
+              heroOpen: function (row) { if (!row.parentNode.classList.contains('dms-open')) toggleHero(row); },
+              off: function () { sizesSet(false); }, broke: sizesBroke
+            });
+          }
+          return sz;
+        });
+      }
+
+      function sizesSet(on) {
+        writeJSON(NEW_KEY, on);
+        if (!on) {
+          if (sz) { sz.destroy(); sz = null; }
+          setDocked(st.out);
+          if (st.loaded) applyOpen();
+          var back = root() && root().querySelector('[data-dms-try]');
+          if (back && st.out) back.focus({ preventScroll: true });
+          return Promise.resolve();
+        }
+        return loadSizes().then(function () {
+          setDocked(st.out);
+          if (st.loaded) applyOpen();
+        }).catch(sizesBroke);
+      }
+
+      function sizesBroke(err) {
+        console.error('[dm-screen] the new screen stopped:', err);
+        var was = sz;
+        sz = null;
+        writeJSON(NEW_KEY, false);
+        try { if (was) was.destroy(); } catch (e) { /* the old screen is drawn whole below */ }
+        setDocked(st.out);
+        if (st.loaded) applyOpen();
+        if (Chronicle.notify) Chronicle.notify('The new screen stopped working, so the old one is back.', 'warning');
+      }
+
       function onClick(e) {
         var t = e.target;
+        if (t.closest('[data-dms-try]')) { sizesSet(true); return; }
         if (t.closest('[data-dms-tuck]')) { tuck(true); return; }
         var rail = t.closest('[data-dms-open]');
         if (rail) { railPick(rail.getAttribute('data-dms-open')); return; }
@@ -312,6 +390,7 @@
       // A rail icon opens its section as the newest, brings a folded one to
       // the front, or closes the one already in front.
       function railPick(id) {
+        if (sizes()) { sz.open(id); return; }
         // A section on a leaf closes there; the leaf folds away once empty.
         if (leafOf(id) >= 0) { removeFromLeaf(id); return; }
         var i = st.open.indexOf(id);
@@ -329,6 +408,7 @@
       // closes a card that is already open.
       function showSection(id) {
         if (phone()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
+        else if (sizes()) { sz.open(id); return; }
         else if (leafOf(id) < 0 && (st.open.indexOf(id) < 0 || isFolded(id))) {
           var i = st.open.indexOf(id);
           if (i >= 0) st.open.splice(i, 1);
@@ -384,6 +464,7 @@
       // its fixed order, the unfolded ones whole and the rest one line.
       function applyLines() {
         var r = root(); if (!r) return;
+        if (sz) sz.leave();
         var have = {};
         r.querySelectorAll('[data-dms-sec]').forEach(function (s) { have[s.getAttribute('data-dms-sec')] = true; });
         st.lines = st.lines.filter(function (id, i, a) { return have[id] && a.indexOf(id) === i; });
@@ -453,6 +534,11 @@
       function applyOpen(focusId) {
         var r = root(); if (!r) return;
         if (phone()) { applyLines(); return; }
+        if (sz) {
+          hideLeaves();
+          try { sz.draw(); } catch (e) { sizesBroke(e); }
+          return;
+        }
         var have = {};
         r.querySelectorAll('[data-dms-sec]').forEach(function (s) { have[s.getAttribute('data-dms-sec')] = true; });
         // A section can leave the screen (no fight source any more); forget it.
@@ -1108,6 +1194,7 @@
         if (EMBED) return;
         document.documentElement.classList.toggle('dms-docked', on);
         if (toggleBtn) toggleBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+        if (sz) sz.docked(on);
         el.dispatchEvent(new CustomEvent('dms:docked', { detail: { out: on, refocus: !!refocus } }));
       }
 
@@ -1119,7 +1206,7 @@
         setDocked(true);
         paintTab();
         if (!reduce()) {
-          st.dock.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }],
+          st.dock.animate([sizes() ? sz.away() : { transform: 'translateX(100%)' }, { transform: 'none', opacity: 1 }],
             { duration: standardMs(), easing: 'cubic-bezier(.2,.8,.2,1)' });
         }
         ensure(true).then(function () {
@@ -1148,7 +1235,7 @@
           if ((focus || had) && back) back.focus({ preventScroll: true });
         };
         if (reduce()) { done(); return; }
-        d.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }],
+        d.animate([{ transform: 'none', opacity: 1 }, sizes() ? sz.away() : { transform: 'translateX(100%)' }],
           { duration: standardMs(), easing: 'cubic-bezier(.4,0,1,1)' }).onfinish = done;
       }
 
@@ -1156,6 +1243,7 @@
       // Escape meant for a page dropdown or dialog.
       function onKey(e) {
         if (e.key !== 'Escape' || e.defaultPrevented || !st.out || !st.dock) return;
+        if (sizes() && sz.escape(st.dock.contains(document.activeElement))) { e.preventDefault(); return; }
         if (!st.dock.contains(document.activeElement)) return;
         var confirm = st.dock.querySelector('[data-dms-confirm]:not([hidden])');
         if (confirm) { showConfirm(false); return; }
@@ -1599,6 +1687,7 @@
           applyLines();
           return sectionEl(id);
         }
+        if (sizes()) { sz.open(id); return sectionEl(id); }
         setFolded(id, false);
         if (leafOf(id) < 0) {
           st.open = st.open.filter(function (x) { return x !== id; });
@@ -1634,22 +1723,27 @@
           sectionTitle: sectionTitle, leafRoom: leafRoom, phone: phone
         });
       }
-      setDocked(false);
-      if (EMBED) {
-        st.dock.hidden = false;
-        paintTab();
-        ensure(true);
-      } else if (st.out) {
-        // Out last time: back out at once, without the slide, on a wide
-        // window. A narrow window starts tucked so the page is readable.
-        if (narrow()) { st.out = false; paintTab(); if (!LAZY) ensure(false); }
-        else { st.dock.hidden = false; setDocked(true); ensure(false); }
-      } else {
-        // Tucked: the panel still loads so the tab can show the waiting count,
-        // unless the screen has no count to show (data-dms-lazy).
-        paintTab();
-        if (!LAZY) ensure(false);
+      function begin() {
+        setDocked(false);
+        if (EMBED) {
+          st.dock.hidden = false;
+          paintTab();
+          ensure(true);
+        } else if (st.out) {
+          // Out last time: back out at once, without the slide, on a wide
+          // window. A narrow window starts tucked so the page is readable.
+          if (narrow()) { st.out = false; paintTab(); if (!LAZY) ensure(false); }
+          else { st.dock.hidden = false; setDocked(true); ensure(false); }
+        } else {
+          // Tucked: the panel still loads so the tab can show the waiting count,
+          // unless the screen has no count to show (data-dms-lazy).
+          paintTab();
+          if (!LAZY) ensure(false);
+        }
       }
+      // The chosen screen comes up first time, without the other one showing.
+      if (sizesWanted() && !phone()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
+      else begin();
 
       st.onKey = onKey;
       st.onOutside = onOutside;
@@ -1659,6 +1753,7 @@
       st.dragUp = dragUp;
       st.dragEnd = dragEnd;
       st.ar = ar;
+      st.sizesOff = function () { if (sz) { sz.destroy(); sz = null; } };
       el._dmsState = st;
     },
     destroy: function (el) {
@@ -1675,6 +1770,7 @@
       window.removeEventListener('pointercancel', st.dragUp);
       if (st.dragEnd) st.dragEnd();
       if (st.ar) st.ar.destroy();
+      if (st.sizesOff) st.sizesOff();
       if (window.Chronicle && Chronicle.destroyWidget) st.dock.querySelectorAll('[data-widget]').forEach(Chronicle.destroyWidget);
       st.dock.remove();
       if (st.tab) st.tab.remove();

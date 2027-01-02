@@ -154,7 +154,7 @@ func heroViews(def *systems.DMScreenDef, heroes []Hero, presence map[string]bool
 			fields = narrow(h)
 		}
 		hv := HeroView{
-			ID: h.ID, Name: h.Name, PlayerName: h.PlayerName,
+			ID: h.ID, Name: h.Name, PlayerName: h.PlayerName, Portrait: h.Portrait,
 			PlayerUserID: h.PlayerUserID, PlayerHere: h.PlayerUserID != "" && presence[h.PlayerUserID],
 			Meters: buildMeters(meters, fields),
 		}

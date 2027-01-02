@@ -26,7 +26,7 @@
 .rh-hand > i { display: block; line-height: 1.15rem; transform-origin: 50% 100%; animation: rh-rise 620ms cubic-bezier(.22, 1.2, .36, 1); }
 
 .rh-go, .rh-quiet { flex: none; min-height: 32px; padding: 0 12px; border-radius: 999px; font-size: .82rem; }
-.rh-go { background: var(--color-accent-soft, color-mix(in srgb, var(--color-accent) 16%, transparent)); color: var(--color-text-primary); font-weight: 600; }
+.rh-go { background: color-mix(in srgb, var(--color-accent) 16%, transparent); color: var(--color-text-primary); font-weight: 600; }
 .rh-quiet { color: var(--color-text-secondary); }
 .rh-quiet:hover { color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 3px; }
 .rh-go:hover { background: color-mix(in srgb, var(--color-accent) 26%, transparent); }

@@ -250,6 +250,9 @@ type HeroView struct {
 	Story      HeroStory   `json:"-"`
 	Conditions []string    `json:"conditions,omitempty"`
 	Meters     []MeterView `json:"meters,omitempty"`
+	// Portrait is the hero's small picture for this site's own pages. Not on
+	// the wire: Foundry shows its own token art.
+	Portrait string `json:"-"`
 }
 
 // Folded splits a hero's meters for the one-line folded row: the first
