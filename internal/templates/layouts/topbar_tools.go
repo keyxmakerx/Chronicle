@@ -57,6 +57,13 @@ func topbarHasPlayerScreen(ctx context.Context) bool {
 	return topbarHasTable(ctx) && !topbarHasDMScreen(ctx) && !InGuestPreview(ctx)
 }
 
+// raisedHandVisible reports whether the page carries the raised hands: the DM
+// team, who are told, and everyone with the players' screen, who raise them.
+// The Table's socket brings the news, so they go where the Table goes.
+func raisedHandVisible(ctx context.Context) bool {
+	return topbarHasTable(ctx) && (topbarHasDMScreen(ctx) || topbarHasPlayerScreen(ctx))
+}
+
 // topbarMayCustomize reports whether the viewer may open Customize here,
 // the check Customize's own routes make (the campaign's owner), and is not
 // looking at the campaign as a player or a guest. It decides whether the

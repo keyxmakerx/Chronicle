@@ -23,6 +23,10 @@ type DMScreenProvider interface {
 	Respite(ctx context.Context, campaignID, userID string, role int) (any, error)
 	TakeRespite(ctx context.Context, campaignID, userID string, role int, in DMScreenRespite) (any, error)
 	UndoRespite(ctx context.Context, campaignID, userID string, role int, undo []DMScreenRespiteUndo) (any, error)
+	// Hands lists the raised hands; SetHand is one the module saw go up or
+	// come down in Foundry, with goAhead when the Director answered it there.
+	Hands(ctx context.Context, campaignID, userID string, role int) (any, error)
+	SetHand(ctx context.Context, campaignID, userID string, role int, playerID string, up, goAhead bool) error
 }
 
 // DMScreenRespite is the Director's press: the heroes left out and whether
@@ -94,6 +98,9 @@ type dmScreenDowntimeRequest struct {
 	Open *bool `json:"open"`
 }
 
+// maxDMScreenHandBody bounds a raised hand's request; it holds two booleans.
+const maxDMScreenHandBody = 256
+
 // SetDMScreenDowntime handles POST /api/v1/campaigns/:id/dm-screen/downtime.
 // The body must say {"open": true|false}; a missing field is refused rather
 // than read as "close".
@@ -163,4 +170,38 @@ func (h *APIHandler) UndoDMScreenRespite(c *echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, res)
+}
+
+// GetDMScreenHands handles GET /api/v1/campaigns/:id/dm-screen/hands.
+func (h *APIHandler) GetDMScreenHands(c *echo.Context) error {
+	userID, role, err := h.dmScreenCaller(c)
+	if err != nil {
+		return err
+	}
+	list, err := h.dmScreen.Hands(c.Request().Context(), c.Param("id"), userID, role)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, list)
+}
+
+// SetDMScreenHand handles PUT /api/v1/campaigns/:id/dm-screen/hands/:userID
+// with {"up": true|false, "go": true|false}. Saying what is already so changes
+// nothing and tells nobody, so the two sides can repeat each other safely.
+func (h *APIHandler) SetDMScreenHand(c *echo.Context) error {
+	userID, role, err := h.dmScreenCaller(c)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Up *bool `json:"up"`
+		Go bool  `json:"go"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, maxDMScreenHandBody)).Decode(&in); err != nil || in.Up == nil {
+		return apperror.NewBadRequest(`body must say {"up": true} or {"up": false}`)
+	}
+	if err := h.dmScreen.SetHand(c.Request().Context(), c.Param("id"), userID, role, c.Param("userID"), *in.Up, in.Go); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
 }

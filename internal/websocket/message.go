@@ -279,6 +279,13 @@ const MsgLevelUpReady MessageType = "levelup.ready"
 // change-feed type; the bell's own minute check covers a closed socket.
 const MsgBellRang MessageType = "bell.rang"
 
+// MsgHandChanged says a player's hand went up or came down. Payload
+// {userId, up, go}: go is the Director answering "Go ahead". AllowedUsers is
+// that one player, without StrictAudience, so it reaches them, the Directors
+// and the GM's Foundry module, which raises the same hand there. Not a
+// change-feed type: a page or module that connects late reads the hands.
+const MsgHandChanged MessageType = "hand.changed"
+
 // MsgTalkChanged tells open pages that the talk with an NPC moved, so each
 // asks GET /campaigns/:id/talk for what its own viewer may see. It carries
 // nothing: not who the talk is with, and not what changed. RequiresDM when

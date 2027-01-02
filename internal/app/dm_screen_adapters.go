@@ -791,7 +791,20 @@ func presenceSignals(browser []string, reports []syncapi.FoundryPlayer, foundryU
 // dmScreenSyncAPIAdapter hands the DM Screen to the sync API for the Foundry
 // module, which reads the same View the site panel draws.
 type dmScreenSyncAPIAdapter struct {
-	svc dmscreen.Service
+	svc   dmscreen.Service
+	hands *dmscreen.Hands
+}
+
+func (a *dmScreenSyncAPIAdapter) Hands(ctx context.Context, campaignID, userID string, role int) (any, error) {
+	list, err := a.hands.List(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"hands": list}, nil
+}
+
+func (a *dmScreenSyncAPIAdapter) SetHand(ctx context.Context, campaignID, userID string, role int, playerID string, up, goAhead bool) error {
+	return a.hands.Set(ctx, campaignID, dmscreen.Viewer{UserID: userID, Role: role}, playerID, up, goAhead)
 }
 
 func (a *dmScreenSyncAPIAdapter) Screen(ctx context.Context, campaignID, userID string, role int) (any, error) {

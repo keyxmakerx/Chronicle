@@ -46,6 +46,12 @@ templ PlayerPanel(v *PlayerView) {
 			</div>
 			<div class="dms-colhead">
 				<span class="dms-count" data-dms-count></span>
+				if !v.Framed {
+					<button type="button" class="dms-quiet dms-raise" data-hand-raise aria-pressed="false">
+						<i class="fa-solid fa-hand" aria-hidden="true"></i>
+						<span data-hand-words>Raise hand</span>
+					</button>
+				}
 				<button type="button" class="dms-quiet" data-dms-closeall>Close all</button>
 			</div>
 			<p class="dms-empty" data-dms-empty hidden>Pick a section on the bar to open it here.</p>

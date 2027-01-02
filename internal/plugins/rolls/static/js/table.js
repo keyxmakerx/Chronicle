@@ -427,6 +427,7 @@
       if (self.wsSeen) {
         W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
         W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
+        W.dispatchEvent(new CustomEvent('chronicle:hands-stale'));
       }
       self.wsSeen = true;
       // Rolls made while the socket was down are in the log, not replayed.
@@ -446,6 +447,8 @@
       // their own view.
       if (msg && msg.type === 'fight.changed') W.dispatchEvent(new CustomEvent('chronicle:fight-changed'));
       if (msg && (msg.type === 'trackers.stale' || msg.type === 'trackers.changed')) W.dispatchEvent(new CustomEvent('chronicle:trackers-changed'));
+      // A player's raised hand went up or came down (raised_hand.js).
+      if (msg && msg.type === 'hand.changed') W.dispatchEvent(new CustomEvent('chronicle:hand-changed', { detail: msg.payload || null }));
       // Carries nothing: the hand and the hero strips fetch their own view.
       if (msg && msg.type === 'decks.changed') W.dispatchEvent(new CustomEvent('chronicle:decks-changed'));
       // Directors only; carries nothing, the moments panel fetches its own list.
@@ -1348,7 +1351,9 @@
   Table.prototype.grabHTML = function () {
     return '<button type="button" class="tt-grab" data-tt-grab aria-expanded="' + (this.h !== 'rest') + '" aria-controls="tt-sheetbody" aria-label="The table: rolls and dice">' +
       '<span class="tt-grip" aria-hidden="true"></span><span class="tt-last" data-tt-last>' + esc(this.lastRollText()) + '</span>' +
-      '<span class="tt-gn" data-tt-gcount hidden></span></button>';
+      '<span class="tt-gn" data-tt-gcount hidden></span></button>' +
+      // A phone has no players' screen, so its raise-hand button rests here.
+      (C.raisedHand ? C.raisedHand.html('tt-raise') : '');
   };
 
   // The resting line: who rolled last and what came up.

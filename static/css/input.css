@@ -6306,6 +6306,7 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
     font-size: .78rem; color: var(--dms-ink-muted); border-bottom: 1px solid var(--surface-border);
   }
   .dms-quiet { font-size: .78rem; color: var(--dms-acc); border-radius: 4px; }
+  .dms-raise { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
   .dms-quiet:hover { text-decoration: underline; text-underline-offset: 2px; }
   .dms-strip {
     display: flex; flex-wrap: wrap; gap: .15rem .75rem; align-items: center; padding: 8px 12px;

@@ -224,6 +224,18 @@ templ fullApp(title string) {
 				data-css-src={ AssetURL("/static/css/npc_talk.css") }
 			></div>
 		}
+		<!-- Raised hands: a player's hand button and the pill it puts on every
+		     Director's page. Outside #main-content like the others. -->
+		if raisedHandVisible(ctx) {
+			<div
+				hidden
+				data-widget="raised-hand"
+				data-campaign-id={ GetCampaignID(ctx) }
+				data-user-id={ GetUserID(ctx) }
+				data-director={ fmt.Sprint(topbarHasDMScreen(ctx)) }
+				data-css-src={ AssetURL("/static/css/raised_hand.css") }
+			></div>
+		}
 		<!-- Level-ups: the ring, number and pill that tell a player their
 		     hero can level up. Outside #main-content so a boosted navigation
 		     never cuts the move short; it is a no-op for anyone who owns no

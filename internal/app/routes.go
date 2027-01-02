@@ -7396,6 +7396,11 @@ func (a *App) RegisterRoutes() {
 	heroStart.svc = dmScreenSvc
 	dmScreenHandler := dmscreen.NewHandler(dmScreenSvc)
 	dmscreen.RegisterRoutes(e, dmScreenHandler, campaignService, authService)
+	// A raised hand reaches the DM in Chronicle and in Foundry; the bus is
+	// bound below with the other live publishers.
+	handLive := &handLivePublisher{}
+	dmHands := dmscreen.NewHands(&dmHandsAdapter{entities: entityService, members: campaignService}, handLive)
+	dmscreen.RegisterHandRoutes(e, dmscreen.NewHandsHandler(dmHands), campaignService, authService)
 	// The Foundry window's docked screen: the same screens over the notes
 	// grant, each route at its site gate, only while the plugin is healthy and
 	// only through the Sync API switch (notesApp's gate).
@@ -7423,7 +7428,7 @@ func (a *App) RegisterRoutes() {
 	}
 	// The sync API routes are already registered; they answer 404 until this
 	// is set, and it is set before the server starts serving.
-	syncAPIHandler.SetDMScreen(&dmScreenSyncAPIAdapter{svc: dmScreenSvc})
+	syncAPIHandler.SetDMScreen(&dmScreenSyncAPIAdapter{svc: dmScreenSvc, hands: dmHands})
 
 	wsAuth := ws.NewMultiAuthenticator(
 		syncService,
@@ -8444,6 +8449,7 @@ func (a *App) RegisterRoutes() {
 	cutsceneLive.bus = wsEventBus
 	levelUpLive.bus = wsEventBus
 	sessions.ConfigureBellRinger(sessionsService, &bellRinger{bus: wsEventBus})
+	handLive.bus = wsEventBus
 	cutsceneFoundry.bus = wsEventBus
 
 	mapEvents := newMapEventPublisher(wsEventBus, drawingService)
@@ -8618,6 +8624,7 @@ var coreWidgets = []PluginWidget{
 	// The talk's screens, and the same tools as a box on the NPC's page.
 	{Name: "npc-talk-box", Scripts: []string{"/static/js/widgets/npc_talk_view.js"}},
 	{Name: "levelup-arrival", Scripts: []string{"/static/js/widgets/levelup_arrival.js"}},
+	{Name: "raised-hand", Scripts: []string{"/static/js/widgets/raised_hand.js"}},
 	{Name: "entity-notes", Scripts: withEditor("/static/js/widgets/entity_notes.js")},
 	{Name: "jot-capture", Scripts: []string{"/static/js/widgets/jot_capture.js"}},
 	{Name: "entity_manager", Scripts: []string{"/static/js/chip_ink.js", "/static/js/widgets/entity_manager.js"}},
