@@ -276,7 +276,9 @@ html[data-dmz="full"] { overflow: hidden; }
 .dms-dock[data-dmz-full="dial"] .dmz-ring { position: absolute; inset: 0; }
 .dms-dock[data-dmz-full="dial"] .dmz-when b { font-size: calc(var(--d) * .092); text-wrap: balance; }
 .dms-dock[data-dmz-full="dial"] .dmz-say { max-width: calc(var(--d) * .82); }
-.dms-dock[data-dmz-full="dial"] .dmz-p { --dmz-f: clamp(52px, calc(var(--d) * .2), 88px); position: absolute; left: calc(50% + var(--x) * var(--d) * .69); top: calc(50% + var(--y) * var(--d) * .66); width: 120px; margin: calc(var(--dmz-f) / -2 - 12px) 0 0 -60px; }
+/* A face in the upper half is lifted by its own words, so they end above the
+   marks round the sky; below, the face itself is what comes nearest. */
+.dms-dock[data-dmz-full="dial"] .dmz-p { --dmz-f: clamp(52px, calc(var(--d) * .2), 88px); position: absolute; left: calc(50% + var(--x) * var(--d) * .735); top: calc(50% + var(--y) * var(--d) * .66); width: 120px; margin: calc(var(--dmz-f) / -2 - 12px + min(0, var(--y)) * (var(--dmz-f) * .6 + 30px)) 0 0 -60px; }
 .dms-dock[data-dmz-full="dial"] .is-many .dmz-p { --dmz-f: 48px; width: 84px; margin-left: -42px; font-size: .75rem !important; }
 
 /* Horizon: the sky across the top and the party standing along it. */
