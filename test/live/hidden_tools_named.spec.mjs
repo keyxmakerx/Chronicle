@@ -9,7 +9,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, picture, done } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, picture, done, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -139,9 +139,7 @@ test('the DM Screen’s empty Trackers line opens the same chooser', async () =>
   await page.setViewportSize(FORMS[1][1]);
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
-  const open = page.locator('[data-dms-open="homebrew"]').first();
-  await open.waitFor();
-  await open.click();
+  await screenCard(page, 'homebrew');
   const line = page.locator('[data-put-block="trackers"]');
   await line.waitFor();
   await page.getByText('No page has a tracker yet.').waitFor();

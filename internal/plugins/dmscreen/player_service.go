@@ -78,6 +78,8 @@ func (s *service) BuildPlayer(ctx context.Context, campaignID string, v Viewer) 
 		}
 	}
 
+	s.fillCards(ctx, view, v)
+
 	if s.src.PlayerNotes != nil {
 		nv, err := s.playerNoteView(ctx, campaignID, v)
 		if err != nil {

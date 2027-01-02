@@ -1,12 +1,12 @@
 // dm_screen_sizes.spec.mjs — the new DM Screen, and the players' screen, in
 // three sizes (static/js/widgets/dm_sizes.js), on a real server.
 //
-// It is off to begin with: nothing of it is fetched until the owner presses
-// "Try the new screen". Then the owner walks side, bar and full screen, opens
-// a card from each, runs a fight from the bar, changes the bar and the full
-// screen, and goes back to the old screen, which is whole again. A player
-// does the same with only their own cards, raises a hand, and the Director's
-// "Go ahead" reaches them.
+// It is the only screen on a computer, fetched when the screen is first out.
+// The owner walks side, bar and full screen, opens a card from each, runs a
+// fight from the bar, and changes the bar and the full screen. A player does
+// the same with only their own cards, follows the turn order without learning
+// of the hidden foe, sees the one tracker shown to them, raises a hand, and the
+// Director's "Go ahead" reaches them. Another does it on a phone.
 //
 // RUN: tools/live-checks.sh test/live/dm_screen_sizes.spec.mjs
 
@@ -30,7 +30,7 @@ const size = (page) => page.evaluate(() => document.documentElement.getAttribute
 const fetched = (page) => page.evaluate(() => performance.getEntriesByType('resource').some((r) => r.name.includes('dm_sizes')));
 const tool = (page, name) => page.locator('.dmz-tools:visible').getByRole('button', { name, exact: true });
 
-test('the DM Screen and the players’ screen in three sizes, and back', async (t) => {
+test('the DM Screen and the players’ screen in three sizes', async (t) => {
   const unreachable = await installDrawSteel();
   if (unreachable) { t.skip('this server could not fetch the Draw Steel package: ' + unreachable); return; }
   const owner = await person({ tag: 'siz', name: 'Mara Vell', context: DESK });
@@ -64,19 +64,25 @@ test('the DM Screen and the players’ screen in three sizes, and back', async (
   const made = await owner.api(`/campaigns/${cid}/pages/${place}/encounters`, {
     method: 'POST', headers: JSON_HEADERS,
     body: JSON.stringify({ kind: 'fight', name: 'Ambush at the toll', ready: true, heroes, stages: [],
-      creatures: [{ id: 'r1', entityId: ogre, name: 'River ogre', count: 2, group: 'A', start: 'seen' }] })
+      creatures: [{ id: 'r1', entityId: ogre, name: 'River ogre', count: 2, group: 'A', start: 'seen' },
+        { id: 'r2', entityId: '', name: 'Drowned bailiff', count: 1, group: 'B', start: 'hidden' }] })
   });
   assert.equal(made.status, 201, 'the fight was not made: ' + JSON.stringify(made.body).slice(0, 200));
 
+  for (const [name, visibility] of [['The flood rises', 'everyone'], ['The bailiff wakes', 'directors']]) {
+    const kind = await owner.api(`/campaigns/${cid}/tracker-kinds`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name, shape: 'clock', max: 6, visibility }) });
+    assert.ok(kind.ok, 'no tracker kind: ' + JSON.stringify(kind.body).slice(0, 200));
+    const put = await owner.api(`/campaigns/${cid}/trackers/page/${heroes[2]}`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ kindId: (kind.body.data || kind.body).id, name, visibility }) });
+    assert.ok(put.ok, 'no tracker: ' + JSON.stringify(put.body).slice(0, 200));
+  }
+
   const { page } = owner;
   await owner.go(`/campaigns/${cid}`);
-  await page.locator('[data-dms-toggle]').click();
   const old = page.locator('.dms-col');
-  await old.waitFor({ state: 'visible' });
-  assert.equal(await fetched(page), false, 'the new screen was fetched before anyone asked for it');
+  assert.equal(await fetched(page), false, 'the new screen was fetched before the screen was out');
+  await page.locator('[data-dms-toggle]').click();
 
   // Side.
-  await page.getByRole('button', { name: 'Try the new screen' }).click();
   await page.locator('.dmz-rows').waitFor({ state: 'visible' });
   assert.equal(await size(page), 'side');
   assert.equal(await old.isVisible(), false);
@@ -140,11 +146,22 @@ test('the DM Screen and the players’ screen in three sizes, and back', async (
   const quill = people[2], pq = quill.page;
   await quill.go(`/campaigns/${cid}`);
   await pq.locator('[data-tt-tab]').click();
-  await pq.getByRole('button', { name: 'Try the new screen' }).click();
   await pq.locator('.dmz-rows').waitFor({ state: 'visible' });
   await pq.waitForTimeout(700);
   await picture(pq, 'sizes-player-side', {});
-  assert.equal(await pq.locator('.dmz-row', { hasText: 'Fight' }).count(), 0, 'a player has no Fight card');
+  // The turn order is read by the server for them: the foe's page is the
+  // Director's, so it has no name, and the hidden one isn't there at all.
+  await pq.locator('.dmz-row[data-z="row:fight"]').click();
+  const order = pq.locator('.dmz-pop .pls-order');
+  await order.waitFor({ state: 'visible' });
+  const turns = await order.innerText();
+  assert.match(turns, /Quill/);
+  assert.match(turns, /A foe/);
+  assert.doesNotMatch(await pq.content(), /ogre|bailiff|Ambush at the toll/i, 'the player was sent a secret');
+  await picture(pq, 'sizes-player-turns', {});
+  await pq.locator('.dmz-row[data-z="row:trackers"]').click();
+  await pq.locator('.dmz-pop [data-pls-trackers] li', { hasText: 'The flood rises' }).waitFor({ state: 'visible' });
+  await picture(pq, 'sizes-player-trackers', {});
   await tool(pq, 'Raise your hand').click();
   const pill = page.locator('.rh-pill');
   await pill.waitFor({ state: 'visible' });
@@ -155,16 +172,39 @@ test('the DM Screen and the players’ screen in three sizes, and back', async (
   await tool(pq, 'As a bar').click();
   await pq.waitForTimeout(500);
   await picture(pq, 'sizes-player-bar', {});
+  // A turn the Director takes reaches the player's bar by itself.
+  await pq.locator('.dmz-order .dmz-who').first().waitFor({ state: 'visible' });
+  const before = await pq.locator('.dmz-order').innerHTML();
+  await page.locator('.dmz-go').click();
+  await page.locator('.dmz-pop [data-dms-sec="fight"]').getByRole('button', { name: 'Heroes go first' }).click();
+  await page.locator('.dmz-pop [data-dms-sec="fight"]').getByRole('button', { name: 'Quill has acted' }).click();
+  await pq.waitForFunction((was) => document.querySelector('.dmz-order').innerHTML !== was, before);
   await tool(pq, 'Full screen').click();
   await pq.waitForTimeout(900);
   await picture(pq, 'sizes-player-full', {});
 
-  // And back to the old one, whole.
+  // On a phone the Table's sheet keeps the rolls and the dice, and opens the
+  // screen for the rest.
+  const ilse2 = people[1], ip = ilse2.page;
+  await ip.setViewportSize({ width: 390, height: 844 });
+  await ilse2.go(`/campaigns/${cid}`);
+  await ip.locator('[data-tt-grab]').click();
+  await ip.waitForTimeout(600);
+  await picture(ip, 'sizes-player-phone-sheet', {});
+  await ip.locator('[data-tt-screen]').click();
+  await ip.locator('.dmz-row[data-z="row:fight"]').waitFor({ state: 'visible' });
+  assert.equal(await size(ip), 'phone');
+  const lines = await ip.locator('.dmz-row').evaluateAll((l) => l.map((b) => b.getAttribute('data-z').slice(4)));
+  assert.ok(lines.includes('trackers') && !lines.includes('rolls'), lines.join());
+  await ip.waitForTimeout(600);
+  await picture(ip, 'sizes-player-phone', {});
+  await ip.locator('.dmz-row[data-z="row:fight"]').click();
+  await ip.locator('.dmz-pop .pls-order').waitFor({ state: 'visible' });
+  assert.doesNotMatch(await ip.content(), /ogre|bailiff|Ambush at the toll/i, 'the player was sent a secret');
+  await ip.waitForTimeout(400);
+  await picture(ip, 'sizes-player-phone-turns', {});
+
   await tool(page, 'Change this screen').click();
   await picture(page, 'sizes-edit', {});
-  await page.getByRole('button', { name: 'Go back to the old screen' }).click();
-  await old.waitFor({ state: 'visible' });
-  assert.equal(await size(page), null);
-  assert.equal(await page.locator('.dmz').count(), 0);
-  assert.ok(await page.locator('.dms-cards [data-dms-sec]').count() > 6, 'every card is home again');
+  assert.equal(await page.getByText(/old screen|try the new/i).count(), 0, 'there is no way back to offer');
 });

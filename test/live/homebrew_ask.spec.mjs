@@ -16,7 +16,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { person, newCampaign, addMember, enableAddons, newPage, done } from './_live.mjs';
+import { person, newCampaign, addMember, enableAddons, newPage, done, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -83,7 +83,7 @@ test('a rule asks the Director; Yes, and… changes what follows; Mira sees what
   await owner.go(`/campaigns/${cid}`);
   await owner.page.locator('[data-dms-toggle]').click();
   await owner.page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await owner.page.locator('.dms-rail [data-dms-open="homebrew"]').click();
+  await screenCard(owner.page, 'homebrew');
   const ask = owner.page.locator('.hbd-ask').first();
   await ask.waitFor();
   assert.equal(await ask.locator('.hbd-ask-title').textContent(), 'Mira wants to draw a card');

@@ -10,7 +10,7 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, addMember, enableAddons, answerAsk, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, addMember, enableAddons, answerAsk, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -38,7 +38,7 @@ async function openCard(owner) {
   await page.waitForFunction(() => !!document.querySelector('[data-dms-toggle]'));
   if (!(await page.locator('.dms-dock').isVisible())) await page.evaluate(() => document.querySelector('[data-dms-toggle]').click());
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.evaluate(() => { const b = document.querySelector('[data-dms-open="mysteries"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
+  await screenCard(page, 'mysteries');
   const card = page.locator('[data-dms-sec="mysteries"]');
   await card.locator('.my').waitFor({ state: 'visible' });
   return card;

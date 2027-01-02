@@ -108,6 +108,7 @@ GET /api/notes-app/campaigns/:id/notes/page-refs
 GET /api/notes-app/campaigns/:id/notes/search
 GET /api/notes-app/campaigns/:id/player-groups
 GET /api/notes-app/campaigns/:id/player-screen
+GET /api/notes-app/campaigns/:id/player-screen/card/:card
 GET /api/notes-app/campaigns/:id/player-screen/notes
 GET /api/notes-app/campaigns/:id/rolls
 GET /api/notes-app/campaigns/:id/rolls/my-dice

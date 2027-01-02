@@ -68,3 +68,18 @@ func (h *Handler) SavePlayerNote(c *echo.Context) error {
 	}
 	return c.JSON(http.StatusOK, nv)
 }
+
+// ShowPlayerCard handles GET /campaigns/:id/player-screen/card/:card: one
+// card's body, read again while the screen is open.
+func (h *Handler) ShowPlayerCard(c *echo.Context) error {
+	cc := campaigns.GetCampaignContext(c)
+	if cc == nil {
+		return apperror.NewMissingContext()
+	}
+	card := c.Param("card")
+	view, err := h.svc.BuildPlayerCard(c.Request().Context(), cc.Campaign.ID, playerViewerOf(c, cc), card)
+	if err != nil {
+		return err
+	}
+	return middleware.Render(c, http.StatusOK, playerCardBody(view, card))
+}

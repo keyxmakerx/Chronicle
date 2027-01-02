@@ -170,7 +170,7 @@
 /* The slip, the card it grows into and the ask-at-the-button card open over
    the page, so they are the kit's own paper, as the Jot tab and quick search are. Fills keep the site's
    colours: their words are only checked against those. */
-[data-cz-page="annals"][data-cz-kit] :is(.tt-island, .tt-isl-detail, .ask-here) {
+[data-cz-page="annals"][data-cz-kit] :is(.tt-island, .tt-isl-detail, .ask-here, .tt-sheet) {
   --surface-bg: var(--k-paper);
   --color-bg-secondary: var(--k-paper);
   --color-card-bg: var(--k-paper);
@@ -180,9 +180,14 @@
   --color-text-secondary: var(--k-mut);
   --color-text-muted: var(--k-mut);
   --color-border: var(--k-hair);
+  --color-input-bg: var(--k-paper);
+  --color-input-border: var(--k-hair);
   --color-accent-link: var(--kit-acc);
   font-family: var(--kit-bf, inherit);
 }
+
+/* The Table's sheet on a phone lies on the page, so its leaves are the kit's page. */
+[data-cz-page="annals"][data-cz-kit] .tt-sheet { --color-bg-primary: var(--k-page); }
 
 /* ---------- Every kit: the page takes the kit's palette and faces ---------- */
 [data-cz-page="annals"][data-cz-kit] #main-content:has(.cb-title):not(:has([data-workshop])) {

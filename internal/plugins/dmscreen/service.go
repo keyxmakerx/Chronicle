@@ -96,6 +96,8 @@ type Service interface {
 	// The players' screen (player_service.go), for players and scribes only:
 	// the view, and the viewer's own private note.
 	BuildPlayer(ctx context.Context, campaignID string, v Viewer) (*PlayerView, error)
+	// BuildPlayerCard reads one of the players' live cards alone.
+	BuildPlayerCard(ctx context.Context, campaignID string, v Viewer, card string) (*PlayerView, error)
 	PlayerNote(ctx context.Context, campaignID string, v Viewer) (*NotesView, error)
 	SavePlayerNote(ctx context.Context, campaignID string, v Viewer, text, version string) (*NotesView, error)
 }

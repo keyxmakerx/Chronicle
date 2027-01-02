@@ -8,13 +8,14 @@
 // Ready fight. Malice opens at 3 (the average Victories) plus round 1's
 // growth (2 heroes + 1) = 6; hero tokens at 2. The heroes go first; marking
 // a hero passes the pick to the enemies; Next round grows Malice by 2 + 2.
+// A practice of the same fight comes first and leaves nothing behind.
 // The walk is skipped while the installed package has no fight rules.
 //
 // RUN: tools/live-checks.sh test/live/fight_draw_steel_round.spec.mjs
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, newPage, enableAddons, installDrawSteel, done, picture } from './_live.mjs';
+import { person, newCampaign, newPage, enableAddons, installDrawSteel, done, picture, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -72,8 +73,26 @@ test('the Fight tab runs a Draw Steel round with sides, Malice, hero tokens, a s
   await owner.go(`/campaigns/${cid}`);
   await page.locator('[data-dms-toggle]').click();
   await page.locator('.dms-dock').waitFor({ state: 'visible' });
-  await page.locator('[data-dms-open="fight"]').click();
+  await screenCard(page, 'fight');
   const card = page.locator('[data-dms-sec="fight"]');
+  // A practice first: it opens in the same card, takes a hit, and ends with
+  // everyone as they were and the fight still waiting to start.
+  await card.getByRole('button', { name: /^Practise / }).first().click();
+  await card.getByText('nothing is kept', { exact: false }).first().waitFor();
+  await card.locator('.erun-bar').waitFor();
+  await pictures(page, 'practice', card);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(700);
+  await pictures(page, 'practice-phone');
+  assert.ok(await card.locator('.erun-bar').isVisible(), 'the practice left the card on a phone');
+  await page.setViewportSize(DESK.viewport);
+  await page.waitForTimeout(700);
+  await card.getByRole('button', { name: 'End practice' }).first().click();
+  await card.getByRole('button', { name: 'End it' }).click();
+  await card.getByText('Everyone is back as they were').first().waitFor();
+  const held = await owner.api(`/campaigns/${cid}/encounter-run`);
+  assert.ok(!(held.body && held.body.run), 'the practice started the real fight');
+
   await card.getByRole('button', { name: /^Start/ }).first().click();
   await card.locator('.erun-bar').waitFor();
   if (!(await card.locator('.erun-sides').count())) {

@@ -12,8 +12,9 @@ import (
 )
 
 // RunService owns the Fight tab's rules. Like the encounter service it is
-// for the DM only: anyone below Owner visibility is refused before anything
-// is read.
+// for the DM only, except Shown and PlayerFight, which answer members with
+// what a player may see: anyone else below Owner visibility is refused before
+// anything is read.
 type RunService interface {
 	// Current returns the fight that is on, or the Ready encounters that can
 	// be started when none is.
@@ -36,6 +37,10 @@ type RunService interface {
 	// page they may still open. Unlike every other method it answers any
 	// member.
 	Shown(ctx context.Context, campaignID string, v Viewer, since time.Time) ([]ShownItem, error)
+	// PlayerFight is the running fight as a player may see it, for any
+	// member; nil when no fight is on, and for a scene. The viewer is read
+	// as a player whatever their role.
+	PlayerFight(ctx context.Context, campaignID string, v Viewer) (*PlayerFight, error)
 }
 
 // RunShowInput names the scene row to show.

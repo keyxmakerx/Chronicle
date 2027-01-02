@@ -162,7 +162,7 @@ func (l *trackersLive) publishShown(campaignID string) {
 	delete(l.shown, campaignID)
 	l.mu.Unlock()
 	msg := ws.NewMessage(ws.MsgTrackersStale, campaignID, "", nil)
-	msg.Sources = []string{ws.BrowserSource}
+	msg.Sources = []string{ws.BrowserSource, ws.NotesAppSource}
 	if a.Everyone {
 		msg.Public = true
 	} else {

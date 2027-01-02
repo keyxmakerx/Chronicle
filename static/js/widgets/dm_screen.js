@@ -258,7 +258,7 @@
           st.mq = window.matchMedia('(max-width: 700px), (hover: none) and (pointer: coarse)');
           st.mq.addEventListener('change', function () {
             // A browser window made wide again has the new screen to fetch.
-            if (sizesWanted() && !sz && !phone()) sizesSet(true); else applyOpen();
+            if (st.out && sizesDue()) loadSizes().then(sizesDrawn).catch(sizesBroke); else applyOpen();
           });
         } catch (e) { /* older browsers redraw on the next open */ }
         // Any strip above the page changing height resizes the flex-1 row, and a
@@ -274,15 +274,16 @@
 
       // ---- The new screen ----------------------------------------------
       // The same cards as a bar, a side panel, a loose panel or a full screen
-      // (dm_sizes.js). It is off until the person presses "Try the new
-      // screen", and until then none of its code is fetched. If it fails, this
-      // screen comes back by itself.
+      // (dm_sizes.js). Its code is fetched the first time the screen is out.
+      // If it fails, this screen stands in until the page is loaded again.
 
-      var NEW_KEY = PREFIX + 'new.' + cid;
-      var sz = null, szLoad = null;
-      function sizesWanted() { return !EMBED && !!el.getAttribute('data-sizes-src') && readJSON(NEW_KEY, false) === true; }
-      // A phone keeps its named lines, so the new sizes stand aside there.
-      function sizes() { return sz && !phone() ? sz : null; }
+      var sz = null, szLoad = null, szFailed = false;
+      function sizesWanted() { return !EMBED && !szFailed && !!el.getAttribute('data-sizes-src'); }
+      // Whether its code is still to fetch for a screen about to be shown.
+      function sizesDue() { return sizesWanted() && !sz; }
+      function sizes() { return sz; }
+      // A phone's named lines, where the new screen isn't drawing.
+      function lines() { return !sz && phone(); }
 
       function loadSizes() {
         if (sz) return Promise.resolve(sz);
@@ -312,43 +313,30 @@
               root: root, sectionEl: sectionEl, homeCard: homeCard, isFolded: isFolded, setFolded: setFolded, refreshParty: refreshParty,
               read: readJSON, write: writeJSON, reduce: reduce, ms: standardMs, applyOpen: applyOpen,
               heroOpen: function (row) { if (!row.parentNode.classList.contains('dms-open')) toggleHero(row); },
-              off: function () { sizesSet(false); }, broke: sizesBroke
+              broke: sizesBroke
             });
           }
           return sz;
         });
       }
 
-      function sizesSet(on) {
-        writeJSON(NEW_KEY, on);
-        if (!on) {
-          if (sz) { sz.destroy(); sz = null; }
-          setDocked(st.out);
-          if (st.loaded) applyOpen();
-          var back = root() && root().querySelector('[data-dms-try]');
-          if (back && st.out) back.focus({ preventScroll: true });
-          return Promise.resolve();
-        }
-        return loadSizes().then(function () {
-          setDocked(st.out);
-          if (st.loaded) applyOpen();
-        }).catch(sizesBroke);
+      function sizesDrawn() {
+        setDocked(st.out);
+        if (st.loaded) applyOpen();
       }
 
       function sizesBroke(err) {
         console.error('[dm-screen] the new screen stopped:', err);
         var was = sz;
         sz = null;
-        writeJSON(NEW_KEY, false);
+        szFailed = true;
         try { if (was) was.destroy(); } catch (e) { /* the old screen is drawn whole below */ }
         setDocked(st.out);
         if (st.loaded) applyOpen();
-        if (Chronicle.notify) Chronicle.notify('The new screen stopped working, so the old one is back.', 'warning');
       }
 
       function onClick(e) {
         var t = e.target;
-        if (t.closest('[data-dms-try]')) { sizesSet(true); return; }
         if (t.closest('[data-dms-tuck]')) { tuck(true); return; }
         var rail = t.closest('[data-dms-open]');
         if (rail) { railPick(rail.getAttribute('data-dms-open')); return; }
@@ -357,7 +345,7 @@
         var fold = t.closest('[data-dms-fold]');
         if (fold) {
           var fid = fold.closest('[data-dms-sec]').getAttribute('data-dms-sec');
-          if (phone()) lineToggle(fid); else headerPick(fid);
+          if (lines()) lineToggle(fid); else headerPick(fid);
           return;
         }
         var lmerge = t.closest('[data-dms-lmerge]');
@@ -407,7 +395,7 @@
       // A link inside one card brings another up. Unlike its rail icon it never
       // closes a card that is already open.
       function showSection(id) {
-        if (phone()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
+        if (lines()) { if (st.lines.indexOf(id) < 0) lineToggle(id); }
         else if (sizes()) { sz.open(id); return; }
         else if (leafOf(id) < 0 && (st.open.indexOf(id) < 0 || isFolded(id))) {
           var i = st.open.indexOf(id);
@@ -533,7 +521,8 @@
       // first in the column, the rest folded to their one-line summary.
       function applyOpen(focusId) {
         var r = root(); if (!r) return;
-        if (phone()) { applyLines(); return; }
+        if (sizesDue()) return; // the new screen draws it all once it is here
+        if (lines()) { applyLines(); return; }
         if (sz) {
           hideLeaves();
           try { sz.draw(); } catch (e) { sizesBroke(e); }
@@ -608,7 +597,7 @@
       }
 
       function onLeafRoom() {
-        if (st.loaded && !phone() && st.leaves.length > leafRoom()) applyOpen();
+        if (st.loaded && !lines() && st.leaves.length > leafRoom()) applyOpen();
       }
 
       // Drops sections that left the screen, keeps each section in one place
@@ -877,7 +866,7 @@
       // the pointer travels.
 
       function dragDown(e) {
-        if (e.button !== 0 || phone() || st.drag) return;
+        if (e.button !== 0 || lines() || st.drag) return;
         // A frame has no page beside it for a leaf, so only cards move there.
         var ic = !EMBED && e.target.closest('.dms-rail [data-dms-open]');
         if (ic) {
@@ -890,7 +879,7 @@
         var title = !grip && e.pointerType !== 'touch' && e.target.closest('.dms-sec-t');
         var card = (grip || title) && (grip || title).closest('[data-dms-sec]');
         // A hidden card, shown tinted while arranging, comes back by its eye.
-        if (card && !phone() && !isHidden(card.getAttribute('data-dms-sec'))) {
+        if (card && !lines() && !isHidden(card.getAttribute('data-dms-sec'))) {
           st.drag = { kind: 'card', id: card.getAttribute('data-dms-sec'), x: e.clientX, y: e.clientY, live: false };
           return;
         }
@@ -1198,7 +1187,26 @@
         el.dispatchEvent(new CustomEvent('dms:docked', { detail: { out: on, refocus: !!refocus } }));
       }
 
+      // show brings the screen out once the new screen's code is in, so the
+      // old one never flashes first.
+      var coming = null;
       function show(focus) {
+        if (!sizesDue()) { bringOut(focus); return Promise.resolve(); }
+        if (!coming) {
+          coming = loadSizes().then(function () {
+            coming = null;
+            bringOut(focus);
+            if (st.loaded) applyOpen();
+          }).catch(function (err) {
+            coming = null;
+            if (!st.out) bringOut(focus);
+            sizesBroke(err);
+          });
+        }
+        return coming;
+      }
+
+      function bringOut(focus) {
         if (!st.dock) build();
         st.out = true;
         writeJSON(OUT_KEY, true);
@@ -1258,6 +1266,10 @@
         if (st.dock.contains(e.target) || el.contains(e.target) || (st.tab && st.tab.contains(e.target))) return;
         // The Adventures page sheet sits over the dock and belongs to it.
         if (e.target.closest && e.target.closest('.dms-sheet')) return;
+        // The new screen redraws what was pressed, so the press can come from
+        // a button already gone; and a question or a toast a card raised lies
+        // over the page without being it.
+        if (sizes() && (!e.target.isConnected || !e.target.closest('#main-content, #sidebar, #app-topbar') || e.target.closest('dialog, [role="dialog"]'))) return;
         tuck(false);
       }
 
@@ -1673,8 +1685,8 @@
         // A block on the page behind brings one of the screen's cards up.
         document.addEventListener('chronicle:dms-show', function (e) {
           if (!el.isConnected) return;
-          if (!st.out) show(false);
-          ensure(true).then(function () { if (sectionEl(e.detail.section)) showSection(e.detail.section); });
+          (st.out ? Promise.resolve() : show(false)).then(function () { return ensure(true); })
+            .then(function () { if (sectionEl(e.detail.section)) showSection(e.detail.section); });
         });
       }
 
@@ -1682,7 +1694,7 @@
       // it sits on a leaf, where it simply unfolds; on a phone its line opens.
       function openCard(id) {
         if (!sectionEl(id)) return null;
-        if (phone()) {
+        if (lines()) {
           if (st.lines.indexOf(id) < 0) { st.lines.push(id); saveLines(); }
           applyLines();
           return sectionEl(id);
@@ -1705,12 +1717,12 @@
         // Shows the screen with one section open whole; resolves to its card
         // (null when the screen could not load or has no such section).
         open: function (id) {
-          if (!st.out) show(false);
-          return ensure(true).then(function () { return openCard(id); });
+          return (st.out ? Promise.resolve() : show(false)).then(function () { return ensure(true); })
+            .then(function () { return openCard(id); });
         }
       };
 
-      // Before build, which asks phone().
+      // Before build, which asks whether this is a phone.
       if (EMBED) document.documentElement.classList.add('dms-embedded');
       build();
       if (Chronicle.dmsArrange) {
@@ -1741,8 +1753,8 @@
           if (!LAZY) ensure(false);
         }
       }
-      // The chosen screen comes up first time, without the other one showing.
-      if (sizesWanted() && !phone()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
+      // The new screen comes up first time, without the old one showing.
+      if (st.out && !narrow() && sizesDue()) loadSizes().then(begin, function (e) { begin(); sizesBroke(e); });
       else begin();
 
       st.onKey = onKey;

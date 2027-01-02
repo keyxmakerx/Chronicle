@@ -12,7 +12,7 @@
 
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { person, newCampaign, addMember, done, once, resetErrors } from './_live.mjs';
+import { person, newCampaign, addMember, done, once, resetErrors, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -115,6 +115,7 @@ test('the hand asks for a pause; the DM team is told, never who; Got it clears i
   await player.go(`/campaigns/${cid}`);
   await player.page.locator('[data-tt-tab]').click();
   // On a computer a player's Table is a card on their screen, not the drawer.
+  await screenCard(player.page, 'rolls');
   const hand = player.page.locator('[data-tt-mount] [data-tt-ask]');
   assert.match(await hand.textContent(), /Pause or skip/);
   await hand.click();

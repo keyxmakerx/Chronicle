@@ -14,7 +14,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
-import { person, newCampaign, addMember, done } from './_live.mjs';
+import { person, newCampaign, addMember, done, screenCard } from './_live.mjs';
 
 after(done);
 
@@ -91,12 +91,11 @@ test('a player\'s dice go with them, inside what the Director offers', async () 
   await shot(owner.page, 'owner-players-and-sets-on-offer', players);
 
   // Mira's picker in the Dice box of her players' screen, on Rune 3D. On a
-  // computer the Table tab opens that screen, where Dice is a box she opens
-  // from the rail.
+  // computer the Table tab opens that screen, where My dice is a card she opens
+  // from the list.
   await mira.go(`/campaigns/${cid}`);
   await mira.page.click('[data-tt-tab]');
-  const diceBox = mira.page.locator('[data-dms-open="dice"]');
-  if (await diceBox.getAttribute('aria-pressed') !== 'true') await diceBox.click();
+  await screenCard(mira.page, 'dice');
   await mira.page.locator('[data-tt-look="rune"]:visible').first().click();
   await mira.page.locator('[data-tt-die]:visible').first().waitFor();
   const sets = await mira.page.$$eval('.tt-dgrid:visible [data-tt-die]', (os) => os.map((o) => o.dataset.ttDie));

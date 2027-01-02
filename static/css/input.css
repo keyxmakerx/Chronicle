@@ -6275,10 +6275,14 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-dock[data-dms-kit="ornate"] .dms-sec { outline: 1px solid var(--k-gilt); outline-offset: -4px; }
   [data-cz-page="annals"][data-cz-kit="flowing"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]),
   [data-dms-kit="flowing"] .dms-dock:not([data-dms-kit]),
-  .dms-dock[data-dms-kit="flowing"] { --dms-r: 1rem; --dms-leaf-edge: transparent; --dms-hinge: var(--k-hair); --dms-shadow: 0 6px 18px var(--k-shadow); }
+  .dms-dock[data-dms-kit="flowing"] { --dms-r: 1rem; --dms-leaf-edge: transparent; --dms-ctl-edge: color-mix(in srgb, var(--kit-acc) 42%, var(--k-paper)); --dms-hinge: var(--k-hair); --dms-shadow: 0 6px 18px var(--k-shadow); }
   [data-cz-page="annals"][data-cz-kit="flowing"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]) .dms-sec,
   [data-dms-kit="flowing"] .dms-dock:not([data-dms-kit]) .dms-sec,
   .dms-dock[data-dms-kit="flowing"] .dms-sec { background: linear-gradient(180deg, var(--k-wash), var(--k-paper) 6rem); }
+  /* Flowing's cards have no edge, but what you press or type in keeps one. */
+  [data-cz-page="annals"][data-cz-kit="flowing"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]) :is(textarea, input:not([type="checkbox"], [type="radio"]), .dms-row button),
+  [data-dms-kit="flowing"] .dms-dock:not([data-dms-kit]) :is(textarea, input:not([type="checkbox"], [type="radio"]), .dms-row button),
+  .dms-dock[data-dms-kit="flowing"] :is(textarea, input:not([type="checkbox"], [type="radio"]), .dms-row button) { border-color: var(--dms-ctl-edge); }
   [data-cz-page="annals"][data-cz-kit="lumen"]:not([data-dms-kit]) .dms-dock:not([data-dms-kit]),
   [data-dms-kit="lumen"] .dms-dock:not([data-dms-kit]),
   .dms-dock[data-dms-kit="lumen"] { --dms-hinge: var(--k-hair); --dms-shadow: 0 0 0 1px var(--k-hair), 0 0 14px var(--k-glow); }
@@ -6495,6 +6499,10 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   html.dms-embedded .dms-col { flex: 1; width: auto; }
   html.dms-embedded :is([data-dms-tuck], .dms-phonehead, .dms-tab) { display: none; }
   html.dms-embedded .dms-cards { gap: var(--dms-gap); }
+  /* One card as a panel of Foundry's own screen: that panel has the title. */
+  html.dms-one-card :is(.dms-rail, .dms-colhead, .dms-strip, .dms-sdrawer, .dms-sec-h, [data-dms-sec]:not(.dms-alone)) { display: none; }
+  html.dms-one-card .dms-col { background: var(--dms-leaf); border: 0; }
+  html.dms-one-card .dms-alone { border: 0; box-shadow: none; }
   /* With no page beside the frame, the Style drawer lies over the cards,
      beside the rail, instead of sliding out past the dock's edge. */
   html.dms-embedded .dms-sdrawer {
@@ -6636,8 +6644,6 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-lu-pill { display: inline-block; margin-left: .4rem; padding: 0 .5rem; font-size: .7rem; font-weight: 500; border-radius: 999px; border: 1px solid var(--dms-acc); color: var(--dms-acc); white-space: nowrap; vertical-align: middle; }
   .dms-lu-acts { justify-self: start; display: flex; flex-wrap: wrap; gap: .75rem; }
   .dms-lu-hero { min-height: 2rem; }
-  /* A phone keeps its named lines, so the new sizes are not offered there. */
-  @media (max-width: 700px) { .dms-try { display: none; } }
   .dms-partywrap { position: relative; }
   .dms-party { position: relative; max-height: max(17rem, calc(100vh - 18rem)); overflow-y: auto; display: grid; gap: .1rem; padding: .1rem .1rem .4rem; scrollbar-width: thin;
     -webkit-mask-image: linear-gradient(#000, #000 calc(100% - 1.6rem), transparent); mask-image: linear-gradient(#000, #000 calc(100% - 1.6rem), transparent); }
@@ -6735,6 +6741,8 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .dms-adv-add { display: grid; gap: .45rem; margin-top: .35rem; }
   .dms-adv-row { display: flex; gap: .4rem; align-items: center; }
   .dms-adv-row .dms-stepchip { flex-shrink: 0; }
+  .dms-adv-add .dms-stepchip { border-color: var(--dms-ctl-edge, var(--dms-leaf-edge)); border-radius: .35rem; }
+  .dms-loose > .dms-small { grid-column: 1 / -1; }
   .dms-pick { display: grid; gap: .35rem; }
   .dms-pick-list { display: grid; gap: .15rem; max-height: 12rem; overflow-y: auto; }
   .dms-pick-item {
@@ -6812,6 +6820,22 @@ html[data-motion="off"] *:not(.czp *), html[data-motion="off"] *:not(.czp *)::be
   .pls-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; }
   .pls-acts .dms-quiet { font-size: .85rem; font-weight: 600; }
   .pls-table { min-width: 0; }
+  /* Turn order and Trackers (player_cards.js redraws each body). */
+  .pls-fight, .pls-trackers { display: grid; gap: .45rem; min-width: 0; }
+  .pls-round { font-size: .85rem; font-weight: 600; color: var(--dms-ink); }
+  .pls-order, .pls-tlist { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
+  .pls-turn { display: flex; align-items: center; gap: .5rem; min-width: 0; padding: .25rem .45rem; border: 1px solid transparent; border-radius: .4rem; font-size: .9rem; color: var(--dms-ink); }
+  .pls-turn > i { flex: none; width: 1rem; text-align: center; font-size: .75rem; color: var(--dms-ink-muted); }
+  .pls-turn-n { min-width: 0; overflow-wrap: anywhere; }
+  a.pls-turn-n, .pls-tlist .dms-link { text-decoration: none; }
+  a.pls-turn-n:hover, .pls-tlist .dms-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .pls-turn-now { border-color: var(--dms-acc); background: var(--dms-acc-soft); font-weight: 600; }
+  .pls-turn-tag { margin-left: auto; font-size: .72rem; color: var(--kit-acc, var(--color-accent-link, var(--color-accent))); }
+  .pls-turn-done { color: var(--dms-ink-muted); }
+  .pls-tlist { gap: .6rem; }
+  .pls-tlist li { display: grid; gap: .2rem; min-width: 0; }
+  .pls-tlist .dms-link { min-width: 0; overflow-wrap: anywhere; color: var(--dms-ink); }
+  .pls-tlist .dms-bar { flex: none; height: .3rem; }
 }
 
 /* ============================================================ */
