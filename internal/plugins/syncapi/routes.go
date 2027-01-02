@@ -477,6 +477,7 @@ func RegisterAPIRoutes(e *echo.Echo, api *APIHandler, calAPI *CalendarAPIHandler
 	if dk := api.decks; dk != nil {
 		cg.GET("/decks/hand", dk.Hand, RequirePermission(PermRead))
 		cg.GET("/decks/screen", dk.Screen, RequirePermission(PermRead))
+		cg.PUT("/decks/room", dk.SetSameRoom, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/draw", dk.Draw, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/copies/:copyID/:verb", dk.Act, RequirePermission(PermWrite))
 		cg.POST("/decks/:deckID/ask", dk.Ask, RequirePermission(PermWrite))

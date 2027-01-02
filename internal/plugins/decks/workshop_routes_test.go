@@ -328,7 +328,7 @@ func TestLookRowsCoverEveryListWithWords(t *testing.T) {
 func TestRulesHaveOneBlankPerSettingsKey(t *testing.T) {
 	want := map[string][]string{
 		"draws": drawsValues, "knows": knowsValues, "othersSee": othersSeeValues, "arrives": arrivesValues,
-		"fate": fateValues, "empty": emptyValues, "notice": noticeValues, "discard": {"false", "true"}, "slip": {"false", "true"},
+		"fate": fateValues, "empty": emptyValues, "notice": noticeValues, "discard": {"false", "true"}, "slip": {"false", "true"}, "peek": {"false", "true"}, "showAll": {"false", "true"},
 		"fightDeal": {"0", "1", "2", "3", "4", "5"},
 	}
 	seen := map[string]bool{}

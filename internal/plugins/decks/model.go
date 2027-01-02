@@ -205,13 +205,16 @@ type Copy struct {
 	// Open is a face-up card in a hand that its holder has shown to the table.
 	// It implies FaceUp and is cleared whenever the copy leaves the hand.
 	Open bool
-	// Everyone is an open card a Director turned over for the whole campaign, so
+	// Everyone is an open card turned over for the whole campaign, so
 	// every member reads it whatever the deck lets others see.
 	Everyone bool
 	AskedAt  *time.Time
 	DealtBy  string
 	DealtAt  *time.Time
 	TurnedAt *time.Time
+	// PeekedAt is when the holder looked at the copy while it lay face down in
+	// their hero's hand; nil once it goes anywhere else.
+	PeekedAt *time.Time
 	MovedAt  time.Time
 }
 
@@ -547,7 +550,11 @@ type PlayerDeck struct {
 	DrawsOpen bool `json:"drawsOpen"`
 	// Discard is whether the deck lets a player discard from their own hand,
 	// so a screen offers the control only where Chronicle will take it.
-	Discard bool         `json:"discard"`
+	Discard bool `json:"discard"`
+	// CanPeek is whether the viewer may look at their own face-down cards, and
+	// ShowAll whether showing a card reaches every player in the campaign.
+	CanPeek bool         `json:"canPeek,omitempty"`
+	ShowAll bool         `json:"showAll,omitempty"`
 	Hands   []PlayerHand `json:"hands"`
 	// PartyHand is the party deck's own hand, held by no hero and seen by every
 	// member of the campaign. Face-down copies are face-down entries.

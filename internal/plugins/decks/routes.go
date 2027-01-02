@@ -95,6 +95,8 @@ func decksRoutes(add func(method, path string, fn echo.HandlerFunc, m ...echo.Mi
 	// or drawing in a loop cannot flood the log or the database.
 	moves := middleware.UserRateLimit(func(c *echo.Context) string { return auth.GetUserID(c) }, moveRateLimit, time.Minute)
 	add(http.MethodPost, "/decks/hand/:did/copies/:copy/turn", h.TurnFaceFragment, moves)
+	add(http.MethodPost, "/decks/hand/:did/copies/:copy/peek", h.PeekFragment, moves)
+	add(http.MethodPut, "/decks/screen/room", h.SetSameRoom, moves)
 	add(http.MethodPut, "/decks/screen/picks", h.SetScreenPicks, moves)
 	add(http.MethodPost, "/decks/hand/fresh/:copy/seen", h.FreshSeen, moves)
 	add(http.MethodPost, "/decks/:did/draw", h.Draw, moves)

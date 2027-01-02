@@ -12,10 +12,11 @@ type memScreen struct {
 	repo  *memRepo
 	picks map[string][]string
 	seen  map[string]bool
+	room  map[string]bool
 }
 
 func newMemScreen(repo *memRepo) *memScreen {
-	return &memScreen{repo: repo, picks: map[string][]string{}, seen: map[string]bool{}}
+	return &memScreen{repo: repo, picks: map[string][]string{}, seen: map[string]bool{}, room: map[string]bool{}}
 }
 
 func (m *memScreen) Picks(_ context.Context, campaignID, userID string) ([]string, error) {
@@ -31,6 +32,15 @@ func (m *memScreen) Picks(_ context.Context, campaignID, userID string) ([]strin
 
 func (m *memScreen) SetPicks(_ context.Context, campaignID, userID string, deckIDs []string) error {
 	m.picks[campaignID+"|"+userID] = append([]string(nil), deckIDs...)
+	return nil
+}
+
+func (m *memScreen) SameRoom(_ context.Context, campaignID string) (bool, error) {
+	return m.room[campaignID], nil
+}
+
+func (m *memScreen) SetSameRoom(_ context.Context, campaignID string, same bool) error {
+	m.room[campaignID] = same
 	return nil
 }
 

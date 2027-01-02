@@ -24,6 +24,9 @@ templ handSlot(c HandCard, i, n int, acts bool, base string) {
 			@CardView(c.Look, FaceDown(), CardOpts{Size: SizeHand, DeckName: c.DeckName, Position: position(i, n), Turnable: acts})
 			if acts {
 				<span class="dkh-chip dkh-chip-new">New</span>
+				if c.Peek {
+					<button type="button" class="dkh-word dkh-peek" data-dkh-peek aria-label={ "Peek at the face-down card from " + c.DeckName }>Peek</button>
+				}
 			}
 		}
 	</div>

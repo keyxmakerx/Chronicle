@@ -18,7 +18,7 @@ templ HandOpened(p openedPage) {
 	{{ c := p.Card }}
 	{{ f := faceOrZero(c.Copy) }}
 	{{ up := FaceUp(f, pictureURL(f.Picture, SizeOpen)) }}
-	<div class="dkh-over" role="dialog" aria-modal="true" aria-label={ accessibleName(c.Look, f) + ", " + c.DeckName } data-dkh-over data-copy={ c.Copy.ID } data-deck={ c.DeckID }>
+	<div class="dkh-over" role="dialog" aria-modal="true" aria-label={ accessibleName(c.Look, f) + ", " + c.DeckName } data-dkh-over data-copy={ c.Copy.ID } data-deck={ c.DeckID } data-dkh-peeked?={ c.Peeked }>
 		<button type="button" class="dkh-x" data-dkh-close aria-label="Close this card">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
 		</button>
@@ -57,7 +57,9 @@ templ HandOpened(p openedPage) {
 				}
 				<p class="dkh-state" role="status" aria-live="polite" data-dkh-state>{ c.stateLine(layouts.GMTerm(ctx)) }</p>
 				<div class="dkh-acts">
-					if c.InHand {
+					if c.Peeked {
+						<button type="button" class="btn-primary dkh-btn" data-dkh-peekturn>Turn it over</button>
+					} else if c.InHand {
 						if _, fate := fateHow(f); fate && c.CanPlay {
 							// A fate card is played on a roll from the Table, so there is
 							// no Play button here; a quiet word takes the player there.
@@ -72,7 +74,13 @@ templ HandOpened(p openedPage) {
 							</button>
 						}
 						if c.CanShow {
-							<button type="button" class="dkh-word" data-dkh-act="show" data-working-label="Showing…">Show the others with this deck</button>
+							<button type="button" class="dkh-word" data-dkh-act="show" data-working-label="Showing…">
+								if c.ShowAll {
+									Show every player
+								} else {
+									Show the others with this deck
+								}
+							</button>
 						}
 						if len(c.SlipTo) > 0 {
 							<button type="button" class="dkh-word" data-dkh-slip aria-expanded="false" aria-controls={ "dkh-slip-" + c.Copy.ID }>Slip it to a friend</button>
@@ -81,7 +89,13 @@ templ HandOpened(p openedPage) {
 							<button type="button" class="dkh-word" data-dkh-act="discard" data-working-label="Throwing away…">Throw it away</button>
 						}
 					}
-					<button type="button" class="dkh-word" data-dkh-close>Keep it</button>
+					<button type="button" class="dkh-word" data-dkh-close>
+						if c.Peeked {
+							Leave it face down
+						} else {
+							Keep it
+						}
+					</button>
 				</div>
 				if len(c.SlipTo) > 0 {
 					<div class="dkh-slipto" id={ "dkh-slip-" + c.Copy.ID } data-dkh-slipto hidden>

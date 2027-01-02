@@ -57,6 +57,9 @@ func ruleGroups() []ruleGroup {
 		{"What players see", []rule{
 			{Parts: []rulePart{words("Players who can see this deck know "), blank("knows", opts("nothing", "nothing about it", "count", "how many cards are left", "kinds", "how many of each kind are left", "faces", "every card in it")), words(".")}},
 			{Parts: []rulePart{words("A card dealt to a hero arrives "), blank("arrives", opts("down", "face down", "up", "face up")), words(", and the other players see "), blank("othersSee", opts("nothing", "nothing", "back", "its back", "face", "its face once the holder shows it")), words(".")}},
+			{Parts: []rulePart{words("Players "), blank("peek", opts("false", "may not", "true", "may")), words(" peek at a face-down card they hold without turning it over.")},
+				Quiet: "You see who peeked. It is never offered while \"We're in the same room\" is on, in Card decks on the DM Screen."},
+			{Parts: []rulePart{words("When a player shows a card, "), blank("showAll", opts("false", "only players with this deck see it", "true", "every player in the campaign sees it")), words(".")}},
 		}},
 		{"After a card is used", []rule{
 			{Parts: []rulePart{words("A used card goes "), blank("fate", opts(FateBack, "back into the pile", FateUsed, "to the used pile", FateGone, "out of the game", FatePlay, "into play, in front of the hero")), words(" unless the card says otherwise.")}},
@@ -91,6 +94,10 @@ func ruleValue(s Settings, key string) string {
 		return strconv.FormatBool(s.Discard)
 	case "slip":
 		return strconv.FormatBool(s.Slip)
+	case "peek":
+		return strconv.FormatBool(s.Peek)
+	case "showAll":
+		return strconv.FormatBool(s.ShowAll)
 	case "fightDeal":
 		return strconv.Itoa(s.FightDeal)
 	}
@@ -116,6 +123,10 @@ func ruleLabel(key string) string {
 		return "Whether players may throw away cards in their own hand"
 	case "slip":
 		return "Whether players may slip a card to another hero"
+	case "peek":
+		return "Whether players may peek at a face-down card they hold"
+	case "showAll":
+		return "Who sees a card a player shows"
 	case "notice":
 		return "How you are told when a card's moment comes"
 	case "fightDeal":

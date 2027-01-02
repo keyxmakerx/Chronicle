@@ -23,6 +23,10 @@ type HandCard struct {
 	Look     Look
 	// Discard is the deck's setting letting a player discard from their own hand.
 	Discard bool
+	// Peek is whether the viewer may look at the card while it is face down.
+	Peek bool
+	// ShowAll is the deck's setting making Show reach every player.
+	ShowAll bool
 	Copy    PlayerCopy
 }
 
@@ -103,7 +107,7 @@ func (h *HandView) Empty() bool {
 func handCards(d PlayerDeck, list []PlayerCopy) []HandCard {
 	out := make([]HandCard, 0, len(list))
 	for _, c := range list {
-		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Discard, Copy: c})
+		out = append(out, HandCard{DeckID: d.ID, DeckName: d.Name, Look: d.Look, Discard: d.Discard, Peek: d.CanPeek && !c.FaceUp, ShowAll: d.ShowAll, Copy: c})
 	}
 	return out
 }
@@ -386,8 +390,13 @@ type OpenedCard struct {
 	CanPlay    bool
 	CanShow    bool
 	CanDiscard bool
-	// Shown is a card shown to the others with the deck, and Everyone one a
-	// Director turned over for the whole campaign; neither can be taken back.
+	// ShowAll says Show reaches every player in the campaign.
+	ShowAll bool
+	// Peeked is a card its holder looks at while it stays face down; the only
+	// control it has is turning it over.
+	Peeked bool
+	// Shown is a card shown to the others with the deck, and Everyone one turned
+	// over for the whole campaign; neither can be taken back.
 	Shown    bool
 	Everyone bool
 	// SlipTo are the heroes this card may be handed to; empty when it may not.
@@ -480,8 +489,9 @@ func (r *request) openOnTable(deckID, copyID string) (*OpenedCard, bool, error) 
 }
 
 // everyoneSees says a copy is face up to every member: put in front of all, or
-// turned over for everyone by a Director while still in a hero's hand. A card
-// its own player showed follows the deck's setting instead.
+// turned over for everyone while still in a hero's hand, by a Director or by
+// its player where the deck's Show reaches everyone. Any other shown card
+// follows what the deck lets others see.
 func everyoneSees(c Copy) bool {
 	return c.FaceUp && ((c.Zone == ZonePlay && c.HolderEntityID == "") || (c.Zone == ZoneHand && c.Open && c.Everyone))
 }
@@ -506,7 +516,8 @@ func (r *request) opened(d Deck, c Copy) (*OpenedCard, error) {
 	mine := (own || party) && c.Zone == ZoneHand
 	out.CanPlay = mine && c.AskedAt == nil
 	// Showing means something only where others read faces.
-	out.CanShow = mine && !party && !c.Open && d.Settings.OthersSee == "face"
+	out.ShowAll = d.Settings.ShowAll
+	out.CanShow = mine && !party && ((out.ShowAll && !everyoneSees(c)) || (!c.Open && d.Settings.OthersSee == "face"))
 	out.Shown, out.Everyone = c.Open, everyoneSees(c)
 	out.CanDiscard = mine && d.Settings.Discard
 	if own && c.Zone == ZoneHand && d.Settings.Slip && d.Kind != KindHero && c.AskedAt == nil {

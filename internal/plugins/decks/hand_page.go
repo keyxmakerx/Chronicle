@@ -94,6 +94,9 @@ func pileEmpty(pile *int) bool { return pile != nil && *pile == 0 }
 // stateLine is what an opened card says about itself under the card. gm is
 // the campaign's word for its game master, so the Table drawer uses one word.
 func (c *OpenedCard) stateLine(gm string) string {
+	if c.Peeked {
+		return "Only you have seen it. It is still face down, and your " + gm + " knows you looked."
+	}
 	seen := ""
 	switch {
 	case c.Everyone:

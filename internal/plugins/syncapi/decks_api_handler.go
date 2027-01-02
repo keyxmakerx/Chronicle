@@ -52,12 +52,14 @@ type DecksSyncService interface {
 	DealCard(ctx context.Context, campaignID, deckID string, v BoardViewer, cardID, to, heroID string) (any, error)
 	Gather(ctx context.Context, campaignID, deckID string, v BoardViewer) (any, error)
 	TakeBackAsk(ctx context.Context, campaignID, deckID string, v BoardViewer, userID string) (any, error)
+	// SetSameRoom says the group plays in one room, so no deck offers a peek.
+	SetSameRoom(ctx context.Context, campaignID string, v BoardViewer, same bool) error
 }
 
 // playerVerbs are the moves the module may make as a player. The decks
 // service checks each one again; this list keeps a relayed request from even
 // reaching a Director's move such as deal or take-back.
-var playerVerbs = map[string]bool{"turn": true, "show": true, "play": true, "discard": true}
+var playerVerbs = map[string]bool{"turn": true, "show": true, "play": true, "discard": true, "peek": true}
 
 // directorVerbs are the Director's moves the module offers.
 var directorVerbs = map[string]bool{
@@ -278,6 +280,25 @@ func (h *DecksAPIHandler) DealCard(c *echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// SetSameRoom says whether the group plays in one room.
+// PUT /api/v1/campaigns/:id/decks/room {"sameRoom"}
+func (h *DecksAPIHandler) SetSameRoom(c *echo.Context) error {
+	v, err := h.directorOnly(c)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		SameRoom bool `json:"sameRoom"`
+	}
+	if err := c.Bind(&body); err != nil {
+		return apperror.NewBadRequest("invalid request body")
+	}
+	if err := h.svc.SetSameRoom(c.Request().Context(), c.Param("id"), v, body.SameRoom); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
 }
 
 // Gather takes every card of a deck back and shuffles.

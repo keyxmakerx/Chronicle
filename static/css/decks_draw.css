@@ -52,6 +52,9 @@
 .dkd-picker { display: grid; gap: 2px; padding: 6px 0 10px; }
 .dkd-picker label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: .875rem; cursor: pointer; overflow-wrap: anywhere; }
 .dkd-picker input[type="checkbox"] { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.dkd-pick { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; font-size: .875rem; cursor: pointer; }
+.dkd-pick input { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.dkd-pick + .dkd-quiet { margin-bottom: 10px; }
 .dkd-picker .dkd-btn { justify-self: start; margin-top: 4px; }
 .dkd-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 4px 0 10px; }
 .dkd-sure p { flex: 1 1 100%; }

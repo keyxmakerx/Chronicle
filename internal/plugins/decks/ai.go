@@ -329,7 +329,7 @@ var aiPicks = []aiPick{
 
 func isRule(key string) bool {
 	switch key {
-	case "draws", "knows", "others_see", "arrives", "fate", "empty", "notice", "discard", "slip":
+	case "draws", "knows", "others_see", "arrives", "fate", "empty", "notice", "discard", "slip", "peek", "show_everyone":
 		return true
 	}
 	return false
@@ -337,7 +337,7 @@ func isRule(key string) bool {
 
 // deckOwn is the set of normalised keys a deck block takes.
 var deckOwn = func() map[string]bool {
-	m := map[string]bool{"for": true, "hero": true, "description": true, "style": true, "renameto": true, "discard": true, "slip": true, "kinds": true, "fightdeal": true, "players": true}
+	m := map[string]bool{"for": true, "hero": true, "description": true, "style": true, "renameto": true, "discard": true, "slip": true, "peek": true, "showeveryone": true, "sameroom": true, "kinds": true, "fightdeal": true, "players": true}
 	for _, p := range aiPicks {
 		m[aiKey(p.key)] = true
 	}
@@ -362,6 +362,8 @@ type deckEdit struct {
 	looks       []string
 	// players replaces the deck's chosen players; nil leaves them be.
 	players *chosenPlayers
+	// sameRoom is the whole campaign's, carried by any deck's block.
+	sameRoom *bool
 }
 
 // styleNamed finds a starting style by key or by name.
@@ -488,6 +490,22 @@ func (k *deckKind) parse(ctx context.Context, campaignID string, v Viewer, r aip
 		in.Slip = d
 		e.rules = append(e.rules, fmt.Sprintf("slip %t", *d))
 	}
+	for _, b := range []struct {
+		key string
+		dst **bool
+	}{{"peek", &in.Peek}, {"show_everyone", &in.ShowAll}} {
+		if d, err := aiYesNo(r, aiKey(b.key), b.key); err != nil {
+			return e, err
+		} else if d != nil {
+			*b.dst = d
+			e.rules = append(e.rules, fmt.Sprintf("%s %t", b.key, *d))
+		}
+	}
+	if d, err := aiYesNo(r, "sameroom", "same_room"); err != nil {
+		return e, err
+	} else if d != nil {
+		e.sameRoom = d
+	}
 	if r.Has("fightdeal") {
 		// The range is the service's own (applySettings); this only reads a
 		// whole number so a word is refused by name rather than as a type.
@@ -583,7 +601,8 @@ type deckWork struct {
 	remove bool
 	// players is written after the deck itself, so a new deck can be given
 	// its players in the same block.
-	players *chosenPlayers
+	players  *chosenPlayers
+	sameRoom *bool
 }
 
 func refuse(msg string) deckWork { return deckWork{plan: aiplug.Plan{Error: msg}} }
@@ -720,7 +739,10 @@ func (k *deckKind) workCreate(e deckEdit, hit *DirectorDeck, r aiplug.Record) de
 		}
 		warns = e.players.warnings(draws)
 	}
-	return deckWork{plan: aiplug.Plan{Summary: s, Warnings: warns}, create: &in, players: e.players,
+	if e.sameRoom != nil {
+		s += "; " + roomWords(*e.sameRoom)
+	}
+	return deckWork{plan: aiplug.Plan{Summary: s, Warnings: warns}, create: &in, players: e.players, sameRoom: e.sameRoom,
 		staged: &stagedDeck{Name: name, Kind: kind, Holder: holder, Look: look}}
 }
 
@@ -772,6 +794,9 @@ func (k *deckKind) workUpdate(e deckEdit, hit *DirectorDeck, r aiplug.Record) de
 		}
 		in.Settings = patch.Of(*e.settings)
 		parts = append(parts, "rules: "+strings.Join(e.rules, ", "))
+		if e.settings.Peek != nil || e.settings.ShowAll != nil {
+			warns = append(warns, "This changes who can see the face of a card a player holds.")
+		}
 		if e.settings.Knows != nil || e.settings.OthersSee != nil {
 			warns = append(warns, "This changes what players are told about the pile or about each other's cards.")
 		}
@@ -801,11 +826,21 @@ func (k *deckKind) workUpdate(e deckEdit, hit *DirectorDeck, r aiplug.Record) de
 		}
 		warns = append(warns, e.players.warnings(draws)...)
 	}
+	if e.sameRoom != nil {
+		parts = append(parts, roomWords(*e.sameRoom))
+	}
 	if len(parts) == 0 {
 		return refuse("nothing to change: name a key to change")
 	}
 	return deckWork{plan: aiplug.Plan{Summary: "changes the deck " + aiplug.Quote(hit.Name) + ": " + strings.Join(parts, "; "), Warnings: warns},
-		id: hit.ID, update: upd, players: e.players}
+		id: hit.ID, update: upd, players: e.players, sameRoom: e.sameRoom}
+}
+
+func roomWords(same bool) string {
+	if same {
+		return "for the whole campaign: everyone plays in the same room, so no deck offers peeking"
+	}
+	return "for the whole campaign: not everyone plays in the same room, so decks that allow peeking offer it"
 }
 
 func deckNoun(kind string) string {
@@ -859,8 +894,16 @@ func (k *deckKind) Apply(ctx context.Context, campaignID string, a aiplug.Actor,
 	default:
 		dv, err = k.svc.Get(ctx, campaignID, w.id, v)
 	}
-	if err != nil || w.players == nil {
+	if err != nil {
 		return err
+	}
+	if w.sameRoom != nil {
+		if err := k.svc.SetSameRoom(ctx, campaignID, v, *w.sameRoom); err != nil {
+			return err
+		}
+	}
+	if w.players == nil {
+		return nil
 	}
 	// The players go on the deck as just written, at its new version, so a
 	// change made in between is never overwritten.
@@ -881,7 +924,7 @@ func (k *deckKind) Apply(ctx context.Context, campaignID string, a aiplug.Actor,
 func (*deckKind) Export(context.Context, string, aiplug.Actor) (string, error) { return "", nil }
 
 func (*deckKind) Doc() string {
-	return fmt.Sprintf("A deck of cards, matched by `name`. Keys: `for` (hero, party or events; needed to make one), `hero` (the page name of a hero deck's hero, needed for a hero deck; `none` takes a deck off its hero), `description` (one line on what the deck is for, at most %d characters; only Directors read it, and `none` clears it), `style` (a starting look: %s; it fills the whole look first and the single look keys below then override it), `rename_to`. Rules, each with the values the deck workshop offers: `knows` (what a player who sees the deck may know: %s), `others_see` (what others see of a card dealt to one hero: %s), `arrives` (how a card dealt to a hero lands: %s), `fate` (where a played card goes: %s), `empty` (a draw from an empty pile: %s), `discard` (yes or no, may players discard from their own hand), `slip` (yes or no, may players hand a card from their hand to another hero), `fight_deal` (how many cards from this deck each hero holds when a fight starts, 0 to %d; 0 deals none), `notice` (how loudly a card's moment tells the Director: %s). Look: `shape` (%s), `border` (%s), `turn` (%s), `window` (%s), `name_position` (%s), `lettering` (%s), `corner` (the corner mark: %s), `marker` (%s), `finish` (%s), `back_pattern` (%s), `back_sign` (%s), `back_colour` (a palette colour: %s; empty is the campaign's colour), `back_words` (at most %d characters), and `kinds`, a list of `{key, name, colour, sign}` that replaces the deck's whole list (at most %d; the key is lowercase letters, digits and hyphens, the sign is one of %s). `draws` (who draws from the deck: %s) and `players`, the players chosen to draw for themselves, which replaces the deck's whole list: each entry is a player (their name, or the name of the hero page they play) or `{player, draws_left}`, where `draws_left` is 0 to %d and left out means no limit; `players: []` clears the list. A Director is never chosen, since they already draw from every deck, and chosen players draw only while `draws` is players. On update only the keys written change. The AI does not choose which card comes up next or is kept for last, or move a card (draw, deal, play, shuffle, gather): a block naming any of these is refused, and those are done in the deck workshop and at the table. `action: delete` removes the deck named by `name` and takes no other key; the review line says how many cards go and how many are in hands or on the table, warns that the deck's cards and anything players hold from it go with it and that this cannot be undone, and nothing is removed until the owner says yes. The AI never deals, draws, plays, shuffles or gathers, and it does not remove a single card. Cards go in `card` blocks.\n\n```\n---\nkind: deck\nname: Omens\nfor: events\nstyle: iron-omens\nknows: count\nfate: used\nborder: metal\nkinds:\n  - {key: bane, name: Bane, colour: rose}\n---\n```",
+	return fmt.Sprintf("A deck of cards, matched by `name`. Keys: `for` (hero, party or events; needed to make one), `hero` (the page name of a hero deck's hero, needed for a hero deck; `none` takes a deck off its hero), `description` (one line on what the deck is for, at most %d characters; only Directors read it, and `none` clears it), `style` (a starting look: %s; it fills the whole look first and the single look keys below then override it), `rename_to`. Rules, each with the values the deck workshop offers: `knows` (what a player who sees the deck may know: %s), `others_see` (what others see of a card dealt to one hero: %s), `arrives` (how a card dealt to a hero lands: %s), `fate` (where a played card goes: %s), `empty` (a draw from an empty pile: %s), `discard` (yes or no, may players discard from their own hand), `slip` (yes or no, may players hand a card from their hand to another hero), `peek` (yes or no, may players look at a face-down card they hold without turning it over; the Director sees who did), `show_everyone` (yes or no, does a card a player shows reach every player in the campaign rather than only those with the deck), `fight_deal` (how many cards from this deck each hero holds when a fight starts, 0 to %d; 0 deals none), `notice` (how loudly a card's moment tells the Director: %s). Look: `shape` (%s), `border` (%s), `turn` (%s), `window` (%s), `name_position` (%s), `lettering` (%s), `corner` (the corner mark: %s), `marker` (%s), `finish` (%s), `back_pattern` (%s), `back_sign` (%s), `back_colour` (a palette colour: %s; empty is the campaign's colour), `back_words` (at most %d characters), and `kinds`, a list of `{key, name, colour, sign}` that replaces the deck's whole list (at most %d; the key is lowercase letters, digits and hyphens, the sign is one of %s). `draws` (who draws from the deck: %s) and `players`, the players chosen to draw for themselves, which replaces the deck's whole list: each entry is a player (their name, or the name of the hero page they play) or `{player, draws_left}`, where `draws_left` is 0 to %d and left out means no limit; `players: []` clears the list. A Director is never chosen, since they already draw from every deck, and chosen players draw only while `draws` is players. `same_room` (yes or no) is for the whole campaign, whichever deck's block carries it: the group plays in one room, so no deck offers peeking. On update only the keys written change. The AI does not choose which card comes up next or is kept for last, or move a card (draw, deal, play, shuffle, gather): a block naming any of these is refused, and those are done in the deck workshop and at the table. `action: delete` removes the deck named by `name` and takes no other key; the review line says how many cards go and how many are in hands or on the table, warns that the deck's cards and anything players hold from it go with it and that this cannot be undone, and nothing is removed until the owner says yes. The AI never deals, draws, plays, shuffles or gathers, and it does not remove a single card. Cards go in `card` blocks.\n\n```\n---\nkind: deck\nname: Omens\nfor: events\nstyle: iron-omens\nknows: count\nfate: used\nborder: metal\nkinds:\n  - {key: bane, name: Bane, colour: rose}\n---\n```",
 		MaxDescriptionChars, styleKeys(), strings.Join(knowsValues, ", "), strings.Join(othersSeeValues, ", "), strings.Join(arrivesValues, ", "),
 		strings.Join(fateValues, ", "), strings.Join(emptyValues, ", "), MaxFightDeal, strings.Join(noticeValues, ", "),
 		strings.Join(shapeValues, ", "), strings.Join(borderValues, ", "), strings.Join(turnValues, ", "), strings.Join(windowValues, ", "),

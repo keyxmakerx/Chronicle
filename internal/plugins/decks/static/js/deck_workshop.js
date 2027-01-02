@@ -1447,7 +1447,7 @@
         var key = sel.getAttribute('data-rule');
         var v = sel.value;
         var settings = {};
-        settings[key] = key === 'discard' || key === 'slip' ? v === 'true' : key === 'fightDeal' ? parseInt(v, 10) : v;
+        settings[key] = key === 'discard' || key === 'slip' || key === 'peek' || key === 'showAll' ? v === 'true' : key === 'fightDeal' ? parseInt(v, 10) : v;
         return put({ settings: settings }).then(function () { clearErr(); sel.setAttribute('data-prev', v); saved(); }, function (e) {
           sel.value = sel.getAttribute('data-prev');
           failed(e, $('[data-dkw-rules]', panel), null);
