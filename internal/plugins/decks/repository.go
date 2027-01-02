@@ -28,6 +28,8 @@ type Place struct {
 	HolderEntityID string
 	FaceUp         bool
 	Open           bool
+	// Everyone is an open card every member reads; see Copy.Everyone.
+	Everyone bool
 }
 
 // AskedChange says what a move does to a copy's waiting-for-a-Director mark.
@@ -180,8 +182,9 @@ type Repository interface {
 	ListHeldBy(ctx context.Context, campaignID string, holderIDs []string) ([]Copy, error)
 	// ZoneCounts counts every deck's copies by zone.
 	ZoneCounts(ctx context.Context, campaignID string) (map[string]ZoneCounts, error)
-	// ListTable lists the face-up copies in play in front of nobody, with the
-	// face of their card and their deck's name and look.
+	// ListTable lists the face-up copies everyone sees, with the face of their
+	// card and their deck's name and look: those in play in front of nobody and
+	// those shown to everyone from a hero's hand.
 	ListTable(ctx context.Context, campaignID string) ([]TableRow, error)
 
 	// CardsWithPicture lists the cards of the campaign that wear this media
@@ -228,6 +231,9 @@ type TableRow struct {
 	Look     Look
 	Face     Face
 	Tests    []WhenTest
+	// HolderEntityID is the hero whose hand a shown card is in, "" for a card in
+	// front of nobody.
+	HolderEntityID string
 }
 
 // PictureUse is one card that wears a media file as its picture.
@@ -826,13 +832,13 @@ func (s *sqlRepository) DeleteCard(ctx context.Context, campaignID, deckID, id s
 
 // ---- copies ---------------------------------------------------------------
 
-const copyColumns = `id, deck_id, campaign_id, card_id, zone, holder_entity_id, face_up, is_open, asked_at, dealt_by, dealt_at, turned_at, moved_at`
+const copyColumns = `id, deck_id, campaign_id, card_id, zone, holder_entity_id, face_up, is_open, shown_all, asked_at, dealt_by, dealt_at, turned_at, moved_at`
 
 func scanCopy(sc scanner) (Copy, error) {
 	var c Copy
 	var holder, dealtBy sql.NullString
 	var asked, dealt, turned sql.NullTime
-	if err := sc.Scan(&c.ID, &c.DeckID, &c.CampaignID, &c.CardID, &c.Zone, &holder, &c.FaceUp, &c.Open,
+	if err := sc.Scan(&c.ID, &c.DeckID, &c.CampaignID, &c.CardID, &c.Zone, &holder, &c.FaceUp, &c.Open, &c.Everyone,
 		&asked, &dealtBy, &dealt, &turned, &c.MovedAt); err != nil {
 		return Copy{}, err
 	}
@@ -940,11 +946,12 @@ func (z *ZoneCounts) add(zone string, n int) {
 
 func (s *sqlRepository) ListTable(ctx context.Context, campaignID string) ([]TableRow, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.id, d.id, d.name, d.kind, d.look, k.id, k.name, k.kind_key, k.words, k.picture, k.corner, k.sign, k.rare, k.when_json, k.effects_json
+		`SELECT c.id, d.id, d.name, d.kind, d.look, k.id, k.name, k.kind_key, k.words, k.picture, k.corner, k.sign, k.rare, k.when_json, k.effects_json, c.holder_entity_id
 		 FROM deck_copies c
 		 JOIN decks d ON d.id = c.deck_id
 		 JOIN deck_cards k ON k.id = c.card_id
-		 WHERE c.campaign_id = ? AND c.zone = 'play' AND c.holder_entity_id IS NULL AND c.face_up = 1
+		 WHERE c.campaign_id = ? AND c.face_up = 1
+		   AND ((c.zone = 'play' AND c.holder_entity_id IS NULL) OR (c.zone = 'hand' AND c.is_open = 1 AND c.shown_all = 1))
 		 ORDER BY d.sort_order, d.name, c.moved_at, c.id`, campaignID)
 	if err != nil {
 		return nil, fmt.Errorf("list table: %w", err)
@@ -954,14 +961,15 @@ func (s *sqlRepository) ListTable(ctx context.Context, campaignID string) ([]Tab
 	for rows.Next() {
 		var r TableRow
 		var look string
-		var when, effects sql.NullString
+		var when, effects, holder sql.NullString
 		if err := rows.Scan(&r.CopyID, &r.DeckID, &r.DeckName, &r.DeckKind, &look,
-			&r.Face.CardID, &r.Face.Name, &r.Face.KindKey, &r.Face.Words, &r.Face.Picture, &r.Face.Corner, &r.Face.Sign, &r.Face.Rare, &when, &effects); err != nil {
+			&r.Face.CardID, &r.Face.Name, &r.Face.KindKey, &r.Face.Words, &r.Face.Picture, &r.Face.Corner, &r.Face.Sign, &r.Face.Rare, &when, &effects, &holder); err != nil {
 			return nil, fmt.Errorf("scan table row: %w", err)
 		}
 		r.Face.Effects = decodeEffects(fromNull(effects))
 		r.Look = readLook(look)
 		r.Tests = decodeWhen(fromNull(when))
+		r.HolderEntityID = holder.String
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -1044,11 +1052,11 @@ func lockDeck(ctx context.Context, tx *sql.Tx, campaignID, deckID string) error 
 // returns to the pile. The copy also gets a fresh id in the same statement:
 // players see copy ids beside faces, and an id seen on a face must never come
 // back attached to a hidden card.
-const resetFields = `id = UUID(), zone = 'pile', holder_entity_id = NULL, face_up = 0, is_open = 0, asked_at = NULL, dealt_by = NULL, dealt_at = NULL, turned_at = NULL, moved_at = NOW()`
+const resetFields = `id = UUID(), zone = 'pile', holder_entity_id = NULL, face_up = 0, is_open = 0, shown_all = 0, asked_at = NULL, dealt_by = NULL, dealt_at = NULL, turned_at = NULL, moved_at = NOW()`
 
 // resetFieldsAs is resetFields with an id chosen by the caller, for a copy
 // the same transaction goes on to refer to.
-const resetFieldsAs = `id = ?, zone = 'pile', holder_entity_id = NULL, face_up = 0, is_open = 0, asked_at = NULL, dealt_by = NULL, dealt_at = NULL, turned_at = NULL, moved_at = NOW()`
+const resetFieldsAs = `id = ?, zone = 'pile', holder_entity_id = NULL, face_up = 0, is_open = 0, shown_all = 0, asked_at = NULL, dealt_by = NULL, dealt_at = NULL, turned_at = NULL, moved_at = NOW()`
 
 func insertLog(ctx context.Context, tx *sql.Tx, campaignID string, l LogLine) error {
 	if _, err := tx.ExecContext(ctx,
@@ -1083,8 +1091,8 @@ func (s *sqlRepository) Move(ctx context.Context, m Move) error {
 	// An open mark only makes sense on a face-up card still in a hand, so a
 	// move that leaves either clears it.
 	open := m.To.Open && m.To.FaceUp && m.To.Zone == ZoneHand
-	sets := []string{"zone = ?", "holder_entity_id = ?", "face_up = ?", "is_open = ?"}
-	args := []any{m.To.Zone, nullString(m.To.HolderEntityID), m.To.FaceUp, open}
+	sets := []string{"zone = ?", "holder_entity_id = ?", "face_up = ?", "is_open = ?", "shown_all = ?"}
+	args := []any{m.To.Zone, nullString(m.To.HolderEntityID), m.To.FaceUp, open, open && m.To.Everyone}
 	// Copies are listed by when they arrived where they are. A move that
 	// leaves a copy in place (a turn, a show, an ask and its answer) keeps its
 	// time, so nothing done to a card in a hand reorders what anyone is sent.
@@ -1406,7 +1414,7 @@ func (s *sqlRepository) Draw(ctx context.Context, p DrawPlan) ([]Copy, error) {
 			lastUsed, last = true, ""
 		}
 
-		sets := `zone = ?, holder_entity_id = ?, face_up = ?, is_open = ?, asked_at = NULL, turned_at = NULL, moved_at = NOW()`
+		sets := `zone = ?, holder_entity_id = ?, face_up = ?, is_open = ?, shown_all = 0, asked_at = NULL, turned_at = NULL, moved_at = NOW()`
 		// A draw lands closed unless the plan says a card goes back as it was.
 		args := []any{p.To.Zone, nullString(p.To.HolderEntityID), p.To.FaceUp, p.To.Open && p.To.FaceUp && p.To.Zone == ZoneHand}
 		if p.DealtBy != "" {
@@ -1488,7 +1496,7 @@ func (s *sqlRepository) Keep(ctx context.Context, k KeepPlan) error {
 		return fmt.Errorf("read kept card: %w", err)
 	}
 	res, err := tx.ExecContext(ctx,
-		`UPDATE deck_copies SET zone = 'gone', holder_entity_id = NULL, face_up = 1, is_open = 0, asked_at = NULL, moved_at = NOW()
+		`UPDATE deck_copies SET zone = 'gone', holder_entity_id = NULL, face_up = 1, is_open = 0, shown_all = 0, asked_at = NULL, moved_at = NOW()
 		 WHERE id = ? AND deck_id = ? AND campaign_id = ? AND zone = ? AND holder_entity_id <=> ? AND face_up = ? AND is_open = ?`,
 		k.CopyID, k.DeckID, k.CampaignID, k.From.Zone, nullString(k.From.HolderEntityID), k.From.FaceUp, k.From.Open)
 	if err != nil {
@@ -1628,20 +1636,37 @@ func (s *sqlRepository) ListLog(ctx context.Context, campaignID, deckID string, 
 
 // ---- asks to draw -----------------------------------------------------------
 
-const askColumns = `id, campaign_id, deck_id, user_id, hero_id, asked_by, created_at`
+const askColumns = `id, campaign_id, deck_id, user_id, hero_id, asked_by, offer_json, card_id, created_at`
 
 func scanAsk(sc scanner) (DrawAsk, error) {
 	var a DrawAsk
-	err := sc.Scan(&a.ID, &a.CampaignID, &a.DeckID, &a.UserID, &a.HeroID, &a.AskedBy, &a.CreatedAt)
-	return a, err
+	var offer, card sql.NullString
+	if err := sc.Scan(&a.ID, &a.CampaignID, &a.DeckID, &a.UserID, &a.HeroID, &a.AskedBy, &offer, &card, &a.CreatedAt); err != nil {
+		return a, err
+	}
+	a.CardID = card.String
+	if offer.Valid && offer.String != "" {
+		if err := json.Unmarshal([]byte(offer.String), &a.Offer); err != nil {
+			return a, fmt.Errorf("read offer: %w", err)
+		}
+	}
+	return a, nil
 }
 
 func (s *sqlRepository) PutAsk(ctx context.Context, a DrawAsk) error {
+	offer := ""
+	if len(a.Offer) > 0 {
+		b, err := json.Marshal(a.Offer)
+		if err != nil {
+			return fmt.Errorf("put ask: %w", err)
+		}
+		offer = string(b)
+	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO deck_draw_asks (id, campaign_id, deck_id, user_id, hero_id, asked_by)
-		 SELECT ?, campaign_id, id, ?, ?, ? FROM decks WHERE id = ? AND campaign_id = ?
-		 ON DUPLICATE KEY UPDATE id = VALUES(id), hero_id = VALUES(hero_id), asked_by = VALUES(asked_by), created_at = CURRENT_TIMESTAMP`,
-		a.ID, a.UserID, a.HeroID, a.AskedBy, a.DeckID, a.CampaignID)
+		`INSERT INTO deck_draw_asks (id, campaign_id, deck_id, user_id, hero_id, asked_by, offer_json, card_id)
+		 SELECT ?, campaign_id, id, ?, ?, ?, ?, ? FROM decks WHERE id = ? AND campaign_id = ?
+		 ON DUPLICATE KEY UPDATE id = VALUES(id), hero_id = VALUES(hero_id), asked_by = VALUES(asked_by), offer_json = VALUES(offer_json), card_id = VALUES(card_id), created_at = CURRENT_TIMESTAMP`,
+		a.ID, a.UserID, a.HeroID, a.AskedBy, nullString(offer), nullString(a.CardID), a.DeckID, a.CampaignID)
 	if err != nil {
 		return fmt.Errorf("put ask: %w", err)
 	}

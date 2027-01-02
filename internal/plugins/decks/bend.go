@@ -156,7 +156,7 @@ func (s *service) Bend(ctx context.Context, campaignID, deckID, copyID string, v
 	}
 
 	hero := c.HolderEntityID
-	here := Place{Zone: c.Zone, HolderEntityID: hero, FaceUp: c.FaceUp, Open: c.Open}
+	here := Place{Zone: c.Zone, HolderEntityID: hero, FaceUp: c.FaceUp, Open: c.Open, Everyone: c.Everyone}
 	dest := afterPlay(fateOf(d, card), hero)
 	m := Move{CampaignID: campaignID, DeckID: d.ID, CopyID: c.ID, From: here, To: dest, Asked: AskedClear,
 		Log: LogLine{Action: ActPlay, ActorUserID: v.UserID, HolderEntityID: hero}}
@@ -286,7 +286,7 @@ func (s *service) askToBend(ctx context.Context, campaignID string, req BendRequ
 func (s *service) bendUndone(ctx context.Context, r *request, d Deck, card Card, c Copy, from, was Place) bool {
 	campaignID, v := r.cid, r.v
 	hero := c.HolderEntityID
-	back := Place{Zone: ZoneHand, HolderEntityID: hero, FaceUp: true, Open: c.Open}
+	back := Place{Zone: ZoneHand, HolderEntityID: hero, FaceUp: true, Open: c.Open, Everyone: c.Everyone}
 	log := LogLine{Action: ActUndo, ActorUserID: v.UserID, HolderEntityID: hero}
 	if was.Zone == ZonePile {
 		plan := DrawPlan{CampaignID: campaignID, DeckID: d.ID, Count: 1, To: Place{Zone: ZoneHand, HolderEntityID: hero, FaceUp: true, Open: c.Open},

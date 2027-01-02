@@ -1,54 +1,103 @@
 package decks
 
-import "github.com/keyxmakerx/chronicle/internal/templates/layouts"
+import (
+	"github.com/keyxmakerx/chronicle/internal/templates/components"
+	"github.com/keyxmakerx/chronicle/internal/templates/layouts"
+	"github.com/keyxmakerx/chronicle/internal/timeutil"
+)
 
-// HandOpened is one card opened at full size, with its controls: the card at
-// open size (the plate with its leaf for tall, the compact card for the
-// others) and, under it, Play it or Ask to play, Show the table, Throw it
-// away and Keep it. A card that is waiting for a Director or already shown
-// says so in one line and drops that control. Which controls are on follows
-// OpenedCard, which follows the rules the move routes apply; the routes still
-// decide every request.
+// HandOpened is one card opened over the whole window: the card as large as
+// the window lets it be, its words beside it, and under them Play it or Ask to
+// play, Show everyone, Slip it to a friend, Throw it away and Keep it. "Where
+// it has been" turns the card to its back and tells its story in the words'
+// place. A card that is waiting for a Director or already shown says so in one
+// line and drops that control. Which controls are on follows OpenedCard, which
+// follows the rules the move routes apply; the routes still decide every
+// request.
 templ HandOpened(p openedPage) {
 	{{ c := p.Card }}
 	{{ f := faceOrZero(c.Copy) }}
-	<div class="dkh-over" role="dialog" aria-modal="false" aria-label={ accessibleName(c.Look, f) + ", " + c.DeckName } data-dkh-over data-copy={ c.Copy.ID } data-deck={ c.DeckID }>
-		<div class="dkh-sheet">
-			<button type="button" class="dkh-x" data-dkh-close aria-label="Close this card">
-				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
-			</button>
+	{{ up := FaceUp(f, pictureURL(f.Picture, SizeOpen)) }}
+	<div class="dkh-over" role="dialog" aria-modal="true" aria-label={ accessibleName(c.Look, f) + ", " + c.DeckName } data-dkh-over data-copy={ c.Copy.ID } data-deck={ c.DeckID }>
+		<button type="button" class="dkh-x" data-dkh-close aria-label="Close this card">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+		</button>
+		<div class={ "dkh-sheet", templ.KV("dkh-sheet-tall", c.Look.Shape == "tall") } data-dkh-sheet>
 			<div class="dkh-big" data-dkh-big>
-				@CardView(c.Look, FaceUp(f, pictureURL(f.Picture, SizeOpen)), CardOpts{Size: SizeOpen})
-			</div>
-			if how, fate := fateHow(f); fate {
-				<p class="dkh-bends" data-dkh-bends>{ bendWords(how) }</p>
-			}
-			<p class="dkh-state" role="status" aria-live="polite" data-dkh-state>{ c.stateLine(layouts.GMTerm(ctx)) }</p>
-			<div class="dkh-acts">
-				if c.InHand {
-					if _, fate := fateHow(f); fate && c.CanPlay {
-						// A fate card is played on a roll from the Table, so there is
-						// no Play button here; a quiet word takes the player there.
-						<p class="dkh-fatenote"><button type="button" class="dkh-word" data-dkh-fatenote data-dkh-totable>Play this on a roll from the Table</button></p>
-					} else if c.CanPlay && !c.Copy.Waiting {
-						<button type="button" class="btn-primary dkh-btn" data-dkh-act="play" data-dkh-ask?={ c.Copy.AskFirst } data-working-label={ playWorking(c.Copy) }>
-							if c.Copy.AskFirst {
-								Ask to play
-							} else {
-								Play it
-							}
-						</button>
-					}
-					if c.CanShow {
-						<button type="button" class="dkh-btn dkh-btn-quiet" data-dkh-act="show" data-working-label="Showing…">Show the table</button>
-					}
-					if c.CanDiscard {
-						<button type="button" class="dkh-btn dkh-btn-quiet" data-dkh-act="discard" data-working-label="Throwing away…">Throw it away</button>
-					}
+				<div class="dkh-front" data-dkh-front>
+					@CardView(c.Look, up, CardOpts{Size: SizeOpen, NoLeaf: true})
+				</div>
+				if len(c.Story) > 0 {
+					<div class="dkh-rev" data-dkh-rev aria-hidden="true" hidden>
+						@CardBack(c.Look, SizeOpen)
+					</div>
 				}
-				<button type="button" class="dkh-btn dkh-btn-quiet" data-dkh-close>Keep it</button>
 			</div>
-			<p class="dkh-err" role="alert" data-dkh-err hidden></p>
+			<div class="dkh-side">
+				<div class="dkh-read" data-dkh-read>
+					if c.Look.Shape == "tall" {
+						@CardLeaf(c.Look, up, "")
+					}
+					if how, fate := fateHow(f); fate {
+						<p class="dkh-bends" data-dkh-bends>{ bendWords(how) }</p>
+					}
+				</div>
+				if len(c.Story) > 0 {
+					<div class="dkh-story" id={ "dkh-story-" + c.Copy.ID } data-dkh-story hidden>
+						<h3 class="dkh-storyh" tabindex="-1">Where it has been</h3>
+						<ol>
+							for _, l := range c.Story {
+								<li>
+									@components.Date(l.At, timeutil.DateDay)
+									<span>{ l.Text }</span>
+								</li>
+							}
+						</ol>
+					</div>
+				}
+				<p class="dkh-state" role="status" aria-live="polite" data-dkh-state>{ c.stateLine(layouts.GMTerm(ctx)) }</p>
+				<div class="dkh-acts">
+					if c.InHand {
+						if _, fate := fateHow(f); fate && c.CanPlay {
+							// A fate card is played on a roll from the Table, so there is
+							// no Play button here; a quiet word takes the player there.
+							<p class="dkh-fatenote"><button type="button" class="dkh-word" data-dkh-fatenote data-dkh-totable>Play this on a roll from the Table</button></p>
+						} else if c.CanPlay && !c.Copy.Waiting {
+							<button type="button" class="btn-primary dkh-btn" data-dkh-act="play" data-dkh-ask?={ c.Copy.AskFirst } data-working-label={ playWorking(c.Copy) }>
+								if c.Copy.AskFirst {
+									Ask to play
+								} else {
+									Play it
+								}
+							</button>
+						}
+						if c.CanShow {
+							<button type="button" class="dkh-word" data-dkh-act="show" data-working-label="Showing…">Show the others with this deck</button>
+						}
+						if len(c.SlipTo) > 0 {
+							<button type="button" class="dkh-word" data-dkh-slip aria-expanded="false" aria-controls={ "dkh-slip-" + c.Copy.ID }>Slip it to a friend</button>
+						}
+						if c.CanDiscard {
+							<button type="button" class="dkh-word" data-dkh-act="discard" data-working-label="Throwing away…">Throw it away</button>
+						}
+					}
+					<button type="button" class="dkh-word" data-dkh-close>Keep it</button>
+				</div>
+				if len(c.SlipTo) > 0 {
+					<div class="dkh-slipto" id={ "dkh-slip-" + c.Copy.ID } data-dkh-slipto hidden>
+						<p>It goes face down. Nobody else is told which card it is.</p>
+						<div class="dkh-sliplist">
+							for _, h := range c.SlipTo {
+								<button type="button" class="dkh-word" data-dkh-act="slip" data-hero={ h.ID } data-working-label="Slipping…">{ h.Name }</button>
+							}
+						</div>
+					</div>
+				}
+				if len(c.Story) > 0 {
+					<button type="button" class="dkh-word dkh-storyb" data-dkh-storyb aria-expanded="false" aria-controls={ "dkh-story-" + c.Copy.ID }>Where it has been</button>
+				}
+				<p class="dkh-err" role="alert" data-dkh-err hidden></p>
+			</div>
 		</div>
 	</div>
 }

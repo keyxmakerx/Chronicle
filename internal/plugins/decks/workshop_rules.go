@@ -61,6 +61,8 @@ func ruleGroups() []ruleGroup {
 		{"After a card is used", []rule{
 			{Parts: []rulePart{words("A used card goes "), blank("fate", opts(FateBack, "back into the pile", FateUsed, "to the used pile", FateGone, "out of the game", FatePlay, "into play, in front of the hero")), words(" unless the card says otherwise.")}},
 			{Parts: []rulePart{words("Players "), blank("discard", opts("false", "may not", "true", "may")), words(" throw away cards in their own hand.")}},
+			{Parts: []rulePart{words("Players "), blank("slip", opts("false", "may not", "true", "may")), words(" slip a card from their hand to another hero.")},
+				Quiet: "It arrives face down. You are told, and the other players are not."},
 		}},
 		{"Telling you", []rule{
 			{Parts: []rulePart{words("When a card's moment comes, tell me with "), blank("notice", opts("slide", "a notice that slides in", "count", "a count on the Table", "quiet", "nothing, quietly")), words(".")}},
@@ -87,6 +89,8 @@ func ruleValue(s Settings, key string) string {
 		return s.Notice
 	case "discard":
 		return strconv.FormatBool(s.Discard)
+	case "slip":
+		return strconv.FormatBool(s.Slip)
 	case "fightDeal":
 		return strconv.Itoa(s.FightDeal)
 	}
@@ -110,6 +114,8 @@ func ruleLabel(key string) string {
 		return "What happens when the pile runs out"
 	case "discard":
 		return "Whether players may throw away cards in their own hand"
+	case "slip":
+		return "Whether players may slip a card to another hero"
 	case "notice":
 		return "How you are told when a card's moment comes"
 	case "fightDeal":
