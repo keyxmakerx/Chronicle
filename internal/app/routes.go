@@ -8421,6 +8421,10 @@ func (a *App) RegisterRoutes() {
 		Decks:           aiDecks,
 		Cutscenes:       aiCutscenes,
 		Workshop:        aiWorkshop,
+		PageCards:       entities.NewPageCards(a.DB),
+		Mysteries:       mysterySrc.svc,
+		HeroThreads:     heroThreadSrc.svc,
+		WorldTurn:       turnSrc.svc,
 		Timelines:       aiTimelines,
 		LookDrafts:      customizeDrafts,
 		FieldSwitch: aiFieldSwitchAdapter{
