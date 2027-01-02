@@ -121,3 +121,22 @@ func TestEventReads_DropHiddenMoonIDsForPlayers(t *testing.T) {
 		})
 	}
 }
+
+// An event about hidden moons alone carries no sky for a player: with its list
+// emptied, an eclipse would be drawn with another moon crossing the sun.
+func TestPayloadKeepingMoons_AllHidden(t *testing.T) {
+	keep := map[int]bool{1: true}
+	for payload, want := range map[string]string{
+		`{"type":"eclipse-solar","moons":[2]}`:   "",
+		`{"type":"eclipse-solar","moons":[1,2]}`: `{"moons":[1],"type":"eclipse-solar"}`,
+		`{"type":"meteor-shower","moons":[]}`:    `{"moons":[],"type":"meteor-shower"}`,
+	} {
+		p, got := payload, ""
+		if out := payloadKeepingMoons(&p, keep); out != nil {
+			got = *out
+		}
+		if got != want {
+			t.Errorf("%s: got %q, want %q", payload, got, want)
+		}
+	}
+}
