@@ -119,7 +119,7 @@ func sameJSON(t *testing.T, a, b string) bool {
 
 func TestDropMentionText(t *testing.T) {
 	in := `<p>Met ` + mentionHTML(hiddenID, "<em>Duke</em>") + ` and ` + mentionHTML(seenID, "Bram") + `.</p>`
-	if got, want := DropMentionText(in), `<p>Met  and .</p>`; got != want {
+	if got, want := DropMentionText(in), `<p>Met … and ….</p>`; got != want {
 		t.Errorf("DropMentionText = %q, want %q", got, want)
 	}
 	if in := `<p>plain</p>`; DropMentionText(in) != in {
