@@ -8,7 +8,9 @@
 // the Fight tab a fight started elsewhere gets a line and a way to it, the
 // practice stays, and comes back once that fight is over; and a practice
 // fold never mounts a stat block its game system hasn't vouched for; and the
-// drawer offers the game system's conditions.
+// drawer offers the game system's conditions. A late practice read never
+// replaces the real fight, and a real fight's report shows before the
+// practice comes back.
 //
 // RUN: NODE_PATH="$(npm root -g)" node --test test/e2e/practice_fights.spec.mjs
 
@@ -30,7 +32,7 @@ const scripts = ['creature_fold.js', 'encounter_run.js', 'encounter_try.js'].map
 // small server that keeps one practice and one real fight, and logs requests.
 const STUB = `
 window.__defs = {};
-window.__srv = { practice: null, real: null, log: [], startDelay: 0, version: 1, realDelay: 0, putDelay: 0, p409: 0 };
+window.__srv = { practice: null, real: null, log: [], startDelay: 0, version: 1, realDelay: 0, putDelay: 0, p409: 0, practiceDelay: 0 };
 function fight(name) {
   return { encounterId: 'e1', name: name, round: 1, turn: '', lines: [
     { id: 'h-1', kind: 'hero', name: 'Tyne', hp: [null] },
@@ -52,7 +54,10 @@ window.Chronicle = {
     var path = url.replace(/^\\/campaigns\\/c1/, '');
     var view = function (p) { return p ? { run: p.run, version: p.version, practice: true, statBlocks: [], conditions: ['Dazed', 'Prone'] } : { run: null, version: 0, practice: true }; };
     if (path === '/encounter-practice') {
-      if (m === 'GET') return Promise.resolve(reply(200, view(S.practice)));
+      if (m === 'GET') {
+        var snapP = view(S.practice);
+        return new Promise(function (r) { setTimeout(r, S.practiceDelay); }).then(function () { return reply(200, snapP); });
+      }
       if (m === 'DELETE') { var had = !!S.practice; S.practice = null; return Promise.resolve(reply(had ? 200 : 404, {})); }
       if (m === 'PUT') {
         return new Promise(function (r) { setTimeout(r, S.putDelay); }).then(function () {
@@ -75,6 +80,10 @@ window.Chronicle = {
       return new Promise(function (r) { setTimeout(r, S.realDelay); }).then(function () {
         return reply(200, snap ? { run: snap, version: S.version } : { run: null, version: 0, ready: [], planned: [] });
       });
+    }
+    if (path === '/encounter-run' && m === 'DELETE') {
+      S.real = null;
+      return Promise.resolve(reply(200, { name: 'The real ambush', lines: ['Ash wolf left a silver fang.'] }));
     }
     if (path === '/encounter-run') return Promise.resolve(reply(200, { version: S.version }));
     if (/^\\/api\\/v1\\/campaigns\\/c1\\/entities\\//.test(url)) return Promise.resolve(reply(200, { entity_type_id: 5 }));
@@ -273,5 +282,56 @@ test('a practice fold never mounts a stat block its game system has not vouched 
   assert.equal(out.plain, 0, 'the unvouched stat block is not mounted');
   assert.equal(out.vouched, true, 'a vouched one is');
   assert.equal(out.mark, '1', 'and carries the practice mark');
+  await p.close();
+});
+
+test('a practice read still on its way when the tab goes to the fight never takes the fight’s place', async () => {
+  const p = await open();
+  await fightTab(p, {});
+  await settle(p, 1200);
+  // A follow-up read of the practice, answered slowly, then Go to the fight.
+  await p.evaluate(() => {
+    const S = window.__srv;
+    S.practice.version = 5;
+    S.practiceDelay = 1500; S.realDelay = 0;
+    window.dispatchEvent(new Event('chronicle:fight-changed'));
+  });
+  await settle(p, 900);
+  await p.locator('[data-act="to-real"]').click();
+  await settle(p, 2500);
+  assert.match(await p.locator('#root').innerText(), /The real ambush/, 'the fight stays on screen after the late answer');
+  assert.equal(await p.locator('.erun-pstrip').count(), 0);
+  await typeStamina(p, 5);
+  await settle(p, 2500);
+  assert.equal(await heroHP(p), null, 'the practice was not written with the fight’s edit');
+  await p.close();
+});
+
+test('ending a real fight with a practice open shows its report first; Done brings the practice back', async () => {
+  const p = await open();
+  await p.evaluate(() => {
+    const S = window.__srv;
+    S.practice = { run: window.__fight('Ash wolf, tried out'), version: 1 };
+    S.real = window.__fight('The real ambush');
+    const el = document.createElement('div');
+    el.setAttribute('data-widget', 'encounter-run');
+    el.setAttribute('data-campaign-id', 'c1');
+    document.getElementById('root').appendChild(el);
+    window.Chronicle.mountWidget(el);
+  });
+  await settle(p);
+  assert.match(await p.locator('#root').innerText(), /The real ambush/);
+  await p.locator('.erun-endbox [data-act="end"]').click();
+  await p.locator('[data-act="end-yes"]').click();
+  await settle(p, 800);
+  const text = await p.locator('#root').innerText();
+  assert.match(text, /The real ambush is over/, 'the report shows');
+  assert.match(text, /silver fang/);
+  assert.match(text, /Your practice is still open/);
+  assert.equal(await p.locator('.erun-pstrip').count(), 0, 'the practice waits');
+  assert.equal(await stored(p), true);
+  await p.locator('.erun-ended [data-act="report-done"]').click();
+  await settle(p, 500);
+  assert.equal(await p.locator('.erun-pstrip').count(), 1, 'Done brings the practice back');
   await p.close();
 });

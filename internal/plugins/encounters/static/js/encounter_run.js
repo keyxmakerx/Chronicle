@@ -515,6 +515,9 @@
       if (S.only) return getJSON(S.purl).then(function (v) { return { v: v, p: true }; });
       return getJSON(S.rurl).then(function (v) {
         if (v && v.run) return { v: v, p: false };
+        // The real fight's report and award show before an open practice
+        // comes back; Done brings it back.
+        if (S.report || S.award) { S.held = true; return { v: v, p: false }; }
         return getJSON(S.purl).then(function (pv) {
           return pv && pv.run ? { v: pv, p: true } : { v: v, p: false };
         }, function () { return { v: v, p: false }; });
@@ -565,10 +568,13 @@
     S.follow = setTimeout(function () {
       if (S.gone || !S.loaded) return;
       if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
-      C.apiFetch(S.url, { method: 'GET' }).then(function (res) {
+      // An answer for an address the tab has since left (a practice's, after
+      // "Go to the fight") is dropped, or its run would be saved there.
+      var asked = S.url;
+      C.apiFetch(asked, { method: 'GET' }).then(function (res) {
         return res.ok ? res.json() : null;
       }).then(function (v) {
-        if (!v || S.gone) return;
+        if (!v || S.gone || S.url !== asked) return;
         if (S.saving || S.dirty || S.typing) { follow(S, 700); return; }
         if (S.practice && !S.only) { followReal(S, v); return; }
         var was = S.run && S.run.encounterId, is = v.run && v.run.encounterId;
@@ -884,6 +890,7 @@
     if (S.over) box.appendChild(h('p', 'erun-note erun-over', PRACTICE_OVER));
     if (S.report) box.appendChild(ended(S));
     if (S.award) box.appendChild(awardBox(S));
+    if (S.held && (S.report || S.award)) box.appendChild(h('p', 'erun-note', 'Your practice is still open. It comes back after Done.'));
     var g = groupFights(S.ready, S.planned, S.plannedTotal, S.showAll);
     if (!g.total) {
       box.appendChild(h('p', 'erun-lbl', 'Ready to run'));
@@ -1659,7 +1666,11 @@
     if (act === 'plan') { togglePlan(S); return; }
     if (act === 'plan-on') { openFight(S, b, b.getAttribute('data-page'), true); return; }
     if (act === 'fights-all') { S.showAll = !S.showAll; draw(S); focusSel(S, '[data-act="fights-all"]'); return; }
-    if (act === 'report-done') { S.report = null; S.award = null; draw(S); return; }
+    if (act === 'report-done') {
+      S.report = null; S.award = null;
+      if (S.held) { S.held = false; load(S, '', true); return; }
+      draw(S); return;
+    }
     if (act === 'award') { award(S); return; }
     if (!S.run) return;
     if (act === 'show') { show(S, b.getAttribute('data-id'), b); return; }
@@ -1739,6 +1750,7 @@
     if (b) b.disabled = true;
     S.report = null;
     S.award = null;
+    S.held = false;
     // starting lets the drawer wait for this before it ends what it began;
     // mine says this mount began the open practice, and only then may it end it.
     S.starting = C.apiFetch(S.purl, { method: 'POST', body: body }).then(function (res) {
@@ -1774,6 +1786,7 @@
     S.over = false;
     S.report = null;
     S.award = null;
+    S.held = false;
     C.apiFetch(S.url, { method: 'POST', body: { encounterId: encounterId } }).then(function (res) {
       if (res.status === 409) return load(S, 'A fight was already on, so this is that one.', true);
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1819,8 +1832,6 @@
       return C.apiFetch(S.purl, { method: 'DELETE' });
     }).then(function (res) {
       if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);
-      S.report = null;
-      S.award = null;
       S.lost = [];
       S.over = true;
       S.mine = false;
